@@ -132,7 +132,10 @@ AudioEngine::~AudioEngine()
 
 	for( int w = 0; w < m_numWorkers; ++w )
 	{
-		m_workers[w]->wait( 500 );
+		// Wait until the worker really has left run(). Destroying the
+		// QThread object while the thread is still finishing its wake-up
+		// races with QThread's internal wait condition.
+		m_workers[w]->wait();
 	}
 
 	delete m_midiClient;
