@@ -153,6 +153,9 @@ private slots:
 			QStringLiteral("white_noise_wave_active"), QStringLiteral("white_noise_wave_inactive"),
 			QStringLiteral("exp_wave_active"), QStringLiteral("exp_wave_inactive"),
 			QStringLiteral("usr_wave_active"), QStringLiteral("usr_wave_inactive"),
+			QStringLiteral("filter_lp"), QStringLiteral("filter_hp"), QStringLiteral("filter_bp"),
+			QStringLiteral("filter_notch"), QStringLiteral("filter_ap"),
+			QStringLiteral("filter_2lp"), QStringLiteral("ports"),
 		};
 
 		for (const auto& name : names)

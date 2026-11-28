@@ -503,6 +503,8 @@ def compare(args):
         "小节/片段": "Bars & clips",
         "步进/录音": "Steps & recording",
         "波形按钮": "Waveform buttons",
+        "滤波器": "Filters",
+        "插件/端口": "Plugins & ports",
     }
 
     size = args.size

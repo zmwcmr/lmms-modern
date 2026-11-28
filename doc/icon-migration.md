@@ -4,7 +4,7 @@
 > 每次改动图标后，在表中追加或更新一行；只记文件名和一句备注，逐行不嵌图，统一用下面的对照图。
 > 规范见 [`ui-spec.md`](ui-spec.md)。
 >
-> 当前覆盖：200 个图标、8 个滚动条箭头、1 个删除（`note_eight`）。最后更新：2026-11-28。
+> 当前覆盖：207 个图标、8 个滚动条箭头、1 个删除（`note_eight`）。最后更新：2026-11-28。
 >
 > 重新生成图片：`buildtools/icon-audit.py compare`（读取本文件表格）。
 
@@ -231,3 +231,10 @@
 | 波形按钮 | `exp_wave_inactive` | `exp_wave_inactive.svg` | `exp_wave_inactive.svg` | 指数；细线 |
 | 波形按钮 | `usr_wave_active` | `usr_wave_active.svg` | `usr_wave_active.svg` | 用户波形 + 加号；粗线 |
 | 波形按钮 | `usr_wave_inactive` | `usr_wave_inactive.svg` | `usr_wave_inactive.svg` | 用户波形 + 加号；细线 |
+| 滤波器 | `filter_lp` | `filter_lp.svg` | `filter_lp.svg` | 低通响应 |
+| 滤波器 | `filter_hp` | `filter_hp.svg` | `filter_hp.svg` | 高通响应 |
+| 滤波器 | `filter_bp` | `filter_bp.svg` | `filter_bp.svg` | 带通响应 |
+| 滤波器 | `filter_notch` | `filter_notch.svg` | `filter_notch.svg` | 陷波响应 |
+| 滤波器 | `filter_ap` | `filter_ap.svg` | `filter_ap.svg` | 全通响应 |
+| 滤波器 | `filter_2lp` | `filter_2lp.svg` | `filter_2lp.svg` | 双低通响应 |
+| 插件/端口 | `ports` | `ports.svg` | `ports.svg` | 插头 + 环 |
