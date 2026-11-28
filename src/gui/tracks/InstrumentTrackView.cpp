@@ -115,6 +115,8 @@ InstrumentTrackView::InstrumentTrackView( InstrumentTrack * _it, TrackContainerV
 							MidiPort::Mode::Input );
 		_it->m_midiPort.m_writablePortsMenu = new MidiPortMenu(
 							MidiPort::Mode::Output );
+		m_readablePortsMenu = _it->m_midiPort.m_readablePortsMenu;
+		m_writablePortsMenu = _it->m_midiPort.m_writablePortsMenu;
 		_it->m_midiPort.m_readablePortsMenu->setModel(
 							&_it->m_midiPort );
 		_it->m_midiPort.m_writablePortsMenu->setModel(
@@ -187,8 +189,14 @@ InstrumentTrackView::~InstrumentTrackView()
 	delete m_window;
 	m_window = nullptr;
 
-	delete model()->m_midiPort.m_readablePortsMenu;
-	delete model()->m_midiPort.m_writablePortsMenu;
+	// The track (and with it the MidiPort) may already have been deleted
+	// when the view is destroyed, e.g. when the track model is deleted
+	// directly and the view only receives destroyedTrack(). Never touch
+	// model() here; the menus are owned by the view.
+	delete m_readablePortsMenu;
+	m_readablePortsMenu = nullptr;
+	delete m_writablePortsMenu;
+	m_writablePortsMenu = nullptr;
 }
 
 

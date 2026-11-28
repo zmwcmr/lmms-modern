@@ -351,7 +351,7 @@ bool DataFile::validate( QString extension )
 		}
 		break;
 	case Type::Unknown:
-		if (! ( extension == "mmp" || extension == "mpt" || extension == "mmpz" ||
+		if ( extension == "mmp" || extension == "mpt" || extension == "mmpz" ||
 				extension == "xpf" || extension == "xml" ||
 				( extension == "xiz" && ! getPluginFactory()->pluginSupportingExtension(extension).isNull()) ||
 				extension == "sf2" || extension == "sf3" || extension == "pat" || extension == "mid" ||
@@ -362,7 +362,7 @@ bool DataFile::validate( QString extension )
 #ifdef LMMS_HAVE_LV2
 				|| extension == "lv2"
 #endif
-				) )
+				)
 		{
 			return true;
 		}
@@ -2160,8 +2160,17 @@ void DataFile::findProblematicLadspaPlugins()
 
 	if (numberOfProblematicPlugins > 0)
 	{
-		QMessageBox::warning(nullptr, QObject::tr("LADSPA plugins"),
-			QObject::tr("The project contains %1 LADSPA plugin(s) which might have not been restored correctly! Please check the project.").arg(numberOfProblematicPlugins));
+		const QString message = QObject::tr("The project contains %1 LADSPA plugin(s) which might have not been restored correctly! Please check the project.").arg(numberOfProblematicPlugins);
+		// A QCoreApplication (CLI render, round-trip helpers, tests) has no
+		// widget layer, and constructing a QMessageBox there aborts.
+		if (gui::getGUI() != nullptr)
+		{
+			QMessageBox::warning(nullptr, QObject::tr("LADSPA plugins"), message);
+		}
+		else
+		{
+			qWarning() << "LADSPA plugins:" << message;
+		}
 	}
 }
 

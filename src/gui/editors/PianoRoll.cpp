@@ -5777,6 +5777,11 @@ void PianoRollWindow::ghostClipSet( bool state )
 
 void PianoRollWindow::exportMidiClip()
 {
+	if (m_editor == nullptr || m_editor->m_midiClip == nullptr)
+	{
+		return;
+	}
+
 	FileDialog exportDialog(this, tr("Export clip"), "",
 		tr("XML clip file (*.xpt *.xptz)"));
 
@@ -5824,6 +5829,11 @@ void PianoRollWindow::exportMidiClip()
 
 void PianoRollWindow::importMidiClip()
 {
+	if (m_editor == nullptr || m_editor->m_midiClip == nullptr)
+	{
+		return;
+	}
+
 	// Overwrite confirmation.
 	if (!m_editor->m_midiClip->empty() &&
 		QMessageBox::warning(
