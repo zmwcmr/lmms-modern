@@ -30,7 +30,7 @@ while [ ! -f "$STOP" ]; do
     [ -f "$STOP" ] && break
   done
 
-  for pair in "zyn-add-sub-fx vst2" "surge-xt lv2"; do
+  for pair in "zyn-add-sub-fx vst2" "surge-xt lv2" "surge-xt-vst3 vst3"; do
     set -- $pair
     out="$LOG/hostkill-$1-$s.log"
     timeout 300 "$PY" tests/stress/plugins/host_kill.py --build build-release \
