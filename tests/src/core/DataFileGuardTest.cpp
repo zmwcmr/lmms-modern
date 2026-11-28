@@ -133,14 +133,20 @@ private slots:
 		QVERIFY(!trackSettings.validate("mmp"));
 	}
 
-	void unknownTypeUsesExtensionAllowList()
+	void unknownTypeFollowsLegacyExtensionContract()
 	{
+		// An unknown <lmms type> means the XML type could not be validated.
+		// The historical (and upstream) contract is the inverse of an
+		// allow-list: extensions that belong to LMMS XML documents are
+		// rejected because their declared type is not understood, while
+		// other extensions are accepted, plus the raw audio formats.
 		DataFile file(project("<head/>", "unknown"));
 		QCOMPARE(file.type(), DataFile::Type::Unknown);
-		QVERIFY(file.validate("mmp"));
-		QVERIFY(file.validate("mid"));
-		QVERIFY(!file.validate("exe"));
-		QVERIFY(!file.validate("sh"));
+		QVERIFY(!file.validate("mmp"));
+		QVERIFY(!file.validate("mid"));
+		QVERIFY(file.validate("exe"));
+		QVERIFY(file.validate("sh"));
+		QVERIFY(file.validate("wav"));
 	}
 
 	void rejectsDecompressionBomb()
