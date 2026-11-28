@@ -266,16 +266,16 @@ void InstrumentTrack::processAudioBuffer( SampleFrame* buf, const f_cnt_t frames
 	if (m_instrument->isSingleStreamed() && MixHelpers::isSilent(buf, frames))
 	{
 		// at least pass one silent buffer to allow
-		if( m_silentBuffersProcessed )
+		if( m_silentBuffersProcessed.load( std::memory_order_relaxed ) )
 		{
 			// skip further processing
 			return;
 		}
-		m_silentBuffersProcessed = true;
+		m_silentBuffersProcessed.store( true, std::memory_order_relaxed );
 	}
 	else
 	{
-		m_silentBuffersProcessed = false;
+		m_silentBuffersProcessed.store( false, std::memory_order_relaxed );
 	}
 
 	// get volume knob data
