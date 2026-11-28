@@ -46,7 +46,9 @@ ProcStats readStats()
 		{
 			if (line.startsWith("VmRSS:"))
 			{
-				stats.rssKb = line.mid(line.indexOf(':') + 1).trimmed().toLong();
+				// "VmRSS:   12345 kB" - toLong() would stop at the unit.
+				stats.rssKb = line.section(':', 1).trimmed().section(' ', 0, 0)
+					.toLong();
 			}
 			else if (line.startsWith("Threads:"))
 			{
