@@ -16,6 +16,8 @@
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QList>
+#include <QMessageBox>
+#include <QProgressDialog>
 #include <QPointer>
 #include <QSize>
 #include <QStringList>
@@ -64,7 +66,11 @@ void installModalWatchdog()
 {
 	auto* timer = new QTimer(qApp);
 	QObject::connect(timer, &QTimer::timeout, []() {
-		if (QWidget* modal = QApplication::activeModalWidget())
+		// Dismiss unexpected modal dialogs, but never LMMS's project-load
+		// QProgressDialog: closing that cancels the load and makes
+		// load_play_save fail at random.
+		auto* modal = QApplication::activeModalWidget();
+		if (modal != nullptr && qobject_cast<QProgressDialog*>(modal) == nullptr)
 		{
 			std::fprintf(
 				stderr,
@@ -233,6 +239,8 @@ void randomSafeActions()
 	const QStringList blocked = {
 		"quit", "exit", "open", "save", "export", "delete", "remove",
 		"clear", "reset", "uninstall", "settings", "preferences",
+		"import", "load", "browse", "recent", "template", "help", "about",
+		"tutorial", "manual", "online", "upgrade", "donate",
 	};
 	QList<QPointer<QAction>> actions;
 	for (QAction* action : gui->mainWindow()->findChildren<QAction*>())
