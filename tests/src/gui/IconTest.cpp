@@ -131,6 +131,18 @@ private slots:
 			QStringLiteral("analysis"), QStringLiteral("apply"),
 			QStringLiteral("apply-selected"), QStringLiteral("colorize"),
 			QStringLiteral("chord"), QStringLiteral("scale"), QStringLiteral("computer"),
+			QStringLiteral("automation"), QStringLiteral("ghost_note"),
+			QStringLiteral("automation_ghost_note"), QStringLiteral("clear_ghost_note"),
+			QStringLiteral("clear_notes_out_of_bounds"), QStringLiteral("edit_draw_outvalue"),
+			QStringLiteral("progression_discrete"), QStringLiteral("progression_cubic_hermite"),
+			QStringLiteral("auto_resize"), QStringLiteral("auto_resize_disable"),
+			QStringLiteral("fill"), QStringLiteral("glue"), QStringLiteral("tool"),
+			QStringLiteral("insert_bar"), QStringLiteral("remove_bar"),
+			QStringLiteral("clone_pattern_track_clip"), QStringLiteral("midi_cc_rack"),
+			QStringLiteral("pattern_track_btn"), QStringLiteral("step_btn_add"),
+			QStringLiteral("step_btn_remove"), QStringLiteral("step_btn_duplicate"),
+			QStringLiteral("record_accompany"), QStringLiteral("record_step_off"),
+			QStringLiteral("record_step_on"),
 		};
 
 		for (const auto& name : names)

@@ -4,7 +4,7 @@
 > 每次改动图标后，在表中追加或更新一行；只记文件名和一句备注，逐行不嵌图，统一用下面的对照图。
 > 规范见 [`ui-spec.md`](ui-spec.md)。
 >
-> 当前覆盖：156 个图标、8 个滚动条箭头、1 个删除（`note_eight`）。最后更新：2026-11-28。
+> 当前覆盖：180 个图标、8 个滚动条箭头、1 个删除（`note_eight`）。最后更新：2026-11-28。
 >
 > 重新生成图片：`buildtools/icon-audit.py compare`（读取本文件表格）。
 
@@ -187,3 +187,27 @@
 | 动作/工具 | `chord` | `chord.svg` | `chord.svg` | 三音和弦 |
 | 动作/工具 | `scale` | `scale.svg` | `scale.svg` | 上行台阶 |
 | 动作/工具 | `computer` | `computer.svg` | `computer.svg` | 显示器 |
+| 自动化/幽灵音符 | `automation` | `automation.svg` | `automation.svg` | 框架 + 曲线 |
+| 自动化/幽灵音符 | `ghost_note` | `ghost_note.svg` | `ghost_note.svg` | 幽灵 + 音符 |
+| 自动化/幽灵音符 | `automation_ghost_note` | `automation_ghost_note.svg` | `automation_ghost_note.svg` | 幽灵 + 曲线 |
+| 自动化/幽灵音符 | `clear_ghost_note` | `clear_ghost_note.svg` | `clear_ghost_note.svg` | 幽灵 + X |
+| 自动化工具 | `clear_notes_out_of_bounds` | `clear_notes_out_of_bounds.svg` | `clear_notes_out_of_bounds.svg` | 虚线框 + 音符 + 斜线 |
+| 自动化工具 | `edit_draw_outvalue` | `edit_draw_outvalue.svg` | `edit_draw_outvalue.svg` | 曲线 + 越界点 |
+| 自动化工具 | `progression_discrete` | `progression_discrete.svg` | `progression_discrete.svg` | 阶梯 + 节点 |
+| 自动化工具 | `progression_cubic_hermite` | `progression_cubic_hermite.svg` | `progression_cubic_hermite.svg` | S 曲线 + 节点 |
+| 编辑器工具 | `auto_resize` | `auto_resize.svg` | `auto_resize.svg` | 框 + 虚线 + 箭头 |
+| 编辑器工具 | `auto_resize_disable` | `auto_resize_disable.svg` | `auto_resize_disable.svg` | 框 + 虚线 + X |
+| 编辑器工具 | `fill` | `fill.svg` | `fill.svg` | 油漆桶 + 滴 |
+| 编辑器工具 | `glue` | `glue.svg` | `glue.svg` | 胶水瓶 + 滴 |
+| 编辑器工具 | `tool` | `tool.svg` | `tool.svg` | 扳手 |
+| 小节/片段 | `insert_bar` | `insert_bar.svg` | `insert_bar.svg` | 分栏 + 加号 |
+| 小节/片段 | `remove_bar` | `remove_bar.svg` | `remove_bar.svg` | 分栏 + 减号 |
+| 小节/片段 | `clone_pattern_track_clip` | `clone_pattern_track_clip.svg` | `clone_pattern_track_clip.svg` | 三层片段 |
+| 小节/片段 | `midi_cc_rack` | `midi_cc_rack.svg` | `midi_cc_rack.svg` | 四旋钮机架 |
+| 小节/片段 | `pattern_track_btn` | `pattern_track_btn.svg` | `pattern_track_btn.svg` | 框内网格 |
+| 步进/录音 | `step_btn_add` | `step_btn_add.svg` | `step_btn_add.svg` | 步块 + 加号 |
+| 步进/录音 | `step_btn_remove` | `step_btn_remove.svg` | `step_btn_remove.svg` | 步块 + 减号 |
+| 步进/录音 | `step_btn_duplicate` | `step_btn_duplicate.svg` | `step_btn_duplicate.svg` | 双层步块 |
+| 步进/录音 | `record_accompany` | `record_accompany.svg` | `record_accompany.svg` | 播放 + 录音孔 |
+| 步进/录音 | `record_step_off` | `record_step_off.svg` | `record_step_off.svg` | 空心录音 + 阶梯 |
+| 步进/录音 | `record_step_on` | `record_step_on.svg` | `record_step_on.svg` | 实心录音 + 阶梯 |

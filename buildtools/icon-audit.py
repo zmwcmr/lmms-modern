@@ -498,6 +498,10 @@ def compare(args):
         "播放/混音": "Playback & mixing",
         "编辑器/缩放": "Editors & zoom",
         "动作/工具": "Actions & tools",
+        "自动化/幽灵音符": "Automation & ghost notes",
+        "自动化工具": "Automation tools",
+        "小节/片段": "Bars & clips",
+        "步进/录音": "Steps & recording",
     }
 
     size = args.size
