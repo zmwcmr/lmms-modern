@@ -668,7 +668,9 @@ NotePlayHandle * NotePlayHandleManager::acquire( InstrumentTrack* instrumentTrac
 void NotePlayHandleManager::release( NotePlayHandle * nph )
 {
 	nph->NotePlayHandle::~NotePlayHandle();
-	s_mutex.lockForRead();
+	// This mutates the shared free list, so it needs the write lock; a read
+	// lock here would allow concurrent releases to interleave with extend().
+	s_mutex.lockForWrite();
 	s_available[++s_availableIndex] = nph;
 	s_mutex.unlock();
 }
