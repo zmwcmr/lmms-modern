@@ -63,6 +63,17 @@ PLUGIN_DEFS = [
         ),
     },
     {
+        "id": "surge-xt-vst3",
+        "format": "vst3",
+        "name": "Surge XT",
+        "path": _plugin_path(
+            "LMMS_TEST_SURGE_VST3",
+            str(Path.home() / ".vst3/Surge XT.vst3"),
+            "/usr/lib/vst3/Surge XT.vst3",
+        ),
+        "class": "abcdef019182faeb566d624153675854",
+    },
+    {
         "id": "surge-xt",
         "format": "lv2",
         "name": "Surge XT",
