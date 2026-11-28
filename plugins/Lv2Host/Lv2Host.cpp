@@ -76,7 +76,6 @@
 #ifdef LMMS_BUILD_LINUX
 #include <pthread.h>
 #include <sched.h>
-#include <sys/prctl.h>
 #include <unistd.h>
 #endif
 
@@ -2110,8 +2109,13 @@ int main(int argc, char** argv)
 
 #ifdef LMMS_BUILD_LINUX
 	// If LMMS is killed with SIGKILL, the kernel terminates this process as
-	// well instead of leaving an orphan behind.
-	prctl(PR_SET_PDEATHSIG, SIGTERM);
+	// well instead of leaving an orphan behind. Do NOT use PR_SET_PDEATHSIG
+	// here: it fires when the *thread* that spawned this process exits, not
+	// when the whole LMMS process exits. Instruments imported from the plugin
+	// browser are created on a short-lived loader thread, so PDEATHSIG killed
+	// the host (SIGTERM) as soon as that thread finished, leaving the track
+	// silent and the UI permanently closed. ParentWatcher below handles the
+	// orphan case instead.
 	if (getppid() == 1)
 	{
 		return 1;
