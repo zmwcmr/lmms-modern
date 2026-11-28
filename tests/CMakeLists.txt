@@ -53,6 +53,7 @@ if(LMMS_HAVE_LV2)
 	list(APPEND LMMS_TESTS src/core/Lv2PresetTest.cpp)
 	list(APPEND LMMS_TESTS src/core/Lv2PortTest.cpp)
 	list(APPEND LMMS_TESTS src/core/Lv2HostClientTest.cpp)
+	list(APPEND LMMS_TESTS src/core/Lv2ProcTest.cpp)
 	list(APPEND LMMS_TESTS src/core/Lv2PluginHostTest.cpp)
 
 	add_library(FakeLv2Gain MODULE plugins/fake-lv2-gain/gain.c)
@@ -177,6 +178,17 @@ endforeach()
 # Long-running helpers (GUI, TSAN, soak). All targets are EXCLUDE_FROM_ALL
 # and are deliberately not registered as ctest tests.
 add_subdirectory(stress)
+
+if(TARGET Lv2ProcTest AND TARGET lmms-lv2-host AND TARGET FakeLv2Gain)
+	add_dependencies(Lv2ProcTest lmms-lv2-host FakeLv2Gain)
+	target_compile_definitions(Lv2ProcTest PRIVATE
+		LMMS_FAKE_LV2_GAIN_BUNDLE="$<TARGET_FILE_DIR:FakeLv2Gain>")
+	# The LV2 instrument module resolves LMMS core symbols from the test
+	# executable, just like plugins resolve them from the lmms binary.
+	set_target_properties(Lv2ProcTest PROPERTIES ENABLE_EXPORTS TRUE)
+	set_tests_properties(Lv2ProcTest PROPERTIES
+		ENVIRONMENT "LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")
+endif()
 
 if(TARGET vstbase)
 	add_executable(Vst2PluginHostTest src/core/Vst2PluginHostTest.cpp)
