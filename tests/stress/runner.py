@@ -189,6 +189,34 @@ def default_env(case_dir: Path) -> dict[str, str]:
     return env
 
 
+def _dump_timeout_backtrace(pid: int, dest: Path) -> None:
+    """Attach gdb to a hung render and persist all thread stacks."""
+    if not shutil.which("gdb"):
+        return
+    env = dict(os.environ)
+    env["ASAN_OPTIONS"] = "detect_leaks=0"
+    try:
+        out = subprocess.run(
+            [
+                "gdb", "-batch", "-nx",
+                "-ex", "set pagination off",
+                "-ex", "thread apply all bt 14",
+                "-p", str(pid),
+            ],
+            capture_output=True,
+            timeout=60,
+            env=env,
+        )
+    except Exception:  # noqa: BLE001
+        return
+    text = (out.stdout + out.stderr).decode("utf-8", errors="replace")
+    if text.strip():
+        try:
+            dest.write_text(text[-400000:], encoding="utf-8")
+        except OSError:
+            pass
+
+
 def run_case(
     case: Case,
     *,
@@ -239,6 +267,7 @@ def run_case(
             stdout, stderr = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
             timed_out = True
+            _dump_timeout_backtrace(proc.pid, case_dir / "timeout-backtrace.txt")
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
@@ -359,7 +388,8 @@ def collect_failure(result: RunResult, failures_root: Path) -> Path:
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
-    for name in ("case.mmp", "case.wav", "meta.json", "stdout.log", "stderr.log"):
+    for name in ("case.mmp", "case.wav", "meta.json", "stdout.log", "stderr.log",
+                 "timeout-backtrace.txt"):
         src = Path(result.case_path).parent / name
         if src.exists():
             shutil.copy2(src, dest / name)
