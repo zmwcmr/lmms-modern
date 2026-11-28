@@ -91,10 +91,13 @@ def run_scenario(
     output: Path,
     timeout: float,
     display: str | None,
+    plugin_dir: Path | None = None,
 ) -> gui_checks.GuiResult:
     result = gui_checks.GuiResult(scenario=scenario)
     env = dict(os.environ)
     env["LMMS_STRESS_HOME"] = str(output.parent / "home")
+    if plugin_dir is not None:
+        env["LMMS_PLUGIN_DIR"] = str(plugin_dir)
     if display:
         env["DISPLAY"] = display
         env["QT_QPA_PLATFORM"] = "xcb"
@@ -166,6 +169,11 @@ def main(argv: list[str]) -> int:
     if not binary.exists():
         print(f"GuiStress binary not found: {binary}", file=sys.stderr)
         return 2
+    plugin_dir = Path(args.build) / "plugins"
+    if not plugin_dir.is_dir():
+        plugin_dir = binary.parents[2] / "plugins"
+    if not plugin_dir.is_dir():
+        plugin_dir = None
     run_id = args.run_id or time.strftime("gui-%Y%m%d-%H%M%S")
     run_dir = Path("/tmp/opencode/lmms-stress/gui") / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -183,7 +191,7 @@ def main(argv: list[str]) -> int:
                 out.mkdir(parents=True, exist_ok=True)
                 result = run_scenario(
                     binary, scenario, args.project, out / "out.mmp",
-                    args.timeout, args.display
+                    args.timeout, args.display, plugin_dir
                 )
                 results.append(result)
                 print(
@@ -198,7 +206,7 @@ def main(argv: list[str]) -> int:
             out.mkdir(parents=True, exist_ok=True)
             result = run_scenario(
                 binary, scenario, args.project, out / "out.mmp",
-                args.timeout, None
+                args.timeout, None, plugin_dir
             )
             results.append(result)
             print(

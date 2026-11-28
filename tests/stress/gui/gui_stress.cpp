@@ -39,6 +39,7 @@
 #include "ProjectJournal.h"
 #include "Song.h"
 #include "SongEditor.h"
+#include "TrackView.h"
 #include "TimePos.h"
 #include "Track.h"
 
@@ -87,13 +88,34 @@ void createAndDeleteTracks()
 	};
 	for (Track::Type type : types)
 	{
-		TrackContainer* container = type == Track::Type::Pattern
+		const bool isPattern = type == Track::Type::Pattern;
+		TrackContainer* container = isPattern
 			? static_cast<TrackContainer*>(Engine::patternStore())
 			: static_cast<TrackContainer*>(song);
+		gui::TrackContainerView* view = isPattern
+			? static_cast<gui::TrackContainerView*>(getGUI()->patternEditor()->m_editor)
+			: static_cast<gui::TrackContainerView*>(getGUI()->songEditor()->m_editor);
+
 		Track* track = Track::create(type, container);
 		check(track != nullptr, "track creation");
+		if (track == nullptr) { continue; }
 		QTest::qWait(20);
-		delete track;
+
+		// Delete the way the editor does it: drop the view first, then the model.
+		gui::TrackView* trackView = nullptr;
+		for (gui::TrackView* candidate : view->trackViews())
+		{
+			if (candidate->getTrack() == track) { trackView = candidate; break; }
+		}
+		if (trackView != nullptr)
+		{
+			view->deleteTrackView(trackView);
+		}
+		else
+		{
+			container->removeTrack(track);
+			delete track;
+		}
 		QTest::qWait(20);
 	}
 }
