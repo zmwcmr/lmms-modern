@@ -189,7 +189,7 @@
 
 验收：`FontScaleTest`、`CaptionWidgetsTest`、`UiFeedbackTest` 通过；本轮不改字号，100%–200% 无新增断层；`en.ts` 不在本分支产生整体 diff。
 
-### UI-5：主题、图标与无障碍（进行中）
+### UI-5：主题、图标与无障碍（图标迁移完成，主题/无障碍收尾）
 
 目标：把图标语言 A 落到 `default`，补齐主题和可访问性，不改变主窗口结构。
 
@@ -207,12 +207,12 @@
 - 第九批 7 个（已迁入 `default`）：滤波器 `filter_lp`、`filter_hp`、`filter_bp`、`filter_notch`、`filter_ap`、`filter_2lp`；插件/端口 `ports`。
 - 首批验收：16/24/48、深/浅底非空；无灰、无渐变、无文字；除 `gear`（1.5..22.5）外，内容 bbox 在 2..22。
 - `speaker_slash` 作为 mute 的 checked 状态同步迁移，由代码设置并跟随 theme ink。
-- 工具：`buildtools/icon-template.svg`、`buildtools/icon-audit.py`（audit / lint / sheet，已完成）。
+- 工具：`buildtools/icon-template.svg`、`buildtools/icon-audit.py`（audit / lint / sheet / compare，已完成）。
 - 立即修：`sbarrow_left_d.svg`、`sbarrow_up_d.svg` 空文件；`sbarrow_*` 的 20%/0.01 透明度对比度（已完成）。
-- 运行时：tint + 尺寸 token + `IconTest`（已完成）；track-ops、LeftRightNav 和菜单勾选已改为 code/base style，剩余 QSS 图标（滚动条、插件 stepper、分支、slider/shadow）待处理。
-- 迁移顺序：18 个 pilot → 40 个基础图标（工具栏、侧栏、文件类型、编辑器工具）→ 其余 UI → 皮肤/插件 → `classic`。
-- 非图标主题素材保持现状，不计入图标迁移：黑白键（`black_key*`/`white_key*`）、旋钮/推子（`knob*`/`fader_knob`/`*_slider`）、LED/LCD/CPU 表（`led_*`/`lcd_*`/`cpuload_*`）、图形/封面（`envelope_graph`、`lfo_graph`、`output_graph`、`lfo_controller_artwork`、`effect_plugin`、`pr_no_clip`、`splash`、`icon`）、播放头（`playpos_marker`、`recording_playpos_marker`）、轨道把手（`track_op_grip*`）、步进按钮底板（`step_btn_off*`/`step_btn_on_*`/`step_btn_highlight`）、LFO 倍率文字（`lfo_x1*`/`lfo_x100*`/`lfo_d100*`）、发送指示（`mixer_send_*`）、选择光标（`cursor_select_*`）。
-- 新旧图标对照见 [`icon-migration.md`](icon-migration.md)。
+- 运行时：tint + 尺寸 token + `IconTest`（已完成）；track-ops、LeftRightNav 和菜单勾选已改为 code/base style；QSS 静态图标（滚动条、combobox、插件 stepper、分支、send/receive 箭头、slider/shadow）保留为已知例外。
+- 迁移顺序：18 个 pilot → 40 个基础图标（工具栏、侧栏、文件类型、编辑器工具）→ 其余 UI；本轮 UI 图标迁移到此完成，共 207 个。皮肤/插件 logo 与 `classic` 不在本轮范围。
+- 非图标主题素材保持现状，不计入图标迁移：黑白键（`black_key*`/`white_key*`）、旋钮/推子（`knob*`/`fader_knob`/`*_slider`）、LED/LCD/CPU 表（`led_*`/`lcd_*`/`cpuload_*`）、图形/封面（`envelope_graph`、`lfo_graph`、`output_graph`、`lfo_controller_artwork`、`effect_plugin`、`pr_no_clip`、`splash`、`icon`、`icon_small`、`clip_rec`）、播放头（`playpos_marker`、`recording_playpos_marker`）、轨道把手（`track_op_grip*`）、步进按钮底板（`step_btn_off*`/`step_btn_on_*`/`step_btn_highlight`）、LFO 倍率文字（`lfo_x1*`/`lfo_x100*`/`lfo_d100*`）、发送指示（`mixer_send_*`）、选择光标（`cursor_select_*`）。
+- 新旧图标对照见 [`icon-migration.md`](icon-migration.md)；最终覆盖 207 个图标，剩余 52 个被引用的主题素材均为上列非图标资源或 QSS 静态资源。
 
 主题与无障碍：
 
@@ -358,6 +358,7 @@ Delay 回归：布局化提交只声明了 `resizeEvent()`/`updateBackground()` 
 ## 6. 变更记录
 
 - 2026-11-28：清理重复图标：`recover` 改为盾牌+勾，`progression_linear` 改为直线节点，删除未引用的 `note_eight`。
+- 2026-11-28：UI 图标迁移完成，共 207 个；剩余主题素材均为非图标资源或 QSS 静态资源。
 - 2026-11-28：图标第九批 7 个滤波器/端口图标迁入 `default`；已迁移图标累计 207 个。
 - 2026-11-28：图标第八批 20 个波形按钮迁入 `default`；已迁移图标累计 200 个。
 - 2026-11-28：图标第七批 24 个自动化/片段/步进/录音/工具图标迁入 `default`；已迁移图标累计 180 个。
