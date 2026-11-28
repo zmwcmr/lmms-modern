@@ -78,6 +78,7 @@ private slots:
 			QStringLiteral("lv2instrument"));
 		loader->start();
 		QVERIFY(loader->wait(60000));
+		delete loader;
 
 		// Let the queued editor request run and the loader thread finish.
 		QTest::qWait(500);

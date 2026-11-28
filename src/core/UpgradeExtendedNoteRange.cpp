@@ -92,8 +92,10 @@ static void fixNotePatterns(QDomNodeList & patterns)
 			QDomElement note = notes.item(j).toElement();
 			if (note.hasAttribute("key"))
 			{
-				int const currentKey = note.attribute("key").toInt();
-				note.setAttribute("key", currentKey + 12);
+				const long long raised =
+					static_cast<long long>(note.attribute("key").toInt()) + 12;
+				note.setAttribute("key", static_cast<int>(
+					std::clamp<long long>(raised, INT_MIN, INT_MAX)));
 			}
 		}
 	}
