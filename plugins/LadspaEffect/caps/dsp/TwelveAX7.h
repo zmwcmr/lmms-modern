@@ -179,13 +179,17 @@ class TwelveAX7_3
 		inline tube_sample transfer (tube_sample a)
 			{ 
 				a = r12AX7::Zero + a * (r12AX7::Samples - r12AX7::Zero);
-				if (a <= 0)
+				/* !(a > 0) also catches NaN, which would otherwise
+				 * reach lrintf() and index outside v2v. */
+				if (! (a > 0))
 					return r12AX7::v2v[0];
-				if (a >= r12AX7::Samples - 1)
+				if (! (a < r12AX7::Samples - 1))
 					return r12AX7::v2v [r12AX7::Samples - 1];
 
 				/* linear interpolation from sampled function */
 				int i = lrintf (a);
+				if (i >= r12AX7::Samples - 1) /* rounded up to the end */
+					return r12AX7::v2v [r12AX7::Samples - 1];
 				a -= i;
 				
 				return (r12AX7::v2v [i] * (1.f - a) + r12AX7::v2v [i + 1] * a);
