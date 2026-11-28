@@ -502,6 +502,7 @@ def compare(args):
         "自动化工具": "Automation tools",
         "小节/片段": "Bars & clips",
         "步进/录音": "Steps & recording",
+        "波形按钮": "Waveform buttons",
     }
 
     size = args.size

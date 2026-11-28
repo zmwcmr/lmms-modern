@@ -4,7 +4,7 @@
 > 每次改动图标后，在表中追加或更新一行；只记文件名和一句备注，逐行不嵌图，统一用下面的对照图。
 > 规范见 [`ui-spec.md`](ui-spec.md)。
 >
-> 当前覆盖：180 个图标、8 个滚动条箭头、1 个删除（`note_eight`）。最后更新：2026-11-28。
+> 当前覆盖：200 个图标、8 个滚动条箭头、1 个删除（`note_eight`）。最后更新：2026-11-28。
 >
 > 重新生成图片：`buildtools/icon-audit.py compare`（读取本文件表格）。
 
@@ -211,3 +211,23 @@
 | 步进/录音 | `record_accompany` | `record_accompany.svg` | `record_accompany.svg` | 播放 + 录音孔 |
 | 步进/录音 | `record_step_off` | `record_step_off.svg` | `record_step_off.svg` | 空心录音 + 阶梯 |
 | 步进/录音 | `record_step_on` | `record_step_on.svg` | `record_step_on.svg` | 实心录音 + 阶梯 |
+| 波形按钮 | `sin_wave_active` | `sin_wave_active.svg` | `sin_wave_active.svg` | 正弦；粗线 |
+| 波形按钮 | `sin_wave_inactive` | `sin_wave_inactive.svg` | `sin_wave_inactive.svg` | 正弦；细线 |
+| 波形按钮 | `triangle_wave_active` | `triangle_wave_active.svg` | `triangle_wave_active.svg` | 三角；粗线 |
+| 波形按钮 | `triangle_wave_inactive` | `triangle_wave_inactive.svg` | `triangle_wave_inactive.svg` | 三角；细线 |
+| 波形按钮 | `saw_wave_active` | `saw_wave_active.svg` | `saw_wave_active.svg` | 锯齿；粗线 |
+| 波形按钮 | `saw_wave_inactive` | `saw_wave_inactive.svg` | `saw_wave_inactive.svg` | 锯齿；细线 |
+| 波形按钮 | `square_wave_active` | `square_wave_active.svg` | `square_wave_active.svg` | 方波；粗线 |
+| 波形按钮 | `square_wave_inactive` | `square_wave_inactive.svg` | `square_wave_inactive.svg` | 方波；细线 |
+| 波形按钮 | `moog_saw_wave_active` | `moog_saw_wave_active.svg` | `moog_saw_wave_active.svg` | Moog 锯齿；粗线 |
+| 波形按钮 | `moog_saw_wave_inactive` | `moog_saw_wave_inactive.svg` | `moog_saw_wave_inactive.svg` | Moog 锯齿；细线 |
+| 波形按钮 | `round_square_wave_active` | `round_square_wave_active.svg` | `round_square_wave_active.svg` | 圆角方波；粗线 |
+| 波形按钮 | `round_square_wave_inactive` | `round_square_wave_inactive.svg` | `round_square_wave_inactive.svg` | 圆角方波；细线 |
+| 波形按钮 | `random_wave_active` | `random_wave_active.svg` | `random_wave_active.svg` | 随机；粗线 |
+| 波形按钮 | `random_wave_inactive` | `random_wave_inactive.svg` | `random_wave_inactive.svg` | 随机；细线 |
+| 波形按钮 | `white_noise_wave_active` | `white_noise_wave_active.svg` | `white_noise_wave_active.svg` | 白噪声；粗线 |
+| 波形按钮 | `white_noise_wave_inactive` | `white_noise_wave_inactive.svg` | `white_noise_wave_inactive.svg` | 白噪声；细线 |
+| 波形按钮 | `exp_wave_active` | `exp_wave_active.svg` | `exp_wave_active.svg` | 指数；粗线 |
+| 波形按钮 | `exp_wave_inactive` | `exp_wave_inactive.svg` | `exp_wave_inactive.svg` | 指数；细线 |
+| 波形按钮 | `usr_wave_active` | `usr_wave_active.svg` | `usr_wave_active.svg` | 用户波形 + 加号；粗线 |
+| 波形按钮 | `usr_wave_inactive` | `usr_wave_inactive.svg` | `usr_wave_inactive.svg` | 用户波形 + 加号；细线 |

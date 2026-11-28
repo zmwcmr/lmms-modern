@@ -143,6 +143,16 @@ private slots:
 			QStringLiteral("step_btn_remove"), QStringLiteral("step_btn_duplicate"),
 			QStringLiteral("record_accompany"), QStringLiteral("record_step_off"),
 			QStringLiteral("record_step_on"),
+			QStringLiteral("sin_wave_active"), QStringLiteral("sin_wave_inactive"),
+			QStringLiteral("triangle_wave_active"), QStringLiteral("triangle_wave_inactive"),
+			QStringLiteral("saw_wave_active"), QStringLiteral("saw_wave_inactive"),
+			QStringLiteral("square_wave_active"), QStringLiteral("square_wave_inactive"),
+			QStringLiteral("moog_saw_wave_active"), QStringLiteral("moog_saw_wave_inactive"),
+			QStringLiteral("round_square_wave_active"), QStringLiteral("round_square_wave_inactive"),
+			QStringLiteral("random_wave_active"), QStringLiteral("random_wave_inactive"),
+			QStringLiteral("white_noise_wave_active"), QStringLiteral("white_noise_wave_inactive"),
+			QStringLiteral("exp_wave_active"), QStringLiteral("exp_wave_inactive"),
+			QStringLiteral("usr_wave_active"), QStringLiteral("usr_wave_inactive"),
 		};
 
 		for (const auto& name : names)

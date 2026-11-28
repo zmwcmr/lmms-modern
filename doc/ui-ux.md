@@ -42,7 +42,7 @@
 - 文件浏览器与插件浏览器统一为标准的 `QTreeWidgetItem` 行，不再使用嵌入式 `PluginDescWidget`。
 - 侧栏列表使用内容式选中胶囊；分支/缩进区域保持透明；展开箭头有独立 hover；快速双击箭头可连续展开/收起。
 - 系统字体缩放上限 200%；关键 QtTest 覆盖字体、侧栏、子窗口、文件浏览器、乐器轨道等。
-- 图标语言 A（单色实心）已冻结；180 个图标（43 个基础/支持 + 24 个文件/设置/页签/状态 + 24 个编辑器/arp/窗口 + 33 个轨道添加/音符/文本/滚动 + 32 个状态/文件/播放/缩放/工具 + 24 个自动化/片段/步进/录音/工具）已迁入 `default`；改造前的 `default` 已快照为 `data/themes/legacy`。
+- 图标语言 A（单色实心）已冻结；200 个图标（43 个基础/支持 + 24 个文件/设置/页签/状态 + 24 个编辑器/arp/窗口 + 33 个轨道添加/音符/文本/滚动 + 32 个状态/文件/播放/缩放/工具 + 24 个自动化/片段/步进/录音/工具 + 20 个波形按钮）已迁入 `default`；改造前的 `default` 已快照为 `data/themes/legacy`。
 
 仍需重点处理的是**插件自绘面板**、**图标迁移**和少量**主题细节**，不是主窗口结构。
 
@@ -203,6 +203,7 @@
 - 第五批 33 个（已迁入 `default`）：轨道添加 `add_automation`、`add_folder`、`add_pattern_track`、`add_sample_track`；音符 `note`、`note_whole`、`note_half`、`note_quarter`、`note_eighth`、`note_sixteenth`、`note_thirtysecond`、`note_double_whole`、`note_none`、`note_triplethalf`、`note_tripletquarter`、`note_tripleteighth`、`note_tripletsixteenth`、`note_tripletthirtysecond`；文本格式 `text_block`、`text_bold`、`text_italic`、`text_under`、`text_left`、`text_center`、`text_right`；滚动/循环 `autoscroll_on`、`autoscroll_off`、`autoscroll_continuous_on`、`autoscroll_stepped_on`、`back_to_start`、`back_to_zero`、`loop_points_on`、`loop_points_off`。
 - 第六批 32 个（已迁入 `default`）：状态/帮助 `dont_know`、`hint`、`ignore`、`uhoh`、`whatsthis`；文件/窗口 `unknown_file`、`unavailable_sound`、`factory_files`、`folder_opened`、`fullscreen`、`project_new_from_template`、`project_notes`、`project_saveas`、`exit`；播放/混音 `keep_stop_position`、`master_pitch`、`max_length`、`min_length`、`microtuner`、`piano`；编辑器/缩放 `songeditor`、`song_editor_snap`、`song_editor_zoom`、`zoom_x`、`zoom_y`、`analysis`；动作/工具 `apply`、`apply-selected`、`colorize`、`chord`、`scale`、`computer`。
 - 第七批 24 个（已迁入 `default`）：自动化/幽灵音符 `automation`、`ghost_note`、`automation_ghost_note`、`clear_ghost_note`；自动化工具 `clear_notes_out_of_bounds`、`edit_draw_outvalue`、`progression_discrete`、`progression_cubic_hermite`；编辑器工具 `auto_resize`、`auto_resize_disable`、`fill`、`glue`、`tool`；小节/片段 `insert_bar`、`remove_bar`、`clone_pattern_track_clip`、`midi_cc_rack`、`pattern_track_btn`；步进/录音 `step_btn_add`、`step_btn_remove`、`step_btn_duplicate`、`record_accompany`、`record_step_off`、`record_step_on`。
+- 第八批 20 个（已迁入 `default`）：波形按钮 `sin_wave`、`triangle_wave`、`saw_wave`、`square_wave`、`moog_saw_wave`、`round_square_wave`、`random_wave`、`white_noise_wave`、`exp_wave`、`usr_wave` 的 `_active`/`_inactive`；激活态用粗线、未激活用细线，不加灰、不加底板。
 - 首批验收：16/24/48、深/浅底非空；无灰、无渐变、无文字；除 `gear`（1.5..22.5）外，内容 bbox 在 2..22。
 - `speaker_slash` 作为 mute 的 checked 状态同步迁移，由代码设置并跟随 theme ink。
 - 工具：`buildtools/icon-template.svg`、`buildtools/icon-audit.py`（audit / lint / sheet，已完成）。
@@ -222,7 +223,7 @@
 - 已完成键盘焦点第一批：`EffectSelectDialog` 的 Tab 顺序改为搜索框 → 插件列表 → 分类按钮 → Rescan → OK/Cancel；列表和分类按钮恢复键盘焦点，列表补可访问名称/描述，Enter 直接确认；新增 `EffectSelectDialogTest` 覆盖 Tab/Shift+Tab 与可访问名称。
 - 可访问名称：`FloatModelEditorBase`、`Knob`、`AutomatableButton` 从模型名或标签生成 accessible name；`CaptionWidgetsTest` 覆盖按钮名称。
 
-验收：`default` 主题 100%–200%；180 个已迁移图标通过 audit；`IconTest` 通过；键盘可完成主要操作；动画可关闭且不阻塞操作。
+验收：`default` 主题 100%–200%；200 个已迁移图标通过 audit；`IconTest` 通过；键盘可完成主要操作；动画可关闭且不阻塞操作。
 
 ---
 
@@ -355,6 +356,7 @@ Delay 回归：布局化提交只声明了 `resizeEvent()`/`updateBackground()` 
 ## 6. 变更记录
 
 - 2026-11-28：清理重复图标：`recover` 改为盾牌+勾，`progression_linear` 改为直线节点，删除未引用的 `note_eight`。
+- 2026-11-28：图标第八批 20 个波形按钮迁入 `default`；已迁移图标累计 200 个。
 - 2026-11-28：图标第七批 24 个自动化/片段/步进/录音/工具图标迁入 `default`；已迁移图标累计 180 个。
 - 2026-11-28：图标第六批 32 个状态/文件/播放/缩放/工具图标迁入 `default`；已迁移图标累计 156 个。
 - 2026-11-28：图标第五批 33 个轨道添加/音符/文本/滚动图标迁入 `default`；已迁移图标累计 124 个。
