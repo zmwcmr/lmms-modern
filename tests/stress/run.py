@@ -89,7 +89,13 @@ def main(argv: list[str]) -> int:
 
     deadline: float | None = None
     if args.replay:
-        regressions = sorted((STRESS_ROOT / "corpus" / "regressions").glob("*.mmp"))
+        # gui-huge-clip-length carries INT_MAX clip lengths: the editor clamps
+        # them for painting, but a headless render would legitimately run for
+        # days. It is exercised by gui_scenarios.py instead.
+        regressions = sorted(
+            p for p in (STRESS_ROOT / "corpus" / "regressions").glob("*.mmp")
+            if p.stem != "gui-huge-clip-length"
+        )
         if not regressions:
             print("no regression cases found")
             return 0
