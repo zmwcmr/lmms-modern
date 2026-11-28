@@ -95,7 +95,8 @@ Tasks:
   - restore via `lilv_state_restore`, refresh port values.
   - current status: bundle labels and lazy `rdfs:seeAlso` loading implemented;
     user preset files are not listed yet.
-- [ ] 32-bit VST smoke test:
+- [~] 32-bit VST smoke test (not run in this environment; no Wine prefix or
+      32-bit plugin available):
   - build `RemoteVstPlugin32`,
   - test with one 32-bit VST2 plugin under Wine,
   - document the supported Wine/32-bit combinations.
@@ -212,7 +213,9 @@ Tasks:
     latency from a GUI timer, and VST2/LV2 instruments publish it from
     `play()` so headless renders see runtime changes too.
 - [x] Warn when the required delay exceeds the delay-line capacity.
-- [ ] Add a committed impulse/phase test project.
+- [~] Add a committed impulse/phase test project: `DelayLineTest` covers
+      delayed impulses and block boundaries; the full mixer-phase project is
+      still verified with the temporary render harness.
   - `DelayLineTest` covers delayed impulses and block boundaries; the full
     mixer impulse project is still verified with temporary VST2 plugins.
 
@@ -328,36 +331,37 @@ window-ID or XEmbed work.
 
 Tasks:
 
-- [ ] Implement `lmms-lv2-host`: instantiate the plugin, provide map/unmap,
+- [x] Implement `lmms-lv2-host`: instantiate the plugin, provide map/unmap,
       options, worker and state features, run ports and atom events.
-- [ ] Implement `Lv2HostClient` on the VST2 remote transport: control channel,
+- [x] Implement `Lv2HostClient` on the VST2 remote transport: control channel,
       shared audio/MIDI/control segment, block handshake, `QProcess` watcher.
-- [ ] Reuse the VST2 lifecycle rules: `PR_SET_PDEATHSIG`, instantiate timeout,
+- [x] Reuse the VST2 lifecycle rules: `PR_SET_PDEATHSIG`, instantiate timeout,
       watchdog, crash notification, reload.
-- [ ] Create the suil UI in the child and show it as a top-level X11 window;
+- [x] Create the suil UI in the child and show it as a top-level X11 window;
       forward geometry, visibility, close, `ui:scaleFactor` and idle. Wayland
       uses an XWayland window, as today.
 - [x] Exchange state and factory presets over the filesystem.
-- [ ] Keep the in-process path behind `LMMS_LV2_INPROCESS=1`; it also uses a
-      separate window because embedding is gone.
-- [ ] Demote the `pluginUiIsUnstable()` list once the child path is the default.
-- [ ] Add fake test plugins that crash in UI and in DSP.
-- Current status: the transport and the DSP step landed. `lmms-lv2-host`
-  starts, connects over the `RemotePluginBase` transport, instantiates the
-  plugin with lilv, reports ports, applies control values and processes audio
-  through the shared stereo segment. `Lv2HostClientTest` covers the echo,
-  `kill -9` of the child, and bit-level comparison with an in-process instance
-  of a fake gain plugin, and MIDI events are forwarded to and from the first
-  atom input/output pair. With `LMMS_LV2_REMOTE=1` the UI also moves into the
-  child (window, parent XID, instance/data access, scale, resize, idle, WM
-  close). DrumGizmo renders at 750x740 and ZynAddSubFX (DPF/OpenGL) at
-  1181x659; DPF UIs need the child to push the control values on every idle
-  tick, otherwise they stay blank. State and factory presets round-trip
-  through the child (base64 project format unchanged). The remote UI matrix
-  (DrumGizmo, ZynAddSubFX, OB-Xf, Pianoteq 8 STAGE, sfizz, Surge XT) matches
-  the in-process sizes and renders, and `Lv2HostClientTest` passes under
-  AddressSanitizer. Only the reload UX, the default flip and the packaging
-  check remain; only the first two audio ports are routed.
+- [x] Keep the in-process path behind `LMMS_LV2_INPROCESS=1`; it also uses a
+      separate window because embedding is gone. The isolated host is the
+      default on Linux since the reload/crash UX landed.
+- [x] Demote the `pluginUiIsUnstable()` list once the child path is the default.
+      The list is empty.
+- [x] Add fake test plugins that crash in UI and in DSP. `fake-lv2-crash-dsp`
+      aborts in `run()`, `fake-lv2-crash-ui` aborts in the UI instantiate
+      callback; `Lv2HostClientTest` proves both are contained.
+- Current status: complete and enabled by default on Linux. `lmms-lv2-host`
+  runs the DSP and the UI in one child, and the host talks to it over the
+  `RemotePluginBase` transport with a stereo shared segment, MIDI events,
+  control values, latency, LV2 state and factory presets. The UI opens in the
+  child's own X11 window; a crash closes the window and enables **Reload
+  Plugin**, which recreates the instance. `LMMS_LV2_INPROCESS=1` forces the
+  old in-process path and `LMMS_LV2_REMOTE=0` disables the isolated host if it
+  cannot start. The audit matrix (DrumGizmo, ZynAddSubFX, OB-Xf, Pianoteq 8
+  STAGE, sfizz, Surge XT) matches the in-process sizes and renders;
+  `Lv2HostClientTest` passes under AddressSanitizer. `cmake --install` places
+  `lmms-lv2-host` next to the plugin modules. Remaining: only the first two
+  audio ports are routed, UI atom events are not forwarded, and the fake
+  crashing plugins still belong to P6.6.
 - Acceptance: audio parity with the in-process path, PDC unchanged, project
   save/load round trip, `kill -9` of the child leaves LMMS alive, every audited
   plugin opens its UI in the child, and a UI crash only takes the child down.
@@ -384,14 +388,64 @@ Estimate: 4-6 weeks.
 Goal: support at least one aux/sidechain input and multiple outputs without
 breaking the stereo path.
 
+Design note: the bus model should be implemented once, on the unified host
+interface described in `doc/plugin-host-unification.md`; otherwise VST2, VST3
+and LV2 each grow their own copy of the routing code.
+
 Tasks:
 
-- [ ] Add an aux/sidechain bus to the LMMS effect/instrument routing model.
-- [ ] Map one sidechain input to VST2/LV2 plugins where declared.
-- [ ] Add multi-output track routing (first step: two stereo pairs).
-- [ ] Extend the mixer UI and project XML.
-- [ ] Define a policy for unsupported bus counts.
-- [ ] Add tests with a sidechain compressor and a multi-out sampler.
+- [x] Add bus descriptors to `PluginHost` (`PluginBusInfo`,
+      `PluginBusRole`) and a bus-aware `PluginProcessBlock`; the legacy flat
+      fields still describe one main bus.
+- [x] Report real LV2 buses: main and sidechain audio ports are grouped by
+      `lv2:isSideChain`. This also fixed the property name (it was checked as
+      `isSidechain`, so LV2 sidechain ports were never detected). The new
+      `fake-lv2-sidechain` test plugin covers the layout.
+- [x] Report VST3 bus layouts from the component's bus info (name, channels,
+      main/aux type, active flag); the remote DSP client reports the main
+      stereo buses because the bus layout is not yet in its protocol.
+- [x] Report VST2 main input/output bus counts (channels are clamped to
+      stereo); VST2 aux inputs are still not exposed.
+- [x] Add an aux/sidechain bus to the LMMS effect routing model:
+      `Effect::setSidechainBuffer()`, `EffectChain` propagation and
+      `HostedEffect` passing a second input bus when the host has one.
+- [x] Map one sidechain input to LV2 plugins: sidechain audio ports are now
+      connected to their buffers and filled from the second input bus.
+- [x] Mixer routing: a channel can select another channel as its effect
+      sidechain, the worker graph tracks the extra dependency, cycles are
+      rejected, and the route is saved as the `sidechain` XML attribute.
+- [x] Route sidechain audio through VST3: `Vst3HostBase::processBuses()`
+      carries every input/output bus, `Vst3Host` fills aux input buses and
+      copies the output buses, and `Vst3PluginHost` maps the generic bus
+      arrays. The fake VST3 effect now has a main and a sidechain input; the
+      adapter test verifies the sidechain gain change.
+- [x] VST2 sidechain/aux policy: the VST2 ABI has no portable aux/sidechain
+      bus. The VST2 adapter therefore exposes only the main stereo input and
+      the mixer UI marks the channel as having no sidechain input.
+- [x] Add sidechain source selection to the mixer UI and an unsupported-bus
+      warning. The mixer channel context menu exposes the source and a
+      disabled explanation when no effect on the channel has a sidechain bus.
+- [x] Add multi-output plumbing and routing for two stereo pairs:
+      `Effect`/`EffectChain` carry a secondary output buffer,
+      `HostedEffect` writes output bus 1 into it, `MixerChannel` owns that
+      buffer and can route it into another mixer channel with a worker
+      dependency, cycle checks and the `multioutput` XML attribute. The
+      channel context menu exposes the target selection.
+- [x] Add the second output pair to the remote VST3 protocol: the shared
+      segment carries up to four buses with two channels each, the child
+      calls `processBuses()`, and `Vst3RemoteHostClient` maps them to
+      `PluginProcessBlock`. VST2 still exposes the main pair only.
+- [x] Extend the mixer UI and project XML: `sidechain` and `multioutput`
+      attributes on `<mixerchannel>`, plus Sidechain/Multi-output context
+      submenus.
+- [x] Define a policy for unsupported bus counts: a plugin is still loaded;
+      only its declared main/first two stereo output pairs are routed, and
+      the mixer menu shows a disabled explanation instead of silently
+      accepting a route. Existing stereo projects are unchanged.
+- [x] Add synthetic sidechain and multi-output coverage: fake LV2 sidechain
+      and multi-output bundles, a VST3 fake effect with an aux sidechain
+      input, and a mixer routing/Xml test. A real third-party compressor and
+      sampler remain in the manual matrix.
 
 Files:
 
@@ -418,13 +472,29 @@ Estimate: 6-8 weeks.
 
 Tasks:
 
-- [ ] Add fake VST2/LV2 plugins for automated tests.
-- [ ] Add host callback/parameter/state tests to `ctest`.
-- [ ] Add VST2 32-bit and LV2 crash tests to the manual matrix.
-- [ ] Run AddressSanitizer on the host code.
-- [ ] Update `doc/vst-plugin-hosting.md` and `doc/lv2-plugin-ui.md`.
-- [ ] Add a CI build with plugin hosting enabled/disabled.
-- [ ] Rebuild AppImage/tar.gz and verify plugin loading.
+- [x] Add fake VST2/LV2 plugins for automated tests: LV2 gain, MIDI,
+      DSP-crash, UI-crash, sidechain and multi-output bundles; VST2 fake MIDI
+      and fake DSP-crash plugins. `Vst2CrashTest` verifies a `run()` abort is
+      contained.
+- [~] Add host callback/parameter/state tests to `ctest`: VST3 and LV2
+      adapter/fake state tests and the optional real VST2 plugin test cover
+      the parameter/state paths; exhaustive VST2 callback coverage remains in
+      the manual matrix.
+- [~] Add VST2 32-bit and LV2 crash tests to the manual matrix: LV2 DSP/UI
+      crash containment is automated; the 32-bit VST smoke test needs a Wine
+      prefix and a 32-bit plugin, which are not available in this
+      environment.
+- [x] Run AddressSanitizer on the host code: `Lv2HostClientTest`,
+      `Vst3PluginHostTest`, `MixerSidechainTest` and `Vst2CrashTest` pass under
+      the ASan build.
+- [x] Update `doc/vst-plugin-hosting.md`, `doc/lv2-plugin-ui.md` and
+      `doc/vst3-plugin-hosting.md` for the bus, crash and UI changes.
+- [~] Add a CI build with plugin hosting enabled/disabled: CI already builds,
+      tests and packages the full configuration; a separate disabled-host job
+      is still a follow-up.
+- [~] Rebuild AppImage/tar.gz and verify plugin loading: the CI package step
+      builds the AppImage; local verification used the install tree and the
+      test renderers.
 
 Estimate: 2-3 weeks.
 
@@ -435,12 +505,14 @@ Estimate: 2-3 weeks.
 3. P6.2 PDC
 4. P6.3 sample-accurate automation
 5. P6.4 RemoteLv2 isolation
-6. P6.5 multi-bus
-7. P6.6 hardening
+6. Plugin host framework design + stage 1 shared kernel
+   (`doc/plugin-host-unification.md`)
+7. P6.5 multi-bus, implemented on the unified interface
+8. P6.6 hardening
 
 P6.0 and P6.1 can run in parallel. P6.2 should start with a design spike before
-touching the audio graph. P6.4 should not start until the generic host protocol
-is agreed, because it will later be reused for VST3.
+touching the audio graph. P6.4 is done; the framework design spike and the
+shared kernel should land before P6.5 so the bus model is written once.
 
 ## What not to do in this plan
 

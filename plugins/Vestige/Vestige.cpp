@@ -57,6 +57,7 @@
 #include "SubWindow.h"
 #include "TextFloat.h"
 #include "VstPlugin.h"
+#include "Vst2PluginHost.h"
 #include "VstSubPluginFeatures.h"
 
 namespace lmms
@@ -69,9 +70,9 @@ extern "C"
 Plugin::Descriptor Q_DECL_EXPORT  vestige_plugin_descriptor =
 {
 	LMMS_STRINGIFY( PLUGIN_NAME ),
-	"VeSTige",
+	"VeSTige (legacy)",
 	QT_TRANSLATE_NOOP( "PluginBrowser",
-			"VST-host for using VST(i)-plugins within LMMS" ),
+			"Legacy VST2 host kept for older projects; use VST2 for new instruments" ),
 	"Tobias Doerffel <tobydox/at/users.sf.net>",
 	0x0100,
 	Plugin::Type::Instrument,
@@ -86,6 +87,7 @@ Plugin::Descriptor Q_DECL_EXPORT  vestige_plugin_descriptor =
 #	endif
 #endif
 	new VstSubPluginFeatures(Plugin::Type::Instrument),
+	true,
 } ;
 
 }
@@ -131,13 +133,15 @@ public:
 		if ( !hasEditor() ) {
 			return;
 		}
-		if ( embedMethod() != "none" ) {
-			m_pluginSubWindow.reset(new gui::vstSubWin( gui::getGUI()->mainWindow()->workspace() ));
-			VstPlugin::createUI( m_pluginSubWindow.get() );
-			m_pluginSubWindow->setWidget(pluginWidget());
-		} else {
-			VstPlugin::createUI( nullptr );
+		// On Wayland embedMethod() is forced to "none": the plugin child owns
+		// a floating X11/XWayland window, so there is no host-side widget and
+		// no MDI subwindow to create.
+		if ( embedMethod() == "none" ) {
+			return;
 		}
+		m_pluginSubWindow.reset(new gui::vstSubWin( gui::getGUI()->mainWindow()->workspace() ));
+		VstPlugin::createUI( m_pluginSubWindow.get() );
+		m_pluginSubWindow->setWidget(pluginWidget());
 	}
 
 	/// Overwrite editor() to return the sub window instead of the embed widget
@@ -153,9 +157,12 @@ private:
 
 
 
-VestigeInstrument::VestigeInstrument( InstrumentTrack * _instrument_track,
+Vst2Instrument::Vst2Instrument( InstrumentTrack * _instrument_track,
 		const Plugin::Descriptor::SubPluginFeatures::Key* key ) :
-	Instrument(_instrument_track, &vestige_plugin_descriptor, nullptr, Flag::IsSingleStreamed | Flag::IsMidiBased),
+	HostedInstrument(_instrument_track, &vestige_plugin_descriptor, nullptr,
+		std::make_unique<Vst2PluginHost>(),
+		Flag::IsSingleStreamed | Flag::IsMidiBased),
+	m_vst2Host( nullptr ),
 	m_plugin( nullptr ),
 	m_pluginMutex(),
 	m_subWindow( nullptr ),
@@ -164,6 +171,8 @@ VestigeInstrument::VestigeInstrument( InstrumentTrack * _instrument_track,
 	p_subWindow( nullptr ),
 	paramCount( 0 )
 {
+	m_vst2Host = static_cast<Vst2PluginHost*>(host());
+
 	// now we need a play-handle which cares for calling play()
 	auto iph = new InstrumentPlayHandle(this, _instrument_track);
 	Engine::audioEngine()->addPlayHandle( iph );
@@ -182,7 +191,7 @@ VestigeInstrument::VestigeInstrument( InstrumentTrack * _instrument_track,
 
 
 
-VestigeInstrument::~VestigeInstrument()
+Vst2Instrument::~Vst2Instrument()
 {
 	if (p_subWindow != nullptr) {
 		delete p_subWindow;
@@ -203,7 +212,17 @@ VestigeInstrument::~VestigeInstrument()
 
 
 
-void VestigeInstrument::loadSettings( const QDomElement & _this )
+
+VestigeInstrument::VestigeInstrument(
+		InstrumentTrack* instrumentTrack,
+		const Plugin::Descriptor::SubPluginFeatures::Key* key) :
+	Vst2Instrument(instrumentTrack, key)
+{
+}
+
+
+
+void Vst2Instrument::loadSettings( const QDomElement & _this )
 {
 	QString plugin = _this.attribute( "plugin" );
 	if( plugin.isEmpty() )
@@ -229,29 +248,27 @@ void VestigeInstrument::loadSettings( const QDomElement & _this )
 			m_plugin->hideUI();
 		}
 
-		const QMap<QString, QString> & dump = m_plugin->parameterDump();
-		paramCount = dump.size();
-		m_lastParameterPeriod.assign(paramCount, -1);
-		auto paramStr = std::array<char, 35>{};
-		knobFModel = new FloatModel *[ paramCount ];
-		QStringList s_dumpValues;
-		for( int i = 0; i < paramCount; i++ )
+		// The VST plugin restored its chunk/parameter dump above. Refresh the
+		// non-automated models from that state, then let the XML restore the
+		// automated ones.
+		m_vst2Host->refreshParameterValues();
+		m_updatingParametersFromPlugin = true;
+		for (int i = 0; i < paramCount; ++i)
 		{
-			std::snprintf(paramStr.data(), paramStr.size(), "param%d", i);
-			s_dumpValues = dump[paramStr.data()].split(":");
-
-			knobFModel[i] = new FloatModel( 0.0f, 0.0f, 1.0f, 0.01f, this, QString::number(i) );
-			knobFModel[i]->loadSettings(_this, paramStr.data());
-
-			if( !( knobFModel[ i ]->isAutomated() || knobFModel[ i ]->controllerConnection() ) )
+			FloatModel* model = knobFModel[i];
+			if (model == nullptr
+				|| model->isAutomatedOrControlled())
 			{
-				knobFModel[ i ]->setValue(LocaleHelper::toFloat(s_dumpValues.at(2)));
-				knobFModel[ i ]->setInitValue(LocaleHelper::toFloat(s_dumpValues.at(2)));
+				continue;
 			}
-
-			connect( knobFModel[i], &FloatModel::dataChanged, this,
-				[this, i]() { setParameter( knobFModel[i] ); }, Qt::DirectConnection);
+			const uint32_t id = parameterModels().parameter(i).id;
+			const float value = static_cast<float>(
+				m_vst2Host->parameterValue(id));
+			model->setValue(value);
+			model->setInitValue(value);
 		}
+		parameterModels().loadSettings(_this);
+		m_updatingParametersFromPlugin = false;
 	}
 	m_pluginMutex.unlock();
 }
@@ -259,15 +276,34 @@ void VestigeInstrument::loadSettings( const QDomElement & _this )
 
 
 
-void VestigeInstrument::setParameter( Model * action )
+int Vst2Instrument::indexOfModel(const Model* model) const
+{
+	if (knobFModel == nullptr || model == nullptr)
+	{
+		return -1;
+	}
+	for (int i = 0; i < paramCount; ++i)
+	{
+		if (knobFModel[i] == model)
+		{
+			return i;
+		}
+	}
+	return -1;
+}
+
+
+
+
+void Vst2Instrument::setParameter( Model * action )
 {
 	if (m_updatingParametersFromPlugin)
 	{
 		return;
 	}
 
-	const int knobUNID = action->displayName().toInt();
-	if (knobUNID < 0 || knobUNID >= paramCount || knobFModel == nullptr)
+	const int knobUNID = indexOfModel(action);
+	if (knobUNID < 0)
 	{
 		return;
 	}
@@ -278,9 +314,9 @@ void VestigeInstrument::setParameter( Model * action )
 
 
 
-void VestigeInstrument::sendParameter( int index, FloatModel * model )
+void Vst2Instrument::sendParameter( int index, FloatModel * model )
 {
-	if (m_plugin == nullptr || model == nullptr)
+	if (m_vst2Host == nullptr || !m_vst2Host->isLoaded() || model == nullptr)
 	{
 		return;
 	}
@@ -293,8 +329,8 @@ void VestigeInstrument::sendParameter( int index, FloatModel * model )
 	{
 		const f_cnt_t frameOffset = Engine::getSong() != nullptr
 			? Engine::getSong()->currentFrameOffsetInPeriod() : 0;
-		m_plugin->setParamEvents(index, {
-			{static_cast<int>(frameOffset), model->value()}});
+		m_vst2Host->setParameter(index, model->value(),
+			static_cast<int>(frameOffset));
 		return;
 	}
 
@@ -320,19 +356,19 @@ void VestigeInstrument::sendParameter( int index, FloatModel * model )
 				model->minValue(), model->maxValue());
 			if (!events.empty())
 			{
-				m_plugin->setParamEvents(index, events);
+				m_vst2Host->sendParameterEvents(index, events);
 				return;
 			}
 		}
 	}
 
-	m_plugin->setParam(index, model->value());
+	m_vst2Host->setParameter(index, model->value(), 0);
 }
 
 
 
 
-void VestigeInstrument::handleParameterAutomated( int index, float value )
+void Vst2Instrument::handleParameterAutomated( int index, float value )
 {
 	if (m_updatingParametersFromPlugin || knobFModel == nullptr
 		|| index < 0 || index >= paramCount)
@@ -348,13 +384,14 @@ void VestigeInstrument::handleParameterAutomated( int index, float value )
 
 	m_updatingParametersFromPlugin = true;
 	model->setValue(value, true);
+	m_vst2Host->noteParameterValue(static_cast<uint32_t>(index), value);
 	m_updatingParametersFromPlugin = false;
 }
 
 
 
 
-void VestigeInstrument::handleParameterGestureBegin( int index )
+void Vst2Instrument::handleParameterGestureBegin( int index )
 {
 	if (knobFModel == nullptr || index < 0 || index >= paramCount
 		|| m_parameterGestures.contains(index))
@@ -375,12 +412,12 @@ void VestigeInstrument::handleParameterGestureBegin( int index )
 
 
 
-void VestigeInstrument::handleParameterGestureEnd( int index )
+void Vst2Instrument::handleParameterGestureEnd( int index )
 {
 	m_parameterGestures.remove(index);
 }
 
-void VestigeInstrument::handleConfigChange(QString cls, QString attr, QString value)
+void Vst2Instrument::handleConfigChange(QString cls, QString attr, QString value)
 {
     Q_UNUSED(cls); Q_UNUSED(attr); Q_UNUSED(value);
     // Disabled for consistency with VST effects that don't implement this. (#3786)
@@ -390,7 +427,7 @@ void VestigeInstrument::handleConfigChange(QString cls, QString attr, QString va
     // }
 }
 
-void VestigeInstrument::reloadPlugin()
+void Vst2Instrument::reloadPlugin()
 {
 	closePlugin();
 	loadFile( m_pluginDLL );
@@ -399,7 +436,7 @@ void VestigeInstrument::reloadPlugin()
 
 
 
-void VestigeInstrument::saveSettings( QDomDocument & _doc, QDomElement & _this )
+void Vst2Instrument::saveSettings( QDomDocument & _doc, QDomElement & _this )
 {
 	_this.setAttribute( "plugin", PathUtil::toShortestRelative(m_pluginDLL) );
 	m_pluginMutex.lock();
@@ -407,8 +444,6 @@ void VestigeInstrument::saveSettings( QDomDocument & _doc, QDomElement & _this )
 	{
 		m_plugin->saveSettings( _doc, _this );
 		if (knobFModel != nullptr) {
-			const QMap<QString, QString> & dump = m_plugin->parameterDump();
-			paramCount = dump.size();
 			auto paramStr = std::array<char, 35>{};
 			for( int i = 0; i < paramCount; i++ )
 			{
@@ -448,7 +483,7 @@ void VestigeInstrument::saveSettings( QDomDocument & _doc, QDomElement & _this )
 
 
 
-QString VestigeInstrument::nodeName( void ) const
+QString Vst2Instrument::nodeName( void ) const
 {
 	return( vestige_plugin_descriptor.name );
 }
@@ -456,7 +491,7 @@ QString VestigeInstrument::nodeName( void ) const
 
 
 
-void VestigeInstrument::loadFile( const QString & _file )
+void Vst2Instrument::loadFile( const QString & _file )
 {
 	QString previousName;
 	{
@@ -498,52 +533,60 @@ void VestigeInstrument::loadFile( const QString & _file )
 	// initialization runs the Qt event loop, and event handlers such as
 	// the periodic latency timer take this mutex. Holding it here can
 	// deadlock the GUI thread while a slow plugin is starting.
-	auto* plugin = new VstInstrumentPlugin( m_pluginDLL );
-	if( !plugin->failed() )
+	m_vst2Host->setPluginFactory([](const QString& path) {
+		return std::make_unique<VstInstrumentPlugin>(path);
+	});
+	PluginLoadRequest request;
+	request.path = m_pluginDLL;
+	request.sampleRate = Engine::audioEngine()->outputSampleRate();
+	request.maxBlockSize = Engine::audioEngine()->framesPerPeriod();
+	QString loadError;
+	const bool loaded = m_vst2Host->load(request, &loadError);
+	VstPlugin* plugin = m_vst2Host->nativePlugin();
+	if( !loaded || plugin == nullptr )
 	{
-		connect(plugin, &VstPlugin::midiOutEvent, this,
-			[this](int /*deltaFrames*/, const QByteArray& data)
-			{
-				if (data.isEmpty()) { return; }
-				const auto status = static_cast<quint8>(data[0]);
-				const auto type = static_cast<MidiEventTypes>(status & 0xF0);
-				if (type == MidiSysEx) { return; }
-				const auto channel = static_cast<int8_t>(status & 0x0F);
-				const auto param1 = data.size() > 1
-					? static_cast<int16_t>(static_cast<quint8>(data[1])) : 0;
-				const auto param2 = data.size() > 2
-					? static_cast<int16_t>(static_cast<quint8>(data[2])) : 0;
-
-				std::lock_guard<std::mutex> lock(m_midiOutMutex);
-				if (m_midiOutQueue.size() < 4096)
-				{
-					m_midiOutQueue.emplace_back(type, channel, param1, param2,
-						nullptr, MidiEvent::Source::Internal);
-				}
-			}, Qt::DirectConnection);
-		connect(plugin, &VstPlugin::parameterAutomated, this,
-			&VestigeInstrument::handleParameterAutomated,
-			Qt::QueuedConnection);
-		connect(plugin, &VstPlugin::parameterGestureBegin, this,
-			&VestigeInstrument::handleParameterGestureBegin,
-			Qt::QueuedConnection);
-		connect(plugin, &VstPlugin::parameterGestureEnd, this,
-			&VestigeInstrument::handleParameterGestureEnd,
-			Qt::QueuedConnection);
+		closePlugin();
+		delete tf;
+		collectErrorForUI(loadError.isEmpty()
+			? VstPlugin::tr( "The VST plugin %1 could not be loaded." ).arg( m_pluginDLL )
+			: loadError);
+		m_pluginDLL = "";
+		return;
 	}
+
+	connect(plugin, &VstPlugin::midiOutEvent, this,
+		[this](int /*deltaFrames*/, const QByteArray& data)
+		{
+			if (data.isEmpty()) { return; }
+			const auto status = static_cast<quint8>(data[0]);
+			const auto type = static_cast<MidiEventTypes>(status & 0xF0);
+			if (type == MidiSysEx) { return; }
+			const auto channel = static_cast<int8_t>(status & 0x0F);
+			const auto param1 = data.size() > 1
+				? static_cast<int16_t>(static_cast<quint8>(data[1])) : 0;
+			const auto param2 = data.size() > 2
+				? static_cast<int16_t>(static_cast<quint8>(data[2])) : 0;
+
+			std::lock_guard<std::mutex> lock(m_midiOutMutex);
+			if (m_midiOutQueue.size() < 4096)
+			{
+				m_midiOutQueue.emplace_back(type, channel, param1, param2,
+					nullptr, MidiEvent::Source::Internal);
+			}
+		}, Qt::DirectConnection);
+	connect(plugin, &VstPlugin::parameterAutomated, this,
+		&Vst2Instrument::handleParameterAutomated,
+		Qt::QueuedConnection);
+	connect(plugin, &VstPlugin::parameterGestureBegin, this,
+		&Vst2Instrument::handleParameterGestureBegin,
+		Qt::QueuedConnection);
+	connect(plugin, &VstPlugin::parameterGestureEnd, this,
+		&Vst2Instrument::handleParameterGestureEnd,
+		Qt::QueuedConnection);
 
 	{
 		QMutexLocker lock( &m_pluginMutex );
 		m_plugin = plugin;
-	}
-
-	if( plugin->failed() )
-	{
-		closePlugin();
-		delete tf;
-		collectErrorForUI( VstPlugin::tr( "The VST plugin %1 could not be loaded." ).arg( m_pluginDLL ) );
-		m_pluginDLL = "";
-		return;
 	}
 
 	if ( !(instrumentTrack() != nullptr && instrumentTrack()->isPreviewMode()))
@@ -557,6 +600,7 @@ void VestigeInstrument::loadFile( const QString & _file )
 		instrumentTrack()->setName( plugin->name() );
 	}
 
+	setupParameterModels();
 	emit dataChanged();
 
 	delete tf;
@@ -565,23 +609,41 @@ void VestigeInstrument::loadFile( const QString & _file )
 
 
 
-void VestigeInstrument::play( SampleFrame* _buf )
+void Vst2Instrument::setupParameterModels()
+{
+	if (knobFModel != nullptr)
+	{
+		delete [] knobFModel;
+		knobFModel = nullptr;
+	}
+
+	initializeModels();
+	// VST2 keeps its own parameter curves and gestures; the generic queue
+	// must not send a second copy of every change.
+	parameterModels().setParameterChangeCallback(
+		[](uint32_t, double, int) {});
+
+	paramCount = parameterModels().count();
+	m_lastParameterPeriod.assign(paramCount, -1);
+	knobFModel = new FloatModel*[paramCount];
+	for (int i = 0; i < paramCount; ++i)
+	{
+		knobFModel[i] = parameterModels().model(i);
+		connect(knobFModel[i], &FloatModel::dataChanged, this,
+			[this, i]() { setParameter(knobFModel[i]); },
+			Qt::DirectConnection);
+	}
+}
+
+
+
+
+void Vst2Instrument::play( SampleFrame* _buf )
 {
 	if (!m_pluginMutex.tryLock(Engine::getSong()->isExporting() ? -1 : 0)) {return;}
 
-	if( m_plugin == nullptr )
-	{
-		m_pluginMutex.unlock();
-		return;
-	}
-
-	m_plugin->process( nullptr, _buf );
+	HostedInstrument::play(_buf);
 	drainMidiOutQueue();
-
-	if (auto* track = instrumentTrack())
-	{
-		track->audioBusHandle()->setSourceLatency(m_plugin->latency());
-	}
 
 	m_pluginMutex.unlock();
 }
@@ -589,7 +651,7 @@ void VestigeInstrument::play( SampleFrame* _buf )
 
 
 
-void VestigeInstrument::drainMidiOutQueue()
+void Vst2Instrument::drainMidiOutQueue()
 {
 	std::vector<MidiEvent> events;
 	{
@@ -609,7 +671,7 @@ void VestigeInstrument::drainMidiOutQueue()
 
 
 
-f_cnt_t VestigeInstrument::latency() const
+f_cnt_t Vst2Instrument::latency() const
 {
 	// This is polled from a GUI timer while the plugin may be starting up.
 	// Waiting for m_pluginMutex here can deadlock the GUI thread when plugin
@@ -618,7 +680,7 @@ f_cnt_t VestigeInstrument::latency() const
 	{
 		return 0;
 	}
-	const f_cnt_t value = m_plugin != nullptr ? m_plugin->latency() : 0;
+	const f_cnt_t value = HostedInstrument::latency();
 	m_pluginMutex.unlock();
 	return value;
 }
@@ -626,7 +688,7 @@ f_cnt_t VestigeInstrument::latency() const
 
 
 
-bool VestigeInstrument::handleMidiEvent( const MidiEvent& event, const TimePos& time, f_cnt_t offset )
+bool Vst2Instrument::handleMidiEvent( const MidiEvent& event, const TimePos& time, f_cnt_t offset )
 {
 	m_pluginMutex.lock();
 	if( m_plugin != nullptr )
@@ -641,20 +703,11 @@ bool VestigeInstrument::handleMidiEvent( const MidiEvent& event, const TimePos& 
 
 
 
-void VestigeInstrument::closePlugin( void )
+void Vst2Instrument::closePlugin( void )
 {
 	{
 		std::lock_guard<std::mutex> lock(m_midiOutMutex);
 		m_midiOutQueue.clear();
-	}
-
-	// disconnect all signals
-	if( knobFModel != nullptr )
-	{
-		for( int i = 0; i < paramCount; i++ )
-		{
-			delete knobFModel[ i ];
-		}
 	}
 
 	if( knobFModel != nullptr )
@@ -662,7 +715,9 @@ void VestigeInstrument::closePlugin( void )
 		delete [] knobFModel;
 		knobFModel = nullptr;
 	}
+	paramCount = 0;
 	m_lastParameterPeriod.clear();
+	m_parameterGestures.clear();
 
 	if( m_scrollArea != nullptr )
 	{
@@ -681,15 +736,22 @@ void VestigeInstrument::closePlugin( void )
 		p_subWindow = nullptr;
 	}
 
+	// The editor view (and its knobs) must be gone before the models it
+	// references are deleted.
+	parameterModels().clear();
+
 	m_pluginMutex.lock();
-	delete m_plugin;
 	m_plugin = nullptr;
+	if (m_vst2Host != nullptr)
+	{
+		m_vst2Host->unload();
+	}
 	m_pluginMutex.unlock();
 }
 
 
 
-gui::PluginView * VestigeInstrument::instantiateView( QWidget * _parent )
+gui::PluginView * Vst2Instrument::instantiateView( QWidget * _parent )
 {
 	return new gui::VestigeInstrumentView( this, _parent );
 }
@@ -1170,15 +1232,6 @@ ManageVestigeInstrumentView::ManageVestigeInstrumentView( Instrument * _instrume
 
 	m_vstKnobs.reserve(m_vi->paramCount);
 
-	bool hasKnobModel = true;
-	if (m_vi->knobFModel == nullptr) {
-		m_vi->knobFModel = new FloatModel *[ m_vi->paramCount ];
-		hasKnobModel = false;
-	}
-	if (!hasKnobModel) {
-		m_vi->m_lastParameterPeriod.assign(m_vi->paramCount, -1);
-	}
-
 	auto paramStr = std::array<char, 35>{};
 	QStringList s_dumpValues;
 
@@ -1192,17 +1245,11 @@ ManageVestigeInstrumentView::ManageVestigeInstrumentView( Instrument * _instrume
 		auto knob = new VstPluginKnob{m_vi->m_plugin, i, description, this};
 		m_vstKnobs.push_back(knob);
 
-		if( !hasKnobModel )
+		if (m_vi->knobFModel == nullptr || m_vi->knobFModel[i] == nullptr)
 		{
-			std::snprintf(paramStr.data(), paramStr.size(), "%d", i);
-			m_vi->knobFModel[i] = new FloatModel(LocaleHelper::toFloat(s_dumpValues.at(2)),
-				0.0f, 1.0f, 0.01f, castModel<VestigeInstrument>(), paramStr.data());
+			continue;
 		}
-
-		FloatModel * model = m_vi->knobFModel[i];
-		connect( model, &FloatModel::dataChanged, this,
-			[this, model]() { setParameter( model ); }, Qt::DirectConnection);
-		knob->setModel(model);
+		knob->setModel(m_vi->knobFModel[i]);
 	}
 	m_vi->m_plugin->loadParameterLabels();
 	m_vi->m_plugin->loadParameterDisplays();
@@ -1296,25 +1343,12 @@ void ManageVestigeInstrumentView::displayAutomatedOnly( void )
 
 ManageVestigeInstrumentView::~ManageVestigeInstrumentView()
 {
-	// Delete the knobs first: their ModelView destructor still looks at the
-	// model, and the models are owned by the instrument.
-	if( m_vi->knobFModel != nullptr )
+	// The knob models and the pointer array are owned by the instrument.
+	for (auto* knob : m_vstKnobs)
 	{
-		for( int i = 0; i < m_vi->paramCount; i++ )
-		{
-			delete m_vstKnobs[i];
-		}
-		for( int i = 0; i < m_vi->paramCount; i++ )
-		{
-			delete m_vi->knobFModel[ i ];
-		}
+		delete knob;
 	}
-
-	if( m_vi->knobFModel != nullptr )
-	{
-		delete [] m_vi->knobFModel;
-		m_vi->knobFModel = nullptr;
-	}
+	m_vstKnobs.clear();
 
 	if (m_vi->m_scrollArea != nullptr) {
 		delete m_vi->m_scrollArea;
@@ -1339,7 +1373,7 @@ void ManageVestigeInstrumentView::setParameter( Model * action )
 		return;
 	}
 
-	int knobUNID = action->displayName().toInt();
+	const int knobUNID = m_vi->indexOfModel(action);
 
 	if ( m_vi->m_plugin != nullptr && m_vi->knobFModel != nullptr
 		&& knobUNID >= 0 && knobUNID < m_vi->paramCount )

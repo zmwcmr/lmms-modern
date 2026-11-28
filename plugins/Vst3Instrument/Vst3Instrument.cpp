@@ -24,6 +24,8 @@
 
 #include "Vst3Instrument.h"
 
+#include "Vst3PluginHost.h"
+
 #include <algorithm>
 
 #include <QDomElement>
@@ -38,6 +40,7 @@
 #include "Vst3Host.h"
 #include "Vst3RemoteHostClient.h"
 #include "Vst3SubPluginFeatures.h"
+#include "Vst3EditorWindow.h"
 #include "Vst3InstrumentView.h"
 
 #include "embed.h"
@@ -66,7 +69,8 @@ Plugin::Descriptor PLUGIN_EXPORT vst3instrument_plugin_descriptor =
 
 Vst3Instrument::Vst3Instrument(InstrumentTrack* instrumentTrack,
 	const Plugin::Descriptor::SubPluginFeatures::Key* key) :
-	Instrument(instrumentTrack, &vst3instrument_plugin_descriptor, key,
+	HostedInstrument(instrumentTrack, &vst3instrument_plugin_descriptor, key,
+		std::make_unique<Vst3PluginHost>(),
 		Flag::IsSingleStreamed | Flag::IsMidiBased)
 {
 	if (key != nullptr)
@@ -140,10 +144,12 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 		if (!local->load(file, classId, sampleRate, blockSize, &error))
 		{
 			m_parameterModels.initialize(this, nullptr);
+			static_cast<Vst3PluginHost*>(HostedInstrument::host())->adopt(nullptr);
 			return false;
 		}
 		m_host = std::move(local);
 	}
+	static_cast<Vst3PluginHost*>(HostedInstrument::host())->adopt(m_host.get());
 	m_parameterModels.initialize(this, m_host.get());
 
 	setDisplayName(m_host->name());
@@ -154,9 +160,94 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 
 void Vst3Instrument::closePlugin()
 {
+	hideEditor();
 	m_parameterModels.setQueueCallback({});
+	static_cast<Vst3PluginHost*>(HostedInstrument::host())->adopt(nullptr);
 	m_host.reset();
 }
+
+void Vst3Instrument::requestShowEditor()
+{
+	showEditor(nullptr);
+}
+
+
+
+
+void Vst3Instrument::showEditor(QWidget* parent)
+{
+	if (!hasEditor())
+	{
+		return;
+	}
+	m_editorRequested = true;
+	if (!m_editorWindow.isNull())
+	{
+		m_editorWindow->raiseEditor();
+		m_editorWindow->activateEditor();
+		return;
+	}
+	m_editorWindow = Vst3EditorWindow::open(m_host.get(), parent,
+		displayName(), [this](uint32_t id, double value) {
+			setParameterValue(id, value);
+		});
+}
+
+
+
+
+void Vst3Instrument::hideEditor()
+{
+	m_editorRequested = false;
+	if (!m_editorWindow.isNull()) { m_editorWindow->close(); }
+}
+
+
+
+
+bool Vst3Instrument::isEditorVisible() const
+{
+	return m_editorRequested && !m_editorWindow.isNull();
+}
+
+
+
+
+bool Vst3Instrument::hasEditor() const
+{
+	return m_host != nullptr && m_host->hasEditor();
+}
+
+
+
+
+bool Vst3Instrument::reloadPlugin()
+{
+	if (m_host == nullptr || m_file.isEmpty() || m_classId.isEmpty())
+	{
+		return false;
+	}
+	const auto component = m_host->componentState();
+	const auto controller = m_host->controllerState();
+	const bool wasVisible = isEditorVisible();
+	const QString file = m_file;
+	const QString classId = m_classId;
+	closePlugin();
+	if (!openPlugin(file, classId))
+	{
+		return false;
+	}
+	if (!component.isEmpty() || !controller.isEmpty())
+	{
+		m_host->setState(component, controller);
+	}
+	m_parameterModels.refreshFromHost();
+	if (wasVisible) { showEditor(nullptr); }
+	return true;
+}
+
+
+
 
 void Vst3Instrument::play(SampleFrame* workingBuffer)
 {
@@ -180,37 +271,8 @@ void Vst3Instrument::play(SampleFrame* workingBuffer)
 		return;
 	}
 
-	if (m_host == nullptr)
-	{
-		m_mutex.unlock();
-		for (int frame = 0; frame < frames; ++frame)
-		{
-			workingBuffer[frame][0] = 0.0f;
-			workingBuffer[frame][1] = 0.0f;
-		}
-		return;
-	}
-
-	if (static_cast<int>(m_outputLeft.size()) < frames)
-	{
-		m_outputLeft.resize(frames);
-		m_outputRight.resize(frames);
-	}
-
 	m_parameterModels.queueChanges(frames);
-	const double tempo = Engine::getSong() != nullptr
-		? Engine::getSong()->getTempo() : 120.0;
-	const bool playing = Engine::getSong() != nullptr && Engine::getSong()->isPlaying();
-	m_host->setTempo(tempo);
-	m_host->setPlaying(playing);
-	m_host->process(nullptr, nullptr, m_outputLeft.data(),
-		m_outputRight.data(), frames);
-
-	for (int frame = 0; frame < frames; ++frame)
-	{
-		workingBuffer[frame][0] = m_outputLeft[frame];
-		workingBuffer[frame][1] = m_outputRight[frame];
-	}
+	HostedInstrument::play(workingBuffer);
 	m_mutex.unlock();
 }
 

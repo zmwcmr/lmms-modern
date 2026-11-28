@@ -81,6 +81,7 @@ MixerChannel::MixerChannel( int idx, Model * _parent ) :
 	m_peakLeft( 0.0f ),
 	m_peakRight( 0.0f ),
 	m_buffer(Engine::audioEngine()->framesPerPeriod()),
+	m_secondaryOutputBuffer(Engine::audioEngine()->framesPerPeriod()),
 	m_muteBeforeSolo( false ),
 	m_muteModel( false, _parent ),
 	m_soloModel( false, _parent ),
@@ -103,6 +104,67 @@ MixerChannel::~MixerChannel()
 }
 
 
+
+
+void MixerChannel::setSidechainSource(MixerChannel* source)
+{
+	if (m_sidechainSource == source)
+	{
+		return;
+	}
+	if (m_sidechainSource != nullptr)
+	{
+		auto& receivers = m_sidechainSource->m_sidechainReceivers;
+		receivers.erase(std::remove(receivers.begin(), receivers.end(), this),
+			receivers.end());
+	}
+	m_sidechainSource = source;
+	if (source != nullptr)
+	{
+		auto& receivers = source->m_sidechainReceivers;
+		if (std::find(receivers.begin(), receivers.end(), this) == receivers.end())
+		{
+			receivers.push_back(this);
+		}
+	}
+}
+
+
+
+
+
+void MixerChannel::setMultiOutputTarget(MixerChannel* target)
+{
+	if (m_multiOutputTarget == target)
+	{
+		return;
+	}
+	if (m_multiOutputTarget != nullptr)
+	{
+		auto& sources = m_multiOutputTarget->m_multiOutputSources;
+		sources.erase(std::remove(sources.begin(), sources.end(), this),
+			sources.end());
+		auto& receivers = m_multiOutputReceivers;
+		receivers.erase(std::remove(receivers.begin(), receivers.end(),
+			m_multiOutputTarget), receivers.end());
+	}
+	m_multiOutputTarget = target;
+	if (target != nullptr)
+	{
+		auto& sources = target->m_multiOutputSources;
+		if (std::find(sources.begin(), sources.end(), this) == sources.end())
+		{
+			sources.push_back(this);
+		}
+		auto& receivers = m_multiOutputReceivers;
+		if (std::find(receivers.begin(), receivers.end(), target) == receivers.end())
+		{
+			receivers.push_back(target);
+		}
+	}
+}
+
+
 inline void MixerChannel::processed()
 {
 	for( const MixerRoute * receiverRoute : m_sends )
@@ -112,12 +174,26 @@ inline void MixerChannel::processed()
 			receiverRoute->receiver()->incrementDeps();
 		}
 	}
+	for (MixerChannel* receiver : m_sidechainReceivers)
+	{
+		if (!receiver->m_muted)
+		{
+			receiver->incrementDeps();
+		}
+	}
+	for (MixerChannel* receiver : m_multiOutputReceivers)
+	{
+		if (!receiver->m_muted)
+		{
+			receiver->incrementDeps();
+		}
+	}
 }
 
 void MixerChannel::incrementDeps()
 {
 	const auto i = m_dependenciesMet++ + 1;
-	if( i >= m_receives.size() && ! m_queued )
+	if( i >= dependencyCount() && ! m_queued )
 	{
 		m_queued = true;
 		AudioEngineWorkerThread::addJob( this );
@@ -246,8 +322,32 @@ void MixerChannel::doProcessing()
 		}
 
 
+		m_secondaryOutputBuffer.silenceAllChannels();
+		if (!m_multiOutputSources.empty())
+		{
+			auto dst = m_buffer.groupBuffers(0);
+			for (MixerChannel* source : m_multiOutputSources)
+			{
+				auto src = source->m_secondaryOutputBuffer.groupBuffers(0);
+				const auto channels = std::min(dst.channels(), src.channels());
+				for (ch_cnt_t channel = 0; channel < channels; ++channel)
+				{
+					auto dstBuffer = dst.buffer(channel);
+					auto srcBuffer = src.buffer(channel);
+					for (f_cnt_t frame = 0; frame < fpp; ++frame)
+					{
+						dstBuffer[frame] += srcBuffer[frame];
+					}
+				}
+			}
+			m_buffer.updateAllSilenceFlags();
+		}
+
 		const float v = m_volumeModel.value();
 
+		m_fxChain.setSidechainBuffer(
+			m_sidechainSource != nullptr ? &m_sidechainSource->m_buffer : nullptr);
+		m_fxChain.setSecondaryOutputBuffer(&m_secondaryOutputBuffer);
 		m_stillRunning = m_fxChain.processAudioBuffer(m_buffer);
 
 		const auto peakSamples = SampleFrame{m_buffer.absPeakValue(0), m_buffer.absPeakValue(1)};
@@ -332,6 +432,108 @@ void Mixer::deactivateSolo()
 		m_mixerChannels[i]->m_muteModel.setValue( m_mixerChannels[i]->m_muteBeforeSolo );
 	}
 }
+
+bool Mixer::setChannelSidechain(int channel, int source)
+{
+	if (channel < 0 || static_cast<std::size_t>(channel) >= m_mixerChannels.size())
+	{
+		return false;
+	}
+	if (source < -1 || (source >= 0
+		&& static_cast<std::size_t>(source) >= m_mixerChannels.size()))
+	{
+		return false;
+	}
+	if (source == channel || source == 0)
+	{
+		// Self-routing and the master channel as a source are not useful.
+		return false;
+	}
+
+	MixerChannel* target = m_mixerChannels[channel];
+	MixerChannel* sourceChannel = source >= 0 ? m_mixerChannels[source] : nullptr;
+
+	// Reject cycles through the sidechain graph.
+	for (MixerChannel* current = sourceChannel; current != nullptr;
+		current = current->sidechainSource())
+	{
+		if (current == target)
+		{
+			return false;
+		}
+	}
+
+	Engine::audioEngine()->requestChangeInModel();
+	target->setSidechainSource(sourceChannel);
+	Engine::audioEngine()->doneChangeInModel();
+	return true;
+}
+
+
+
+
+int Mixer::channelSidechain(int channel) const
+{
+	if (channel < 0 || static_cast<std::size_t>(channel) >= m_mixerChannels.size())
+	{
+		return -1;
+	}
+	return m_mixerChannels[channel]->sidechainSourceIndex();
+}
+
+
+
+
+
+bool Mixer::setChannelMultiOutput(int channel, int target)
+{
+	if (channel <= 0 || static_cast<std::size_t>(channel) >= m_mixerChannels.size())
+	{
+		return false;
+	}
+	if (target < -1 || (target >= 0
+		&& static_cast<std::size_t>(target) >= m_mixerChannels.size()))
+	{
+		return false;
+	}
+	if (target == channel)
+	{
+		return false;
+	}
+
+	MixerChannel* source = m_mixerChannels[channel];
+	MixerChannel* targetChannel = target >= 0 ? m_mixerChannels[target] : nullptr;
+
+	// Reject cycles through the multi-output graph.
+	for (MixerChannel* current = targetChannel; current != nullptr;
+		current = current->multiOutputTarget())
+	{
+		if (current == source)
+		{
+			return false;
+		}
+	}
+
+	Engine::audioEngine()->requestChangeInModel();
+	source->setMultiOutputTarget(targetChannel);
+	Engine::audioEngine()->doneChangeInModel();
+	return true;
+}
+
+
+
+
+int Mixer::channelMultiOutput(int channel) const
+{
+	if (channel < 0 || static_cast<std::size_t>(channel) >= m_mixerChannels.size())
+	{
+		return -1;
+	}
+	return m_mixerChannels[channel]->multiOutputTargetIndex();
+}
+
+
+
 
 void Mixer::toggledSolo()
 {
@@ -418,6 +620,21 @@ void Mixer::deleteChannel( int index )
 	}
 
 	MixerChannel * ch = m_mixerChannels[index];
+
+	// Remove sidechain/multi-output edges that reference the deleted channel.
+	ch->setSidechainSource(nullptr);
+	ch->setMultiOutputTarget(nullptr);
+	for (MixerChannel* other : m_mixerChannels)
+	{
+		if (other != ch && other->sidechainSource() == ch)
+		{
+			other->setSidechainSource(nullptr);
+		}
+		if (other != ch && other->multiOutputTarget() == ch)
+		{
+			other->setMultiOutputTarget(nullptr);
+		}
+	}
 
 	// delete all of this channel's sends and receives
 	while (!ch->m_sends.empty())
@@ -573,7 +790,7 @@ MixerRoute * Mixer::createRoute( MixerChannel * from, MixerChannel * to, float a
 	to->m_receives.push_back(route);
 
 	// add us to mixer's list
-	Engine::mixer()->m_mixerRoutes.push_back(route);
+	m_mixerRoutes.push_back(route);
 	Engine::audioEngine()->doneChangeInModel();
 
 	return route;
@@ -615,7 +832,7 @@ void Mixer::deleteChannelSend( MixerRoute * route )
 	removeFromMixerRoute(route->receiver()->m_receives);
 
 	// remove us from mixer's list
-	removeFromMixerRoute(Engine::mixer()->m_mixerRoutes);
+	removeFromMixerRoute(m_mixerRoutes);
 
 	delete route;
 	Engine::audioEngine()->doneChangeInModel();
@@ -975,6 +1192,14 @@ void Mixer::saveSettings( QDomDocument & _doc, QDomElement & _this )
 		ch->m_soloModel.saveSettings( _doc, mixch, "soloed" );
 		mixch.setAttribute("num", static_cast<qulonglong>(i));
 		mixch.setAttribute( "name", ch->m_name );
+		if (ch->sidechainSource() != nullptr)
+		{
+			mixch.setAttribute("sidechain", ch->sidechainSource()->index());
+		}
+		if (ch->multiOutputTarget() != nullptr)
+		{
+			mixch.setAttribute("multioutput", ch->multiOutputTarget()->index());
+		}
 		if (const auto& color = ch->color()) { mixch.setAttribute("color", color->name()); }
 
 		// add the channel sends
@@ -1015,6 +1240,8 @@ void Mixer::allocateChannelsTo(int num)
 void Mixer::loadSettings( const QDomElement & _this )
 {
 	clear();
+	std::vector<std::pair<int, int>> sidechains;
+	std::vector<std::pair<int, int>> multiOutputs;
 	QDomNode node = _this.firstChild();
 
 	while( ! node.isNull() )
@@ -1052,6 +1279,17 @@ void Mixer::loadSettings( const QDomElement & _this )
 		m_mixerChannels[num]->m_fxChain.restoreState( mixch.firstChildElement(
 			m_mixerChannels[num]->m_fxChain.nodeName() ) );
 
+		if (mixch.hasAttribute("sidechain"))
+		{
+			sidechains.emplace_back(num,
+				mixch.attribute("sidechain").toInt());
+		}
+		if (mixch.hasAttribute("multioutput"))
+		{
+			multiOutputs.emplace_back(num,
+				mixch.attribute("multioutput").toInt());
+		}
+
 		// mixer sends
 		QDomNodeList chData = mixch.childNodes();
 		for (auto i = 0; i < chData.length(); ++i)
@@ -1078,6 +1316,34 @@ void Mixer::loadSettings( const QDomElement & _this )
 
 
 		node = node.nextSibling();
+	}
+
+	for (const auto& [channel, source] : sidechains)
+	{
+		if (source < 0)
+		{
+			continue;
+		}
+		allocateChannelsTo(source);
+		if (!setChannelSidechain(channel, source))
+		{
+			qWarning() << "Ignoring invalid sidechain route" << channel
+				<< "<-" << source;
+		}
+	}
+
+	for (const auto& [channel, target] : multiOutputs)
+	{
+		if (target < 0)
+		{
+			continue;
+		}
+		allocateChannelsTo(target);
+		if (!setChannelMultiOutput(channel, target))
+		{
+			qWarning() << "Ignoring invalid multi-output route" << channel
+				<< "->" << target;
+		}
 	}
 
 	emit dataChanged();

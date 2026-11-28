@@ -57,6 +57,7 @@ public:
 	float m_peakLeft;
 	float m_peakRight;
 	AudioBuffer m_buffer;
+	AudioBuffer m_secondaryOutputBuffer;
 	bool m_muteBeforeSolo;
 	BoolModel m_muteModel;
 	BoolModel m_soloModel;
@@ -75,8 +76,29 @@ public:
 	int index() const { return m_channelIndex; }
 	void setIndex(int index) { m_channelIndex = index; }
 
+	//! Optional sidechain input for this channel's effect chain.
+	void setSidechainSource(MixerChannel* source);
+	MixerChannel* sidechainSource() const { return m_sidechainSource; }
+	int sidechainSourceIndex() const
+	{
+		return m_sidechainSource != nullptr ? m_sidechainSource->index() : -1;
+	}
+
 	//! Sum of the effect-chain latencies on this channel, in samples
 	f_cnt_t latency() const { return m_fxChain.latency(); }
+
+	//! True when an effect in this channel can consume a sidechain bus.
+	bool hasSidechainInput() const { return m_fxChain.hasSidechainInput(); }
+	//! True when an effect in this channel can produce a second output bus.
+	bool hasMultiOutput() const { return m_fxChain.hasMultiOutput(); }
+
+	//! Route this channel's second stereo output into another channel.
+	void setMultiOutputTarget(MixerChannel* target);
+	MixerChannel* multiOutputTarget() const { return m_multiOutputTarget; }
+	int multiOutputTargetIndex() const
+	{
+		return m_multiOutputTarget != nullptr ? m_multiOutputTarget->index() : -1;
+	}
 
 	bool isMaster() { return m_channelIndex == 0; }
 
@@ -93,9 +115,20 @@ public:
 	void processed();
 
 private:
+	std::size_t dependencyCount() const
+	{
+		return m_receives.size() + (m_sidechainSource != nullptr ? 1 : 0)
+			+ m_multiOutputSources.size();
+	}
+
 	void doProcessing() override;
 	int m_channelIndex;
 	std::optional<QColor> m_color;
+	MixerChannel* m_sidechainSource = nullptr;
+	std::vector<MixerChannel*> m_sidechainReceivers;
+	MixerChannel* m_multiOutputTarget = nullptr;
+	std::vector<MixerChannel*> m_multiOutputSources;
+	std::vector<MixerChannel*> m_multiOutputReceivers;
 };
 
 class MixerRoute : public QObject
@@ -210,6 +243,14 @@ public:
 
 	// rename channels when moving etc. if they still have their original name
 	void validateChannelName( int index, int oldIndex );
+
+	//! Route one channel's output into another channel's effect sidechain.
+	//! @param source channel index, or -1 to clear
+	bool setChannelSidechain(int channel, int source);
+	int channelSidechain(int channel) const;
+	//! Route one channel's second stereo output into another channel.
+	bool setChannelMultiOutput(int channel, int target);
+	int channelMultiOutput(int channel) const;
 
 	// check if the index channel receives audio from any other channel
 	// or from any instrument or sample track

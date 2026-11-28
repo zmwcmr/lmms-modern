@@ -59,6 +59,12 @@ set(LMMS_SRCS
 	core/PlayHandle.cpp
 	core/Plugin.cpp
 	core/PluginIssue.cpp
+	core/HostedEffect.cpp
+	core/HostedInstrument.cpp
+	core/HostedPluginModels.cpp
+	core/PluginProcessSupervisor.cpp
+	core/PluginScanCache.cpp
+	core/PluginScanResult.cpp
 	core/PluginFactory.cpp
 	core/PresetPreviewPlayHandle.cpp
 	core/ProjectJournal.cpp
@@ -113,6 +119,7 @@ set(LMMS_SRCS
 	core/lv2/Lv2Ports.cpp
 	core/lv2/Lv2Proc.cpp
 	core/lv2/Lv2Manager.cpp
+	core/lv2/Lv2PluginHost.cpp
 	core/lv2/Lv2Options.cpp
 	core/lv2/Lv2SubPluginFeatures.cpp
 	core/lv2/Lv2UridCache.cpp

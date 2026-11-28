@@ -85,6 +85,9 @@ public:
 	QString bundlePath() const override { return m_bundlePath; }
 	QString classId() const override { return m_classId; }
 
+	std::vector<BusInfo> inputBuses() const override;
+	std::vector<BusInfo> outputBuses() const override;
+
 	const std::vector<Parameter>& parameters() const override
 	{
 		return m_parameters;
@@ -108,6 +111,8 @@ public:
 		float* leftOut,
 		float* rightOut,
 		int frames) override;
+	void processBuses(const std::vector<ProcessInputBus>& inputs,
+		const std::vector<ProcessOutputBus>& outputs, int frames) override;
 
 	int latencySamples() const override { return m_latency; }
 
@@ -134,6 +139,10 @@ public:
 	std::function<void()> hostRestarted;
 
 private:
+	bool transferBlock(int frames);
+	std::vector<BusInfo> m_inputBuses;
+	std::vector<BusInfo> m_outputBuses;
+
 	void sendMessage(const QJsonObject& message);
 	bool requestState();
 	void onWatchdog();
