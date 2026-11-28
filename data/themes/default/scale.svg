@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="3.2" y="16.2" width="4.4" height="4.4" rx="1" fill="currentColor"/><rect x="8.3" y="11.899999999999999" width="4.4" height="4.4" rx="1" fill="currentColor"/><rect x="13.399999999999999" y="7.6" width="4.4" height="4.4" rx="1" fill="currentColor"/><rect x="18.5" y="3.3000000000000007" width="4.4" height="4.4" rx="1" fill="currentColor"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g transform="translate(0 24) scale(.01 -.01)" fill="currentColor">
+<path d="M1500 1950 l0 -250 400 0 400 0 0 250 0 250 -400 0 -400 0 0 -250z m700 0 l0 -150 -300 0 -300 0 0 150 0 150 300 0 300 0 0 -150z" />
+<path d="M800 1250 l0 -250 400 0 400 0 0 250 0 250 -400 0 -400 0 0 -250z m700 0 l0 -150 -300 0 -300 0 0 150 0 150 300 0 300 0 0 -150z" />
+<path d="M100 550 l0 -250 400 0 400 0 0 250 0 250 -400 0 -400 0 0 -250z m700 0 l0 -150 -300 0 -300 0 0 150 0 150 300 0 300 0 0 -150z" />
+</g>
+</svg>

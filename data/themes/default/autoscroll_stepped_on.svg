@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3.2 10.7h10.4V5.6L21 12l-7.4 6.4v-5.1H3.2z" fill="currentColor"/><rect x="2.2" y="3.6" width="2" height="16.8" rx="1" fill="currentColor"/><rect x="19.8" y="3.6" width="2" height="16.8" rx="1" fill="currentColor"/><rect x="4.8" y="19.2" width="3.2" height="2.2" rx="1.1" fill="currentColor"/><rect x="9.2" y="19.2" width="3.2" height="2.2" rx="1.1" fill="currentColor"/><rect x="13.6" y="19.2" width="3.2" height="2.2" rx="1.1" fill="currentColor"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g transform="translate(0 24) scale(.01 -.01)" fill="currentColor">
+<path d="M0 1200 l0 -1200 60 0 60 0 0 1200 0 1200 -60 0 -60 0 0 -1200z" />
+<path d="M2280 1200 l0 -1200 60 0 60 0 0 1200 0 1200 -60 0 -60 0 0 -1200z" />
+<path d="M1338 1848 c-7 -14 -15 -91 -19 -193 -4 -93 -8 -171 -8 -172 -1 -2 -13 -10 -27 -20 -24 -15 -75 -17 -510 -22 -446 -6 -485 -7 -501 -24 -16 -16 -18 -39 -18 -217 0 -178 2 -201 18 -217 16 -17 54 -18 501 -23 551 -7 528 -3 540 -86 3 -26 6 -92 6 -148 1 -111 11 -171 33 -193 22 -22 54 -1 192 128 66 61 199 179 295 261 289 247 260 217 260 275 0 62 0 62 -156 191 -66 55 -185 158 -263 229 -79 70 -174 156 -212 191 -76 68 -110 78 -131 40z" />
+</g>
+</svg>

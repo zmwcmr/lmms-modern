@@ -1,1 +1,3 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6 3.5h7.5L17.5 7.5v13H6z M7.4 14h1.6v4.2h-1.6z M9.4 12h1.6v8.2h-1.6z M11.4 10.8h1.6v9.2h-1.6z M13.4 13h1.6v6.2h-1.6z M15.4 15.2h1.6v2.4h-1.6z" fill="currentColor" fill-rule="evenodd"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M5.5 2H13v5.5a2 2 0 0 0 2 2h5.5V20a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z M15 2.5l5 5h-5Z M6 13.5h1.5v3H6Z M8.5 11.5H10v7H8.5Z M11 10h1.5v10H11Z M13.5 12H15v6h-1.5Z M16 13.5h1.5v3H16Z" fill="currentColor" fill-rule="evenodd"/>
+</svg>

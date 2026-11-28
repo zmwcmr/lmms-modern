@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="11.8" y="4.4" width="2.2" height="13" rx="1.1" fill="currentColor"/><ellipse cx="9.4" cy="7" rx="3.5" ry="2.4" fill="currentColor"/><ellipse cx="9.4" cy="12" rx="3.5" ry="2.4" fill="currentColor"/><ellipse cx="9.4" cy="17" rx="3.5" ry="2.4" fill="currentColor"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g transform="translate(0 24) scale(.01 -.01)" fill="currentColor">
+<path d="M800 1950 l0 -250 400 0 400 0 0 250 0 250 -400 0 -400 0 0 -250z m700 0 l0 -150 -300 0 -300 0 0 150 0 150 300 0 300 0 0 -150z" />
+<path d="M800 1250 l0 -250 400 0 400 0 0 250 0 250 -400 0 -400 0 0 -250z m700 0 l0 -150 -300 0 -300 0 0 150 0 150 300 0 300 0 0 -150z" />
+<path d="M800 550 l0 -250 400 0 400 0 0 250 0 250 -400 0 -400 0 0 -250z m700 0 l0 -150 -300 0 -300 0 0 150 0 150 300 0 300 0 0 -150z" />
+</g>
+</svg>

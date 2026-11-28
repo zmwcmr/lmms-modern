@@ -250,7 +250,7 @@ SongEditor::SongEditor( Song * song ) :
 	getGUI()->mainWindow()->addSpacingToToolBar( 10 );
 
 	auto master_pitch_lbl = new QLabel(tb);
-	master_pitch_lbl->setPixmap(embed::getIconPixmap("master_pitch").transformed(QTransform().rotate(90)));
+	master_pitch_lbl->setPixmap(embed::getIconPixmap("master_pitch"));
 
 	m_masterPitchSlider = new AutomatableSlider( tb, tr( "Global transposition" ) );
 	m_masterPitchSlider->setModel( &m_song->m_masterPitchModel );

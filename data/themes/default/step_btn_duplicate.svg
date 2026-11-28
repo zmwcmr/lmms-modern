@@ -1,1 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="3" y="3" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="9" y="9" width="12" height="12" rx="2" fill="currentColor"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g transform="translate(0 24) scale(.01 -.01)" fill="currentColor">
+<path d="M480 1440 l0 -600 120 0 120 0 0 480 0 480 360 0 360 0 0 120 0 120 -480 0 -480 0 0 -600z" />
+<path d="M960 960 l0 -600 480 0 480 0 0 600 0 600 -480 0 -480 0 0 -600z" />
+</g>
+</svg>
