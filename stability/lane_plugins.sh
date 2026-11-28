@@ -18,7 +18,7 @@ while [ ! -f "$STOP" ]; do
   lane_log "probe $s rc=$rc"
   [ -f "$STOP" ] && break
 
-  for spec in "tiny 40 90" "medium 15 240"; do
+  for spec in "tiny 40 240" "medium 15 360"; do
     set -- $spec
     out="$LOG/plugins-$1-$s.log"
     timeout 3000 "$PY" tests/stress/run.py --build build-release --profile "$1" \
