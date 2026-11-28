@@ -447,7 +447,7 @@ def migration_items(path):
         if len(cells) != 5:
             continue
         group, name, _old, _new, _note = cells
-        match = re.fullmatch(r"`([a-z0-9_]+)`", name)
+        match = re.fullmatch(r"`([a-z0-9_-]+)`", name)
         if match:
             items.append((group, match.group(1)))
     return items
@@ -493,6 +493,11 @@ def compare(args):
         "音符": "Note values",
         "文本格式": "Text formatting",
         "自动滚动/循环": "Auto scroll & loop",
+        "状态/帮助": "State & help",
+        "文件/窗口": "Files & windows",
+        "播放/混音": "Playback & mixing",
+        "编辑器/缩放": "Editors & zoom",
+        "动作/工具": "Actions & tools",
     }
 
     size = args.size

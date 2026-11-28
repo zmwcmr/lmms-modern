@@ -4,7 +4,7 @@
 > 每次改动图标后，在表中追加或更新一行；只记文件名和一句备注，逐行不嵌图，统一用下面的对照图。
 > 规范见 [`ui-spec.md`](ui-spec.md)。
 >
-> 当前覆盖：124 个图标、8 个滚动条箭头、1 个删除（`note_eight`）。最后更新：2026-11-28。
+> 当前覆盖：156 个图标、8 个滚动条箭头、1 个删除（`note_eight`）。最后更新：2026-11-28。
 >
 > 重新生成图片：`buildtools/icon-audit.py compare`（读取本文件表格）。
 
@@ -155,3 +155,35 @@
 | `sbarrow_down_d` | `sbarrow_down_d.svg` | `sbarrow_down_d.svg` | 启用 0.6 / 禁用 0.35 白；仍为静态 QSS |
 | `sbarrow_left_d` | `sbarrow_left_d.svg` | `sbarrow_left_d.svg` | 启用 0.6 / 禁用 0.35 白；仍为静态 QSS |
 | `sbarrow_right_d` | `sbarrow_right_d.svg` | `sbarrow_right_d.svg` | 启用 0.6 / 禁用 0.35 白；仍为静态 QSS |
+| 状态/帮助 | `dont_know` | `dont_know.svg` | `dont_know.svg` | 虚线圆 + 问号 |
+| 状态/帮助 | `hint` | `hint.svg` | `hint.svg` | 灯泡 + 光线 |
+| 状态/帮助 | `ignore` | `ignore.svg` | `ignore.svg` | 圆 + 横杠 |
+| 状态/帮助 | `uhoh` | `uhoh.svg` | `uhoh.svg` | 三角 + 问号 |
+| 状态/帮助 | `whatsthis` | `whatsthis.svg` | `whatsthis.svg` | 指针 + 问号 |
+| 文件/窗口 | `unknown_file` | `unknown_file.svg` | `unknown_file.svg` | 页面 + 问号 |
+| 文件/窗口 | `unavailable_sound` | `unavailable_sound.svg` | `unavailable_sound.svg` | 扬声器 + X |
+| 文件/窗口 | `factory_files` | `factory_files.svg` | `factory_files.svg` | 页面 + 齿轮 |
+| 文件/窗口 | `folder_opened` | `folder_opened.svg` | `folder_opened.svg` | 打开的文件夹 |
+| 文件/窗口 | `fullscreen` | `fullscreen.svg` | `fullscreen.svg` | 四角框 |
+| 文件/窗口 | `project_new_from_template` | `project_new_from_template.svg` | `project_new_from_template.svg` | 页面 + 2×2 + 加号 |
+| 文件/窗口 | `project_notes` | `project_notes.svg` | `project_notes.svg` | 页面 + 四行 |
+| 文件/窗口 | `project_saveas` | `project_saveas.svg` | `project_saveas.svg` | 软盘 |
+| 文件/窗口 | `exit` | `exit.svg` | `exit.svg` | 门 + 右箭头 |
+| 播放/混音 | `keep_stop_position` | `keep_stop_position.svg` | `keep_stop_position.svg` | 播放头 + 停止块 |
+| 播放/混音 | `master_pitch` | `master_pitch.svg` | `master_pitch.svg` | 竖向推子 |
+| 播放/混音 | `max_length` | `max_length.svg` | `max_length.svg` | 横线 + 右端块 |
+| 播放/混音 | `min_length` | `min_length.svg` | `min_length.svg` | 横线 + 左端块 |
+| 播放/混音 | `microtuner` | `microtuner.svg` | `microtuner.svg` | 音叉 + 刻度 |
+| 播放/混音 | `piano` | `piano.svg` | `piano.svg` | 钢琴键 |
+| 编辑器/缩放 | `songeditor` | `songeditor.svg` | `songeditor.svg` | 时间线网格 |
+| 编辑器/缩放 | `song_editor_snap` | `song_editor_snap.svg` | `song_editor_snap.svg` | 磁铁 |
+| 编辑器/缩放 | `song_editor_zoom` | `song_editor_zoom.svg` | `song_editor_zoom.svg` | 放大镜 + 行 |
+| 编辑器/缩放 | `zoom_x` | `zoom_x.svg` | `zoom_x.svg` | 放大镜 + 横箭头 |
+| 编辑器/缩放 | `zoom_y` | `zoom_y.svg` | `zoom_y.svg` | 放大镜 + 竖箭头 |
+| 编辑器/缩放 | `analysis` | `analysis.svg` | `analysis.svg` | 窗口 + 波形 |
+| 动作/工具 | `apply` | `apply.svg` | `apply.svg` | 对勾 |
+| 动作/工具 | `apply-selected` | `apply-selected.svg` | `apply-selected.svg` | 虚线框 + 对勾 |
+| 动作/工具 | `colorize` | `colorize.svg` | `colorize.svg` | 调色板 |
+| 动作/工具 | `chord` | `chord.svg` | `chord.svg` | 三音和弦 |
+| 动作/工具 | `scale` | `scale.svg` | `scale.svg` | 上行台阶 |
+| 动作/工具 | `computer` | `computer.svg` | `computer.svg` | 显示器 |

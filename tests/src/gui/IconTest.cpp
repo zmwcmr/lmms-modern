@@ -116,6 +116,21 @@ private slots:
 			QStringLiteral("autoscroll_continuous_on"), QStringLiteral("autoscroll_stepped_on"),
 			QStringLiteral("back_to_start"), QStringLiteral("back_to_zero"),
 			QStringLiteral("loop_points_on"), QStringLiteral("loop_points_off"),
+			QStringLiteral("dont_know"), QStringLiteral("hint"), QStringLiteral("ignore"),
+			QStringLiteral("uhoh"), QStringLiteral("whatsthis"),
+			QStringLiteral("unknown_file"), QStringLiteral("unavailable_sound"),
+			QStringLiteral("factory_files"), QStringLiteral("folder_opened"),
+			QStringLiteral("fullscreen"), QStringLiteral("project_new_from_template"),
+			QStringLiteral("project_notes"), QStringLiteral("project_saveas"),
+			QStringLiteral("exit"), QStringLiteral("keep_stop_position"),
+			QStringLiteral("master_pitch"), QStringLiteral("max_length"),
+			QStringLiteral("min_length"), QStringLiteral("microtuner"),
+			QStringLiteral("piano"), QStringLiteral("songeditor"),
+			QStringLiteral("song_editor_snap"), QStringLiteral("song_editor_zoom"),
+			QStringLiteral("zoom_x"), QStringLiteral("zoom_y"),
+			QStringLiteral("analysis"), QStringLiteral("apply"),
+			QStringLiteral("apply-selected"), QStringLiteral("colorize"),
+			QStringLiteral("chord"), QStringLiteral("scale"), QStringLiteral("computer"),
 		};
 
 		for (const auto& name : names)
