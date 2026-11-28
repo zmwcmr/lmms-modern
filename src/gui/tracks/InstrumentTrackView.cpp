@@ -187,8 +187,16 @@ InstrumentTrackView::~InstrumentTrackView()
 	delete m_window;
 	m_window = nullptr;
 
-	delete model()->m_midiPort.m_readablePortsMenu;
-	delete model()->m_midiPort.m_writablePortsMenu;
+	// The track model may already be gone (for example when an undo of
+	// "add track" deletes it while this view still exists); model() is a
+	// QPointer, so it is null rather than dangling in that case.
+	if (auto* track = model())
+	{
+		delete track->m_midiPort.m_readablePortsMenu;
+		delete track->m_midiPort.m_writablePortsMenu;
+		track->m_midiPort.m_readablePortsMenu = nullptr;
+		track->m_midiPort.m_writablePortsMenu = nullptr;
+	}
 }
 
 
