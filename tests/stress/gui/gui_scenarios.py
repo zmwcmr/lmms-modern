@@ -95,6 +95,10 @@ def run_scenario(
     result = gui_checks.GuiResult(scenario=scenario)
     env = dict(os.environ)
     env["LMMS_STRESS_HOME"] = str(output.parent / "home")
+    # The stress binary lives in <build>/tests/stress; without this the
+    # plugin factory does not find the freshly built plugin modules when the
+    # isolated HOME has no scan cache yet.
+    env.setdefault("LMMS_PLUGIN_DIR", str(binary.parent.parent.parent / "plugins"))
     if display:
         env["DISPLAY"] = display
         env["QT_QPA_PLATFORM"] = "xcb"
