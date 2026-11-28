@@ -26,6 +26,7 @@
 
 #include <QDomElement>
 
+#include <climits>
 #include <set>
 #include <cassert>
 
@@ -110,7 +111,10 @@ static void fixInstrumentBaseNoteAndCollectIds(QDomElement & instrument, std::se
 	{
 		// TODO Base notes can have float values in the save file! This might need to be changed!
 		int const currentBaseNote = instrumentParent.attribute("basenote").toInt();
-		instrumentParent.setAttribute("basenote", currentBaseNote + 12);
+		// Clamp in 64 bits: hostile files can carry INT_MAX here.
+		const long long raised = static_cast<long long>(currentBaseNote) + 12;
+		instrumentParent.setAttribute("basenote", static_cast<int>(
+			std::clamp<long long>(raised, INT_MIN, INT_MAX)));
 	}
 	else
 	{
