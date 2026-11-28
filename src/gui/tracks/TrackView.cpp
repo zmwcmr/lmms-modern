@@ -42,6 +42,8 @@
 #include "Engine.h"
 #include "FadeButton.h"
 #include "FontHelper.h"
+#include "GuiApplication.h"
+#include "MainWindow.h"
 #include "StringPairDrag.h"
 #include "Track.h"
 #include "TrackGrip.h"
@@ -160,6 +162,14 @@ QMenu * TrackView::createMixerMenu(QString title, QString newMixerLabel)
 
 bool TrackView::close()
 {
+	// close() is invoked from Track::destroyedTrack(), i.e. while the model
+	// still exists but is about to be deleted. The widget itself may live a
+	// little longer; stop global periodic updates from reaching handlers
+	// that dereference the soon-to-be-dangling model.
+	if (getGUI() != nullptr && getGUI()->mainWindow() != nullptr)
+	{
+		disconnect(getGUI()->mainWindow(), nullptr, this, nullptr);
+	}
 	m_trackContainerView->removeTrackView( this );
 	return QWidget::close();
 }
