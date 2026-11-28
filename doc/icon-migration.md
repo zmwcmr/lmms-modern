@@ -20,7 +20,7 @@
 | 传输与常用 | `close` | `close.svg` | `close.svg` |  |
 | 传输与常用 | `edit_undo` | `edit_undo.svg` | `edit_undo.svg` |  |
 | 传输与常用 | `edit_redo` | `edit_redo.svg` | `edit_redo.svg` |  |
-| 传输与常用 | `project_save` | `project_save.svg` | `project_save.svg` | U 形托盘 + 箭头 |
+| 传输与常用 | `project_save` | `project_save.svg` | `project_save.svg` | 小圆角 U 形托盘 + 箭头 |
 | 传输与常用 | `project_open` | `project_open.svg` | `project_open.svg` | 同系列打开文件夹，前盖带文件孔 |
 | 文件与浏览 | `folder` | `folder.svg` | `folder.svg` | 左上标签、2px 圆角的单色剪影 |
 | 文件与浏览 | `project_file` | `project_file.svg` | `project_file.svg` | 统一纸张 + LMMS 标志 |
@@ -30,7 +30,7 @@
 | 文件与浏览 | `project_import` | `project_import.svg` | `project_import.svg` | 统一纸张 + 向内箭头 |
 | 文件与浏览 | `zoom` | `zoom.svg` | `zoom.svg` | 搜索/缩放 |
 | 文件与浏览 | `file` | `file.svg` | `file.svg` | 统一纸张轮廓与折角 |
-| 文件与浏览 | `midi_file` | `midi_file.svg` | `midi_file.svg` | 统一纸张 + 像素音符 |
+| 文件与浏览 | `midi_file` | `midi_file.svg` | `midi_file.svg` | 统一纸张 + 小圆角像素音符 |
 | 文件与浏览 | `preset_file` | `preset_file.svg` | `preset_file.svg` | 统一纸张 + 书签 |
 | 文件与浏览 | `soundfont_file` | `soundfont_file.svg` | `soundfont_file.svg` | 统一纸张 + SF 字样 |
 | 文件与浏览 | `vst_plugin_file` | `vst_plugin_file.svg` | `vst_plugin_file.svg` | 统一纸张 + 插头 |
@@ -51,13 +51,13 @@
 | 轨道与编辑器 | `edit_cut` | `edit_cut.svg` | `edit_cut.svg` | 剪刀 |
 | 轨道与编辑器 | `edit_copy` | `edit_copy.svg` | `edit_copy.svg` | 双页 |
 | 轨道与编辑器 | `edit_paste` | `edit_paste.svg` | `edit_paste.svg` | 剪贴板 |
-| 轨道与编辑器 | `quantize` | `quantize.svg` | `quantize.svg` | 斜放的马蹄形磁铁 |
-| 轨道与编辑器 | `progression_linear` | `progression_linear.svg` | `progression_linear.svg` | 沿用旧版轮廓，统一单色 SVG |
+| 轨道与编辑器 | `quantize` | `quantize.svg` | `quantize.svg` | 斜放的马蹄形磁铁，磁极小圆角 |
+| 轨道与编辑器 | `progression_linear` | `progression_linear.svg` | `progression_linear.svg` | 等比例保留旧版斜坡，轻圆角 |
 | 轨道添加 | `add_automation` | `add_automation.svg` | `add_automation.svg` | 沿用旧版轮廓，统一单色 SVG |
 | 轨道添加 | `add_folder` | `add_folder.svg` | `add_folder.svg` | 统一文件夹 + 加号孔 |
 | 轨道添加 | `add_pattern_track` | `add_pattern_track.svg` | `add_pattern_track.svg` | 大方块网格 + 加号 |
 | 轨道添加 | `add_sample_track` | `add_sample_track.svg` | `add_sample_track.svg` | 同源五段波形 + 加号 |
-| 音符 | `note` | `note.svg` | `note.svg` | 与 MIDI 文件统一的像素音符 |
+| 音符 | `note` | `note.svg` | `note.svg` | 轻圆角像素音符，与 MIDI 文件同款 |
 | 音符 | `note_whole` | `note_whole.svg` | `note_whole.svg` | 全音符 |
 | 音符 | `note_half` | `note_half.svg` | `note_half.svg` | 二分音符 |
 | 音符 | `note_quarter` | `note_quarter.svg` | `note_quarter.svg` | 四分音符 |
@@ -72,7 +72,7 @@
 | 音符 | `note_tripletsixteenth` | `note_tripletsixteenth.svg` | `note_tripletsixteenth.svg` | 十六分音符 + 数字 3 |
 | 音符 | `note_tripletthirtysecond` | `note_tripletthirtysecond.svg` | `note_tripletthirtysecond.svg` | 同款三符尾音符 + 数字 3 |
 | 编辑器工具 | `strum` | `arp_free.svg` | `strum.svg` | 从共用的 arp_free 拆分为扫弦图标；经典主题保留原图 |
-| 编辑器工具 | `edit_knife` | `edit_knife.svg` | `edit_knife.svg` | 独立手柄与尖刀刃 |
+| 编辑器工具 | `edit_knife` | `edit_knife.svg` | `edit_knife.svg` | 宽刀刃 + 带铆钉的窄柄 |
 | 编辑器工具 | `edit_merge` | `edit_merge.svg` | `edit_merge.svg` | 旧版重叠片段 |
 | 编辑器工具 | `edit_move` | `edit_move.svg` | `edit_move.svg` | 四向移动 |
 | 编辑器工具 | `edit_rename` | `edit_rename.svg` | `edit_rename.svg` | 旧版文本框 + 光标 |
@@ -86,14 +86,14 @@
 | 编辑器工具 | `cut_overlaps` | `cut_overlaps.svg` | `cut_overlaps.svg` | 旧版片段 + 裁切线 |
 | 文本格式 | `text_block` | `text_block.svg` | `text_block.svg` | 四行等宽 |
 | 文本格式 | `text_bold` | `text_bold.svg` | `text_bold.svg` | 统一字重的无衬线粗体 B |
-| 文本格式 | `text_italic` | `text_italic.svg` | `text_italic.svg` | 同一组字重的斜体 I |
-| 文本格式 | `text_under` | `text_under.svg` | `text_under.svg` | 统一字重的 U + 下划线 |
+| 文本格式 | `text_italic` | `text_italic.svg` | `text_italic.svg` | 统一字重的斜体 I，轻圆角 |
+| 文本格式 | `text_under` | `text_under.svg` | `text_under.svg` | 统一字重的 U + 圆角下划线 |
 | 文本格式 | `text_left` | `text_left.svg` | `text_left.svg` | 左对齐 |
 | 文本格式 | `text_center` | `text_center.svg` | `text_center.svg` | 居中 |
 | 文本格式 | `text_right` | `text_right.svg` | `text_right.svg` | 右对齐 |
-| Arp | `arp_up` | `arp_up.svg` | `arp_up.svg` | 向上的等腰三角形 |
-| Arp | `arp_down` | `arp_down.svg` | `arp_down.svg` | 等比例向下的等腰三角形 |
-| Arp | `arp_up_and_down` | `arp_up_and_down.svg` | `arp_up_and_down.svg` | 同角度的两个等腰三角形，中间留 4px |
+| Arp | `arp_up` | `arp_up.svg` | `arp_up.svg` | 轻圆角等腰直角三角形，向上 |
+| Arp | `arp_down` | `arp_down.svg` | `arp_down.svg` | 同款等腰直角三角形，向下 |
+| Arp | `arp_up_and_down` | `arp_up_and_down.svg` | `arp_up_and_down.svg` | 同款两个等腰直角三角形，间隔 4px |
 | Arp | `arp_free` | `arp_free.svg` | `arp_free.svg` | 旧版自由音符条 |
 | Arp | `arp_random` | `arp_random.svg` | `arp_random.svg` | 交叉箭头 |
 | Arp | `arp_sort` | `arp_sort.svg` | `arp_sort.svg` | 旧版递增音符条 |
@@ -103,10 +103,10 @@
 | 窗口/动作 | `restore` | `restore.svg` | `restore.svg` | 沿用旧版轮廓，统一单色 SVG |
 | 窗口/动作 | `maximize` | `maximize.svg` | `maximize.svg` | 恢复右上、左下的原三角排列 |
 | 窗口/动作 | `detach` | `detach.svg` | `detach.svg` | 旧版分离标记 |
-| 自动滚动/循环 | `autoscroll_on` | `autoscroll_on.svg` | `autoscroll_on.svg` | 向右箭头 |
-| 自动滚动/循环 | `autoscroll_off` | `autoscroll_off.svg` | `autoscroll_off.svg` | 箭头 + 斜线 |
-| 自动滚动/循环 | `autoscroll_continuous_on` | `autoscroll_continuous_on.svg` | `autoscroll_continuous_on.svg` | 旧版单边导轨 |
-| 自动滚动/循环 | `autoscroll_stepped_on` | `autoscroll_stepped_on.svg` | `autoscroll_stepped_on.svg` | 旧版双边导轨 |
+| 自动滚动/循环 | `autoscroll_on` | `autoscroll_on.svg` | `autoscroll_on.svg` | 统一向右箭头 |
+| 自动滚动/循环 | `autoscroll_off` | `autoscroll_off.svg` | `autoscroll_off.svg` | 统一向右箭头 + 斜线 |
+| 自动滚动/循环 | `autoscroll_continuous_on` | `autoscroll_continuous_on.svg` | `autoscroll_continuous_on.svg` | 统一向右箭头 + 中间导轨 |
+| 自动滚动/循环 | `autoscroll_stepped_on` | `autoscroll_stepped_on.svg` | `autoscroll_stepped_on.svg` | 统一向右箭头 + 两边导轨 |
 | 自动滚动/循环 | `back_to_start` | `back_to_start.svg` | `back_to_start.svg` | 双左三角 |
 | 自动滚动/循环 | `back_to_zero` | `back_to_zero.svg` | `back_to_zero.svg` | 竖线 + 双左三角 |
 | 自动滚动/循环 | `loop_points_on` | `loop_points_on.svg` | `loop_points_on.svg` | 旧版闭合感更强的回环箭头 |
@@ -172,12 +172,12 @@
 | 文件/窗口 | `exit` | `exit.svg` | `exit.svg` | 门框与外指箭头，用于退出 LMMS |
 | 播放/混音 | `keep_stop_position` | `keep_stop_position.svg` | `keep_stop_position.svg` | 播放头 + 停止块 |
 | 播放/混音 | `master_pitch` | `master_pitch.svg` | `master_pitch.svg` | 音符 + 双向箭头，表示全局半音移调 |
-| 播放/混音 | `max_length` | `max_length.svg` | `max_length.svg` | 沿用旧版轮廓，统一单色 SVG |
-| 播放/混音 | `min_length` | `min_length.svg` | `min_length.svg` | 沿用旧版轮廓，统一单色 SVG |
+| 播放/混音 | `max_length` | `max_length.svg` | `max_length.svg` | 圆角长度条，右端标记 |
+| 播放/混音 | `min_length` | `min_length.svg` | `min_length.svg` | 同款圆角长度条，左端标记 |
 | 播放/混音 | `microtuner` | `microtuner.svg` | `microtuner.svg` | 简化为长柄音叉 |
 | 播放/混音 | `piano` | `piano.svg` | `piano.svg` | 黑白键上端等宽 |
 | 编辑器/缩放 | `songeditor` | `songeditor.svg` | `songeditor.svg` | 恢复旧版三列布局，中列用镂空区别 |
-| 编辑器/缩放 | `song_editor_snap` | `song_editor_snap.svg` | `song_editor_snap.svg` | 与量化图标统一的磁铁 |
+| 编辑器/缩放 | `song_editor_snap` | `song_editor_snap.svg` | `song_editor_snap.svg` | 与量化共用的圆角磁铁 |
 | 编辑器/缩放 | `song_editor_zoom` | `song_editor_zoom.svg` | `song_editor_zoom.svg` | 放大镜 + 行 |
 | 编辑器/缩放 | `zoom_x` | `zoom_x.svg` | `zoom_x.svg` | 放大镜 + 横箭头 |
 | 编辑器/缩放 | `zoom_y` | `zoom_y.svg` | `zoom_y.svg` | 放大镜 + 竖箭头 |
@@ -189,9 +189,9 @@
 | 动作/工具 | `scale` | `scale.svg` | `scale.svg` | 沿用旧版轮廓，统一单色 SVG |
 | 动作/工具 | `computer` | `computer.svg` | `computer.svg` | 显示器 |
 | 自动化/幽灵音符 | `automation` | `automation.svg` | `automation.svg` | 沿用旧版轮廓，统一单色 SVG |
-| 自动化/幽灵音符 | `ghost_note` | `ghost_note.svg` | `ghost_note.svg` | 沿用旧版轮廓，统一单色 SVG |
-| 自动化/幽灵音符 | `automation_ghost_note` | `automation_ghost_note.svg` | `automation_ghost_note.svg` | 沿用旧版轮廓，统一单色 SVG |
-| 自动化/幽灵音符 | `clear_ghost_note` | `clear_ghost_note.svg` | `clear_ghost_note.svg` | 沿用旧版轮廓，统一单色 SVG |
+| 自动化/幽灵音符 | `ghost_note` | `ghost_note.svg` | `ghost_note.svg` | 旧版音符眼睛 + 轻圆角下沿 |
+| 自动化/幽灵音符 | `automation_ghost_note` | `automation_ghost_note.svg` | `automation_ghost_note.svg` | 同款幽灵 + 阶梯形自动化切口 |
+| 自动化/幽灵音符 | `clear_ghost_note` | `clear_ghost_note.svg` | `clear_ghost_note.svg` | 同款幽灵 + 双叉 |
 | 自动化工具 | `clear_notes_out_of_bounds` | `clear_notes_out_of_bounds.svg` | `clear_notes_out_of_bounds.svg` | 沿用旧版轮廓，统一单色 SVG |
 | 自动化工具 | `edit_draw_outvalue` | `edit_draw_outvalue.svg` | `edit_draw_outvalue.svg` | 沿用旧版轮廓，统一单色 SVG |
 | 自动化工具 | `progression_discrete` | `progression_discrete.svg` | `progression_discrete.svg` | 沿用旧版轮廓，统一单色 SVG |
@@ -201,15 +201,15 @@
 | 编辑器工具 | `fill` | `fill.svg` | `fill.svg` | 沿用旧版轮廓，统一单色 SVG |
 | 编辑器工具 | `glue` | `glue.svg` | `glue.svg` | 沿用旧版轮廓，统一单色 SVG |
 | 编辑器工具 | `tool` | `tool.svg` | `tool.svg` | 开口扳手 + 柄端圆孔 |
-| 小节/片段 | `insert_bar` | `insert_bar.svg` | `insert_bar.svg` | 沿用旧版轮廓，统一单色 SVG |
-| 小节/片段 | `remove_bar` | `remove_bar.svg` | `remove_bar.svg` | 沿用旧版轮廓，统一单色 SVG |
+| 小节/片段 | `insert_bar` | `insert_bar.svg` | `insert_bar.svg` | 小圆角双分栏 + 加号 |
+| 小节/片段 | `remove_bar` | `remove_bar.svg` | `remove_bar.svg` | 同款双分栏 + 减号 |
 | 小节/片段 | `clone_pattern_track_clip` | `clone_pattern_track_clip.svg` | `clone_pattern_track_clip.svg` | 沿用旧版轮廓，统一单色 SVG |
 | 小节/片段 | `midi_cc_rack` | `midi_cc_rack.svg` | `midi_cc_rack.svg` | 五针 MIDI 插座 |
 | 小节/片段 | `pattern_track_btn` | `pattern_track_btn.svg` | `pattern_track_btn.svg` | 沿用旧版轮廓，统一单色 SVG |
 | 步进/录音 | `step_btn_add` | `step_btn_add.svg` | `step_btn_add.svg` | 沿用旧版轮廓，统一单色 SVG |
 | 步进/录音 | `step_btn_remove` | `step_btn_remove.svg` | `step_btn_remove.svg` | 沿用旧版轮廓，统一单色 SVG |
 | 步进/录音 | `step_btn_duplicate` | `step_btn_duplicate.svg` | `step_btn_duplicate.svg` | 沿用旧版轮廓，统一单色 SVG |
-| 步进/录音 | `record_accompany` | `record_accompany.svg` | `record_accompany.svg` | 播放 + 录音圆 |
+| 步进/录音 | `record_accompany` | `record_accompany.svg` | `record_accompany.svg` | 红色录制圆环与圆点 + 小播放三角 |
 | 步进/录音 | `record_step_off` | `record_step_off.svg` | `record_step_off.svg` | 旧版 S 录音状态；单色 |
 | 步进/录音 | `record_step_on` | `record_step_on.svg` | `record_step_on.svg` | 旧版 S 录音状态；语义红 |
 | 波形按钮 | `sin_wave_active` | `sin_wave_active.svg` | `sin_wave_active.svg` | 正弦，2.5px 描边 + 选中短线 |
