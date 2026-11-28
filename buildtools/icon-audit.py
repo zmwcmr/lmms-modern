@@ -489,6 +489,10 @@ def compare(args):
         "编辑器工具": "Editor tools",
         "Arp": "Arp",
         "窗口/动作": "Window & actions",
+        "轨道添加": "Add track",
+        "音符": "Note values",
+        "文本格式": "Text formatting",
+        "自动滚动/循环": "Auto scroll & loop",
     }
 
     size = args.size

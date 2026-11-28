@@ -4,7 +4,7 @@
 > 每次改动图标后，在表中追加或更新一行；只记文件名和一句备注，逐行不嵌图，统一用下面的对照图。
 > 规范见 [`ui-spec.md`](ui-spec.md)。
 >
-> 当前覆盖：91 个图标、8 个滚动条箭头、1 个删除（`note_eight`）。最后更新：2026-11-28。
+> 当前覆盖：124 个图标、8 个滚动条箭头、1 个删除（`note_eight`）。最后更新：2026-11-28。
 >
 > 重新生成图片：`buildtools/icon-audit.py compare`（读取本文件表格）。
 
@@ -53,6 +53,24 @@
 | 轨道与编辑器 | `edit_paste` | `edit_paste.svg` | `edit_paste.svg` | 剪贴板 |
 | 轨道与编辑器 | `quantize` | `quantize.svg` | `quantize.svg` | 磁铁 |
 | 轨道与编辑器 | `progression_linear` | `progression_linear.svg` | `progression_linear.svg` | 直线 + 节点 |
+| 轨道添加 | `add_automation` | `add_automation.svg` | `add_automation.svg` | 曲线 + 加号 |
+| 轨道添加 | `add_folder` | `add_folder.svg` | `add_folder.svg` | 文件夹 + 加号 |
+| 轨道添加 | `add_pattern_track` | `add_pattern_track.svg` | `add_pattern_track.svg` | 2×2 块 + 加号 |
+| 轨道添加 | `add_sample_track` | `add_sample_track.svg` | `add_sample_track.svg` | 波形 + 加号 |
+| 音符 | `note` | `note.svg` | `note.svg` | 双音符 |
+| 音符 | `note_whole` | `note_whole.svg` | `note_whole.svg` | 全音符 |
+| 音符 | `note_half` | `note_half.svg` | `note_half.svg` | 二分音符 |
+| 音符 | `note_quarter` | `note_quarter.svg` | `note_quarter.svg` | 四分音符 |
+| 音符 | `note_eighth` | `note_eighth.svg` | `note_eighth.svg` | 八分音符 |
+| 音符 | `note_sixteenth` | `note_sixteenth.svg` | `note_sixteenth.svg` | 十六分音符 |
+| 音符 | `note_thirtysecond` | `note_thirtysecond.svg` | `note_thirtysecond.svg` | 三十二分音符 |
+| 音符 | `note_double_whole` | `note_double_whole.svg` | `note_double_whole.svg` | 双全音符 |
+| 音符 | `note_none` | `note_none.svg` | `note_none.svg` | 无音符 |
+| 音符 | `note_triplethalf` | `note_triplethalf.svg` | `note_triplethalf.svg` | 二分 + 三点 |
+| 音符 | `note_tripletquarter` | `note_tripletquarter.svg` | `note_tripletquarter.svg` | 四分 + 三点 |
+| 音符 | `note_tripleteighth` | `note_tripleteighth.svg` | `note_tripleteighth.svg` | 八分 + 三点 |
+| 音符 | `note_tripletsixteenth` | `note_tripletsixteenth.svg` | `note_tripletsixteenth.svg` | 十六分 + 三点 |
+| 音符 | `note_tripletthirtysecond` | `note_tripletthirtysecond.svg` | `note_tripletthirtysecond.svg` | 三十二分 + 三点 |
 | 编辑器工具 | `edit_knife` | `edit_knife.svg` | `edit_knife.svg` | 刀片 |
 | 编辑器工具 | `edit_merge` | `edit_merge.svg` | `edit_merge.svg` | 两条线合并 |
 | 编辑器工具 | `edit_move` | `edit_move.svg` | `edit_move.svg` | 四向移动 |
@@ -65,6 +83,13 @@
 | 编辑器工具 | `gridmode` | `gridmode.svg` | `gridmode.svg` | 3×3 网格 |
 | 编辑器工具 | `proportional_snap` | `proportional_snap.svg` | `proportional_snap.svg` | 链环 |
 | 编辑器工具 | `cut_overlaps` | `cut_overlaps.svg` | `cut_overlaps.svg` | 切开的条 |
+| 文本格式 | `text_block` | `text_block.svg` | `text_block.svg` | 四行等宽 |
+| 文本格式 | `text_bold` | `text_bold.svg` | `text_bold.svg` | 几何 B |
+| 文本格式 | `text_italic` | `text_italic.svg` | `text_italic.svg` | 斜体 I |
+| 文本格式 | `text_under` | `text_under.svg` | `text_under.svg` | U + 下划线 |
+| 文本格式 | `text_left` | `text_left.svg` | `text_left.svg` | 左对齐 |
+| 文本格式 | `text_center` | `text_center.svg` | `text_center.svg` | 居中 |
+| 文本格式 | `text_right` | `text_right.svg` | `text_right.svg` | 右对齐 |
 | Arp | `arp_up` | `arp_up.svg` | `arp_up.svg` | 上行节点 |
 | Arp | `arp_down` | `arp_down.svg` | `arp_down.svg` | 下行节点 |
 | Arp | `arp_up_and_down` | `arp_up_and_down.svg` | `arp_up_and_down.svg` | V 形节点 |
@@ -77,6 +102,14 @@
 | 窗口/动作 | `restore` | `restore.svg` | `restore.svg` | 双窗口 |
 | 窗口/动作 | `maximize` | `maximize.svg` | `maximize.svg` | 方框 + 箭头 |
 | 窗口/动作 | `detach` | `detach.svg` | `detach.svg` | 窗口 + 外箭头 |
+| 自动滚动/循环 | `autoscroll_on` | `autoscroll_on.svg` | `autoscroll_on.svg` | 向右箭头 |
+| 自动滚动/循环 | `autoscroll_off` | `autoscroll_off.svg` | `autoscroll_off.svg` | 箭头 + 斜线 |
+| 自动滚动/循环 | `autoscroll_continuous_on` | `autoscroll_continuous_on.svg` | `autoscroll_continuous_on.svg` | 箭头 + 两侧导轨 |
+| 自动滚动/循环 | `autoscroll_stepped_on` | `autoscroll_stepped_on.svg` | `autoscroll_stepped_on.svg` | 箭头 + 导轨/步进 |
+| 自动滚动/循环 | `back_to_start` | `back_to_start.svg` | `back_to_start.svg` | 双左三角 |
+| 自动滚动/循环 | `back_to_zero` | `back_to_zero.svg` | `back_to_zero.svg` | 竖线 + 双左三角 |
+| 自动滚动/循环 | `loop_points_on` | `loop_points_on.svg` | `loop_points_on.svg` | 循环箭头 |
+| 自动滚动/循环 | `loop_points_off` | `loop_points_off.svg` | `loop_points_off.svg` | 循环 + 斜线 |
 | 侧栏与状态 | `star` | `star.svg` | `star.svg` | 收藏 |
 | 侧栏与状态 | `home` | `home.svg` | `home.svg` | 房子 |
 | 侧栏与状态 | `plugins` | `plugins.svg` | `plugins.svg` | 插头 |

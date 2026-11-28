@@ -100,6 +100,22 @@ private slots:
 			QStringLiteral("arp_free"), QStringLiteral("arp_random"), QStringLiteral("arp_sort"),
 			QStringLiteral("arp_sync"), QStringLiteral("cancel"), QStringLiteral("discard"),
 			QStringLiteral("restore"), QStringLiteral("maximize"), QStringLiteral("detach"),
+			QStringLiteral("add_automation"), QStringLiteral("add_folder"),
+			QStringLiteral("add_pattern_track"), QStringLiteral("add_sample_track"),
+			QStringLiteral("note"), QStringLiteral("note_whole"), QStringLiteral("note_half"),
+			QStringLiteral("note_quarter"), QStringLiteral("note_eighth"),
+			QStringLiteral("note_sixteenth"), QStringLiteral("note_thirtysecond"),
+			QStringLiteral("note_double_whole"), QStringLiteral("note_none"),
+			QStringLiteral("note_triplethalf"), QStringLiteral("note_tripletquarter"),
+			QStringLiteral("note_tripleteighth"), QStringLiteral("note_tripletsixteenth"),
+			QStringLiteral("note_tripletthirtysecond"), QStringLiteral("text_block"),
+			QStringLiteral("text_bold"), QStringLiteral("text_italic"),
+			QStringLiteral("text_under"), QStringLiteral("text_left"),
+			QStringLiteral("text_center"), QStringLiteral("text_right"),
+			QStringLiteral("autoscroll_on"), QStringLiteral("autoscroll_off"),
+			QStringLiteral("autoscroll_continuous_on"), QStringLiteral("autoscroll_stepped_on"),
+			QStringLiteral("back_to_start"), QStringLiteral("back_to_zero"),
+			QStringLiteral("loop_points_on"), QStringLiteral("loop_points_off"),
 		};
 
 		for (const auto& name : names)
