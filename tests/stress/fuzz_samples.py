@@ -165,7 +165,7 @@ def main(argv: list[str]) -> int:
         metrics.flush()
         if status == "pass":
             try:
-                wav.unlink()
+                wav_path.unlink()
             except OSError:
                 pass
         if status != "pass":
