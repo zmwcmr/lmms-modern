@@ -579,12 +579,18 @@ void Lb302Synth::play(SampleFrame* working_buffer)
 	for (auto i = readIdx; i < writeCommitted; ++i)
 	{
 		const auto& nph = m_notes[i & s_notesBufMask];
+		// The queue can still hold notes that were released while this
+		// instrument was not processing (e.g. muted), and whose handle has
+		// since been reused by another track. Never touch those: setting
+		// m_pluginData on a foreign note corrupts the other instrument.
+		if (nph == nullptr || nph->instrumentTrack()->instrument() != this) { continue; }
 		if (nph->totalFramesPlayed() == 0) { continue; }
 		processNote(nph);
 	}
 	for (auto i = readIdx; i < writeCommitted; ++i)
 	{
 		const auto& nph = m_notes[i & s_notesBufMask];
+		if (nph == nullptr || nph->instrumentTrack()->instrument() != this) { continue; }
 		if (nph->totalFramesPlayed() != 0) { continue; }
 		processNote(nph);
 	}
@@ -598,6 +604,20 @@ void Lb302Synth::play(SampleFrame* working_buffer)
 void Lb302Synth::deleteNotePluginData(NotePlayHandle* nph)
 {
 	if (m_playingNote == nph) { m_playingNote = nullptr; }
+
+	// Drop the note from the pending queue as well. Entries are only
+	// written at indices >= writeCommitted, so scanning the committed
+	// range does not race with playNote().
+	const auto readIdx = m_notesReadSeq.load(std::memory_order_relaxed);
+	const auto writeCommitted = m_notesWriteCommitted.load(std::memory_order_acquire);
+	for (auto i = readIdx; i < writeCommitted; ++i)
+	{
+		auto& slot = m_notes[i & s_notesBufMask];
+		if (slot == nph)
+		{
+			slot = nullptr;
+		}
+	}
 }
 
 

@@ -325,6 +325,12 @@ AutomatedValueMap TrackContainer::automatedValuesFromTracks(const TrackList &tra
 			if (!p->isInPattern()) {
 				relTime = std::min(static_cast<int>(relTime), p->length() - p->startTimeOffset());
 			}
+			// Corrupt projects can put the clip start behind the play
+			// position; never query automation with a negative time.
+			if (relTime.getTicks() < 0)
+			{
+				relTime = TimePos(0);
+			}
 			float value = p->valueAt(relTime);
 
 			for (AutomatableModel* model : p->objects())
@@ -339,7 +345,22 @@ AutomatedValueMap TrackContainer::automatedValuesFromTracks(const TrackList &tra
 
 			TimePos patTime = time - clip->startPosition();
 			patTime = std::min(patTime, clip->length());
-			patTime = patTime % (patStore->lengthOfPattern(patIndex) * TimePos::ticksPerBar());
+			const bar_t patternBars = patStore->lengthOfPattern(patIndex);
+			const TimePos patternPeriod = patternBars * TimePos::ticksPerBar();
+			if (patternPeriod > TimePos(0))
+			{
+				patTime = patTime % patternPeriod;
+				// C++ keeps the sign of the dividend; normalise to the
+				// pattern so negative positions stay in range.
+				if (patTime.getTicks() < 0)
+				{
+					patTime += patternPeriod;
+				}
+			}
+			else
+			{
+				patTime = TimePos(0);
+			}
 
 			auto patValues = patStore->automatedValuesAt(patTime, patIndex);
 			for (auto it=patValues.begin(); it != patValues.end(); it++)

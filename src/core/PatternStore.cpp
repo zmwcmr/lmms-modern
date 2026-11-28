@@ -219,8 +219,16 @@ void PatternStore::createClipsForPattern(int pattern)
 
 AutomatedValueMap PatternStore::automatedValuesAt(TimePos time, int clipNum) const
 {
-	Q_ASSERT(clipNum >= 0);
-	Q_ASSERT(time.getTicks() >= 0);
+	if (clipNum < 0)
+	{
+		return {};
+	}
+	// Malformed projects can produce negative positions; do not assert
+	// on them in debug builds.
+	if (time.getTicks() < 0)
+	{
+		time = TimePos(0);
+	}
 
 	auto lengthBars = lengthOfPattern(clipNum);
 	auto lengthTicks = lengthBars * TimePos::ticksPerBar();

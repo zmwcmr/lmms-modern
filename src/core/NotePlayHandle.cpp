@@ -678,8 +678,17 @@ void NotePlayHandleManager::release( NotePlayHandle * nph )
 
 void NotePlayHandleManager::extend( int c )
 {
+	// The old free-list entries stay valid; copy them into the grown array
+	// before replacing it. Leaving the lower indices uninitialised made
+	// acquire() hand out garbage pointers once a busy project needed more
+	// than the initial cache (crash in arbitrary plugin code later).
+	const int oldCount = s_availableIndex + 1;
 	s_size += c;
 	auto tmp = new NotePlayHandle*[s_size];
+	for( int i = 0; i < oldCount; ++i )
+	{
+		tmp[i] = s_available[i];
+	}
 	delete[] s_available;
 	s_available = tmp;
 
