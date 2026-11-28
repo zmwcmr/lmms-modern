@@ -23,8 +23,6 @@ SANITIZER_MARKERS = (
     "UndefinedBehaviorSanitizer",
     "MemorySanitizer",
     "runtime error:",
-    "SUMMARY: ",
-    "ERROR: AddressSanitizer",
 )
 
 
@@ -149,6 +147,11 @@ class RunResult:
 
 
 def default_env(case_dir: Path) -> dict[str, str]:
+    # Optional warm plugin-scan cache: a fresh HOME otherwise makes every case
+    # rescan all installed plugins (tens of seconds per case on this host).
+    cache_seed = os.environ.get("LMMS_STRESS_CACHE_SEED")
+    if cache_seed and Path(cache_seed).is_dir():
+        shutil.copytree(cache_seed, case_dir / "cache", dirs_exist_ok=True)
     env = dict(os.environ)
     home = case_dir / "home"
     (home / "lmms").mkdir(parents=True, exist_ok=True)

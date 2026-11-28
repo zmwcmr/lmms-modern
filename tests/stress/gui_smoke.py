@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import signal
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -34,6 +35,9 @@ CONFIG = """<?xml version="1.0"?>
 def make_env(case_dir: Path) -> dict[str, str]:
     home = case_dir / "home"
     (home / "Documents" / "lmms").mkdir(parents=True, exist_ok=True)
+    cache_seed = os.environ.get("LMMS_STRESS_CACHE_SEED")
+    if cache_seed and Path(cache_seed).is_dir():
+        shutil.copytree(cache_seed, case_dir / "cache", dirs_exist_ok=True)
     env = dict(os.environ)
     env.update(
         {
