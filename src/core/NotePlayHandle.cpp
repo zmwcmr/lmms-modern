@@ -656,6 +656,9 @@ NotePlayHandle * NotePlayHandleManager::acquire( InstrumentTrack* instrumentTrac
 {
 	// TODO: use some lockless data structures
 	s_mutex.lockForWrite();
+	// Embedders (tests, helpers) call Engine::init() without going through
+	// main(), which is the only place that populates the cache.
+	if (s_available == nullptr) { init(); }
 	if (s_availableIndex < 0) { extend(NPH_CACHE_INCREMENT); }
 	NotePlayHandle * nph = s_available[s_availableIndex--];
 	s_mutex.unlock();
@@ -668,7 +671,9 @@ NotePlayHandle * NotePlayHandleManager::acquire( InstrumentTrack* instrumentTrac
 void NotePlayHandleManager::release( NotePlayHandle * nph )
 {
 	nph->NotePlayHandle::~NotePlayHandle();
-	s_mutex.lockForRead();
+	// Release publishes a slot back, so it needs the write lock: a read
+	// lock lets a concurrent acquire() see a half-updated index.
+	s_mutex.lockForWrite();
 	s_available[++s_availableIndex] = nph;
 	s_mutex.unlock();
 }
