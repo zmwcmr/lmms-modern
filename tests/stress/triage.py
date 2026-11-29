@@ -25,6 +25,11 @@ from pathlib import Path
 
 STRESS_ROOT = Path(__file__).resolve().parent
 
+EXTREME_VALUE_RE = re.compile(
+    rb'(?:len|pos|length|bpm|tempo|steps|volume|vol|pan|mastervol|masterpitch|'
+    rb'offset|start|end|frames)="[-+]?(?:\\d{10,}|inf|nan|Infinity)"',
+    re.I,
+)
 FRAME_RE = re.compile(r"^(?P<lib>.*?)\(\+0x(?P<off>[0-9a-fA-F]+)\)\s*\[(?P<addr>0x[0-9a-fA-F]+)\]$")
 SYMBOL_RE = re.compile(
     r"^(?P<lib>[^()]+)\((?P<sym>_Z[^+]+)\+0x(?P<off>[0-9a-fA-F]+)\)"
@@ -98,13 +103,19 @@ def signature_for(case_dir: Path, binary: Path) -> tuple[str, str]:
         path = case_dir / name
         if path.exists():
             logs.append(path.read_text(encoding="utf-8", errors="replace"))
-    meta = case_dir / "meta.json"
-    if meta.exists():
+    meta_data: dict = {}
+    for name in ("meta.json", "result.json"):
+        meta = case_dir / name
+        if not meta.exists():
+            continue
         try:
             data = json.loads(meta.read_text(encoding="utf-8"))
-            logs.append(str(data.get("stderr_tail", "")))
         except (OSError, json.JSONDecodeError):
-            pass
+            continue
+        if isinstance(data, dict):
+            meta_data.update(data)
+            logs.append(str(data.get("stderr_tail", "")))
+            logs.append(str(data.get("stdout_tail", "")))
     text = "\n".join(logs)
     frames = frames_from(text, binary)
     if frames:
@@ -112,13 +123,34 @@ def signature_for(case_dir: Path, binary: Path) -> tuple[str, str]:
         return "backtrace", key
 
     for line in text.splitlines():
-        if "SUMMARY: " in line:
+        if line.startswith("harness error:"):
+            return "harness", line.strip()
+    for line in text.splitlines():
+        # Only sanitizer summaries; the LV2 scanner also prints
+        # "SUMMARY: 267 of 281 loaded", which is not a finding.
+        if "SUMMARY: " in line and "Sanitizer" in line:
             return "sanitizer", line.split("SUMMARY:", 1)[1].strip()
         if "ERROR: AddressSanitizer" in line or "ERROR: LeakSanitizer" in line:
             return "sanitizer", line.strip()
-    for line in text.splitlines():
-        if line.startswith("harness error:"):
-            return "harness", line.strip()
+        if "runtime error:" in line:
+            return "sanitizer", line.strip()
+    # Legacy numeric-fuzz evidence predates the slow-extreme classifier: an
+    # absurd time attribute explains a timeout without any crash frames.
+    project = case_dir / "case.mmp"
+    if project.exists():
+        try:
+            data = project.read_bytes()
+        except OSError:
+            data = b""
+        if EXTREME_VALUE_RE.search(data):
+            return "known-slow", "extreme numeric attributes (days-long render)"
+    # Old evidence sometimes has only the case status (no stderr kept).
+    status = str(meta_data.get("status", ""))
+    problems = meta_data.get("problems") or meta_data.get("sanitizer_hits") or []
+    if status in ("crash", "timeout", "fail", "sanitizer") and problems:
+        return status, "; ".join(str(p) for p in problems)[:120]
+    if status in ("crash", "timeout", "fail", "sanitizer"):
+        return status, f"{status} without backtrace"
     return "unknown", "no recognizable signature"
 
 

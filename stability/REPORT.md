@@ -425,6 +425,15 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
 - `render`/`soak` lane 增加周期内心跳：长 soak chunk 不再让状态看起来像
   卡死（脚本在下一次 lane 重启时生效）。
 
+### 28. 失败聚类降噪（本轮）
+
+- triage 之前把 LV2 扫描的 `SUMMARY: 267 of 281 loaded` 误当作 sanitizer
+  摘要；现在只认带 `Sanitizer` 的摘要与 `runtime error:`。
+- 历史数值 fuzz 证据若含极端时间属性，归类为 `known-slow`；只有状态没有
+  栈的旧证据按 `timeout`/`crash` 与 problems 聚类。
+- 结果：`FAILURE-SUMMARY.md` 从 “92x unknown” 变为明确的
+  `50x known-slow` / `38x timeout 30s` / 若干 crash/sanitizer 簇，未知仅 1 例。
+
 ## 已知限制 / 未修复
 
 - **损坏工程的超长 clip 导致渲染近似无限**：`len="2147483647"` 使歌曲
