@@ -283,9 +283,11 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
 - **offscreen GUI 场景误报窗口泄漏**：新增的 xdotool 窗口回退让 offscreen
   模式在默认 `:99` 上统计 Xephyr 的无关窗口，出现 “window leak 2 -> 4”。
   已改为只在真正使用 X display 时统计/截图。
-- **X11EditorWindowTest 在极限负载下事件延迟**：第二个 WM_DELETE 在
-  ctest -j6 + 10 lane 时偶尔要 >15 s 才被处理。等待上限提到 30 s，并给该
-  测试加 `RUN_SERIAL`（单独运行，避免 X 服务器竞争）。
+- **X11EditorWindowTest 在极限负载下丢事件**：第二个 WM_DELETE 在
+  ctest -j6 + 10 lane 时偶尔永远收不到（即使等 30 s；单跑 0.1 s 通过）。
+  说明是会偶发丢失的 XSendEvent 测试请求，而非产品处理延迟。测试改为
+  “重发直到收到目标次数（30 s 上限）”，并保持 `RUN_SERIAL`。
+  验证：单跑 5/5、两轮全量 ctest 均 57/57。
 
 ## 已知限制 / 未修复
 

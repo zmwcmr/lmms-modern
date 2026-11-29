@@ -93,10 +93,23 @@ private slots:
 			XFlush(display);
 		};
 
-		sendDelete();
-		QTRY_COMPARE_WITH_TIMEOUT(requests, 1, 30000);
-		sendDelete();
-		QTRY_COMPARE_WITH_TIMEOUT(requests, 2, 30000);
+		// XSendEvent has been observed to lose a request while the machine is
+		// saturated by the stress lanes; keep re-sending until the expected
+		// number of requests has been handled. The property under test is that
+		// repeated close requests are delivered and handled, not that the X
+		// server never drops one.
+		const auto waitForRequests = [&](int target) {
+			QElapsedTimer timer;
+			timer.start();
+			while (requests < target && timer.elapsed() < 30000)
+			{
+				sendDelete();
+				QTest::qWait(50);
+			}
+			return requests >= target;
+		};
+		QVERIFY2(waitForRequests(1), "first close request was not delivered");
+		QVERIFY2(waitForRequests(2), "repeated close request was not delivered");
 		window.close();
 	}
 #endif
