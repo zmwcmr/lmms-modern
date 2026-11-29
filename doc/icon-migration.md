@@ -116,10 +116,10 @@
 | 侧栏与状态 | `plugins` | `plugins.svg` | `plugins.svg` | 圆角面板 + 波形与三个控制孔 |
 | 侧栏与状态 | `help` | `help.svg` | `help.svg` | 问号 |
 | 侧栏与状态 | `recover` | `recover.svg` | `recover.svg` | 文件 + 回转箭头，用于恢复项目 |
-| 侧栏与状态 | `gear` | `gear.svg` | `gear.svg` | 代码设置并 tint |
+| 侧栏与状态 | `gear` | `gear.svg` | `gear.svg` | 缩小齿轮并放大中心孔以统一量感；代码设置并 tint |
 | 侧栏与状态 | `speaker` | `speaker.svg` | `speaker.svg` | 代码设置并 tint |
 | 侧栏与状态 | `speaker_slash` | `speaker_slash.svg` | `speaker_slash.svg` | mute checked；CrossoverEQ 仍走 QSS |
-| 侧栏与状态 | `headphones` | `headphones.svg` | `headphones.svg` | 代码设置并 tint |
+| 侧栏与状态 | `headphones` | `headphones.svg` | `headphones.svg` | 扩大耳罩，与轨道操作按钮统一量感；代码设置并 tint |
 | 设置页 | `setup_general` | `setup_general.svg` | `setup_general.svg` | 沿用旧版轮廓，统一单色 SVG |
 | 设置页 | `setup_audio` | `setup_audio.svg` | `setup_audio.svg` | 扬声器 |
 | 设置页 | `setup_midi` | `setup_midi.svg` | `setup_midi.svg` | 沿用旧版轮廓，统一单色 SVG |
@@ -171,7 +171,7 @@
 | 文件/窗口 | `project_saveas` | `project_saveas.svg` | `project_saveas.svg` | 软盘 |
 | 文件/窗口 | `exit` | `exit.svg` | `exit.svg` | 门框与外指箭头，用于退出 LMMS |
 | 播放/混音 | `keep_stop_position` | `keep_stop_position.svg` | `keep_stop_position.svg` | 播放头 + 停止块 |
-| 播放/混音 | `master_pitch` | `master_pitch.svg` | `master_pitch.svg` | 音符 + 双向箭头，表示全局半音移调 |
+| 播放/混音 | `master_pitch` | `master_pitch.svg` | `master_pitch.svg` | 圆润音符 + 上下箭头，表示全局半音移调 |
 | 播放/混音 | `max_length` | `max_length.svg` | `max_length.svg` | 圆角长度条，右端标记 |
 | 播放/混音 | `min_length` | `min_length.svg` | `min_length.svg` | 同款圆角长度条，左端标记 |
 | 播放/混音 | `microtuner` | `microtuner.svg` | `microtuner.svg` | 简化为长柄音叉 |
