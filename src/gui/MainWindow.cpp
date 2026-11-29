@@ -593,19 +593,20 @@ void MainWindow::finalize()
 		button->setProperty("lmmsSize", "regular");
 	}
 
-	// setup-dialog opened before?
-	if( !ConfigManager::inst()->value( "app", "configured" ).toInt() )
+	// The settings are available from the menu; a first start does not open
+	// them. Remember that the configuration has been seen so nothing offers it
+	// again later.
+	if (!ConfigManager::inst()->value("app", "configured").toInt())
 	{
-		ConfigManager::inst()->setValue( "app", "configured", "1" );
-		// no, so show it that user can setup everything
-		SetupDialog sd(this);
-		sd.exec();
+		ConfigManager::inst()->setValue("app", "configured", "1");
 	}
-	// look whether the audio engine failed to start the audio device selected by the
-	// user and is using AudioDummy as a fallback
-	// or the audio device is set to invalid one
-	else if( Engine::audioEngine()->audioDevStartFailed() || !AudioEngine::isAudioDevNameValid(
-		ConfigManager::inst()->value( "audioengine", "audiodev" ) ) )
+
+	// Look whether the audio engine failed to start the audio device selected by the
+	// user and is using AudioDummy as a fallback or the audio device is set to
+	// invalid one. An empty name means "use the default device", so it is fine.
+	const auto audioDev = ConfigManager::inst()->value("audioengine", "audiodev");
+	if (Engine::audioEngine()->audioDevStartFailed()
+		|| (!audioDev.isEmpty() && !AudioEngine::isAudioDevNameValid(audioDev)))
 	{
 		QMessageBox::critical(this, "Audio device setup failed",
 			tr("Failed to setup audio device for playback. Try adjusting your audio device settings (e.g. the sample rate), then restart LMMS."));
