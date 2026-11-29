@@ -490,9 +490,26 @@ void GuiApplication::createSocketNotifier()
 void GuiApplication::sigintOccurred()
 {
 	m_sigintNotifier->setEnabled(false);
+#ifndef LMMS_BUILD_WIN32
+	// Drain the socketpair. A pending byte keeps the notifier readable, so
+	// re-enabling it without reading would spin here ("Shutting down..."
+	// forever), delaying shutdown until the event loop finally dies.
+	char buffer[32];
+	// MSG_DONTWAIT: the socket is blocking, so a plain read() loop would
+	// block once the pending bytes are gone and hang the handler.
+	while (::recv(s_sigintFd[1], buffer, sizeof(buffer), MSG_DONTWAIT) > 0)
+	{
+	}
+#endif
 	qDebug() << "Shutting down...";
 	// cleanup, etc
 	qApp->exit(3);
+	// Occasionally the first exit wakeup is lost while the GLib dispatcher
+	// sleeps in ppoll, leaving exec() running after Ctrl-C. A queued call
+	// wakes the dispatcher again and re-issues the exit; harmless once the
+	// loop has already returned.
+	QMetaObject::invokeMethod(
+		qApp, [] { QCoreApplication::exit(3); }, Qt::QueuedConnection);
 	m_sigintNotifier->setEnabled(true);
 }
 

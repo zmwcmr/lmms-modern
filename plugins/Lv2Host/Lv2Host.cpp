@@ -2100,6 +2100,11 @@ int connectToHost(const char* path)
 
 int main(int argc, char** argv)
 {
+#ifndef LMMS_BUILD_WIN32
+	// LMMS owns SIGINT: a terminal Ctrl-C must not kill this helper before
+	// the parent can shut it down cleanly (that stalled the GUI shutdown).
+	std::signal(SIGINT, SIG_IGN);
+#endif
 #if defined(LMMS_BUILD_LINUX) && defined(LMMS_HAVE_SUIL)
 	// Many LV2 UIs render from a second thread; Xlib must be thread safe
 	// before the first display connection is opened.
