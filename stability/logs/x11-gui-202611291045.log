@@ -1,0 +1,13 @@
+startup_quit     0    6.4s windows=1->1 []
+track_crud       0    7.5s windows=1->1 []
+editors          0    7.6s windows=1->1 []
+undo_redo        0    7.3s windows=1->1 []
+mixer_effects    0    7.0s windows=1->1 []
+resize           0    5.4s windows=1->1 []
+keyboard         0    5.2s windows=1->1 []
+random_actions   0    6.3s windows=1->1 []
+{
+  "run_id": "x11-gui-202611291045",
+  "total": 8,
+  "failures": 0
+}

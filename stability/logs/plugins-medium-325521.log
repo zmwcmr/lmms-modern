@@ -1,0 +1,19 @@
+run_id=plug-medium-325521 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=15 profiles=['medium'] plugin_ratio=0.5
+[10/15] medium-325530 pass 6.72s rss=436548KB
+[15/15] medium-325535 pass 15.63s rss=473044KB
+{
+  "total": 15,
+  "by_status": {
+    "pass": 15
+  },
+  "wall_p50": 6.991,
+  "wall_p95": 15.635,
+  "wall_max": 29.391,
+  "rss_max_kb": 490316,
+  "rss_p95_kb": 473044,
+  "run_id": "plug-medium-325521",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.5,
+  "elapsed_s": 147.8,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/plug-medium-325521"
+}

@@ -1,0 +1,14 @@
+startup_quit     0    6.6s []
+track_crud       0    6.4s []
+editors          0    7.8s []
+undo_redo        0    6.4s []
+mixer_effects    0    7.2s []
+resize           0    5.4s []
+keyboard         0    5.5s []
+random_actions   0    6.2s []
+load_play_save   0    5.8s []
+{
+  "run_id": "deep-gui-202611291036",
+  "total": 9,
+  "failures": 0
+}

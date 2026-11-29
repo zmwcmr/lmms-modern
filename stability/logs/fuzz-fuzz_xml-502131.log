@@ -1,0 +1,14 @@
+[50/300] pass 3.83s
+[100/300] pass 4.14s
+[150/300] pass 3.95s
+[200/300] pass 3.54s
+[250/300] pass 3.62s
+[300/300] pass 3.55s
+{
+  "run_id": "fz-fuzz_xml-502131",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "cases": 300,
+  "failures": 0,
+  "elapsed_s": 1238.7,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-502131"
+}

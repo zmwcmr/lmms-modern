@@ -1,0 +1,15 @@
+[5/30] pass 5.14s
+[10/30] pass 6.39s
+[15/30] pass 4.80s
+[20/30] pass 4.93s
+[25/30] pass 4.92s
+[30/30] pass 4.87s
+{
+  "run_id": "gui-713419",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "total": 30,
+  "by_status": {
+    "pass": 30
+  },
+  "wall_p50": 4.927
+}

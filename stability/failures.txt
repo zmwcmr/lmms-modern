@@ -1,0 +1,1217 @@
+[2026-11-29 00:47:00] [soak] soak soak-202611290046 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290046.log)
+chunk 0: rc=-11 wall=4.4s asan=0
+{
+  "run_id": "soak-202611290046",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:47:00] [concurrency] concurrency audio-model rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-model-1795884415.log)
+{
+  "run_id": "conc-audio-model-1795884415",
+  "mode": "audio-model",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.5,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:47:03] [concurrency] concurrency audio-editor rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-editor-1795884420.log)
+{
+  "run_id": "conc-audio-editor-1795884420",
+  "mode": "audio-editor",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 3.5,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:47:05] [soak] soak soak-202611290047 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290047.log)
+chunk 0: rc=-11 wall=5.3s asan=0
+{
+  "run_id": "soak-202611290047",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:47:08] [concurrency] concurrency automation rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-automation-1795884423.log)
+{
+  "run_id": "conc-automation-1795884423",
+  "mode": "automation",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.4,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:47:11] [soak] soak soak-202611290047 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290047.log)
+chunk 0: rc=-11 wall=5.7s asan=0
+{
+  "run_id": "soak-202611290047",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:47:16] [concurrency] concurrency mixer rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-mixer-1795884428.log)
+{
+  "run_id": "conc-mixer-1795884428",
+  "mode": "mixer",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 8.6,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:47:17] [soak] soak soak-202611290047 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290047.log)
+chunk 0: rc=-11 wall=5.8s asan=0
+{
+  "run_id": "soak-202611290047",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:47:22] [concurrency] concurrency audio-model rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-model-1795884436.log)
+{
+  "run_id": "conc-audio-model-1795884436",
+  "mode": "audio-model",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 5.0,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:47:23] [soak] soak soak-202611290047 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290047.log)
+chunk 0: rc=-11 wall=6.0s asan=0
+{
+  "run_id": "soak-202611290047",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:47:25] [concurrency] concurrency audio-editor rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-editor-1795884442.log)
+{
+  "run_id": "conc-audio-editor-1795884442",
+  "mode": "audio-editor",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 3.9,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:47:27] [soak] soak soak-202611290047 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290047.log)
+chunk 0: rc=-11 wall=3.9s asan=0
+{
+  "run_id": "soak-202611290047",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:47:30] [concurrency] concurrency automation rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-automation-1795884445.log)
+{
+  "run_id": "conc-automation-1795884445",
+  "mode": "automation",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.1,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:47:31] [soak] soak soak-202611290047 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290047.log)
+chunk 0: rc=-11 wall=3.9s asan=0
+{
+  "run_id": "soak-202611290047",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:47:34] [concurrency] concurrency mixer rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-mixer-1795884450.log)
+{
+  "run_id": "conc-mixer-1795884450",
+  "mode": "mixer",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 3.9,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:47:35] [soak] soak soak-202611290047 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290047.log)
+chunk 0: rc=-11 wall=4.1s asan=0
+{
+  "run_id": "soak-202611290047",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:47:38] [concurrency] concurrency audio-model rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-model-1795884454.log)
+{
+  "run_id": "conc-audio-model-1795884454",
+  "mode": "audio-model",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.2,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:47:39] [soak] soak soak-202611290047 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290047.log)
+chunk 0: rc=-11 wall=3.8s asan=0
+{
+  "run_id": "soak-202611290047",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:47:43] [concurrency] concurrency audio-editor rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-editor-1795884458.log)
+{
+  "run_id": "conc-audio-editor-1795884458",
+  "mode": "audio-editor",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.7,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:47:43] [soak] soak soak-202611290047 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290047.log)
+chunk 0: rc=-11 wall=4.2s asan=0
+{
+  "run_id": "soak-202611290047",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:47:47] [concurrency] concurrency automation rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-automation-1795884463.log)
+{
+  "run_id": "conc-automation-1795884463",
+  "mode": "automation",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.3,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:47:47] [soak] soak soak-202611290047 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290047.log)
+chunk 0: rc=-11 wall=4.6s asan=0
+{
+  "run_id": "soak-202611290047",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:47:52] [soak] soak soak-202611290047 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290047.log)
+chunk 0: rc=-11 wall=4.1s asan=0
+{
+  "run_id": "soak-202611290047",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:47:52] [concurrency] concurrency mixer rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-mixer-1795884467.log)
+{
+  "run_id": "conc-mixer-1795884467",
+  "mode": "mixer",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 5.3,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:47:56] [soak] soak soak-202611290047 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290047.log)
+chunk 0: rc=-11 wall=4.3s asan=0
+{
+  "run_id": "soak-202611290047",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:47:57] [concurrency] concurrency audio-model rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-model-1795884472.log)
+{
+  "run_id": "conc-audio-model-1795884472",
+  "mode": "audio-model",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.3,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:48:00] [soak] soak soak-202611290047 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290047.log)
+chunk 0: rc=-11 wall=4.0s asan=0
+{
+  "run_id": "soak-202611290047",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:48:01] [concurrency] concurrency audio-editor rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-editor-1795884477.log)
+{
+  "run_id": "conc-audio-editor-1795884477",
+  "mode": "audio-editor",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.2,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:48:05] [soak] soak soak-202611290048 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290048.log)
+chunk 0: rc=-11 wall=4.6s asan=0
+{
+  "run_id": "soak-202611290048",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:48:06] [concurrency] concurrency automation rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-automation-1795884481.log)
+{
+  "run_id": "conc-automation-1795884481",
+  "mode": "automation",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.6,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:48:09] [soak] soak soak-202611290048 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290048.log)
+chunk 0: rc=-11 wall=4.5s asan=0
+{
+  "run_id": "soak-202611290048",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:48:10] [concurrency] concurrency mixer rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-mixer-1795884486.log)
+{
+  "run_id": "conc-mixer-1795884486",
+  "mode": "mixer",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.7,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:48:14] [soak] soak soak-202611290048 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290048.log)
+chunk 0: rc=-11 wall=4.9s asan=0
+{
+  "run_id": "soak-202611290048",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:48:15] [concurrency] concurrency audio-model rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-model-1795884490.log)
+{
+  "run_id": "conc-audio-model-1795884490",
+  "mode": "audio-model",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.9,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:48:16] [asan] asan units round 1 rc=8 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/asan-units-1.log)
+==3760009==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==3760008==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==3760007==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+QDEBUG : SampleDecoderTest::initTestCase() Lv2 plugin SUMMARY: 267 of 281  loaded in 6568 msecs.
+==3762210==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+QDEBUG : SongAutomationTest::initTestCase() Lv2 plugin SUMMARY: 267 of 281  loaded in 6685 msecs.
+==3762217==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==3763276==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==3764517==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+QDEBUG : InlineValueEditorTest::initTestCase() Lv2 plugin SUMMARY: 267 of 281  loaded in 6643 msecs.
+==3763420==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==3764629==ERROR: LeakSanitizer: detected memory leaks
+[2026-11-29 00:48:19] [soak] soak soak-202611290048 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290048.log)
+chunk 0: rc=-11 wall=4.8s asan=0
+{
+  "run_id": "soak-202611290048",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:48:20] [concurrency] concurrency audio-editor rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-editor-1795884495.log)
+{
+  "run_id": "conc-audio-editor-1795884495",
+  "mode": "audio-editor",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.6,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:48:24] [soak] soak soak-202611290048 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290048.log)
+chunk 0: rc=-11 wall=5.1s asan=0
+{
+  "run_id": "soak-202611290048",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:48:25] [concurrency] concurrency automation rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-automation-1795884500.log)
+{
+  "run_id": "conc-automation-1795884500",
+  "mode": "automation",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.7,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:48:30] [soak] soak soak-202611290048 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290048.log)
+chunk 0: rc=-11 wall=5.9s asan=0
+{
+  "run_id": "soak-202611290048",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:48:31] [concurrency] concurrency mixer rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-mixer-1795884505.log)
+{
+  "run_id": "conc-mixer-1795884505",
+  "mode": "mixer",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 6.0,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:48:35] [soak] soak soak-202611290048 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290048.log)
+chunk 0: rc=-11 wall=4.8s asan=0
+{
+  "run_id": "soak-202611290048",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:48:37] [concurrency] concurrency audio-model rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-model-1795884511.log)
+{
+  "run_id": "conc-audio-model-1795884511",
+  "mode": "audio-model",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 5.5,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:48:40] [soak] soak soak-202611290048 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290048.log)
+chunk 0: rc=-11 wall=4.3s asan=0
+{
+  "run_id": "soak-202611290048",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:48:41] [concurrency] concurrency audio-editor rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-editor-1795884517.log)
+{
+  "run_id": "conc-audio-editor-1795884517",
+  "mode": "audio-editor",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.2,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:48:44] [soak] soak soak-202611290048 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290048.log)
+chunk 0: rc=-11 wall=4.8s asan=0
+{
+  "run_id": "soak-202611290048",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:48:45] [concurrency] concurrency automation rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-automation-1795884521.log)
+{
+  "run_id": "conc-automation-1795884521",
+  "mode": "automation",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.5,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:48:49] [soak] soak soak-202611290048 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290048.log)
+chunk 0: rc=-11 wall=4.1s asan=0
+{
+  "run_id": "soak-202611290048",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:48:50] [concurrency] concurrency mixer rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-mixer-1795884526.log)
+{
+  "run_id": "conc-mixer-1795884526",
+  "mode": "mixer",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.0,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:48:53] [soak] soak soak-202611290048 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290048.log)
+chunk 0: rc=-11 wall=3.9s asan=0
+{
+  "run_id": "soak-202611290048",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:48:54] [concurrency] concurrency audio-model rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-model-1795884530.log)
+{
+  "run_id": "conc-audio-model-1795884530",
+  "mode": "audio-model",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.3,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:48:56] [soak] soak soak-202611290048 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290048.log)
+chunk 0: rc=-11 wall=3.8s asan=0
+{
+  "run_id": "soak-202611290048",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:48:58] [concurrency] concurrency audio-editor rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-editor-1795884534.log)
+{
+  "run_id": "conc-audio-editor-1795884534",
+  "mode": "audio-editor",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.1,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:49:00] [soak] soak soak-202611290048 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290048.log)
+chunk 0: rc=-11 wall=4.0s asan=0
+{
+  "run_id": "soak-202611290048",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:49:02] [concurrency] concurrency automation rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-automation-1795884538.log)
+{
+  "run_id": "conc-automation-1795884538",
+  "mode": "automation",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.2,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:49:04] [soak] soak soak-202611290049 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290049.log)
+chunk 0: rc=-11 wall=3.8s asan=0
+{
+  "run_id": "soak-202611290049",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:49:06] [concurrency] concurrency mixer rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-mixer-1795884542.log)
+{
+  "run_id": "conc-mixer-1795884542",
+  "mode": "mixer",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 3.6,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:49:08] [soak] soak soak-202611290049 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290049.log)
+chunk 0: rc=-11 wall=3.7s asan=0
+{
+  "run_id": "soak-202611290049",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:49:10] [concurrency] concurrency audio-model rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-model-1795884546.log)
+{
+  "run_id": "conc-audio-model-1795884546",
+  "mode": "audio-model",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 3.9,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:49:12] [soak] soak soak-202611290049 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290049.log)
+chunk 0: rc=-11 wall=4.1s asan=0
+{
+  "run_id": "soak-202611290049",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:49:14] [concurrency] concurrency audio-editor rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-editor-1795884550.log)
+{
+  "run_id": "conc-audio-editor-1795884550",
+  "mode": "audio-editor",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 3.5,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:49:16] [soak] soak soak-202611290049 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290049.log)
+chunk 0: rc=-11 wall=3.9s asan=0
+{
+  "run_id": "soak-202611290049",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:49:18] [concurrency] concurrency automation rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-automation-1795884554.log)
+{
+  "run_id": "conc-automation-1795884554",
+  "mode": "automation",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.2,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:49:20] [soak] soak soak-202611290049 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290049.log)
+chunk 0: rc=-11 wall=4.1s asan=0
+{
+  "run_id": "soak-202611290049",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:49:22] [concurrency] concurrency mixer rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-mixer-1795884558.log)
+{
+  "run_id": "conc-mixer-1795884558",
+  "mode": "mixer",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.3,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:49:25] [soak] soak soak-202611290049 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290049.log)
+chunk 0: rc=-11 wall=4.1s asan=0
+{
+  "run_id": "soak-202611290049",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:49:27] [concurrency] concurrency audio-model rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-model-1795884562.log)
+{
+  "run_id": "conc-audio-model-1795884562",
+  "mode": "audio-model",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.2,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:49:29] [soak] soak soak-202611290049 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290049.log)
+chunk 0: rc=-11 wall=4.7s asan=0
+{
+  "run_id": "soak-202611290049",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:49:31] [concurrency] concurrency audio-editor rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-editor-1795884567.log)
+{
+  "run_id": "conc-audio-editor-1795884567",
+  "mode": "audio-editor",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.1,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:49:34] [soak] soak soak-202611290049 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290049.log)
+chunk 0: rc=-11 wall=4.4s asan=0
+{
+  "run_id": "soak-202611290049",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:49:36] [concurrency] concurrency automation rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-automation-1795884571.log)
+{
+  "run_id": "conc-automation-1795884571",
+  "mode": "automation",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 5.4,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:49:40] [soak] soak soak-202611290049 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290049.log)
+chunk 0: rc=-11 wall=5.6s asan=0
+{
+  "run_id": "soak-202611290049",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:49:41] [concurrency] concurrency mixer rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-mixer-1795884576.log)
+{
+  "run_id": "conc-mixer-1795884576",
+  "mode": "mixer",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.6,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:49:44] [soak] soak soak-202611290049 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290049.log)
+chunk 0: rc=-11 wall=4.6s asan=0
+{
+  "run_id": "soak-202611290049",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:49:45] [concurrency] concurrency audio-model rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-model-1795884581.log)
+{
+  "run_id": "conc-audio-model-1795884581",
+  "mode": "audio-model",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.5,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:49:51] [soak] soak soak-202611290049 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290049.log)
+chunk 0: rc=-11 wall=6.1s asan=0
+{
+  "run_id": "soak-202611290049",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:49:53] [plugins] plugin stress tiny 324415 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/plugins-tiny-324415.log)
+[20/40] tiny-324434 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324434
+[21/40] tiny-324435 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324435
+[22/40] tiny-324436 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324436
+[23/40] tiny-324437 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324437
+[24/40] tiny-324438 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324438
+[25/40] tiny-324439 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324439
+[26/40] tiny-324440 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324440
+[27/40] tiny-324441 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324441
+[28/40] tiny-324442 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324442
+[29/40] tiny-324443 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324443
+[30/40] tiny-324444 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324444
+[31/40] tiny-324445 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324445
+[32/40] tiny-324446 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324446
+[33/40] tiny-324447 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324447
+[34/40] tiny-324448 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324448
+[35/40] tiny-324449 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324449
+[36/40] tiny-324450 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324450
+[37/40] tiny-324451 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324451
+[38/40] tiny-324452 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324452
+[39/40] tiny-324453 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324453
+[2026-11-29 00:49:53] [plugins] plugin stress medium 324415 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/plugins-medium-324415.log)
+[1/15] medium-324415 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-324415/medium-324415
+[2/15] medium-324416 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-324415/medium-324416
+[3/15] medium-324417 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-324415/medium-324417
+[4/15] medium-324418 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-324415/medium-324418
+[5/15] medium-324419 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-324415/medium-324419
+[6/15] medium-324420 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-324415/medium-324420
+[7/15] medium-324421 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-324415/medium-324421
+[8/15] medium-324422 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-324415/medium-324422
+[9/15] medium-324423 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-324415/medium-324423
+[10/15] medium-324424 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-324415/medium-324424
+[11/15] medium-324425 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-324415/medium-324425
+[12/15] medium-324426 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-324415/medium-324426
+[13/15] medium-324427 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-324415/medium-324427
+[14/15] medium-324428 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-324415/medium-324428
+[15/15] medium-324429 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-324415/medium-324429
+[2026-11-29 00:49:53] [concurrency] concurrency audio-editor rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-editor-1795884585.log)
+{
+  "run_id": "conc-audio-editor-1795884585",
+  "mode": "audio-editor",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 7.9,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:49:55] [plugins] host_kill zyn-add-sub-fx 324415 rc=2 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/hostkill-zyn-add-sub-fx-324415.log)
+plugin not in inventory: zyn-add-sub-fx
+[2026-11-29 00:49:57] [soak] soak soak-202611290049 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290049.log)
+chunk 0: rc=-11 wall=6.2s asan=0
+{
+  "run_id": "soak-202611290049",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:49:58] [plugins] host_kill surge-xt 324415 rc=2 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/hostkill-surge-xt-324415.log)
+plugin not in inventory: surge-xt
+[2026-11-29 00:49:59] [units] units round 3 rc=8 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/units-round-3.log)
+32/57 Test  #5: Base64Test .........................***Not Run   0.00 sec
+33/57 Test  #6: ConfigUpgradeTest ..................***Not Run   0.00 sec
+46/57 Test #13: ParameterCurveTest .................***Not Run   0.00 sec
+49/57 Test  #8: MathTest ...........................***Not Run   0.00 sec
+[2026-11-29 00:49:59] [concurrency] concurrency automation rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-automation-1795884593.log)
+{
+  "run_id": "conc-automation-1795884593",
+  "mode": "automation",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 5.6,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:50:04] [soak] soak soak-202611290049 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290049.log)
+chunk 0: rc=-11 wall=6.8s asan=0
+{
+  "run_id": "soak-202611290049",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:50:05] [concurrency] concurrency mixer rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-mixer-1795884599.log)
+{
+  "run_id": "conc-mixer-1795884599",
+  "mode": "mixer",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 5.9,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:50:08] [soak] soak soak-202611290050 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/soak-soak-202611290050.log)
+chunk 0: rc=-11 wall=4.7s asan=0
+{
+  "run_id": "soak-202611290050",
+  "chunks": 0,
+  "failures": 1,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}
+[2026-11-29 00:50:09] [concurrency] concurrency audio-model rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-audio-model-1795884605.log)
+{
+  "run_id": "conc-audio-model-1795884605",
+  "mode": "audio-model",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.0,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:51:11] [gui] gui_scenarios 784415 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/gui-scenarios-784415.log)
+[2026-11-29 00:51:17] [concurrency] concurrency automation rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-automation-1795884673.log)
+{
+  "run_id": "conc-automation-1795884673",
+  "mode": "automation",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.2,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:54:34] [concurrency] concurrency automation rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-automation-1795884870.log)
+{
+  "run_id": "conc-automation-1795884870",
+  "mode": "automation",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 3.8,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:55:14] [gui] gui_scenarios 784671 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/gui-scenarios-784671.log)
+[2026-11-29 00:56:31] [stress] stress s-tiny-284415 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/stress-s-tiny-284415.log)
+[73/100] tiny-284487 crash ['timeout after 60.0s', 'killed by signal 9', 'wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-284415/tiny-284487
+[2026-11-29 00:57:18] [plugins] host_kill zyn-add-sub-fx 324598 rc=2 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/hostkill-zyn-add-sub-fx-324598.log)
+plugin not in inventory: zyn-add-sub-fx
+[2026-11-29 00:57:20] [plugins] host_kill surge-xt 324598 rc=2 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/hostkill-surge-xt-324598.log)
+plugin not in inventory: surge-xt
+[2026-11-29 00:57:50] [concurrency] concurrency automation rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/concurrency-automation-1795885065.log)
+{
+  "run_id": "conc-automation-1795885065",
+  "mode": "automation",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 4.4,
+  "sanitizer_hits": []
+}
+[2026-11-29 00:59:12] [gui] gui_scenarios 784914 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/gui-scenarios-784914.log)
+[2026-11-29 01:03:22] [gui] gui_scenarios 785152 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/gui-scenarios-785152.log)
+[2026-11-29 01:03:58] [units] units round 14 rc=8 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/units-round-14.log)
+57/57 Test #45: Lv2ProcTest ........................Subprocess aborted***Exception:   3.28 sec
+********* Start testing of Lv2ProcTest *********
+********* Finished testing of Lv2ProcTest *********
+[2026-11-29 01:05:19] [plugins] host_kill zyn-add-sub-fx 325040 rc=2 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/hostkill-zyn-add-sub-fx-325040.log)
+plugin not in inventory: zyn-add-sub-fx
+[2026-11-29 01:05:21] [plugins] host_kill surge-xt 325040 rc=2 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/hostkill-surge-xt-325040.log)
+plugin not in inventory: surge-xt
+[2026-11-29 01:07:40] [gui] gui_scenarios 785402 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/gui-scenarios-785402.log)
+[2026-11-29 01:08:18] [fuzz] fuzz_xml seed=584415 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_xml-584415.log)
+[40/300] timeout ['timeout 15.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-584415/fuzz-000039
+[2026-11-29 01:11:35] [plugins] host_kill zyn-add-sub-fx 325521 rc=2 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/hostkill-zyn-add-sub-fx-325521.log)
+plugin not in inventory: zyn-add-sub-fx
+[2026-11-29 01:11:37] [plugins] host_kill surge-xt 325521 rc=2 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/hostkill-surge-xt-325521.log)
+plugin not in inventory: surge-xt
+[2026-11-29 01:11:47] [gui] gui_scenarios 785660 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/gui-scenarios-785660.log)
+[2026-11-29 01:14:18] [units] units round 22 rc=8 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/units-round-22.log)
+57/57 Test #23: X11EditorWindowTest ................***Failed   15.19 sec
+********* Start testing of X11EditorWindowTest *********
+********* Finished testing of X11EditorWindowTest *********
+	 23 - X11EditorWindowTest (Failed)
+[2026-11-29 01:15:12] [stress] stress s-tiny-285577 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/stress-s-tiny-285577.log)
+[63/100] tiny-285639 crash ['killed by signal 11', 'wav invalid: ValueError: truncated chunk'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-285577/tiny-285639
+[2026-11-29 01:18:46] [asan] asan units round 1 rc=8 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/asan-units-1.log)
+==3956740==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==3956741==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==3956742==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==3956870==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==3957009==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==3957530==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==3957724==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+QDEBUG : SampleDecoderTest::initTestCase() Lv2 plugin SUMMARY: 267 of 281  loaded in 14014 msecs.
+==3956743==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==3958870==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+QDEBUG : SongAutomationTest::initTestCase() Lv2 plugin SUMMARY: 267 of 281  loaded in 14053 msecs.
+[2026-11-29 01:19:05] [units] units round 2 rc=8 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/units-round-2.log)
+57/57 Test #23: X11EditorWindowTest ................***Failed   15.23 sec
+********* Start testing of X11EditorWindowTest *********
+********* Finished testing of X11EditorWindowTest *********
+	 23 - X11EditorWindowTest (Failed)
+[2026-11-29 01:24:55] [gui] gui_smoke 786516 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/gui-smoke-786516.log)
+[2026-11-29 01:24:55] [gui] gui_smoke(no-project) 786516 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/gui-noproj-786516.log)
+[2026-11-29 01:24:56] [fuzz] fuzz_xml seed=586216 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_xml-586216.log)
+[65/300] timeout ['timeout 15.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-586216/fuzz-000064
+[2026-11-29 01:24:56] [plugins] plugin stress medium 326216 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/plugins-medium-326216.log)
+[14/15] medium-326229 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-326216/medium-326229
+[15/15] medium-326230 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-326216/medium-326230
+[2026-11-29 01:24:56] [fuzz] fuzz_numbers seed=586216 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_numbers-586216.log)
+[2026-11-29 01:24:56] [fuzz] fuzz_samples seed=586216 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_samples-586216.log)
+[2026-11-29 01:24:56] [fuzz] fuzz_xml seed=586696 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_xml-586696.log)
+[2026-11-29 01:24:56] [fuzz] fuzz_numbers seed=586696 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_numbers-586696.log)
+[2026-11-29 01:24:57] [fuzz] fuzz_samples seed=586696 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_samples-586696.log)
+[2026-11-29 01:24:57] [fuzz] fuzz_xml seed=586697 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_xml-586697.log)
+[2026-11-29 01:24:57] [fuzz] fuzz_numbers seed=586697 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_numbers-586697.log)
+[2026-11-29 01:24:57] [fuzz] fuzz_samples seed=586697 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_samples-586697.log)
+[2026-11-29 01:24:59] [asan] asan units round 1 rc=8 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/asan-units-1.log)
+==4007161==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==4007160==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==4007162==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==4007234==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==4007264==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==4007871==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+==4007928==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+QDEBUG : SampleDecoderTest::initTestCase() Lv2 plugin SUMMARY: 267 of 281  loaded in 10707 msecs.
+==4007163==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+QDEBUG : SongAutomationTest::initTestCase() Lv2 plugin SUMMARY: 267 of 281  loaded in 10806 msecs.
+==4007233==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 368 byte(s) leaked in 7 allocation(s).
+[2026-11-29 01:25:54] [units] units round 7 rc=8 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/units-round-7.log)
+57/57 Test #23: X11EditorWindowTest ................***Failed   15.27 sec
+********* Start testing of X11EditorWindowTest *********
+********* Finished testing of X11EditorWindowTest *********
+	 23 - X11EditorWindowTest (Failed)
+[2026-11-29 01:27:16] [stress] stress s-tiny-286216 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/stress-s-tiny-286216.log)
+[11/100] tiny-286226 crash ['timeout after 60.0s', 'killed by signal 9', 'wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286226
+[60/100] tiny-286275 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286275
+[61/100] tiny-286276 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286276
+[62/100] tiny-286277 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286277
+[63/100] tiny-286278 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286278
+[64/100] tiny-286279 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286279
+[65/100] tiny-286280 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286280
+[66/100] tiny-286281 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286281
+[67/100] tiny-286282 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286282
+[68/100] tiny-286283 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286283
+[69/100] tiny-286284 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286284
+[70/100] tiny-286285 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286285
+[71/100] tiny-286286 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286286
+[72/100] tiny-286287 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286287
+[73/100] tiny-286288 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286288
+[74/100] tiny-286289 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286289
+[75/100] tiny-286290 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286290
+[76/100] tiny-286291 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286291
+[77/100] tiny-286292 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286292
+[78/100] tiny-286293 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286293
+[2026-11-29 01:27:17] [units] units round 8 rc=8 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/units-round-8.log)
+ 9/57 Test #23: X11EditorWindowTest ................***Failed   15.38 sec
+********* Start testing of X11EditorWindowTest *********
+********* Finished testing of X11EditorWindowTest *********
+45/57 Test  #1: ArrayVectorTest ....................***Not Run   0.00 sec
+47/57 Test  #2: DelayLineTest ......................***Not Run   0.00 sec
+	 23 - X11EditorWindowTest (Failed)
+[2026-11-29 01:28:33] [units] units round 9 rc=8 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/units-round-9.log)
+13/57 Test #23: X11EditorWindowTest ................***Failed   15.24 sec
+********* Start testing of X11EditorWindowTest *********
+********* Finished testing of X11EditorWindowTest *********
+	 23 - X11EditorWindowTest (Failed)
+[2026-11-29 02:19:35] [plugins] plugin stress medium 329614 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/plugins-medium-329614.log)
+[5/15] medium-329618 crash ['killed by signal 11', 'empty audio'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-329614/medium-329618
+[2026-11-29 02:34:20] [stress] replay-289614 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/replay-289614.log)
+[2/9] replay-gui-huge-clip-length crash ['timeout after 90.0s', 'killed by signal 9', 'empty audio'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/replay-289614/replay-gui-huge-clip-length
+[2026-11-29 02:35:34] [fuzz] fuzz_xml seed=589614 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_xml-589614.log)
+[227/300] timeout ['timeout 15.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-589614/fuzz-000226
+[2026-11-29 02:47:20] [plugins] plugin stress medium 331129 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/plugins-medium-331129.log)
+[11/15] medium-331139 crash ['killed by signal 11', 'empty audio'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-331129/medium-331139
+[2026-11-29 02:48:30] [fuzz] fuzz_numbers seed=589614 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_numbers-589614.log)
+[57/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-589614/num-000056
+[2026-11-29 02:48:34] [fuzz] fuzz_samples seed=589614 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_samples-589614.log)
+[2026-11-29 03:33:35] [plugins] plugin stress medium 333920 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/plugins-medium-333920.log)
+[7/15] medium-333926 crash ['timeout after 150.0s', 'killed by signal 9', 'empty audio'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-medium-333920/medium-333926
+[2026-11-29 03:40:52] [fuzz] fuzz_xml seed=593441 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_xml-593441.log)
+[15/300] timeout ['timeout 15.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-593441/fuzz-000014
+[295/300] timeout ['timeout 15.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-593441/fuzz-000294
+[2026-11-29 03:41:20] [asan] asan fuzz_xml 933529 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/asan-fuzz_xml-933529.log)
+[50/120] timeout ['timeout 45.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_xml-933529/fuzz-000049
+[2026-11-29 03:56:13] [fuzz] fuzz_numbers seed=593441 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_numbers-593441.log)
+[10/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-593441/num-000009
+[81/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-593441/num-000080
+[85/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-593441/num-000084
+[107/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-593441/num-000106
+[117/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-593441/num-000116
+[141/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-593441/num-000140
+[2026-11-29 03:56:18] [fuzz] fuzz_samples seed=593441 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_samples-593441.log)
+[2026-11-29 03:59:33] [asan] asan fuzz_numbers 933529 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/asan-fuzz_numbers-933529.log)
+[18/80] sanitizer ['markers: runtime error:'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_numbers-933529/num-000017
+[73/80] timeout ['timeout 180.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_numbers-933529/num-000072
+[2026-11-29 03:59:45] [asan] asan fuzz_samples 933529 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/asan-fuzz_samples-933529.log)
+[2026-11-29 04:18:18] [fuzz] fuzz_xml seed=595778 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_xml-595778.log)
+[247/300] timeout ['timeout 15.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-595778/fuzz-000246
+[2026-11-29 04:31:56] [fuzz] fuzz_numbers seed=595778 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_numbers-595778.log)
+[9/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-595778/num-000008
+[43/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-595778/num-000042
+[91/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-595778/num-000090
+[140/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-595778/num-000139
+[2026-11-29 04:45:18] [asan] asan fuzz_numbers 936539 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/asan-fuzz_numbers-936539.log)
+[3/80] sanitizer ['markers: runtime error:'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_numbers-936539/num-000002
+[2026-11-29 05:18:36] [asan] asan fuzz_xml 939528 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/asan-fuzz_xml-939528.log)
+[106/120] timeout ['timeout 45.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_xml-939528/fuzz-000105
+[2026-11-29 05:31:23] [fuzz] fuzz_numbers seed=599459 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_numbers-599459.log)
+[83/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-599459/num-000082
+[2026-11-29 05:33:41] [plugins] plugin stress tiny 341315 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/plugins-tiny-341315.log)
+[33/40] tiny-341347 crash ['timeout after 90.0s', 'killed by signal 9', 'wav invalid: ValueError: truncated chunk'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-341315/tiny-341347
+[2026-11-29 05:37:17] [asan] asan fuzz_numbers 939528 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/asan-fuzz_numbers-939528.log)
+[20/80] timeout ['timeout 180.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_numbers-939528/num-000019
+[2026-11-29 06:16:33] [fuzz] fuzz_numbers seed=502131 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_numbers-502131.log)
+[62/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-502131/num-000061
+[80/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-502131/num-000079
+[142/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-502131/num-000141
+[145/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-502131/num-000144
+[2026-11-29 06:40:01] [stress] stress s-tiny-205107 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/stress-s-tiny-205107.log)
+[31/100] tiny-205137 crash ['killed by signal 6', 'empty audio'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-205107/tiny-205137
+[2026-11-29 06:44:11] [asan] asan fuzz_numbers 943193 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/asan-fuzz_numbers-943193.log)
+[15/80] timeout ['timeout 180.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_numbers-943193/num-000014
+[25/80] timeout ['timeout 180.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_numbers-943193/num-000024
+[74/80] timeout ['timeout 180.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_numbers-943193/num-000073
+[2026-11-29 06:50:45] [fuzz] fuzz_xml seed=504886 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_xml-504886.log)
+[7/300] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-504886/fuzz-000006
+[283/300] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-504886/fuzz-000282
+[2026-11-29 07:05:37] [fuzz] fuzz_numbers seed=504886 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_numbers-504886.log)
+[17/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-504886/num-000016
+[36/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-504886/num-000035
+[53/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-504886/num-000052
+[94/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-504886/num-000093
+[121/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-504886/num-000120
+[133/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-504886/num-000132
+[2026-11-29 07:18:47] [plugins] plugin stress tiny 347441 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/plugins-tiny-347441.log)
+[2/40] tiny-347442 crash ['timeout after 240.0s', 'killed by signal 9', 'empty audio'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-347441/tiny-347442
+[2026-11-29 08:12:31] [asan] asan fuzz_numbers 948784 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/asan-fuzz_numbers-948784.log)
+[9/80] timeout ['timeout 180.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_numbers-948784/num-000008
+[2026-11-29 08:53:42] [fuzz] fuzz_numbers seed=511600 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_numbers-511600.log)
+[83/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-511600/num-000082
+[116/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-511600/num-000115
+[141/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-511600/num-000140
+[2026-11-29 09:41:50] [asan] asan fuzz_xml 955267 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/asan-fuzz_xml-955267.log)
+[62/120] timeout ['timeout 45.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_xml-955267/fuzz-000061
+[2026-11-29 09:42:18] [fuzz] fuzz_xml seed=515187 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/fuzz-fuzz_xml-515187.log)
+[3/300] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-515187/fuzz-000002
+[103/300] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-515187/fuzz-000102
+[146/300] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-515187/fuzz-000145
+[2026-11-29 09:50:03] [plugins] plugin stress tiny 356768 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/plugins-tiny-356768.log)
+[14/40] tiny-356781 crash ['killed by signal 15', 'wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-356768/tiny-356781
+[2026-11-29 09:50:18] [gui] gui_scenarios 716689 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/gui-scenarios-716689.log)
+[2026-11-29 09:58:48] [x11] x11 editor surge-xt rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-editor-surge-xt-202611290957.log)
+  "problems": [
+    "signal 9",
+    "exit code -9"
+  ]
+}
+[2026-11-29 09:59:14] [x11] x11 editor zyn-add-sub-fx rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-editor-zyn-add-sub-fx-202611290957.log)
+  "problems": [
+    "signal 9",
+    "exit code -9"
+  ]
+}
+[2026-11-29 10:03:41] [x11] x11 gui 202611291002 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-gui-202611291002.log)
+[2026-11-29 10:04:12] [x11] x11 editor surge-xt rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-editor-surge-xt-202611291002.log)
+  "problems": [
+    "signal 9",
+    "exit code -9"
+  ]
+}
+[2026-11-29 10:04:38] [x11] x11 editor zyn-add-sub-fx rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-editor-zyn-add-sub-fx-202611291002.log)
+  "problems": [
+    "signal 9",
+    "exit code -9"
+  ]
+}
+[2026-11-29 10:11:24] [x11] x11 gui 202611291010 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-gui-202611291010.log)
+[2026-11-29 10:11:58] [x11] x11 editor surge-xt rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-editor-surge-xt-202611291010.log)
+  "problems": [
+    "signal 9",
+    "exit code -9"
+  ]
+}
+[2026-11-29 10:12:24] [x11] x11 editor zyn-add-sub-fx rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-editor-zyn-add-sub-fx-202611291010.log)
+  "problems": [
+    "signal 9",
+    "exit code -9"
+  ]
+}
+[2026-11-29 10:20:39] [x11] x11 gui 202611291019 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-gui-202611291019.log)
+[2026-11-29 10:21:04] [asan] asan units round 1 rc=8 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/asan-units-1.log)
+QDEBUG : InstrumentTrackTest::initTestCase() Lv2 plugin SUMMARY: 267 of 281  loaded in 7678 msecs.
+QDEBUG : LcdFloatSpinBoxTest::initTestCase() Lv2 plugin SUMMARY: 267 of 281  loaded in 6339 msecs.
+QDEBUG : Vst3ProjectTest::initTestCase() Lv2 plugin SUMMARY: 267 of 281  loaded in 7213 msecs.
+QDEBUG : Vst3AutomationTest::initTestCase() Lv2 plugin SUMMARY: 267 of 281  loaded in 8613 msecs.
+QDEBUG : MidiClipTest::initTestCase() Lv2 plugin SUMMARY: 267 of 281  loaded in 9311 msecs.
+[2026-11-29 10:21:10] [x11] x11 editor surge-xt rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-editor-surge-xt-202611291019.log)
+  "problems": [
+    "signal 9",
+    "exit code -9"
+  ]
+}
+[2026-11-29 10:21:27] [deep] deep ctest-asan rc=8 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/deep-202611291020-ctest-asan.log)
+96% tests passed, 2 tests failed out of 56
+The following tests FAILED:
+[2026-11-29 10:21:36] [x11] x11 editor zyn-add-sub-fx rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-editor-zyn-add-sub-fx-202611291019.log)
+  "problems": [
+    "signal 9",
+    "exit code -9"
+  ]
+}
+[2026-11-29 10:37:44] [x11] x11 gui 202611291036 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-gui-202611291036.log)
+[2026-11-29 10:37:49] [x11] x11 editor surge-xt-vst3 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-editor-surge-xt-vst3-202611291036.log)
+  "problems": [
+    "signal 6",
+    "exit code -6"
+  ]
+}
+[2026-11-29 10:38:15] [x11] x11 editor surge-xt rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-editor-surge-xt-202611291036.log)
+  "problems": [
+    "signal 9",
+    "exit code -9"
+  ]
+}
+[2026-11-29 10:38:41] [x11] x11 editor zyn-add-sub-fx rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-editor-zyn-add-sub-fx-202611291036.log)
+  "problems": [
+    "signal 9",
+    "exit code -9"
+  ]
+}
+[2026-11-29 10:47:04] [x11] x11 editor surge-xt rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-editor-surge-xt-202611291045.log)
+  "problems": [
+    "signal 9",
+    "exit code -9"
+  ]
+}
+[2026-11-29 10:47:10] [deep] deep fingerprint rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/deep-202611291046-fingerprint.log)
+[2026-11-29 10:47:30] [x11] x11 editor zyn-add-sub-fx rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-editor-zyn-add-sub-fx-202611291045.log)
+  "problems": [
+    "signal 9",
+    "exit code -9"
+  ]
+}
+[2026-11-29 10:48:12] [gui] gui_smoke 719800 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/gui-smoke-719800.log)
+[1/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0000-n40dc_lp
+[2/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0001-c1znw4tj
+[3/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0002-v997c_31
+[4/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0003-okfyamvt
+[5/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0004-dbr8u2ht
+[6/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0005-oje4pi61
+[7/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0006-7gemq8tf
+[8/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0007-4d9zlv4x
+[9/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0008-p1vlp_hw
+[10/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0009-4_7zn6k_
+[11/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0010-3dlsbf0v
+[12/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0011-jc_1r8wi
+[13/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0012-raadgtzq
+[14/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0013-pu3_723g
+[15/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0014-roldszol
+[16/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0015-qkhoxvnk
+[17/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0016-fiotehd0
+[18/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0017-r3n29ct5
+[19/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0018-vgpqtj48
+[20/30] timeout ['did not exit within 20.0s'] -> /tmp/opencode/lmms-stress/gui/gui-719800/gui-0019-z0qoogoj
+[2026-11-29 10:49:02] [x11] x11 import 202611291045 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/x11-import-202611291045.log)
+[7/12] pass rc=0 dialogs=0 6.42s
+[8/12] pass rc=0 dialogs=0 6.89s
+[9/12] pass rc=0 dialogs=0 7.45s
+Your windowmanager claims not to support _NET_ACTIVE_WINDOW, so the attempt to activate the window was aborted.
+xdo_activate_window on window:2097177 reported an error
+[10/12] dialog_timeout rc=-9 dialogs=1 20.04s
+[11/12] pass rc=0 dialogs=0 6.24s
+[12/12] pass rc=0 dialogs=0 6.26s
+[2026-11-29 10:50:28] [gui] gui_smoke(no-project) 719800 rc=1 (/home/jonas/文档/Projects/LMMS_verify/stability/logs/gui-noproj-719800.log)

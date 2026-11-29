@@ -25,6 +25,7 @@ from runner import run_case  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE = ROOT / "stability" / "fingerprints.json"
 WORK = Path("/tmp/opencode/lmms-fingerprint")
+WORK.mkdir(parents=True, exist_ok=True)
 
 SEEDS = (11, 23, 37, 53, 71, 89)
 

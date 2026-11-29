@@ -1,0 +1,18 @@
+run_id=s-large-212624 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=8 profiles=['large'] plugin_ratio=0.0
+[8/8] large-215631 pass 7.38s rss=429264KB
+{
+  "total": 8,
+  "by_status": {
+    "pass": 8
+  },
+  "wall_p50": 4.857,
+  "wall_p95": 23.99,
+  "wall_max": 32.786,
+  "rss_max_kb": 509796,
+  "rss_p95_kb": 429708,
+  "run_id": "s-large-212624",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.0,
+  "elapsed_s": 104.4,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/s-large-212624"
+}

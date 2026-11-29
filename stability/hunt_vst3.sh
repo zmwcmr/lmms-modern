@@ -1,6 +1,6 @@
 #!/bin/bash
 # Hunt the intermittent VST3-effect render hang (tiny-347442).
-ROOT=/home/jonas/文档/Projects/LMMS_verify
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CASE=$ROOT/tests/stress/failures/plug-tiny-347441/tiny-347442/case.mmp
 OUT=/tmp/opencode/huntv3
 mkdir -p "$OUT"

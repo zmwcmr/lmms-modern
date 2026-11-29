@@ -1,0 +1,21 @@
+run_id=plug-tiny-355187 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=40 profiles=['tiny'] plugin_ratio=0.5
+[10/40] tiny-355196 pass 6.39s rss=415724KB
+[20/40] tiny-355206 pass 4.45s rss=420124KB
+[30/40] tiny-355216 pass 6.11s rss=429252KB
+[40/40] tiny-355226 pass 4.53s rss=422156KB
+{
+  "total": 40,
+  "by_status": {
+    "pass": 40
+  },
+  "wall_p50": 5.551,
+  "wall_p95": 18.178,
+  "wall_max": 21.245,
+  "rss_max_kb": 502740,
+  "rss_p95_kb": 479620,
+  "run_id": "plug-tiny-355187",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.5,
+  "elapsed_s": 281.8,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/plug-tiny-355187"
+}

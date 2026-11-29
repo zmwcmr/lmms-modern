@@ -1,0 +1,11 @@
+[50/120] pass 9.17s
+[100/120] pass 10.42s
+[106/120] timeout ['timeout 45.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_xml-939528/fuzz-000105
+{
+  "run_id": "asan-fuzz_xml-939528",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-asan/lmms",
+  "cases": 120,
+  "failures": 1,
+  "elapsed_s": 1188.7,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_xml-939528"
+}

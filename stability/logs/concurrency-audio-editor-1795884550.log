@@ -1,0 +1,9 @@
+{
+  "run_id": "conc-audio-editor-1795884550",
+  "mode": "audio-editor",
+  "seconds": 60.0,
+  "exit_code": -11,
+  "timed_out": false,
+  "wall_s": 3.5,
+  "sanitizer_hits": []
+}

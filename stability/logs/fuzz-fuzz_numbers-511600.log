@@ -1,0 +1,17 @@
+[25/150] pass 4.24s
+[50/150] pass 4.80s
+[75/150] pass 3.93s
+[83/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-511600/num-000082
+[100/150] pass 4.30s
+[116/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-511600/num-000115
+[125/150] pass 4.33s
+[141/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-511600/num-000140
+[150/150] pass 5.23s
+{
+  "run_id": "fz-fuzz_numbers-511600",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "cases": 150,
+  "failures": 3,
+  "elapsed_s": 809.2,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-511600"
+}

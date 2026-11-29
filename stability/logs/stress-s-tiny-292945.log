@@ -1,0 +1,29 @@
+run_id=s-tiny-292945 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=100 profiles=['tiny'] plugin_ratio=0.0
+[3/100] tiny-292947 crash ['timeout after 60.0s', 'killed by signal 9', 'wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-292945/tiny-292947
+[10/100] tiny-292954 pass 4.94s rss=485772KB
+[20/100] tiny-292964 pass 7.46s rss=325500KB
+[30/100] tiny-292974 pass 3.31s rss=406752KB
+[40/100] tiny-292984 pass 7.76s rss=503432KB
+[50/100] tiny-292994 pass 5.27s rss=517036KB
+[60/100] tiny-293004 pass 4.04s rss=417520KB
+[70/100] tiny-293014 pass 4.37s rss=429580KB
+[80/100] tiny-293024 pass 3.67s rss=425668KB
+[90/100] tiny-293034 pass 4.64s rss=466492KB
+[100/100] tiny-293044 pass 5.42s rss=424564KB
+{
+  "total": 100,
+  "by_status": {
+    "pass": 99,
+    "crash": 1
+  },
+  "wall_p50": 4.558,
+  "wall_p95": 7.709,
+  "wall_max": 60.077,
+  "rss_max_kb": 517036,
+  "rss_p95_kb": 492980,
+  "run_id": "s-tiny-292945",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.0,
+  "elapsed_s": 567.5,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/s-tiny-292945"
+}

@@ -1,0 +1,30 @@
+[5/30] pass 6.14s
+[10/30] pass 6.42s
+[15/30] pass 7.40s
+[20/30] pass 8.41s
+[25/30] pass 6.25s
+Traceback (most recent call last):
+  File "/home/jonas/文档/Projects/LMMS_verify/tests/stress/gui_smoke.py", line 197, in <module>
+    sys.exit(main(sys.argv[1:]))
+             ~~~~^^^^^^^^^^^^^^
+  File "/home/jonas/文档/Projects/LMMS_verify/tests/stress/gui_smoke.py", line 170, in main
+    result = run_once(binary, case_dir, project, args.settle, args.timeout)
+  File "/home/jonas/文档/Projects/LMMS_verify/tests/stress/gui_smoke.py", line 64, in run_once
+    proc = subprocess.Popen(
+        cmd,
+    ...<4 lines>...
+        start_new_session=True,
+    )
+  File "/home/jonas/anaconda3/envs/dev/lib/python3.14/subprocess.py", line 1039, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                        pass_fds, cwd, env,
+                        ^^^^^^^^^^^^^^^^^^^
+    ...<5 lines>...
+                        gid, gids, uid, umask,
+                        ^^^^^^^^^^^^^^^^^^^^^^
+                        start_new_session, process_group)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/jonas/anaconda3/envs/dev/lib/python3.14/subprocess.py", line 1990, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+PermissionError: [Errno 13] Permission denied: '/home/jonas/文档/Projects/LMMS_verify/build-release/lmms'

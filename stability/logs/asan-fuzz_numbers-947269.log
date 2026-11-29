@@ -1,0 +1,13 @@
+[5/80] timeout ['timeout 180.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_numbers-947269/num-000004
+[25/80] pass 10.37s
+[36/80] timeout ['timeout 180.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_numbers-947269/num-000035
+[50/80] pass 10.46s
+[75/80] pass 10.45s
+{
+  "run_id": "asan-fuzz_numbers-947269",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-asan/lmms",
+  "cases": 80,
+  "failures": 2,
+  "elapsed_s": 1298.8,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_numbers-947269"
+}

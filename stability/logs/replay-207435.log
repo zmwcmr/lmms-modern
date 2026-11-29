@@ -1,0 +1,20 @@
+run_id=replay-207435 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=8 profiles=['tiny'] plugin_ratio=0.0
+[1/8] replay-afp-note-offset-crash render_error ['exit code 134', 'empty audio'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/replay-207435/replay-afp-note-offset-crash
+[8/8] replay-vestige-load-deadlock pass 4.78s rss=428320KB
+{
+  "total": 8,
+  "by_status": {
+    "render_error": 1,
+    "pass": 7
+  },
+  "wall_p50": 5.679,
+  "wall_p95": 6.09,
+  "wall_max": 11.253,
+  "rss_max_kb": 512148,
+  "rss_p95_kb": 429804,
+  "run_id": "replay-207435",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.0,
+  "elapsed_s": 50.8,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/replay-207435"
+}

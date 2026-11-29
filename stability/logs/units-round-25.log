@@ -1,0 +1,54 @@
+Internal ctest changing into directory: /home/jonas/文档/Projects/LMMS_verify/build-release/tests
+Test project /home/jonas/文档/Projects/LMMS_verify/build-release/tests
+      Start 14: PluginProcessSupervisorTest
+      Start 48: Vst2CrashTest
+      Start 24: InlineValueEditorTest
+      Start 28: CaptionWidgetsTest
+      Start 39: InstrumentTrackTest
+      Start 33: FileBrowserTest
+ 1/57 Test #28: CaptionWidgetsTest .................   Passed    4.62 sec
+      Start 34: SubWindowTest
+ 2/57 Test #39: InstrumentTrackTest ................   Passed    4.89 sec
+      Start 20: TimelineTest
+ 3/57 Test #24: InlineValueEditorTest ..............   Passed    5.10 sec
+      Start 43: Lv2PortTest
+ 4/57 Test #33: FileBrowserTest ....................   Passed    5.24 sec
+      Start 37: EffectSelectDialogTest
+ 5/57 Test #48: Vst2CrashTest ......................   Passed    5.74 sec
+      Start 35: LcdFloatSpinBoxTest
+ 6/57 Test #20: TimelineTest .......................   Passed    4.65 sec
+      Start 40: MidiClipTest
+ 7/57 Test #37: EffectSelectDialogTest .............   Passed    4.57 sec
+      Start 53: Vst3AutomationTest
+ 8/57 Test #35: LcdFloatSpinBoxTest ................   Passed    4.13 sec
+      Start 56: Vst3ProjectTest
+ 9/57 Test #43: Lv2PortTest ........................   Passed    5.20 sec
+      Start 19: SongAutomationTest
+10/57 Test #34: SubWindowTest ......................   Passed    6.10 sec
+      Start 41: NoteOffsetTest
+11/57 Test #40: MidiClipTest .......................   Passed    4.68 sec
+      Start 10: HostedEffectTest
+12/57 Test #53: Vst3AutomationTest .................   Passed    4.88 sec
+      Start  4: AutomatableModelTest
+13/57 Test #41: NoteOffsetTest .....................   Passed    5.20 sec
+      Start 12: HostedPluginModelsTest
+14/57 Test #56: Vst3ProjectTest ....................   Passed    6.35 sec
+      Start 38: AutomationTrackTest
+15/57 Test #19: SongAutomationTest .................   Passed    5.99 sec
+      Start 22: ValidationTest
+16/57 Test #10: HostedEffectTest ...................   Passed    3.40 sec
+      Start 18: SampleDecoderTest
+17/57 Test  #4: AutomatableModelTest ...............   Passed    4.32 sec
+      Start 42: Lv2PresetTest
+18/57 Test #38: AutomationTrackTest ................   Passed    3.87 sec
+      Start  9: MixerSidechainTest
+19/57 Test #12: HostedPluginModelsTest .............   Passed    4.59 sec
+      Start 11: HostedInstrumentTest
+20/57 Test #22: ValidationTest .....................   Passed    4.42 sec
+      Start 25: SideBarWorkspaceTest
+21/57 Test #18: SampleDecoderTest ..................   Passed    5.31 sec
+      Start 45: Lv2ProcTest
+22/57 Test #42: Lv2PresetTest ......................   Passed    4.33 sec
+      Start 57: Lv2PluginHostTestRemote
+23/57 Test #25: SideBarWorkspaceTest ...............   Passed    3.09 sec
+      Start 46: Lv2PluginHostTest

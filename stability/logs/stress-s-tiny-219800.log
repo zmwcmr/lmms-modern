@@ -1,0 +1,40 @@
+run_id=s-tiny-219800 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=100 profiles=['tiny'] plugin_ratio=0.0
+[10/100] tiny-219809 pass 9.05s rss=429880KB
+[20/100] tiny-219819 pass 5.41s rss=453104KB
+[30/100] tiny-219829 pass 5.04s rss=429332KB
+[40/100] tiny-219839 pass 3.73s rss=426424KB
+[50/100] tiny-219849 pass 4.17s rss=430476KB
+[60/100] tiny-219859 pass 5.88s rss=431792KB
+[70/100] tiny-219869 pass 4.45s rss=492100KB
+[80/100] tiny-219879 pass 4.06s rss=428316KB
+[90/100] tiny-219889 pass 4.81s rss=425868KB
+[100/100] tiny-219899 pass 4.56s rss=430452KB
+{
+  "total": 100,
+  "by_status": {
+    "pass": 100
+  },
+  "wall_p50": 4.969,
+  "wall_p95": 7.112,
+  "wall_max": 9.048,
+  "rss_max_kb": 513328,
+  "rss_p95_kb": 503700,
+  "run_id": "s-tiny-219800",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.0,
+  "elapsed_s": 535.3,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/s-tiny-219800",
+  "manifest": {
+    "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+    "binary_size": 113393640,
+    "binary_mtime": 1795919460,
+    "loadavg": [
+      14.72,
+      14.44,
+      11.57
+    ],
+    "cpu_count": 22,
+    "git_commit": "5de9f5d8d19e9d9896322a1703565ba30984b277",
+    "git_dirty": true
+  }
+}

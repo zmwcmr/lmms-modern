@@ -1,0 +1,9 @@
+{
+  "run_id": "deep-conc-audio-model-202611291036",
+  "mode": "audio-model",
+  "seconds": 30.0,
+  "exit_code": 0,
+  "timed_out": false,
+  "wall_s": 33.2,
+  "sanitizer_hits": []
+}

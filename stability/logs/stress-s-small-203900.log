@@ -1,0 +1,22 @@
+run_id=s-small-203900 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=50 profiles=['small'] plugin_ratio=0.0
+[10/50] small-204909 pass 9.85s rss=421092KB
+[20/50] small-204919 pass 4.68s rss=488600KB
+[30/50] small-204929 pass 4.94s rss=429040KB
+[40/50] small-204939 pass 4.75s rss=428248KB
+[50/50] small-204949 pass 5.15s rss=423180KB
+{
+  "total": 50,
+  "by_status": {
+    "pass": 50
+  },
+  "wall_p50": 5.168,
+  "wall_p95": 9.853,
+  "wall_max": 43.214,
+  "rss_max_kb": 515300,
+  "rss_p95_kb": 498536,
+  "run_id": "s-small-203900",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.0,
+  "elapsed_s": 357.1,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/s-small-203900"
+}

@@ -1,0 +1,29 @@
+run_id=s-tiny-285577 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=100 profiles=['tiny'] plugin_ratio=0.0
+[10/100] tiny-285586 pass 3.66s rss=306804KB
+[20/100] tiny-285596 pass 3.62s rss=424236KB
+[30/100] tiny-285606 pass 6.27s rss=431172KB
+[40/100] tiny-285616 pass 4.00s rss=312132KB
+[50/100] tiny-285626 pass 5.17s rss=316392KB
+[60/100] tiny-285636 pass 4.72s rss=421524KB
+[63/100] tiny-285639 crash ['killed by signal 11', 'wav invalid: ValueError: truncated chunk'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-285577/tiny-285639
+[70/100] tiny-285646 pass 4.83s rss=429172KB
+[80/100] tiny-285656 pass 4.86s rss=494088KB
+[90/100] tiny-285666 pass 5.36s rss=430944KB
+[100/100] tiny-285676 pass 5.45s rss=430032KB
+{
+  "total": 100,
+  "by_status": {
+    "pass": 99,
+    "crash": 1
+  },
+  "wall_p50": 4.718,
+  "wall_p95": 6.655,
+  "wall_max": 12.821,
+  "rss_max_kb": 513048,
+  "rss_p95_kb": 481984,
+  "run_id": "s-tiny-285577",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.0,
+  "elapsed_s": 534.3,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/s-tiny-285577"
+}

@@ -1,0 +1,23 @@
+run_id=plug-tiny-331644 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=40 profiles=['tiny'] plugin_ratio=0.5
+[10/40] tiny-331653 pass 4.61s rss=420524KB
+[12/40] tiny-331655 crash ['timeout after 90.0s', 'killed by signal 9', 'wav invalid: ValueError: truncated chunk'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-331644/tiny-331655
+[20/40] tiny-331663 pass 4.17s rss=429564KB
+[30/40] tiny-331673 pass 8.36s rss=500540KB
+[40/40] tiny-331683 pass 3.58s rss=424828KB
+{
+  "total": 40,
+  "by_status": {
+    "pass": 39,
+    "crash": 1
+  },
+  "wall_p50": 5.323,
+  "wall_p95": 35.126,
+  "wall_max": 90.016,
+  "rss_max_kb": 518528,
+  "rss_p95_kb": 500540,
+  "run_id": "plug-tiny-331644",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.5,
+  "elapsed_s": 424.6,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/plug-tiny-331644"
+}

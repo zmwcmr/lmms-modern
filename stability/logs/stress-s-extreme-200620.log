@@ -1,0 +1,18 @@
+run_id=s-extreme-200620 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=4 profiles=['extreme'] plugin_ratio=0.0
+[4/4] extreme-204623 pass 5.06s rss=430784KB
+{
+  "total": 4,
+  "by_status": {
+    "pass": 4
+  },
+  "wall_p50": 5.69,
+  "wall_p95": 6.317,
+  "wall_max": 6.989,
+  "rss_max_kb": 434244,
+  "rss_p95_kb": 433232,
+  "run_id": "s-extreme-200620",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.0,
+  "elapsed_s": 24.1,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/s-extreme-200620"
+}

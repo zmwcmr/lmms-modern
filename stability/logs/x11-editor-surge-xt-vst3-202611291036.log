@@ -1,0 +1,9 @@
+{
+  "plugin": "surge-xt-vst3",
+  "format": "vst3",
+  "exit_code": -6,
+  "problems": [
+    "signal 6",
+    "exit code -6"
+  ]
+}

@@ -1,0 +1,18 @@
+run_id=deep-perf-202611290919 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=10 profiles=['tiny'] plugin_ratio=0.0
+[10/10] tiny-004009 pass 5.21s rss=513212KB
+{
+  "total": 10,
+  "by_status": {
+    "pass": 10
+  },
+  "wall_p50": 4.73,
+  "wall_p95": 5.51,
+  "wall_max": 5.592,
+  "rss_max_kb": 513212,
+  "rss_p95_kb": 491264,
+  "run_id": "deep-perf-202611290919",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.0,
+  "elapsed_s": 51.6,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/deep-perf-202611290919"
+}

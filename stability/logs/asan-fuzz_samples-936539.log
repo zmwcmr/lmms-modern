@@ -1,0 +1,3 @@
+[25/80] pass 13.28s
+[35/80] crash ['signal 9'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_samples-936539/sample-000034
+[36/80] crash ['signal 9'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/asan-fuzz_samples-936539/sample-000035

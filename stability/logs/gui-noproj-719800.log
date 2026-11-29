@@ -1,0 +1,17 @@
+[1/8] timeout ['did not exit within 15.0s'] -> /tmp/opencode/lmms-stress/gui/guinp-719800/gui-0000-gr396oys
+[2/8] timeout ['did not exit within 15.0s'] -> /tmp/opencode/lmms-stress/gui/guinp-719800/gui-0001-b7qz0wpp
+[3/8] timeout ['did not exit within 15.0s'] -> /tmp/opencode/lmms-stress/gui/guinp-719800/gui-0002-iogyy5nz
+[4/8] timeout ['did not exit within 15.0s'] -> /tmp/opencode/lmms-stress/gui/guinp-719800/gui-0003-i6grkpx0
+[5/8] timeout ['did not exit within 15.0s'] -> /tmp/opencode/lmms-stress/gui/guinp-719800/gui-0004-8loodr8a
+[6/8] timeout ['did not exit within 15.0s'] -> /tmp/opencode/lmms-stress/gui/guinp-719800/gui-0005-z1ff_xig
+[7/8] timeout ['did not exit within 15.0s'] -> /tmp/opencode/lmms-stress/gui/guinp-719800/gui-0006-zh8fxtnz
+[8/8] timeout ['did not exit within 15.0s'] -> /tmp/opencode/lmms-stress/gui/guinp-719800/gui-0007-57_hngmw
+{
+  "run_id": "guinp-719800",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "total": 8,
+  "by_status": {
+    "timeout": 8
+  },
+  "wall_p50": 17.038
+}

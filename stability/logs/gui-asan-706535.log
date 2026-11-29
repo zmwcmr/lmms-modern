@@ -1,0 +1,10 @@
+[5/6] pass 9.70s
+{
+  "run_id": "guiasan-706535",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-asan/lmms",
+  "total": 6,
+  "by_status": {
+    "pass": 6
+  },
+  "wall_p50": 9.504
+}

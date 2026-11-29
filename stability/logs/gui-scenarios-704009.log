@@ -1,0 +1,14 @@
+startup_quit     0    5.5s []
+track_crud       0    7.5s []
+editors          0    6.4s []
+undo_redo        0    5.2s []
+mixer_effects    0    4.7s []
+resize           0    4.7s []
+keyboard         0    4.8s []
+random_actions   0    5.8s []
+load_play_save   0    6.1s []
+{
+  "run_id": "guisc-704009",
+  "total": 9,
+  "failures": 0
+}

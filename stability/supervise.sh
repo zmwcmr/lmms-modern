@@ -1,6 +1,6 @@
 #!/bin/bash
 # Supervisor: keeps every test lane alive until the campaign deadline.
-ROOT="/home/jonas/文档/Projects/LMMS_verify"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ST="$ROOT/stability"
 LOG="$ST/logs"
 mkdir -p "$LOG"

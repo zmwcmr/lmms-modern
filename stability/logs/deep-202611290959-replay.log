@@ -1,0 +1,18 @@
+run_id=deep-replay-202611290957 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=8 profiles=['tiny'] plugin_ratio=0.0
+[8/8] replay-vestige-load-deadlock pass 4.08s rss=428992KB
+{
+  "total": 8,
+  "by_status": {
+    "pass": 8
+  },
+  "wall_p50": 4.445,
+  "wall_p95": 4.979,
+  "wall_max": 10.229,
+  "rss_max_kb": 429580,
+  "rss_p95_kb": 428992,
+  "run_id": "deep-replay-202611290957",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.0,
+  "elapsed_s": 42.5,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/deep-replay-202611290957"
+}

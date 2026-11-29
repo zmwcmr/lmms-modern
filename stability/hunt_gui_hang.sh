@@ -1,6 +1,6 @@
 #!/bin/bash
 # Reproduce the intermittent GUI SIGINT shutdown hang from gui_smoke.
-ROOT=/home/jonas/文档/Projects/LMMS_verify
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC=/tmp/opencode/lmms-stress/gui/fix-gui/gui-0000-xfef1b6k
 OUT=/tmp/opencode/guihang
 mkdir -p "$OUT"

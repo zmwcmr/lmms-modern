@@ -41,8 +41,13 @@ while [ ! -f "$STOP" ]; do
 	rid=$(date +%Y%m%d%H%M)
 
 	out="$LOG/x11-gui-$rid.log"
+	# load_play_save is skipped here: without a window manager the project-load
+	# QProgressDialog is auto-cancelled on a bare Xephyr server, which the
+	# offscreen GUI lane already covers with a valid environment.
 	timeout 1200 "$PY" tests/stress/gui/gui_scenarios.py --build build-release \
-		--external-display --display "$XDISPLAY" --run-id "x11-gui-$rid" > "$out" 2>&1
+		--external-display --display "$XDISPLAY" \
+		--scenarios startup_quit,track_crud,editors,undo_redo,mixer_effects,resize,keyboard,random_actions \
+		--run-id "x11-gui-$rid" > "$out" 2>&1
 	rc=$?
 	[ $rc -ne 0 ] && { note_fail "x11 gui $rid rc=$rc ($out)"; grep -E " (fail|crash|timeout|sanitizer) " "$out" | head -10 >> "$FAIL"; }
 	lane_log "x11 gui rc=$rc"

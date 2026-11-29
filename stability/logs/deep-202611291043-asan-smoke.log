@@ -1,0 +1,31 @@
+run_id=deep-asan-202611291036 binary=/home/jonas/文档/Projects/LMMS_verify/build-asan/lmms cases=4 profiles=['tiny'] plugin_ratio=0.0
+[4/4] tiny-007103 pass 9.28s rss=1106044KB
+{
+  "total": 4,
+  "by_status": {
+    "pass": 4
+  },
+  "wall_p50": 12.937,
+  "wall_p95": 14.709,
+  "wall_max": 14.994,
+  "rss_max_kb": 2465624,
+  "rss_p95_kb": 2014208,
+  "run_id": "deep-asan-202611291036",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-asan/lmms",
+  "plugins": 0.0,
+  "elapsed_s": 51.0,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/deep-asan-202611291036",
+  "manifest": {
+    "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-asan/lmms",
+    "binary_size": 286921032,
+    "binary_mtime": 1795919617,
+    "loadavg": [
+      16.72,
+      14.66,
+      11.39
+    ],
+    "cpu_count": 22,
+    "git_commit": "5de9f5d8d19e9d9896322a1703565ba30984b277",
+    "git_dirty": true
+  }
+}

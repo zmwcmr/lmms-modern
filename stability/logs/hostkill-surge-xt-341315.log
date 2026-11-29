@@ -1,0 +1,11 @@
+{
+  "mode": "lv2",
+  "plugin": "surge-xt",
+  "host": {
+    "pid": 1140046,
+    "name": "lmms-lv2-host"
+  },
+  "exit_code": 0,
+  "signal": null,
+  "timed_out": false
+}

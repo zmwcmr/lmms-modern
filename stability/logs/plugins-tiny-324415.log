@@ -1,0 +1,40 @@
+run_id=plug-tiny-324415 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=40 profiles=['tiny'] plugin_ratio=0.5
+[10/40] tiny-324424 pass 4.38s rss=472060KB
+[20/40] tiny-324434 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324434
+[21/40] tiny-324435 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324435
+[22/40] tiny-324436 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324436
+[23/40] tiny-324437 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324437
+[24/40] tiny-324438 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324438
+[25/40] tiny-324439 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324439
+[26/40] tiny-324440 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324440
+[27/40] tiny-324441 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324441
+[28/40] tiny-324442 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324442
+[29/40] tiny-324443 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324443
+[30/40] tiny-324444 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324444
+[31/40] tiny-324445 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324445
+[32/40] tiny-324446 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324446
+[33/40] tiny-324447 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324447
+[34/40] tiny-324448 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324448
+[35/40] tiny-324449 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324449
+[36/40] tiny-324450 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324450
+[37/40] tiny-324451 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324451
+[38/40] tiny-324452 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324452
+[39/40] tiny-324453 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324453
+[40/40] tiny-324454 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415/tiny-324454
+{
+  "total": 40,
+  "by_status": {
+    "pass": 19,
+    "fail": 21
+  },
+  "wall_p50": 0.001,
+  "wall_p95": 7.917,
+  "wall_max": 68.142,
+  "rss_max_kb": 483400,
+  "rss_p95_kb": 472060,
+  "run_id": "plug-tiny-324415",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.5,
+  "elapsed_s": 175.7,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/plug-tiny-324415"
+}

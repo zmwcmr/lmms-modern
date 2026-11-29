@@ -1,0 +1,9 @@
+{
+  "run_id": "conc-audio-model-1795886741",
+  "mode": "audio-model",
+  "seconds": 60.0,
+  "exit_code": 0,
+  "timed_out": false,
+  "wall_s": 66.0,
+  "sanitizer_hits": []
+}

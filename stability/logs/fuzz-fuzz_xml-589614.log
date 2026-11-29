@@ -1,0 +1,15 @@
+[50/300] pass 3.93s
+[100/300] pass 3.86s
+[150/300] pass 4.02s
+[200/300] pass 3.57s
+[227/300] timeout ['timeout 15.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-589614/fuzz-000226
+[250/300] pass 4.48s
+[300/300] pass 5.07s
+{
+  "run_id": "fz-fuzz_xml-589614",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "cases": 300,
+  "failures": 1,
+  "elapsed_s": 1319.2,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-589614"
+}

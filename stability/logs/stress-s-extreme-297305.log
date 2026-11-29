@@ -1,0 +1,18 @@
+run_id=s-extreme-297305 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=4 profiles=['extreme'] plugin_ratio=0.0
+[4/4] extreme-301308 pass 4.35s rss=422076KB
+{
+  "total": 4,
+  "by_status": {
+    "pass": 4
+  },
+  "wall_p50": 4.514,
+  "wall_p95": 4.682,
+  "wall_max": 6.141,
+  "rss_max_kb": 422076,
+  "rss_p95_kb": 382376,
+  "run_id": "s-extreme-297305",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.0,
+  "elapsed_s": 20.1,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/s-extreme-297305"
+}

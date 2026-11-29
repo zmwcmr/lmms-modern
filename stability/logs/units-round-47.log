@@ -1,0 +1,120 @@
+Internal ctest changing into directory: /home/jonas/文档/Projects/LMMS_verify/build-release/tests
+Test project /home/jonas/文档/Projects/LMMS_verify/build-release/tests
+      Start 14: PluginProcessSupervisorTest
+      Start 48: Vst2CrashTest
+      Start 28: CaptionWidgetsTest
+      Start 24: InlineValueEditorTest
+      Start 39: InstrumentTrackTest
+      Start 20: TimelineTest
+ 1/57 Test #20: TimelineTest .......................   Passed    3.83 sec
+      Start 33: FileBrowserTest
+ 2/57 Test #28: CaptionWidgetsTest .................   Passed    5.04 sec
+      Start 34: SubWindowTest
+ 3/57 Test #24: InlineValueEditorTest ..............   Passed    5.45 sec
+      Start 43: Lv2PortTest
+ 4/57 Test #39: InstrumentTrackTest ................   Passed    5.84 sec
+      Start 56: Vst3ProjectTest
+ 5/57 Test #48: Vst2CrashTest ......................   Passed    6.01 sec
+      Start 37: EffectSelectDialogTest
+ 6/57 Test #33: FileBrowserTest ....................   Passed    3.76 sec
+      Start 53: Vst3AutomationTest
+ 7/57 Test #34: SubWindowTest ......................   Passed    3.91 sec
+      Start 41: NoteOffsetTest
+ 8/57 Test #37: EffectSelectDialogTest .............   Passed    3.61 sec
+      Start 40: MidiClipTest
+ 9/57 Test #43: Lv2PortTest ........................   Passed    4.88 sec
+      Start 35: LcdFloatSpinBoxTest
+10/57 Test #56: Vst3ProjectTest ....................   Passed    4.56 sec
+      Start 19: SongAutomationTest
+11/57 Test #53: Vst3AutomationTest .................   Passed    5.71 sec
+      Start 38: AutomationTrackTest
+12/57 Test #40: MidiClipTest .......................   Passed    4.20 sec
+      Start 22: ValidationTest
+13/57 Test #41: NoteOffsetTest .....................   Passed    4.88 sec
+      Start 12: HostedPluginModelsTest
+14/57 Test #35: LcdFloatSpinBoxTest ................   Passed    3.95 sec
+      Start 10: HostedEffectTest
+15/57 Test #19: SongAutomationTest .................   Passed    5.00 sec
+      Start  4: AutomatableModelTest
+16/57 Test #22: ValidationTest .....................   Passed    3.88 sec
+      Start 42: Lv2PresetTest
+17/57 Test #38: AutomationTrackTest ................   Passed    4.54 sec
+      Start  9: MixerSidechainTest
+18/57 Test #12: HostedPluginModelsTest .............   Passed    5.07 sec
+      Start 18: SampleDecoderTest
+19/57 Test #10: HostedEffectTest ...................   Passed    4.98 sec
+      Start 11: HostedInstrumentTest
+20/57 Test  #4: AutomatableModelTest ...............   Passed    4.51 sec
+      Start 25: SideBarWorkspaceTest
+21/57 Test #42: Lv2PresetTest ......................   Passed    4.35 sec
+      Start 45: Lv2ProcTest
+22/57 Test #18: SampleDecoderTest ..................   Passed    3.77 sec
+      Start 57: Lv2PluginHostTestRemote
+23/57 Test  #9: MixerSidechainTest .................   Passed    4.86 sec
+      Start 46: Lv2PluginHostTest
+24/57 Test #11: HostedInstrumentTest ...............   Passed    3.55 sec
+      Start 44: Lv2HostClientTest
+25/57 Test #25: SideBarWorkspaceTest ...............   Passed    3.00 sec
+      Start 32: EditorShortcutsTest
+26/57 Test #44: Lv2HostClientTest ..................   Passed    0.56 sec
+      Start 27: UiFeedbackTest
+27/57 Test #32: EditorShortcutsTest ................   Passed    0.58 sec
+      Start 31: CompactItemDelegateTest
+28/57 Test #31: CompactItemDelegateTest ............   Passed    0.21 sec
+      Start 30: IconTest
+29/57 Test #27: UiFeedbackTest .....................   Passed    0.37 sec
+      Start 29: FontScaleTest
+30/57 Test #45: Lv2ProcTest ........................   Passed    1.86 sec
+      Start  6: ConfigUpgradeTest
+31/57 Test #29: FontScaleTest ......................   Passed    0.32 sec
+      Start 54: Vst3PluginHostTest
+32/57 Test #30: IconTest ...........................   Passed    0.40 sec
+      Start 21: TimePosTest
+33/57 Test #57: Lv2PluginHostTestRemote ............   Passed    1.53 sec
+      Start 36: DropDownInteractionTest
+34/57 Test  #6: ConfigUpgradeTest ..................   Passed    0.39 sec
+      Start 26: ToolButtonTest
+35/57 Test #54: Vst3PluginHostTest .................   Passed    0.34 sec
+      Start  7: DataFileGuardTest
+36/57 Test #21: TimePosTest ........................   Passed    0.35 sec
+      Start  5: Base64Test
+37/57 Test #46: Lv2PluginHostTest ..................   Passed    1.78 sec
+      Start 55: Vst3RemoteBusTest
+38/57 Test #36: DropDownInteractionTest ............   Passed    0.33 sec
+      Start 52: vst3-remote-host-fake-instrument
+39/57 Test #55: Vst3RemoteBusTest ..................   Passed    0.20 sec
+40/57 Test #52: vst3-remote-host-fake-instrument ...   Passed    0.15 sec
+      Start 23: X11EditorWindowTest
+      Start 15: PluginScanCacheTest
+41/57 Test #15: PluginScanCacheTest ................   Passed    0.01 sec
+      Start 47: Vst2PluginHostTest
+42/57 Test #47: Vst2PluginHostTest .................   Passed    0.02 sec
+      Start  3: AudioBufferTest
+43/57 Test  #3: AudioBufferTest ....................   Passed    0.02 sec
+      Start 17: RelativePathsTest
+44/57 Test #17: RelativePathsTest ..................   Passed    0.01 sec
+      Start  2: DelayLineTest
+45/57 Test #23: X11EditorWindowTest ................   Passed    0.07 sec
+      Start  1: ArrayVectorTest
+46/57 Test  #2: DelayLineTest ......................   Passed    0.01 sec
+      Start 16: ProjectVersionTest
+47/57 Test #16: ProjectVersionTest .................   Passed    0.01 sec
+      Start  8: MathTest
+48/57 Test  #1: ArrayVectorTest ....................   Passed    0.02 sec
+      Start 13: ParameterCurveTest
+49/57 Test  #8: MathTest ...........................   Passed    0.01 sec
+      Start 49: vst3-scanner-fake
+50/57 Test #13: ParameterCurveTest .................   Passed    0.01 sec
+      Start 50: vst3-host-fake-instrument
+51/57 Test #49: vst3-scanner-fake ..................   Passed    0.01 sec
+      Start 51: vst3-host-fake-effect
+52/57 Test #50: vst3-host-fake-instrument ..........   Passed    0.01 sec
+53/57 Test #51: vst3-host-fake-effect ..............   Passed    0.01 sec
+54/57 Test #26: ToolButtonTest .....................   Passed    0.51 sec
+55/57 Test  #7: DataFileGuardTest ..................   Passed    0.52 sec
+56/57 Test  #5: Base64Test .........................   Passed    0.55 sec
+57/57 Test #14: PluginProcessSupervisorTest ........   Passed   31.13 sec
+
+100% tests passed, 0 tests failed out of 57
+
+Total Test time (real) =  31.13 sec

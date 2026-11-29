@@ -1,6 +1,6 @@
 #!/bin/bash
 # Hunt the intermittent hang/corruption of the tiny-205137 project.
-ROOT=/home/jonas/文档/Projects/LMMS_verify
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CASE=$ROOT/tests/stress/failures/s-tiny-205107/tiny-205137/case.mmp
 OUT=/tmp/opencode/hunt
 mkdir -p "$OUT"

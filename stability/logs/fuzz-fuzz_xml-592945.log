@@ -1,0 +1,17 @@
+[50/300] pass 4.32s
+[100/300] pass 3.49s
+[135/300] timeout ['timeout 15.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-592945/fuzz-000134
+[150/300] pass 4.83s
+[200/300] pass 5.10s
+[250/300] pass 4.07s
+[292/300] timeout ['timeout 15.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-592945/fuzz-000291
+[296/300] timeout ['timeout 15.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-592945/fuzz-000295
+[300/300] pass 5.48s
+{
+  "run_id": "fz-fuzz_xml-592945",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "cases": 300,
+  "failures": 3,
+  "elapsed_s": 1371.1,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-592945"
+}

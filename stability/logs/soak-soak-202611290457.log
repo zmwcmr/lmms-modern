@@ -1,0 +1,10 @@
+chunk 0: rc=0 wall=1923.0s asan=0
+chunk 1: rc=0 wall=1924.7s asan=0
+chunk 2: rc=0 wall=115.9s asan=0
+{
+  "run_id": "soak-202611290457",
+  "chunks": 3,
+  "failures": 0,
+  "hours_requested": 1.1,
+  "mix": "load-render-save"
+}

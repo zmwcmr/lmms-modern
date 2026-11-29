@@ -1,0 +1,21 @@
+run_id=asan-stress-943193 binary=/home/jonas/文档/Projects/LMMS_verify/build-asan/lmms cases=40 profiles=['tiny'] plugin_ratio=0.0
+[10/40] tiny-943202 pass 9.33s rss=1986752KB
+[20/40] tiny-943212 pass 13.20s rss=2019800KB
+[30/40] tiny-943222 pass 9.43s rss=1980336KB
+[40/40] tiny-943232 pass 9.15s rss=1979880KB
+{
+  "total": 40,
+  "by_status": {
+    "pass": 40
+  },
+  "wall_p50": 11.344,
+  "wall_p95": 18.287,
+  "wall_max": 21.4,
+  "rss_max_kb": 2538112,
+  "rss_p95_kb": 2483416,
+  "run_id": "asan-stress-943193",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-asan/lmms",
+  "plugins": 0.0,
+  "elapsed_s": 484.9,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/asan-stress-943193"
+}

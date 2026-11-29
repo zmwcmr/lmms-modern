@@ -1,0 +1,18 @@
+run_id=replay-293441 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=8 profiles=['tiny'] plugin_ratio=0.0
+[8/8] replay-vestige-load-deadlock pass 4.53s rss=338088KB
+{
+  "total": 8,
+  "by_status": {
+    "pass": 8
+  },
+  "wall_p50": 4.581,
+  "wall_p95": 5.796,
+  "wall_max": 8.867,
+  "rss_max_kb": 429748,
+  "rss_p95_kb": 426972,
+  "run_id": "replay-293441",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.0,
+  "elapsed_s": 42.6,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/replay-293441"
+}

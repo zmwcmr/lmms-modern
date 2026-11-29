@@ -1,0 +1,16 @@
+[7/300] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-504886/fuzz-000006
+[50/300] pass 3.55s
+[100/300] pass 5.10s
+[150/300] pass 4.78s
+[200/300] pass 4.83s
+[250/300] pass 3.65s
+[283/300] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-504886/fuzz-000282
+[300/300] pass 4.94s
+{
+  "run_id": "fz-fuzz_xml-504886",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "cases": 300,
+  "failures": 2,
+  "elapsed_s": 1359.2,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_xml-504886"
+}

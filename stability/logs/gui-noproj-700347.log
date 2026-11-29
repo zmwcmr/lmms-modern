@@ -1,0 +1,10 @@
+[5/8] pass 5.66s
+{
+  "run_id": "guinp-700347",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "total": 8,
+  "by_status": {
+    "pass": 8
+  },
+  "wall_p50": 5.048
+}

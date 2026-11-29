@@ -1,0 +1,11 @@
+[1/12] pass rc=0 dialogs=0 6.78s
+[2/12] pass rc=0 dialogs=0 6.84s
+[3/12] pass rc=0 dialogs=0 6.37s
+Your windowmanager claims not to support _NET_ACTIVE_WINDOW, so the attempt to activate the window was aborted.
+xdo_activate_window on window:2097177 reported an error
+[4/12] pass rc=0 dialogs=1 7.36s
+[5/12] pass rc=0 dialogs=0 6.57s
+[6/12] pass rc=0 dialogs=0 6.54s
+[7/12] pass rc=0 dialogs=0 6.35s
+[8/12] pass rc=0 dialogs=0 6.39s
+[9/12] pass rc=0 dialogs=0 6.45s

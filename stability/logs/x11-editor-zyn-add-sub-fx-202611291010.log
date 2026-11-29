@@ -1,0 +1,9 @@
+{
+  "plugin": "zyn-add-sub-fx",
+  "format": "vst2",
+  "exit_code": -9,
+  "problems": [
+    "signal 9",
+    "exit code -9"
+  ]
+}

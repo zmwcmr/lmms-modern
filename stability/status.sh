@@ -1,6 +1,6 @@
 #!/bin/bash
 # Campaign status snapshot for quick triage.
-ROOT="/home/jonas/文档/Projects/LMMS_verify"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ST="$ROOT/stability"
 LOG="$ST/logs"
 echo "== $(date '+%F %T') =="

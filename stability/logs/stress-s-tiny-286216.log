@@ -1,0 +1,50 @@
+run_id=s-tiny-286216 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=100 profiles=['tiny'] plugin_ratio=0.0
+[10/100] tiny-286225 pass 8.79s rss=425656KB
+[11/100] tiny-286226 crash ['timeout after 60.0s', 'killed by signal 9', 'wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286226
+[20/100] tiny-286235 pass 5.89s rss=428548KB
+[30/100] tiny-286245 pass 7.64s rss=431064KB
+[40/100] tiny-286255 pass 5.97s rss=470476KB
+[50/100] tiny-286265 pass 8.18s rss=429752KB
+[60/100] tiny-286275 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286275
+[61/100] tiny-286276 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286276
+[62/100] tiny-286277 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286277
+[63/100] tiny-286278 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286278
+[64/100] tiny-286279 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286279
+[65/100] tiny-286280 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286280
+[66/100] tiny-286281 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286281
+[67/100] tiny-286282 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286282
+[68/100] tiny-286283 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286283
+[69/100] tiny-286284 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286284
+[70/100] tiny-286285 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286285
+[71/100] tiny-286286 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286286
+[72/100] tiny-286287 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286287
+[73/100] tiny-286288 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286288
+[74/100] tiny-286289 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286289
+[75/100] tiny-286290 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286290
+[76/100] tiny-286291 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286291
+[77/100] tiny-286292 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286292
+[78/100] tiny-286293 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286293
+[79/100] tiny-286294 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286294
+[80/100] tiny-286295 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286295
+[81/100] tiny-286296 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286296
+[82/100] tiny-286297 fail ['wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216/tiny-286297
+[90/100] tiny-286305 pass 6.33s rss=429728KB
+[100/100] tiny-286315 pass 10.81s rss=426368KB
+{
+  "total": 100,
+  "by_status": {
+    "pass": 76,
+    "crash": 1,
+    "fail": 23
+  },
+  "wall_p50": 5.862,
+  "wall_p95": 10.998,
+  "wall_max": 60.085,
+  "rss_max_kb": 513816,
+  "rss_p95_kb": 507932,
+  "run_id": "s-tiny-286216",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.0,
+  "elapsed_s": 619.7,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/s-tiny-286216"
+}

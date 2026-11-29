@@ -1,6 +1,6 @@
 #!/bin/bash
 # Parallel ASan hunt for the rare heap corruption seen with AFP/automation projects.
-ROOT=/home/jonas/文档/Projects/LMMS_verify
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT=/tmp/opencode/huntasan2
 mkdir -p "$OUT"
 export QT_QPA_PLATFORM=offscreen

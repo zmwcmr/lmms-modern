@@ -1,0 +1,23 @@
+run_id=plug-tiny-356768 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=40 profiles=['tiny'] plugin_ratio=0.5
+[10/40] tiny-356777 pass 5.12s rss=430312KB
+[14/40] tiny-356781 crash ['killed by signal 15', 'wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/plug-tiny-356768/tiny-356781
+[20/40] tiny-356787 pass 6.06s rss=434816KB
+[30/40] tiny-356797 pass 4.87s rss=435320KB
+[40/40] tiny-356807 pass 6.15s rss=434452KB
+{
+  "total": 40,
+  "by_status": {
+    "pass": 39,
+    "crash": 1
+  },
+  "wall_p50": 5.291,
+  "wall_p95": 7.892,
+  "wall_max": 15.88,
+  "rss_max_kb": 513424,
+  "rss_p95_kb": 490616,
+  "run_id": "plug-tiny-356768",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.5,
+  "elapsed_s": 233.2,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/plug-tiny-356768"
+}

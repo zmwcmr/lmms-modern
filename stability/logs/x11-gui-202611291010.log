@@ -1,0 +1,14 @@
+startup_quit     0    8.1s windows=1->1 []
+track_crud       0    6.5s windows=1->1 []
+editors          0    7.1s windows=1->1 []
+undo_redo        0    5.7s windows=1->1 []
+mixer_effects    0    8.2s windows=1->1 []
+resize           0    5.5s windows=1->1 []
+keyboard         0    6.1s windows=1->1 []
+random_actions   0    7.6s windows=1->1 []
+load_play_save   1    6.2s windows=1->1 ['exit code 1']
+{
+  "run_id": "x11-gui-202611291010",
+  "total": 9,
+  "failures": 1
+}

@@ -1,0 +1,20 @@
+run_id=s-medium-215187 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=25 profiles=['medium'] plugin_ratio=0.0
+[10/25] medium-217196 pass 4.75s rss=429932KB
+[20/25] medium-217206 pass 3.56s rss=476476KB
+[25/25] medium-217211 pass 3.91s rss=508020KB
+{
+  "total": 25,
+  "by_status": {
+    "pass": 25
+  },
+  "wall_p50": 4.897,
+  "wall_p95": 7.477,
+  "wall_max": 18.603,
+  "rss_max_kb": 513644,
+  "rss_p95_kb": 491724,
+  "run_id": "s-medium-215187",
+  "binary": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/build-release/lmms",
+  "plugins": 0.0,
+  "elapsed_s": 160.1,
+  "failures_dir": "/home/jonas/\u6587\u6863/Projects/LMMS_verify/tests/stress/failures/s-medium-215187"
+}
