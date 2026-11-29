@@ -171,6 +171,39 @@ private slots:
 				MidiEvent(MidiActiveSensing)));
 	}
 
+	//! Panel and MIDI CC state is saved with the project
+	void savesControlState()
+	{
+		InstrumentTrack track(Engine::getSong());
+		Instrument* const instrument = track.loadInstrument("sfizzplayer");
+		QVERIFY(instrument != nullptr);
+
+		QVERIFY(instrument->handleMidiEvent(
+				MidiEvent(MidiControlChange, 0, 70, 99)));
+		QVERIFY(instrument->handleMidiEvent(
+				MidiEvent(MidiControlChange, 0, 11, 42)));
+
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		track.saveTrackSpecificSettings(doc, trackElement, false);
+
+		const QDomElement settings = trackElement
+			.firstChildElement("instrument")
+			.firstChildElement("sfizzplayer");
+		QVERIFY(!settings.isNull());
+
+		QHash<int, int> saved;
+		for (QDomElement entry = settings.firstChildElement("ccValues")
+				.firstChildElement("cc");
+			!entry.isNull(); entry = entry.nextSiblingElement("cc"))
+		{
+			saved.insert(entry.attribute("number").toInt(),
+					entry.attribute("value").toInt());
+		}
+		QCOMPARE(saved.value(70, -1), 99);
+		QCOMPARE(saved.value(11, -1), 42);
+	}
+
 	//! Loading a project must instantiate the plugin and apply its settings
 	void loadsSettingsAndKeepsThemOnSave()
 	{
@@ -303,6 +336,8 @@ private slots:
 
 		QVERIFY(writeTextFile(dir.filePath("Programs/kit.sfz"),
 				"<region> sample=tone.wav\n"));
+		QVERIFY(writeTextFile(dir.filePath("Programs/kitb.sfz"),
+				"<region> sample=tone.wav\n"));
 		QVERIFY(writeTextFile(dir.filePath("GUI/kit.xml"),
 				"<GUI w=\"100\" h=\"80\"><StaticText text=\"x\"/></GUI>\n"));
 		QVERIFY(writeTextFile(dir.filePath("kits.bank.xml"),
@@ -310,10 +345,23 @@ private slots:
 				"  <AriaProgram name=\"Kit\" gui=\"GUI/kit.xml\">\n"
 				"    <AriaElement path=\"Programs/kit.sfz\"/>\n"
 				"  </AriaProgram>\n"
+				"  <AriaProgram name=\"Kit B\" gui=\"GUI/kit.xml\">\n"
+				"    <AriaElement path=\"Programs/kitb.sfz\"/>\n"
+				"  </AriaProgram>\n"
 				"</AriaBank>\n"));
 
 		QCOMPARE(SfzUi::findFor(dir.filePath("Programs/kit.sfz")),
 				dir.filePath("GUI/kit.xml"));
+
+		// The bank programs are what a program selector offers
+		const QVector<SfzUi::BankProgram> programs =
+			SfzUi::bankPrograms(dir.filePath("Programs/kit.sfz"));
+		QCOMPARE(programs.size(), 2);
+		QCOMPARE(programs.at(0).name, QString("Kit"));
+		QCOMPARE(programs.at(0).sfzFile, dir.filePath("Programs/kit.sfz"));
+		QCOMPARE(programs.at(0).guiFile, dir.filePath("GUI/kit.xml"));
+		QCOMPARE(programs.at(1).name, QString("Kit B"));
+		QCOMPARE(programs.at(1).sfzFile, dir.filePath("Programs/kitb.sfz"));
 	}
 
 	//! Opt-in check against a real instrument, e.g.

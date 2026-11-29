@@ -92,8 +92,21 @@ public:
 		QString data0;
 	};
 
+	//! One `<AriaProgram>` entry of a Sforzando/ARIA bank
+	struct BankProgram
+	{
+		QString name;
+		//! Resolved `.sfz` path of the program, empty if it cannot be found
+		QString sfzFile;
+		//! Resolved view XML of the program, empty if it has none
+		QString guiFile;
+	};
+
 	//! Finds the view XML for an SFZ file, empty if the instrument has none
 	static QString findFor( const QString & sfzFile );
+
+	//! Programs of the bank that describes \a sfzFile, nearest bank first
+	static QVector<BankProgram> bankPrograms( const QString & sfzFile );
 
 	//! `$variable` definitions a Sforzando bank supplies to its SFZ files
 	static QHash<QString, QString> bankDefines( const QString & sfzFile );

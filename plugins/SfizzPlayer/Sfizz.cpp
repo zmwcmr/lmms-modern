@@ -42,6 +42,7 @@
 #include "MidiEvent.h"
 #include "LmmsCommonMacros.h"
 #include "NotePlayHandle.h"
+#include "PathUtil.h"
 #include "Song.h"
 
 #include "SfizzView.h"
@@ -118,6 +119,36 @@ constexpr int MaxSfizzBlockSize = 8192;
 //! Raw MIDI pitch bend value which leaves the pitch unchanged
 constexpr int PitchBendCenter = ( MidiMaxPitchBend + 1 ) / 2;
 
+//! Shortest path the project can store for an SFZ file. Only the bases that
+//! make sense for sample libraries are tried; anything else stays absolute.
+QString storeSfzPath( const QString & path )
+{
+	QString best = PathUtil::relativeOrAbsolute( path,
+			PathUtil::Base::ProjectDir );
+	if( !QFileInfo( best ).isAbsolute() )
+	{
+		// Bare relative paths are resolved as user samples on load, so the
+		// project base has to be spelled out.
+		return PathUtil::basePrefix( PathUtil::Base::ProjectDir ) + best;
+	}
+
+	for( auto base : { PathUtil::Base::UserSample,
+			PathUtil::Base::FactorySample } )
+	{
+		const QString relative = PathUtil::relativeOrAbsolute( path, base );
+		if( QFileInfo( relative ).isAbsolute() )
+		{
+			continue;
+		}
+		const QString candidate = PathUtil::basePrefix( base ) + relative;
+		if( candidate.length() < best.length() )
+		{
+			best = candidate;
+		}
+	}
+	return best;
+}
+
 } // namespace
 
 
@@ -156,6 +187,8 @@ SfizzInstrument::SfizzInstrument( InstrumentTrack * _instrument_track ) :
 	}
 	m_controlDirty[0].store( 0, std::memory_order_relaxed );
 	m_controlDirty[1].store( 0, std::memory_order_relaxed );
+	m_controlTouched[0].store( 0, std::memory_order_relaxed );
+	m_controlTouched[1].store( 0, std::memory_order_relaxed );
 
 	// Allocate the render buffers up front so that the audio thread does not
 	// have to allocate when the first block arrives.
@@ -428,6 +461,15 @@ void SfizzInstrument::applyLoadResult(
 		m_appliedGainDb = result->gainDb;
 	}
 
+	// The new synth only knows the file's `set_cc` defaults, so replay the
+	// values the user or a controller changed since the last load.
+	for( int half = 0; half < 2; ++half )
+	{
+		m_controlDirty[half].fetch_or(
+				m_controlTouched[half].load( std::memory_order_relaxed ),
+				std::memory_order_release );
+	}
+
 	m_ccLabels = result->ccLabels;
 	m_statusError = !result->loaded || result->regions == 0;
 	if( m_statusError )
@@ -459,8 +501,27 @@ void SfizzInstrument::saveSettings( QDomDocument & _doc, QDomElement & _this )
 {
 	if( !m_sfzFile.isEmpty() )
 	{
-		_this.setAttribute( "sfz", m_sfzFile );
+		// Keep projects movable: store the path relative to the project or to
+		// the sample directories when possible, else absolute.
+		_this.setAttribute( "sfz", storeSfzPath( m_sfzFile ) );
 	}
+
+	const QHash<int, int> values = controlValues();
+	if( !values.isEmpty() )
+	{
+		QDomElement ccElement = _doc.createElement( "ccValues" );
+		QList<int> ccs = values.keys();
+		std::sort( ccs.begin(), ccs.end() );
+		for( int cc : ccs )
+		{
+			QDomElement entry = _doc.createElement( "cc" );
+			entry.setAttribute( "number", cc );
+			entry.setAttribute( "value", values.value( cc ) );
+			ccElement.appendChild( entry );
+		}
+		_this.appendChild( ccElement );
+	}
+
 	m_gainModel.saveSettings( _doc, _this, "gain" );
 	m_voicesModel.saveSettings( _doc, _this, "voices" );
 }
@@ -473,16 +534,31 @@ void SfizzInstrument::loadSettings( const QDomElement & _this )
 	m_gainModel.loadSettings( _this, "gain" );
 	m_voicesModel.loadSettings( _this, "voices" );
 
+	// Restore the CC state first: the values are latched for the engine and
+	// the panel reads them when it is built for the loaded file.
+	for( QDomElement entry = _this.firstChildElement( "ccValues" )
+			.firstChildElement( "cc" );
+			!entry.isNull(); entry = entry.nextSiblingElement( "cc" ) )
+	{
+		const int cc = entry.attribute( "number" ).toInt();
+		const int value = entry.attribute( "value" ).toInt();
+		if( cc >= 0 && cc < 128 )
+		{
+			setControlValue( cc, value );
+		}
+	}
+
 	const QString file = _this.attribute( "sfz" );
-	if( file.isEmpty() )
+	if( !file.isEmpty() )
+	{
+		loadFile( PathUtil::toAbsolute( file ) );
+	}
+	else
 	{
 		m_status = tr( "No SFZ file loaded" );
 		m_statusError = false;
 		emit statusChanged();
-		return;
 	}
-
-	loadFile( file );
 }
 
 
@@ -613,6 +689,30 @@ bool SfizzInstrument::handleMidiEvent( const MidiEvent & event,
 
 
 
+QHash<int, int> SfizzInstrument::controlValues() const
+{
+	QHash<int, int> values;
+	for( int half = 0; half < 2; ++half )
+	{
+		const quint64 touched = m_controlTouched[half].load(
+				std::memory_order_relaxed );
+		for( int bit = 0; bit < 64; ++bit )
+		{
+			if( ( touched & ( quint64( 1 ) << bit ) ) == 0 )
+			{
+				continue;
+			}
+			const int cc = half * 64 + bit;
+			values.insert( cc,
+					m_controlValues[cc].load( std::memory_order_relaxed ) );
+		}
+	}
+	return values;
+}
+
+
+
+
 void SfizzInstrument::setControlValue( int cc, int value )
 {
 	if( cc < 0 || cc > 127 )
@@ -622,8 +722,9 @@ void SfizzInstrument::setControlValue( int cc, int value )
 
 	m_controlValues[cc].store( std::clamp( value, 0, 127 ),
 			std::memory_order_relaxed );
-	m_controlDirty[cc / 64].fetch_or( quint64( 1 ) << ( cc % 64 ),
-			std::memory_order_release );
+	const quint64 mask = quint64( 1 ) << ( cc % 64 );
+	m_controlTouched[cc / 64].fetch_or( mask, std::memory_order_relaxed );
+	m_controlDirty[cc / 64].fetch_or( mask, std::memory_order_release );
 }
 
 

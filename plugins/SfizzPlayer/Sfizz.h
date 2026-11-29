@@ -80,6 +80,8 @@ public:
 	void setControlValue( int cc, int value );
 	//! `label_ccNN` texts of the loaded SFZ file, used for tooltips
 	QHash<int, QString> controlLabels() const { return m_ccLabels; }
+	//! CC values changed from the SFZ defaults, for saving and the panel
+	QHash<int, int> controlValues() const;
 
 signals:
 	void sfzFileChanged();
@@ -155,6 +157,8 @@ private:
 	//! Latest UI value per MIDI CC plus a dirty mask handed to the audio thread
 	std::array<std::atomic<int>, 128> m_controlValues;
 	std::atomic<quint64> m_controlDirty[2];
+	//! CC numbers which received a value at least once (saved with the project)
+	std::atomic<quint64> m_controlTouched[2];
 	QHash<int, QString> m_ccLabels;
 };
 

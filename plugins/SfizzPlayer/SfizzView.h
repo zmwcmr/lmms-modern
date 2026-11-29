@@ -25,6 +25,7 @@
 
 #include "InstrumentView.h"
 
+class QComboBox;
 class QLabel;
 class QPushButton;
 
@@ -50,6 +51,7 @@ public:
 	SfizzView( Instrument * _instrument, QWidget * _parent );
 	~SfizzView() override = default;
 
+
 private slots:
 	void openSfzFile();
 	void updateFileLabel();
@@ -74,6 +76,7 @@ private:
 	Knob * m_gainKnob = nullptr;
 	Knob * m_voicesKnob = nullptr;
 	SfzUiView * m_uiView = nullptr;
+	QComboBox * m_programCombo = nullptr;
 };
 
 } // namespace gui

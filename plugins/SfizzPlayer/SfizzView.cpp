@@ -22,7 +22,10 @@
 
 #include "SfizzView.h"
 
+#include <algorithm>
+
 #include <QColor>
+#include <QComboBox>
 #include <QContextMenuEvent>
 #include <QFileInfo>
 #include <QFont>
@@ -31,6 +34,7 @@
 #include <QMenu>
 #include <QPalette>
 #include <QPushButton>
+#include <QTimer>
 
 #include "FileDialog.h"
 #include "InstrumentTrackWindow.h"
@@ -96,6 +100,7 @@ void SfizzView::clearPanel()
 	m_gainKnob = nullptr;
 	m_voicesKnob = nullptr;
 	m_uiView = nullptr;
+	m_programCombo = nullptr;
 }
 
 
@@ -143,9 +148,74 @@ bool SfizzView::buildInstrumentUi()
 	setAutoFillBackground( false );
 	setPalette( QPalette() );
 
-	m_uiView = new SfzUiView( ui, SfzCcDefaults::read( m_sfizz->sfzFile() ),
-			m_sfizz->controlLabels(), this );
-	m_uiView->move( 0, 0 );
+	// Bank programs are the intended entry points of Sforzando libraries;
+	// offer them instead of making the user pick a file from the browser.
+	int topBar = 0;
+	const QVector<SfzUi::BankProgram> programs =
+			SfzUi::bankPrograms( m_sfizz->sfzFile() );
+	if( programs.size() > 1 )
+	{
+		m_programCombo = new QComboBox( this );
+		m_programCombo->setToolTip( tr( "Program of the SFZ bank" ) );
+		for( const auto & program : programs )
+		{
+			m_programCombo->addItem( program.name );
+		}
+
+		const QString current =
+				QFileInfo( m_sfizz->sfzFile() ).canonicalFilePath();
+		for( int index = 0; index < programs.size(); ++index )
+		{
+			if( QFileInfo( programs[index].sfzFile ).canonicalFilePath()
+					== current )
+			{
+				m_programCombo->setCurrentIndex( index );
+				break;
+			}
+		}
+
+		// Keep the arrow inside the instrument window, which may be narrower
+		// than a wide ARIA panel.
+		topBar = m_programCombo->sizeHint().height() + 6;
+		const int comboWidth = std::min( ui.size().width() - 6, 240 );
+		m_programCombo->setGeometry( 3, 3, comboWidth, topBar - 6 );
+		m_programCombo->show();
+
+		connect( m_programCombo,
+				QOverload<int>::of( &QComboBox::currentIndexChanged ),
+				this, [this, programs]( int index )
+				{
+					if( m_sfizz == nullptr || index < 0
+							|| index >= programs.size() )
+					{
+						return;
+					}
+					const QString target = programs[index].sfzFile;
+					if( target.isEmpty()
+							|| QFileInfo( target ).canonicalFilePath()
+								== QFileInfo( m_sfizz->sfzFile() ).canonicalFilePath() )
+					{
+						return;
+					}
+					// Queue the load: the resulting fileChanged() rebuilds this
+					// panel and deletes the combo, which must not happen from
+					// inside its own signal.
+					QTimer::singleShot( 0, this, [this, target] {
+						if( m_sfizz != nullptr ) { m_sfizz->loadFile( target ); }
+					} );
+				} );
+	}
+
+	// CC values saved with the project win over the file's `set_cc` defaults
+	QHash<int, int> values = SfzCcDefaults::read( m_sfizz->sfzFile() );
+	const QHash<int, int> saved = m_sfizz->controlValues();
+	for( auto it = saved.constBegin(); it != saved.constEnd(); ++it )
+	{
+		values.insert( it.key(), it.value() );
+	}
+
+	m_uiView = new SfzUiView( ui, values, m_sfizz->controlLabels(), this );
+	m_uiView->move( 0, topBar );
 	m_uiView->show();
 
 	connect( m_uiView, &SfzUiView::ccChanged,
@@ -156,7 +226,7 @@ bool SfizzView::buildInstrumentUi()
 		m_uiView->setOverlay( m_sfizz->statusText(), true );
 	}
 
-	setFixedSize( ui.size() );
+	setFixedSize( ui.size().width(), ui.size().height() + topBar );
 	return true;
 }
 
@@ -205,7 +275,7 @@ void SfizzView::buildFallbackPanel()
 	m_voicesKnob->setToolTip( tr( "Maximum number of simultaneously playing voices" ) );
 	m_voicesKnob->setModel( &m_sfizz->voicesModel() );
 
-	auto * hint = new QLabel( tr( "The sfizz engine does not apply pitch bending" ), this );
+	auto * hint = new QLabel( tr( "Pitch bend range comes from the SFZ file" ), this );
 	hint->setGeometry( 14, 208, 222, 16 );
 	hint->setAlignment( Qt::AlignHCenter | Qt::AlignVCenter );
 	QPalette hintPalette = hint->palette();

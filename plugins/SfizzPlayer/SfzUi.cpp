@@ -171,119 +171,138 @@ struct BankMatch
 	QHash<QString, QString> defines;
 };
 
-//! Finds the bank program which describes \a sfzFile (may be empty)
-BankMatch findBankProgram( const QString & sfzFile )
+//! Reads a bank file, tolerating the licence `<Key>` element before the root
+bool readBank( const QString & bankFile, QDomDocument & document )
 {
+	QFile file( bankFile );
+	if( !file.open( QIODevice::ReadOnly | QIODevice::Text ) ) { return false; }
+
+	QString text = QString::fromUtf8( file.readAll() );
+	static const QRegularExpression keyElement(
+			QStringLiteral( "<Key>.*?</Key>" ),
+			QRegularExpression::DotMatchesEverythingOption );
+	text.remove( keyElement );
+	return document.setContent( text );
+}
+
+//! Bank files which may describe \a sfzFile, nearest directory first
+QStringList findBankFiles( const QString & sfzFile )
+{
+	QStringList result;
+	QDir directory = QFileInfo( sfzFile ).absoluteDir();
+	for( int depth = 0; depth < 4 && directory.exists(); ++depth )
+	{
+		const auto bankFiles = directory.entryInfoList(
+				{ QStringLiteral( "*.bank.xml" ) }, QDir::Files, QDir::Name );
+		for( const QFileInfo & info : bankFiles )
+		{
+			result << info.absoluteFilePath();
+		}
+		if( !directory.cdUp() ) { break; }
+	}
+	return result;
+}
+
+//! Matches \a sfzFile against the programs of one bank file
+BankMatch matchBankProgram( const QString & bankFile, const QString & sfzFile )
+{
+	QDomDocument parsed;
+	if( !readBank( bankFile, parsed ) ) { return {}; }
+
 	const QFileInfo sfzInfo( sfzFile );
 	const QString canonicalSfz = sfzInfo.canonicalFilePath();
 	const QString baseName = sfzInfo.completeBaseName();
+	const QDir directory = QFileInfo( bankFile ).absoluteDir();
 
-	QStringList directories{ sfzInfo.absolutePath() };
-	QDir parent = sfzInfo.absoluteDir();
-	if( parent.cdUp() ) { directories << parent.absolutePath(); }
+	const QDomElement root = parsed.documentElement();
 
-	for( const QString & directoryPath : directories )
+	QHash<QString, QString> defines;
+	for( QDomElement define = root.firstChildElement(
+				QStringLiteral( "Define" ) );
+			!define.isNull();
+			define = define.nextSiblingElement( QStringLiteral( "Define" ) ) )
 	{
-		const QDir directory( directoryPath );
-		const auto bankFiles = directory.entryInfoList(
-				{ QStringLiteral( "*.bank.xml" ) }, QDir::Files, QDir::Name );
-
-		for( const QFileInfo & bankInfo : bankFiles )
+		const QString name = define.attribute( QStringLiteral( "name" ) );
+		if( !name.isEmpty() )
 		{
-			QFile bankFile( bankInfo.absoluteFilePath() );
-			if( !bankFile.open( QIODevice::ReadOnly | QIODevice::Text ) ) { continue; }
-
-			// Sforzando bank files carry a licence <Key> element in front of the
-			// <AriaBank> root, which makes them invalid XML. Drop it first.
-			QString bankText = QString::fromUtf8( bankFile.readAll() );
-			static const QRegularExpression keyElement(
-					QStringLiteral( "<Key>.*?</Key>" ),
-					QRegularExpression::DotMatchesEverythingOption );
-			bankText.remove( keyElement );
-
-			QDomDocument document;
-			if( !document.setContent( bankText ) ) { continue; }
-
-			const QDomElement root = document.documentElement();
-
-			QHash<QString, QString> defines;
-			for( QDomElement define = root.firstChildElement(
-						QStringLiteral( "Define" ) );
-					!define.isNull();
-					define = define.nextSiblingElement( QStringLiteral( "Define" ) ) )
-			{
-				const QString name = define.attribute( QStringLiteral( "name" ) );
-				if( !name.isEmpty() )
-				{
-					defines.insert( name, define.attribute( QStringLiteral( "value" ) ) );
-				}
-			}
-
-			int programCount = 0;
-			int singleProgramIndex = -1;
-			int programIndex = 0;
-
-			QDomElement program = root.firstChildElement(
-					QStringLiteral( "AriaProgram" ) );
-			for( ; !program.isNull(); program = program.nextSiblingElement(
-						QStringLiteral( "AriaProgram" ) ), ++programIndex )
-			{
-				++programCount;
-				singleProgramIndex = programIndex;
-
-				if( program.attribute( QStringLiteral( "gui" ) ).isEmpty() ) { continue; }
-
-				bool matches = false;
-				bool hasElements = false;
-				QDomElement element = program.firstChildElement(
-						QStringLiteral( "AriaElement" ) );
-				for( ; !element.isNull(); element = element.nextSiblingElement(
-							QStringLiteral( "AriaElement" ) ) )
-				{
-					hasElements = true;
-					const QString path = directory.filePath(
-							QDir::fromNativeSeparators(
-									element.attribute( QStringLiteral( "path" ) ) ) );
-					const QFileInfo elementInfo( path );
-					if( !canonicalSfz.isEmpty()
-							&& elementInfo.canonicalFilePath() == canonicalSfz )
-					{
-						matches = true;
-						break;
-					}
-					if( elementInfo.completeBaseName().compare( baseName,
-								Qt::CaseInsensitive ) == 0 )
-					{
-						matches = true;
-						break;
-					}
-				}
-
-				// A bank with a single element often lists the view on the
-				// program only, without an <AriaElement> to match against
-				if( !matches && !hasElements && !canonicalSfz.isEmpty() )
-				{
-					matches = canonicalSfz.startsWith(
-							directory.canonicalPath() + QLatin1Char( '/' ) );
-				}
-
-				if( matches )
-				{
-					return { bankInfo.absoluteFilePath(), programIndex, defines };
-				}
-			}
-
-			// The only program of a bank describes every SFZ of that library,
-			// even if the file was renamed after the bank was written
-			if( programCount == 1 && singleProgramIndex >= 0 && !canonicalSfz.isEmpty()
-					&& canonicalSfz.startsWith(
-							directory.canonicalPath() + QLatin1Char( '/' ) ) )
-			{
-				return { bankInfo.absoluteFilePath(), singleProgramIndex, defines };
-			}
+			defines.insert( name, define.attribute( QStringLiteral( "value" ) ) );
 		}
 	}
 
+	int programCount = 0;
+	int singleProgramIndex = -1;
+	int programIndex = 0;
+
+	QDomElement program = root.firstChildElement(
+			QStringLiteral( "AriaProgram" ) );
+	for( ; !program.isNull(); program = program.nextSiblingElement(
+				QStringLiteral( "AriaProgram" ) ), ++programIndex )
+	{
+		++programCount;
+		singleProgramIndex = programIndex;
+
+		if( program.attribute( QStringLiteral( "gui" ) ).isEmpty() ) { continue; }
+
+		bool matches = false;
+		bool hasElements = false;
+		QDomElement element = program.firstChildElement(
+				QStringLiteral( "AriaElement" ) );
+		for( ; !element.isNull(); element = element.nextSiblingElement(
+					QStringLiteral( "AriaElement" ) ) )
+		{
+			hasElements = true;
+			const QString path = directory.filePath(
+					QDir::fromNativeSeparators(
+							element.attribute( QStringLiteral( "path" ) ) ) );
+			const QFileInfo elementInfo( path );
+			if( !canonicalSfz.isEmpty()
+					&& elementInfo.canonicalFilePath() == canonicalSfz )
+			{
+				matches = true;
+				break;
+			}
+			if( elementInfo.completeBaseName().compare( baseName,
+						Qt::CaseInsensitive ) == 0 )
+			{
+				matches = true;
+				break;
+			}
+		}
+
+		// A bank with a single element often lists the view on the
+		// program only, without an <AriaElement> to match against
+		if( !matches && !hasElements && !canonicalSfz.isEmpty() )
+		{
+			matches = canonicalSfz.startsWith(
+					directory.canonicalPath() + QLatin1Char( '/' ) );
+		}
+
+		if( matches )
+		{
+			return { bankFile, programIndex, defines };
+		}
+	}
+
+	// The only program of a bank describes every SFZ of that library,
+	// even if the file was renamed after the bank was written
+	if( programCount == 1 && singleProgramIndex >= 0 && !canonicalSfz.isEmpty()
+			&& canonicalSfz.startsWith(
+					directory.canonicalPath() + QLatin1Char( '/' ) ) )
+	{
+		return { bankFile, singleProgramIndex, defines };
+	}
+
+	return {};
+}
+
+//! Finds the bank program which describes \a sfzFile (may be empty)
+BankMatch findBankProgram( const QString & sfzFile )
+{
+	for( const QString & bankFile : findBankFiles( sfzFile ) )
+	{
+		const BankMatch match = matchBankProgram( bankFile, sfzFile );
+		if( !match.bankFile.isEmpty() ) { return match; }
+	}
 	return {};
 }
 
@@ -356,6 +375,51 @@ QString SfzUi::findFor( const QString & sfzFile )
 QHash<QString, QString> SfzUi::bankDefines( const QString & sfzFile )
 {
 	return findBankProgram( sfzFile ).defines;
+}
+
+
+
+
+QVector<SfzUi::BankProgram> SfzUi::bankPrograms( const QString & sfzFile )
+{
+	QVector<BankProgram> programs;
+
+	for( const QString & bankFile : findBankFiles( sfzFile ) )
+	{
+		QDomDocument document;
+		if( !readBank( bankFile, document ) ) { continue; }
+
+		const QDir directory = QFileInfo( bankFile ).absoluteDir();
+		QDomElement program = document.documentElement().firstChildElement(
+				QStringLiteral( "AriaProgram" ) );
+		for( ; !program.isNull(); program = program.nextSiblingElement(
+					QStringLiteral( "AriaProgram" ) ) )
+		{
+			BankProgram entry;
+			entry.name = program.attribute( QStringLiteral( "name" ) ).trimmed();
+
+			const QDomElement element = program.firstChildElement(
+					QStringLiteral( "AriaElement" ) );
+			if( !element.isNull() )
+			{
+				entry.sfzFile = resolveBankPath( directory,
+						element.attribute( QStringLiteral( "path" ) ) );
+			}
+			if( entry.sfzFile.isEmpty() ) { continue; }
+			if( entry.name.isEmpty() )
+			{
+				entry.name = QFileInfo( entry.sfzFile ).completeBaseName();
+			}
+			entry.guiFile = resolveBankPath( directory,
+					program.attribute( QStringLiteral( "gui" ) ) );
+			programs << entry;
+		}
+
+		// The nearest bank which lists programs is the one to offer
+		if( !programs.isEmpty() ) { break; }
+	}
+
+	return programs;
 }
 
 
