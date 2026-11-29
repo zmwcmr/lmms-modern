@@ -970,7 +970,7 @@ void FileBrowserTreeWidget::previewFileItem(FileItem* file)
 	}
 	else if (
 		(ext == "xiz" || ext == "sf2" || ext == "sf3" ||
-		 ext == "gig" || ext == "pat")
+		 ext == "gig" || ext == "pat" || ext == "sfz")
 		&& !getPluginFactory()->pluginSupportingExtension(ext).isNull())
 	{
 		const bool isPlugin = file->handling() == FileItem::FileHandling::LoadByPlugin;
@@ -1427,6 +1427,14 @@ void FileItem::determineFileType()
 		m_type = FileType::Preset;
 		m_handling = FileHandling::LoadByPlugin;
 	}
+	// SFZ instruments are handled by a plugin (the SFZ player), so treat them
+	// like a plugin preset: dragging one creates a track with that plugin, and
+	// dropping it on an existing instrument track replaces the instrument.
+	else if( ext == "sfz" && ! getPluginFactory()->pluginSupportingExtension(ext).isNull() )
+	{
+		m_type = FileType::Preset;
+		m_handling = FileHandling::LoadByPlugin;
+	}
 	else if( ext == "sf2" || ext == "sf3" )
 	{
 		m_type = FileType::SoundFont;
@@ -1498,7 +1506,7 @@ QString FileItem::defaultFilters()
 {
 	const auto projectFilters = QStringList{"*.mmp", "*.mpt", "*.mmpz"};
 	const auto presetFilters = QStringList{"*.xpf", "*.xml", "*.xiz", "*.lv2"};
-	const auto soundFontFilters = QStringList{"*.sf2", "*.sf3"};
+	const auto soundFontFilters = QStringList{"*.sf2", "*.sf3", "*.sfz"};
 	const auto patchFilters = QStringList{"*.pat"};
 	const auto midiFilters = QStringList{"*.mid", "*.midi", "*.rmi"};
 	

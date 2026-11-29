@@ -25,8 +25,6 @@
 
 #include "AudioBusHandle.h"
 
-#include <QDebug>
-
 #include <QMutexLocker>
 
 #include <algorithm>
@@ -130,21 +128,6 @@ void AudioBusHandle::applyDelay(f_cnt_t frames)
 
 void AudioBusHandle::doProcessing()
 {
-	// The job queue normally guarantees a job is processed once per period,
-	// but a duplicate queue entry can let a second worker (or the renderer
-	// thread processing jobs inline) enter while the first one still mixes.
-	// The two would race on m_processingPlayHandles and corrupt the heap.
-	if (m_inProcessing.exchange(true, std::memory_order_acquire))
-	{
-		qWarning() << "AudioBusHandle::doProcessing() re-entered for" << m_name;
-		return;
-	}
-	struct ProcessingGuard
-	{
-		std::atomic<bool>& flag;
-		~ProcessingGuard() { flag.store(false, std::memory_order_release); }
-	} processingGuard{m_inProcessing};
-
 	const f_cnt_t fpp = Engine::audioEngine()->framesPerPeriod();
 
 	if (m_mutedModel && m_mutedModel->value())

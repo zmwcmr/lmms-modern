@@ -1,3 +1,0 @@
-race:QWaitCondition
-race:QThread
-race:QThreadPrivate

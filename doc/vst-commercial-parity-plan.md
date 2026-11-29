@@ -11,7 +11,7 @@ English abstract: this document is a follow-up parity plan for the VST2/VST3 hos
 
 相关文档：
 
-- VST3 P1-P6 已在 `develop` 上完成（`plugins/Vst3Base/`）；本文承接其后的对标工作。
+- `doc/vst3-implementation-plan.md`：VST3 P1-P6 已完成，本文承接其 "Open work" 之后的对标工作。
 - `doc/plugin-hosting-improvement-plan.md`：VST2/LV2 的 P6 硬化计划；本文不重复其条目，只补 VST 视角。
 - `doc/pdc-design.md`、`doc/automation-timing-design.md`、`doc/plugin-host-unification.md`。
 - 上游 issue 映射：#4715（VST3）、#6560（CLAP）、#7475（VST3 + sidechain）、#6666（freeze/bounce）、#4510（PDC）、#1472（MIDI）。
@@ -381,4 +381,4 @@ git grep -n "MidiSysEx" src/core/HostedInstrument.cpp
 - 每完成一个里程碑，更新对应 `[ ]` 与第 8 节证据（删除已修复项，补新发现）。
 - 新增差距先进入第 3 节表格，再决定放入哪个里程碑；不要直接改里程碑顺序。
 - 与上游 issue 同步：#4715（VST3）、#6560（CLAP）、#7475（sidechain）、#6666（freeze）、#4510（PDC）、#1472（MIDI）。
-- 本文只记录"接下来往商业宿主靠还差什么、按什么顺序补"；VST3 P1-P6 的实现记录随原计划文档完成归档，结论已体现在第 0 节摘要与第 3 节差距表中。
+- 本计划与 `doc/vst3-implementation-plan.md` 的关系：后者记录 P1-P6 的"如何做"，本文记录"接下来往商业宿主靠还差什么、按什么顺序补"。

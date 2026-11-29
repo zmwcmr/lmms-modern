@@ -112,9 +112,6 @@ private:
 	// Snapshot of m_playHandles used during processing. This avoids holding
 	// m_playHandleLock while a PlayHandle may add sub-notes to the same list.
 	PlayHandleList m_processingPlayHandles;
-	//! Guards against a second worker entering doProcessing() for this handle
-	//! while another one is still mixing it (observed as a QList race/UAF).
-	std::atomic<bool> m_inProcessing{false};
 	QMutex m_playHandleLock;
 
 	FloatModel* m_volumeModel;

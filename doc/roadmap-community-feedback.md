@@ -28,7 +28,7 @@
 | 34 | [#562](https://github.com/LMMS/lmms/issues/562) LV2 support | 正文空；57 评论 | open，但 **LV2 已内建** `WANT_LV2 ON` + `plugins/Lv2Effect/Instrument` | LV2 UI 已做，见下 |
 | 31 | [#4715](https://github.com/LMMS/lmms/issues/4715) VST3 Support | 重开 #2352；Steinberg 停发 VST2 SDK | **open；上游只有 VST2** | **本 fork 原生 VST3** |
 | 25 | [#6560](https://github.com/LMMS/lmms/issues/6560) CLAP support | free-audio/clap | open；无原生 | 仅 bundled Carla 间接；可复用 VST3 架构 |
-| 10 | [#3277](https://github.com/LMMS/lmms/issues/3277) SFZ plugin | 目前靠 VST 加载 `.sfz` | open | 无原生；仓内 SFZero |
+| 10 | [#3277](https://github.com/LMMS/lmms/issues/3277) SFZ plugin | 目前靠 VST 加载 `.sfz` | open | **本 fork 原生 `SFZ Player`**（`plugins/SfizzPlayer`；内置 sfizz 1.2.3，静态链接）；拖入 `.sfz` 自动建轨/切插件 |
 | 8 | [#5433](https://github.com/LMMS/lmms/issues/5433) VST2 Issues | meta | open meta | `plugins/Vst*`/`Vestige`；`feature/vst-improvements` |
 | 5 | [#6707](https://github.com/LMMS/lmms/issues/6707) Implement Lv2 UI | marker | open | **本 fork SUIL X11 + 独立 `lmms-lv2-host`** |
 | 0 | [#7475](https://github.com/LMMS/lmms/issues/7475) VST3 + **sidechain** | 绑定两诉求 | open | VST3 有；**通用 sidechain 输入无**（仅 LV2 端口） |
@@ -91,10 +91,11 @@
 
 | 社区诉求 | 本仓证据 | 仍缺 / 非目标 |
 |---|---|---|
-| VST3 #4715 | `WANT_VST3 ON`；`plugins/Vst3Base/Vst3Effect/Vst3Instrument`；`feature/vst3`；P6 已完成 | note expression/MIDI2、multi-out、surround、32-bit VST3 Linux、preset browser parity、**跨平台打包 deferred**；sidechain 独立 |
+| VST3 #4715 | `WANT_VST3 ON`；`plugins/Vst3Base/Vst3Effect/Vst3Instrument`；`feature/vst3`；`doc/vst3-implementation-plan.md`（P6 complete） | note expression/MIDI2、multi-out、surround、32-bit VST3 Linux、preset browser parity、**跨平台打包 deferred**；sidechain 独立 |
 | PDC #4510 | `src/core/Mixer.cpp` `updateLatencyCompensation` + `DelayLine` + `m_latencyByChannel/m_outputLatencyByChannel` + clamp `maxFrames` + saturation（15 hits；上游 0）；`doc/pdc-design.md` P6.2 | 需边界测试后再宣称完成；sample-accurate 见 P6.3 |
 | sample-accurate automation | `doc/automation-timing-design.md`；`AutomatableModel::valueBuffer`；frame-offset MIDI | VST2 仍块级；LV2 control-port 块级（doc 承认） |
 | LV2 UI #6707 | SUIL `ui:X11UI`；独立 `lmms-lv2-host`；`doc/lv2-plugin-ui.md`、`doc/lv2-host-design.md`；`LMMS_HAVE_SUIL` | `instance-access`→单进程；embedding 移除；XWayland |
+| SFZ native #3277 | `WANT_SFZ ON`；`plugins/SfizzPlayer`（`Instrument`，`IsSingleStreamed`）；引擎内置在 `src/3rdparty/sfizz`（1.2.3，静态链接，见 `UPSTREAM.md`）；`.sfz` 归类为 `Preset`/`LoadByPlugin` → 拖入自动建轨或替换已有乐器轨；**支持 Sforzando/ARIA 的界面 XML**（`同名.xml` / `GUI/` / `*.bank.xml`，渲染图片+旋钮/滑杆/开关/下拉，控件走 CC，初值读 `set_cc`，tooltip 取 `label_cc`）；`tests/src/core/SfizzPlayerTest.cpp`、`tests/src/gui/SfizzPlayerViewTest.cpp` | 无 pitch bend（sfizz C API 未导出，内部 `Synth::pitchWheel` 已有）；未暴露 `sample_quality`；仅 `.sfz`（不含 `.sf2`，后者仍走 Sf2Player） |
 | Qt6 #6614 | `WANT_QT6` experimental OFF | 做 CI→修 deprecated→翻默认 |
 | hiDPI/UX #2510/#7542/#4877/#1911 | `doc/ui-ux-audit.md`（S1/S2+可复现 grep）、`doc/ui-ux-tasks.md`、`doc/ui-ux-gestures.md`、`feature/ui-ux-improvements` | **像素硬编码、无 design token、手绘控件、快捷键硬编码**为根因 |
 | Scale **显示**≠snap | `PianoRoll::m_scaleModel`+`Chord::isScale`+`markSemiTone` | **snap-to-scale 需新增** |
@@ -141,12 +142,11 @@
 1. **Freeze/bounce track→sample track** #6666：复用 `ProjectRenderer::renderTracks`+`SampleTrack`；与 **PDC/export** 对齐。**本 fork 因已有 PDC 更易做对**。
 2. **Humanization** #1165：timing(read-ahead)/volume/pitch；`Instrument::process`/`NotePlayHandle`/MIDI-out；**先 volume+pitch，timing 最后**。
 3. **Monophonic + portamento** #6516 后半。
-4. **SFZ native** #3277：封装 `plugins/CarlaBase/.../sfzero`；或文档化经 Carla。
-5. **JSON project format** #3981：复用 `QDomDocument`；**并行 JSON、保持 `.mmp/.mmpz` 兼容**；RFC。
-6. **sidechain** #7475 后半：mixer sidechain 输入路由（LV2 端口已有）；**不与 VST3 绑定**。
-7. **多 piano-roll / 多轨编辑** #7653-11 + #5887：`GuiApplication::m_pianoRoll` 单例→先**多轨只读+编辑单轨**，再多实例。
-8. **Qt6 收尾** #6614；**hiDPI 系统性** #2510/#7542+审计 S1；**MIDI 细分** #1472。
-9. **effects preset + reset**；**collapsible groups** #735；**linked patternblocks** #3100（先复现语义）。
+4. **JSON project format** #3981：复用 `QDomDocument`；**并行 JSON、保持 `.mmp/.mmpz` 兼容**；RFC。
+5. **sidechain** #7475 后半：mixer sidechain 输入路由（LV2 端口已有）；**不与 VST3 绑定**。
+6. **多 piano-roll / 多轨编辑** #7653-11 + #5887：`GuiApplication::m_pianoRoll` 单例→先**多轨只读+编辑单轨**，再多实例。
+7. **Qt6 收尾** #6614；**hiDPI 系统性** #2510/#7542+审计 S1；**MIDI 细分** #1472。
+8. **effects preset + reset**；**collapsible groups** #735；**linked patternblocks** #3100（先复现语义）。
 
 ### 4.3 大型/长期（高呼声≠小步；需设计文档+社区共识；README 先开 issue）
 
@@ -196,7 +196,7 @@ git rev-list --count upstream/master..HEAD
 
 - 快照 2026-11-27；**数字会变**。Reddit 403；Discord 未覆盖；论坛 2021 帖"已有/规划"未逐条复核当前 1.3；"linked"等未完全核实处已标注。
 - 已区分**上游 LMMS** vs **本 `lmms-modern` fork**；可实操以本仓为准，标注路径可复核。
-- 本文件**不构成承诺**；落地前请 `grep`、跑测试、读 `doc/` 非目标；必要时问维护者。**本次未动任何代码。**
+- 本文件**不构成承诺**；落地前请 `grep`、跑测试、读 `doc/` 非目标；必要时问维护者。快照时未动代码；**2026-11-29 起 SFZ native 已落地**（`plugins/SfizzPlayer`，见 §3）。
 
 ### 长期维护
 
@@ -206,4 +206,4 @@ git rev-list --count upstream/master..HEAD
 
 ### 一句话
 
-上游最高声量 **VST3/CLAP/LV2(UI)** + **工作流/自动化细节/humanization/PDC/hiDPI/Qt6/JSON/SFZ/sidechain/freeze/tracker/loop launcher**；meta 治理非功能。在**你的 fork**，VST3/PDC/LV2-UI/Qt6 实验/UI-UX 审计/sample-accurate 设计/稳定性测试**已有代码或设计**，最划算是 **§3 核实补强 + §4.1 小步快做**，而非从零做大件。
+上游最高声量 **VST3/CLAP/LV2(UI)** + **工作流/自动化细节/humanization/PDC/hiDPI/Qt6/JSON/SFZ/sidechain/freeze/tracker/loop launcher**；meta 治理非功能。在**你的 fork**，VST3/PDC/LV2-UI/Qt6 实验/UI-UX 审计/sample-accurate 设计/稳定性测试/**原生 SFZ Player**（内置 sfizz）**已有代码或设计**，最划算是 **§3 核实补强 + §4.1 小步快做**，而非从零做大件。

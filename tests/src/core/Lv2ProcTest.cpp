@@ -90,6 +90,7 @@ private slots:
 		loader->start();
 		QVERIFY(loader->wait(60000));
 		delete loader;
+		loader = nullptr;
 
 		// Let the queued editor request run and the loader thread finish.
 		QTest::qWait(500);

@@ -28,8 +28,6 @@
 #include <QList>
 #include <QMutex>
 
-#include <atomic>
-
 #include "lmms_export.h"
 
 #include "Flags.h"
@@ -156,7 +154,7 @@ private:
 	QThread* m_affinity;
 	QMutex m_processingLock;
 	SampleFrame* m_playHandleBuffer;
-	std::atomic<bool> m_bufferReleased;
+	bool m_bufferReleased;
 	bool m_usesBuffer;
 	AudioBusHandle* m_audioBusHandle;
 } ;

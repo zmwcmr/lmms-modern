@@ -2780,11 +2780,6 @@ LRESULT CALLBACK RemoteVstPlugin::wndProc( HWND hwnd, UINT uMsg,
 
 int main( int _argc, char * * _argv )
 {
-#ifndef LMMS_BUILD_WIN32
-	// LMMS owns SIGINT: a terminal Ctrl-C must not kill this helper before
-	// the parent can shut it down cleanly (that stalled the GUI shutdown).
-	std::signal(SIGINT, SIG_IGN);
-#endif
 #ifdef LMMS_BUILD_LINUX
 	// The remote plugin owns its own X11 window. If LMMS is killed with
 	// SIGKILL, make sure the kernel terminates this process as well instead

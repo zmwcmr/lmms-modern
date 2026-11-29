@@ -1,0 +1,202 @@
+/*
+ * SfzCcDefaults.cpp - reads the initial MIDI CC values of an SFZ instrument
+ *
+ * This file is part of LMMS - https://lmms.io
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public
+ * License as published by the Free Software Foundation; either
+ * version 2 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this program (see COPYING); if not, write to the
+ * Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+ * Boston, MA 02110-1301 USA.
+ *
+ */
+
+#include "SfzCcDefaults.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QStringList>
+
+namespace lmms
+{
+
+namespace
+{
+
+constexpr int MaxIncludeDepth = 8;
+
+//! Removes `//` and `/* */` comments, keeping line structure intact.
+QString stripComments( const QString & text )
+{
+	QString result;
+	result.reserve( text.size() );
+
+	bool inBlockComment = false;
+	for( int i = 0; i < text.size(); ++i )
+	{
+		const QChar current = text.at( i );
+
+		if( inBlockComment )
+		{
+			if( current == QLatin1Char( '*' ) && i + 1 < text.size()
+					&& text.at( i + 1 ) == QLatin1Char( '/' ) )
+			{
+				inBlockComment = false;
+				++i;
+			}
+			continue;
+		}
+
+		if( current == QLatin1Char( '/' ) && i + 1 < text.size() )
+		{
+			const QChar next = text.at( i + 1 );
+			if( next == QLatin1Char( '/' ) )
+			{
+				while( i < text.size() && text.at( i ) != QLatin1Char( '\n' ) ) { ++i; }
+				result += QLatin1Char( '\n' );
+				continue;
+			}
+			if( next == QLatin1Char( '*' ) )
+			{
+				inBlockComment = true;
+				++i;
+				continue;
+			}
+		}
+
+		result += current;
+	}
+
+	return result;
+}
+
+//! Expands `$NAME` references, a few passes deep so nested defines work.
+QString expandMacros( const QString & text, const QHash<QString, QString> & macros )
+{
+	static const QRegularExpression reference( QStringLiteral( "\\$[A-Za-z_][A-Za-z0-9_]*" ) );
+
+	QString result = text;
+	for( int pass = 0; pass < 8; ++pass )
+	{
+		bool replaced = false;
+		QString expanded;
+		int lastEnd = 0;
+
+		auto it = reference.globalMatch( result );
+		while( it.hasNext() )
+		{
+			const auto match = it.next();
+			const QString name = match.captured().mid( 1 );
+			const auto value = macros.constFind( name );
+			if( value == macros.constEnd() ) { continue; }
+
+			expanded += result.mid( lastEnd, match.capturedStart() - lastEnd );
+			expanded += value.value();
+			lastEnd = match.capturedEnd();
+			replaced = true;
+		}
+
+		if( !replaced ) { break; }
+
+		expanded += result.mid( lastEnd );
+		result = expanded;
+	}
+
+	return result;
+}
+
+struct Reader
+{
+	QHash<QString, QString> macros;
+	QHash<int, int> values;
+	QStringList filesInProgress;
+};
+
+void readFile( const QString & path, Reader & reader, int depth );
+
+void readText( const QString & text, const QString & baseDir, Reader & reader, int depth )
+{
+	static const QRegularExpression definePattern(
+			QStringLiteral( "^\\s*#define\\s+\\$?([A-Za-z_][A-Za-z0-9_]*)\\s+(.+)$" ) );
+	static const QRegularExpression includePattern(
+			QStringLiteral( "^\\s*#include\\s+\"([^\"]+)\"" ) );
+	static const QRegularExpression setCcPattern(
+			QStringLiteral( "^\\s*set_cc(\\d+)\\s*=\\s*(-?[0-9]+(?:\\.[0-9]+)?)" ) );
+
+	const auto lines = stripComments( text ).split( QLatin1Char( '\n' ) );
+	for( const QString & rawLine : lines )
+	{
+		const QString line = rawLine.trimmed();
+		if( line.isEmpty() ) { continue; }
+
+		if( auto match = definePattern.match( line ); match.hasMatch() )
+		{
+			reader.macros.insert( match.captured( 1 ), match.captured( 2 ).trimmed() );
+			continue;
+		}
+
+		if( auto match = includePattern.match( line ); match.hasMatch() )
+		{
+			if( depth >= MaxIncludeDepth ) { continue; }
+
+			const QString included = QDir( baseDir ).filePath(
+					QDir::fromNativeSeparators( match.captured( 1 ) ) );
+			readFile( included, reader, depth + 1 );
+			continue;
+		}
+
+		const QString expanded = expandMacros( line, reader.macros );
+		if( auto match = setCcPattern.match( expanded ); match.hasMatch() )
+		{
+			const int cc = match.captured( 1 ).toInt();
+			if( cc < 0 || cc > 127 ) { continue; }
+
+			const int value = qBound( 0, qRound( match.captured( 2 ).toDouble() ), 127 );
+			reader.values.insert( cc, value );
+		}
+	}
+}
+
+void readFile( const QString & path, Reader & reader, int depth )
+{
+	const QFileInfo info( path );
+	if( !info.exists() || !info.isFile() ) { return; }
+
+	const QString canonical = info.canonicalFilePath();
+	if( canonical.isEmpty() ) { return; }
+
+	// Guard against include cycles
+	if( reader.filesInProgress.contains( canonical ) ) { return; }
+
+	QFile file( path );
+	if( !file.open( QIODevice::ReadOnly | QIODevice::Text ) ) { return; }
+
+	const QString text = QString::fromUtf8( file.readAll() );
+
+	reader.filesInProgress.append( canonical );
+	readText( text, info.absolutePath(), reader, depth );
+	reader.filesInProgress.removeLast();
+}
+
+} // namespace
+
+
+QHash<int, int> SfzCcDefaults::read( const QString & sfzFile )
+{
+	Reader reader;
+	readFile( sfzFile, reader, 0 );
+	return reader.values;
+}
+
+} // namespace lmms

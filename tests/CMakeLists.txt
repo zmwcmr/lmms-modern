@@ -175,10 +175,64 @@ foreach(LMMS_TEST_SRC IN LISTS LMMS_TESTS)
 	target_compile_definitions(${LMMS_TEST_NAME} PRIVATE LMMS_TESTING)
 endforeach()
 
+if(WANT_SFZ)
+	# The SFZ player is a regular plugin module: the test drives it through the
+	# generic Plugin / Instrument interfaces only.
+	add_executable(SfizzPlayerTest
+		src/core/SfizzPlayerTest.cpp
+		# Standalone helpers of the plugin, compiled in so the test can use them
+		"${CMAKE_SOURCE_DIR}/plugins/SfizzPlayer/SfzCcDefaults.cpp"
+		"${CMAKE_SOURCE_DIR}/plugins/SfizzPlayer/SfzUi.cpp"
+	)
+	target_include_directories(SfizzPlayerTest PRIVATE
+		$<TARGET_PROPERTY:lmmsobjs,INCLUDE_DIRECTORIES>
+		"${CMAKE_SOURCE_DIR}/plugins/SfizzPlayer")
+	target_static_libraries(SfizzPlayerTest PRIVATE lmmsobjs)
+	target_link_libraries(SfizzPlayerTest PRIVATE
+		${QT_LIBRARIES}
+		${QT_QTTEST_LIBRARY}
+	)
+	target_compile_features(SfizzPlayerTest PRIVATE cxx_std_20)
+	target_compile_definitions(SfizzPlayerTest PRIVATE LMMS_TESTING)
+	# Plugins resolve LMMS core symbols from the test executable, just like they
+	# do from the lmms binary.
+	set_target_properties(SfizzPlayerTest PROPERTIES ENABLE_EXPORTS TRUE)
+	add_dependencies(SfizzPlayerTest sfizzplayer)
+	add_test(NAME SfizzPlayerTest COMMAND SfizzPlayerTest)
+	set_tests_properties(SfizzPlayerTest PROPERTIES
+		ENVIRONMENT "LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")
+endif()
+
+if(WANT_SFZ)
+	# Paints the real instrument panel, which needs the whole GUI application.
+	add_executable(SfizzPlayerViewTest
+		src/gui/SfizzPlayerViewTest.cpp
+		# The view widget is compiled in so the test can drive its controls
+		"${CMAKE_SOURCE_DIR}/plugins/SfizzPlayer/SfzUi.cpp"
+		"${CMAKE_SOURCE_DIR}/plugins/SfizzPlayer/SfzUi.h"
+		"${CMAKE_SOURCE_DIR}/plugins/SfizzPlayer/SfzUiView.cpp"
+		"${CMAKE_SOURCE_DIR}/plugins/SfizzPlayer/SfzUiView.h"
+	)
+	target_include_directories(SfizzPlayerViewTest PRIVATE
+		$<TARGET_PROPERTY:lmmsobjs,INCLUDE_DIRECTORIES>
+		"${CMAKE_SOURCE_DIR}/plugins/SfizzPlayer")
+	target_static_libraries(SfizzPlayerViewTest PRIVATE lmmsobjs)
+	target_link_libraries(SfizzPlayerViewTest PRIVATE
+		${QT_LIBRARIES}
+		${QT_QTTEST_LIBRARY}
+	)
+	target_compile_features(SfizzPlayerViewTest PRIVATE cxx_std_20)
+	target_compile_definitions(SfizzPlayerViewTest PRIVATE LMMS_TESTING)
+	set_target_properties(SfizzPlayerViewTest PROPERTIES ENABLE_EXPORTS TRUE)
+	add_dependencies(SfizzPlayerViewTest sfizzplayer)
+	add_test(NAME SfizzPlayerViewTest COMMAND SfizzPlayerViewTest)
+	set_tests_properties(SfizzPlayerViewTest PROPERTIES
+		ENVIRONMENT "QT_QPA_PLATFORM=offscreen;LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")
+endif()
+
 # Long-running helpers (GUI, TSAN, soak). All targets are EXCLUDE_FROM_ALL
 # and are deliberately not registered as ctest tests.
 add_subdirectory(stress)
-
 if(TARGET Lv2ProcTest AND TARGET lmms-lv2-host AND TARGET FakeLv2Gain)
 	add_dependencies(Lv2ProcTest lmms-lv2-host FakeLv2Gain)
 	target_compile_definitions(Lv2ProcTest PRIVATE

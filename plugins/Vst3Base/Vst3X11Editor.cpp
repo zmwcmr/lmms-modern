@@ -92,8 +92,13 @@ Vst3X11Editor::Vst3X11Editor(Vst3HostBase* host, const QString& title,
 			QMetaObject::invokeMethod(this, [this] { close(); },
 				Qt::QueuedConnection);
 		};
-		m_remoteClient->editorError = [](const QString& error) {
+		// An editor host that reports an error leaves nothing to display, so the
+		// window is closed instead of showing an empty (black) frame.
+		m_remoteClient->editorError = [this](const QString& error) {
 			qWarning("VST3 remote editor: %s", error.toUtf8().constData());
+			QMetaObject::invokeMethod(this, [this] {
+				if (m_open) { close(); }
+			}, Qt::QueuedConnection);
 		};
 		QString error;
 		if (!m_remoteClient->start(title, &error))

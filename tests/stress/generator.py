@@ -27,17 +27,6 @@ DEFAULT_SEEDS = [
     REPO_ROOT / "tests/emptyproject.mmp",
 ]
 
-def _plugin_path(env: str, *candidates: str) -> str:
-    """Pick a plugin path: env override, first existing candidate, else the first."""
-    override = os.environ.get(env)
-    if override:
-        return override
-    for candidate in candidates:
-        if Path(candidate).exists():
-            return candidate
-    return candidates[0]
-
-
 # Real third-party plugins available on the development machine. Paths can be
 # overridden with environment variables for other machines.
 PLUGIN_DEFS = [
@@ -45,42 +34,21 @@ PLUGIN_DEFS = [
         "id": "dexed",
         "format": "vst3",
         "name": "Dexed",
-        "path": _plugin_path(
-            "LMMS_TEST_DEXED",
-            str(Path.home() / ".vst3/Dexed.vst3"),
-            "/usr/lib/vst3/Dexed.vst3",
-        ),
+        "path": os.environ.get("LMMS_TEST_DEXED", str(Path.home() / ".vst3/Dexed.vst3")),
         "class": "abcdef019182faeb4447534244657864",
     },
     {
         "id": "zyn-add-sub-fx",
         "format": "vst2",
         "name": "ZynAddSubFX",
-        "path": _plugin_path(
-            "LMMS_TEST_ZYN",
-            str(Path.home() / ".vst/ZynAddSubFX.so"),
-            "/usr/lib/vst/ZynAddSubFX.so",
-        ),
-    },
-    {
-        "id": "surge-xt-vst3",
-        "format": "vst3",
-        "name": "Surge XT",
-        "path": _plugin_path(
-            "LMMS_TEST_SURGE_VST3",
-            str(Path.home() / ".vst3/Surge XT.vst3"),
-            "/usr/lib/vst3/Surge XT.vst3",
-        ),
-        "class": "abcdef019182faeb566d624153675854",
+        "path": os.environ.get("LMMS_TEST_ZYN", str(Path.home() / ".vst/ZynAddSubFX.so")),
     },
     {
         "id": "surge-xt",
         "format": "lv2",
         "name": "Surge XT",
-        "path": _plugin_path(
-            "LMMS_TEST_SURGE",
-            str(Path.home() / ".lv2/Surge XT.lv2"),
-            "/usr/lib/lv2/Surge XT.lv2",
+        "path": os.environ.get(
+            "LMMS_TEST_SURGE", str(Path.home() / ".lv2/Surge XT.lv2")
         ),
         "uri": "https://surge-synthesizer.github.io/lv2/surge-xt",
     },
@@ -91,32 +59,20 @@ EFFECT_DEFS = [
         "id": "surge-xt-effects-vst3",
         "format": "vst3",
         "name": "Surge XT Effects",
-        "path": _plugin_path(
-            "LMMS_TEST_SURGE_FX_VST3",
-            str(Path.home() / ".vst3/Surge XT Effects.vst3"),
-            "/usr/lib/vst3/Surge XT Effects.vst3",
-        ),
+        "path": str(Path.home() / ".vst3/Surge XT Effects.vst3"),
         "class": "abcdef019182faeb566d624153465854",
     },
     {
         "id": "zyn-chorus-vst2",
         "format": "vst2",
         "name": "ZynChorus",
-        "path": _plugin_path(
-            "LMMS_TEST_ZYN_CHORUS",
-            str(Path.home() / ".vst/ZynChorus.so"),
-            "/usr/lib/vst/ZynChorus.so",
-        ),
+        "path": str(Path.home() / ".vst/ZynChorus.so"),
     },
     {
         "id": "surge-xt-effects-lv2",
         "format": "lv2",
         "name": "Surge XT Effects",
-        "path": _plugin_path(
-            "LMMS_TEST_SURGE_FX_LV2",
-            str(Path.home() / ".lv2/Surge XT Effects.lv2"),
-            "/usr/lib/lv2/Surge XT Effects.lv2",
-        ),
+        "path": str(Path.home() / ".lv2/Surge XT Effects.lv2"),
         "uri": "https://surge-synth-team.org//plugins/Surge_XT_Effects",
     },
 ]

@@ -516,7 +516,8 @@ shared kernel should land before P6.5 so the bus model is written once.
 
 ## What not to do in this plan
 
-- Do not add VST3 here; use the separate `feature/vst3` branch.
+- Do not add VST3 here; use the separate `feature/vst3` branch and
+  `doc/vst3-implementation-plan.md`.
 - Do not add native Wayland embedding; XWayland is the supported path.
 - Do not promise full surround/multi-bus in the first P6.5 step.
 - Do not silently drop plugin latency; either compensate or document the

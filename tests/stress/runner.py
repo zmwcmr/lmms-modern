@@ -23,6 +23,8 @@ SANITIZER_MARKERS = (
     "UndefinedBehaviorSanitizer",
     "MemorySanitizer",
     "runtime error:",
+    "SUMMARY: ",
+    "ERROR: AddressSanitizer",
 )
 
 
@@ -176,11 +178,6 @@ def run_manifest(binary: Path) -> dict:
 
 
 def default_env(case_dir: Path) -> dict[str, str]:
-    # Optional warm plugin-scan cache: a fresh HOME otherwise makes every case
-    # rescan all installed plugins (tens of seconds per case on this host).
-    cache_seed = os.environ.get("LMMS_STRESS_CACHE_SEED")
-    if cache_seed and Path(cache_seed).is_dir():
-        shutil.copytree(cache_seed, case_dir / "cache", dirs_exist_ok=True)
     env = dict(os.environ)
     home = case_dir / "home"
     (home / "lmms").mkdir(parents=True, exist_ok=True)
@@ -216,34 +213,6 @@ def default_env(case_dir: Path) -> dict[str, str]:
     )
     env.pop("LMMS_ENABLE_BLOCKED_PLUGINS", None)
     return env
-
-
-def _dump_timeout_backtrace(pid: int, dest: Path) -> None:
-    """Attach gdb to a hung render and persist all thread stacks."""
-    if not shutil.which("gdb"):
-        return
-    env = dict(os.environ)
-    env["ASAN_OPTIONS"] = "detect_leaks=0"
-    try:
-        out = subprocess.run(
-            [
-                "gdb", "-batch", "-nx",
-                "-ex", "set pagination off",
-                "-ex", "thread apply all bt 14",
-                "-p", str(pid),
-            ],
-            capture_output=True,
-            timeout=60,
-            env=env,
-        )
-    except Exception:  # noqa: BLE001
-        return
-    text = (out.stdout + out.stderr).decode("utf-8", errors="replace")
-    if text.strip():
-        try:
-            dest.write_text(text[-400000:], encoding="utf-8")
-        except OSError:
-            pass
 
 
 def _run_case_once(
@@ -297,8 +266,6 @@ def _run_case_once(
             stdout, stderr = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
             timed_out = True
-            _dump_timeout_backtrace(proc.pid, case_dir / "timeout-backtrace.txt")
-
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
@@ -460,8 +427,7 @@ def collect_failure(result: RunResult, failures_root: Path) -> Path:
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
-    for name in ("case.mmp", "case.wav", "meta.json", "stdout.log", "stderr.log",
-                 "timeout-backtrace.txt"):
+    for name in ("case.mmp", "case.wav", "meta.json", "stdout.log", "stderr.log"):
         src = Path(result.case_path).parent / name
         if src.exists():
             shutil.copy2(src, dest / name)

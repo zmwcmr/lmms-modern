@@ -49,37 +49,6 @@
 namespace lmms
 {
 
-namespace
-{
-
-/*! Serializes message transactions on a RemotePluginBase.
- *
- * The client is driven from the audio thread (processBlock) and the GUI
- * thread (control changes, UI, state save/restore, polling). Every
- * transaction is a send followed by a matching reply on a single
- * transport, so overlapping transactions would consume each other's
- * replies and drop audio blocks.
- */
-class CommGuard
-{
-public:
-	explicit CommGuard(QRecursiveMutex& mutex) : m_mutex(mutex)
-	{
-		m_mutex.lock();
-	}
-	~CommGuard()
-	{
-		m_mutex.unlock();
-	}
-	CommGuard(const CommGuard&) = delete;
-	CommGuard& operator=(const CommGuard&) = delete;
-
-private:
-	QRecursiveMutex& m_mutex;
-};
-
-} // namespace
-
 Lv2HostClient::Lv2HostClient(QObject* parent) :
 	QObject(parent),
 #ifdef SYNC_WITH_SHM_FIFO
@@ -121,7 +90,6 @@ Lv2HostClient::~Lv2HostClient()
 bool Lv2HostClient::start(const QString& hostExecutable, const QString& pluginUri,
 	sample_rate_t sampleRate, f_cnt_t framesPerBlock, int timeoutMs)
 {
-	const CommGuard commGuard(m_commMutex);
 	stop();
 	m_error.clear();
 	m_failed = true;
@@ -279,7 +247,6 @@ bool Lv2HostClient::start(const QString& hostExecutable, const QString& pluginUr
 
 void Lv2HostClient::stop()
 {
-	const CommGuard commGuard(m_commMutex);
 	m_stopping = true;
 
 	m_supervisor.stop([this] { sendMessage(message(IdQuit)); });
@@ -321,7 +288,6 @@ bool Lv2HostClient::isRunning() const
 
 bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cnt_t frames)
 {
-	const CommGuard commGuard(m_commMutex);
 	if (m_failed || !m_audio || frames == 0 || frames != m_framesPerBlock)
 	{
 		silenceOutput(out, frames);
@@ -440,7 +406,6 @@ bool Lv2HostClient::processMessage(const message& m)
 
 bool Lv2HostClient::setControlValue(int portIndex, float value)
 {
-	const CommGuard commGuard(m_commMutex);
 	if (m_failed || portIndex < 0)
 	{
 		return false;
@@ -456,7 +421,6 @@ bool Lv2HostClient::setControlValue(int portIndex, float value)
 
 void Lv2HostClient::setMidiEvents(std::vector<lv2host::MidiEventData> events)
 {
-	const CommGuard commGuard(m_commMutex);
 	m_pendingMidi = std::move(events);
 }
 
@@ -465,7 +429,6 @@ void Lv2HostClient::setMidiEvents(std::vector<lv2host::MidiEventData> events)
 
 bool Lv2HostClient::showUi(float scale)
 {
-	const CommGuard commGuard(m_commMutex);
 	if (m_failed)
 	{
 		qWarning() << "Lv2HostClient::showUi ignored, host failed:" << m_error;
@@ -481,7 +444,6 @@ bool Lv2HostClient::showUi(float scale)
 
 void Lv2HostClient::hideUi()
 {
-	const CommGuard commGuard(m_commMutex);
 	if (!m_failed)
 	{
 		sendMessage(message(lv2host::IdHideUI));
@@ -494,7 +456,6 @@ void Lv2HostClient::hideUi()
 
 void Lv2HostClient::destroyUi()
 {
-	const CommGuard commGuard(m_commMutex);
 	if (!m_failed)
 	{
 		sendMessage(message(lv2host::IdDestroyUI));
@@ -507,7 +468,6 @@ void Lv2HostClient::destroyUi()
 
 bool Lv2HostClient::saveState(const QString& directory, int timeoutMs)
 {
-	const CommGuard commGuard(m_commMutex);
 	if (m_failed)
 	{
 		return false;
@@ -526,7 +486,6 @@ bool Lv2HostClient::saveState(const QString& directory, int timeoutMs)
 
 bool Lv2HostClient::restoreState(const QString& directory, int timeoutMs)
 {
-	const CommGuard commGuard(m_commMutex);
 	if (m_failed)
 	{
 		return false;
@@ -545,7 +504,6 @@ bool Lv2HostClient::restoreState(const QString& directory, int timeoutMs)
 
 bool Lv2HostClient::loadPreset(const QString& presetUri, int timeoutMs)
 {
-	const CommGuard commGuard(m_commMutex);
 	if (m_failed)
 	{
 		return false;
@@ -564,7 +522,6 @@ bool Lv2HostClient::loadPreset(const QString& presetUri, int timeoutMs)
 
 void Lv2HostClient::poll()
 {
-	const CommGuard commGuard(m_commMutex);
 	if (m_failed)
 	{
 		return;

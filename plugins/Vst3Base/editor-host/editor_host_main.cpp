@@ -27,7 +27,6 @@
 #	include <sys/prctl.h>
 #endif
 
-#include <csignal>
 #include <QApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -87,11 +86,6 @@ void sendError(QLocalSocket& socket, const QString& error)
 
 int main(int argc, char* argv[])
 {
-#ifndef LMMS_BUILD_WIN32
-	// LMMS owns SIGINT: a terminal Ctrl-C must not kill this helper before
-	// the parent can shut it down cleanly (that stalled the GUI shutdown).
-	std::signal(SIGINT, SIG_IGN);
-#endif
 	QApplication application(argc, argv);
 #if defined(__linux__)
 	prctl(PR_SET_PDEATHSIG, SIGKILL);

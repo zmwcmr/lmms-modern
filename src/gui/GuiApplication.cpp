@@ -22,11 +22,6 @@
  *
  */
 
-#include <cstdio>
-#include <atomic>
-#include <thread>
-#include <chrono>
-#include <cstdlib>
 #include "GuiApplication.h"
 
 #include "lmmsversion.h"
@@ -495,39 +490,9 @@ void GuiApplication::createSocketNotifier()
 void GuiApplication::sigintOccurred()
 {
 	m_sigintNotifier->setEnabled(false);
-#ifndef LMMS_BUILD_WIN32
-	// Drain the socketpair. A pending byte keeps the notifier readable, so
-	// re-enabling it without reading would spin here ("Shutting down..."
-	// forever), delaying shutdown until the event loop finally dies.
-	char buffer[32];
-	// MSG_DONTWAIT: the socket is blocking, so a plain read() loop would
-	// block once the pending bytes are gone and hang the handler.
-	while (::recv(s_sigintFd[1], buffer, sizeof(buffer), MSG_DONTWAIT) > 0)
-	{
-	}
-#endif
 	qDebug() << "Shutting down...";
-	// Safety net: the GLib dispatcher has been seen to lose the quit wakeup
-	// (exec() stays in ppoll after exit()), so guarantee termination even if
-	// the graceful path never returns.
-	static std::atomic<bool> s_forceExitStarted{false};
-	if (!s_forceExitStarted.exchange(true))
-	{
-		std::thread([] {
-			std::this_thread::sleep_for(std::chrono::seconds(5));
-			std::fprintf(stderr,
-				"SIGINT: event loop did not quit in 5s, forcing exit\n");
-			std::_Exit(3);
-		}).detach();
-	}
 	// cleanup, etc
 	qApp->exit(3);
-	// Occasionally the first exit wakeup is lost while the GLib dispatcher
-	// sleeps in ppoll, leaving exec() running after Ctrl-C. A queued call
-	// wakes the dispatcher again and re-issues the exit; harmless once the
-	// loop has already returned.
-	QMetaObject::invokeMethod(
-		qApp, [] { QCoreApplication::exit(3); }, Qt::QueuedConnection);
 	m_sigintNotifier->setEnabled(true);
 }
 

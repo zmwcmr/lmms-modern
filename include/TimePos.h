@@ -28,7 +28,6 @@
 
 #include <algorithm>
 #include <cassert>
-#include <limits>
 #include "lmms_export.h"
 #include "LmmsTypes.h"
 
@@ -74,39 +73,15 @@ public:
 	TimePos quantize(float bars, bool forceRoundDown = false) const;
 	TimePos toAbsoluteBar() const { return getBar() * s_ticksPerBar; }
 
-	//! Saturating 32-bit addition: corrupted projects can carry tick_t
-	//! extremes, and wrapping them produces negative positions and UB.
-	static tick_t saturatingAdd(tick_t a, tick_t b)
-	{
-		const std::int64_t sum = static_cast<std::int64_t>(a)
-			+ static_cast<std::int64_t>(b);
-		if (sum > std::numeric_limits<tick_t>::max())
-		{
-			return std::numeric_limits<tick_t>::max();
-		}
-		if (sum < std::numeric_limits<tick_t>::min())
-		{
-			return std::numeric_limits<tick_t>::min();
-		}
-		return static_cast<tick_t>(sum);
-	}
-
-	static tick_t saturatingSubtract(tick_t a, tick_t b)
-	{
-		return saturatingAdd(a, b == std::numeric_limits<tick_t>::min()
-			? std::numeric_limits<tick_t>::max()
-			: -b);
-	}
-
 	TimePos& operator+=(const TimePos& time)
 	{
-		m_ticks = saturatingAdd(m_ticks, time.m_ticks);
+		m_ticks += time.m_ticks;
 		return *this;
 	}
 
 	TimePos& operator-=(const TimePos& time)
 	{
-		m_ticks = saturatingSubtract(m_ticks, time.m_ticks);
+		m_ticks -= time.m_ticks;
 		return *this;
 	}
 
@@ -114,10 +89,7 @@ public:
 	bar_t getBar() const { return m_ticks / s_ticksPerBar; }
 
 	// return the bar, rounded up and 0-based
-	bar_t nextFullBar() const
-	{
-		return saturatingAdd(m_ticks, s_ticksPerBar - 1) / s_ticksPerBar;
-	}
+	bar_t nextFullBar() const { return (m_ticks + (s_ticksPerBar - 1)) / s_ticksPerBar; }
 
 	void setTicks(tick_t ticks) { m_ticks = ticks; }
 	tick_t getTicks() const { return m_ticks; }

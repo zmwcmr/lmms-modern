@@ -101,11 +101,6 @@ bool readMessage(QLocalSocket& socket, QJsonObject& message, QByteArray& buffer)
 
 int main(int argc, char* argv[])
 {
-#ifndef LMMS_BUILD_WIN32
-	// LMMS owns SIGINT: a terminal Ctrl-C must not kill this helper before
-	// the parent can shut it down cleanly (that stalled the GUI shutdown).
-	std::signal(SIGINT, SIG_IGN);
-#endif
 	QCoreApplication application(argc, argv);
 #if defined(__linux__)
 	prctl(PR_SET_PDEATHSIG, SIGKILL);

@@ -26,7 +26,6 @@
 
 #include <QDomElement>
 
-#include <climits>
 #include <set>
 #include <cassert>
 
@@ -92,10 +91,8 @@ static void fixNotePatterns(QDomNodeList & patterns)
 			QDomElement note = notes.item(j).toElement();
 			if (note.hasAttribute("key"))
 			{
-				const long long raised =
-					static_cast<long long>(note.attribute("key").toInt()) + 12;
-				note.setAttribute("key", static_cast<int>(
-					std::clamp<long long>(raised, INT_MIN, INT_MAX)));
+				int const currentKey = note.attribute("key").toInt();
+				note.setAttribute("key", currentKey + 12);
 			}
 		}
 	}
@@ -113,10 +110,7 @@ static void fixInstrumentBaseNoteAndCollectIds(QDomElement & instrument, std::se
 	{
 		// TODO Base notes can have float values in the save file! This might need to be changed!
 		int const currentBaseNote = instrumentParent.attribute("basenote").toInt();
-		// Clamp in 64 bits: hostile files can carry INT_MAX here.
-		const long long raised = static_cast<long long>(currentBaseNote) + 12;
-		instrumentParent.setAttribute("basenote", static_cast<int>(
-			std::clamp<long long>(raised, INT_MIN, INT_MAX)));
+		instrumentParent.setAttribute("basenote", currentBaseNote + 12);
 	}
 	else
 	{
@@ -174,12 +168,7 @@ static void fixAutomationPattern(QDomElement & automationPattern)
 
 static bool affected(QDomElement & instrument)
 {
-	// Malformed projects may not carry a name; they cannot be one of the
-	// instruments whose base note was extended.
-	if (!instrument.hasAttribute("name"))
-	{
-		return false;
-	}
+	assert(instrument.hasAttribute("name"));
 	QString const name = instrument.attribute("name");
 
 	return name == "zynaddsubfx" ||
@@ -204,13 +193,7 @@ static void fixTrack(QDomElement & track, std::set<unsigned int> & automatedBase
 		for (int i = 0; i < subTracks.size(); ++i)
 		{
 			QDomElement subTrack = subTracks.item(i).toElement();
-			// A malformed project can nest pattern tracks. Do not recurse
-			// into them (and do not assert on untrusted input).
-			if (static_cast<Track::Type>(subTrack.attribute("type").toInt())
-				== Track::Type::Pattern)
-			{
-				continue;
-			}
+			assert (static_cast<Track::Type>(subTrack.attribute("type").toInt()) != Track::Type::Pattern);
 			fixTrack(subTrack, automatedBaseNoteIds);
 		}
 	}

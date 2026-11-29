@@ -27,8 +27,6 @@
 
 #include <QThread>
 
-#include <QMutex>
-
 #include <atomic>
 
 class QWaitCondition;
@@ -120,9 +118,6 @@ private:
 	static QWaitCondition * queueReadyWaitCond;
 	static QList<AudioEngineWorkerThread *> workerThreads;
 
-	//! Guards the idle wait so a quit() wakeup cannot be lost between the
-	//! m_quit check and QWaitCondition::wait().
-	QMutex m_waitMutex;
 	std::atomic<bool> m_quit;
 } ;
 

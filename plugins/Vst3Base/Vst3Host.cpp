@@ -32,6 +32,7 @@
 #include <map>
 #include <map>
 #include <memory>
+#include <atomic>
 #include <mutex>
 #include <vector>
 
@@ -46,6 +47,7 @@
 #include "travesty/host.h"
 #include "travesty/message.h"
 #include "travesty/unit.h"
+#include <QHash>
 #include <QSocketNotifier>
 #include <QTimer>
 
@@ -110,8 +112,239 @@ bool parseTuid(const QString& text, v3_tuid tuid)
 	return true;
 }
 
+// VST3 interface pointers are slots: `self` in a callback is the address of a
+// pointer that holds the object. This mirrors what the plugin side sees.
+template <class T>
+T* slotObject(void* self)
+{
+	return *static_cast<T**>(self);
+}
+
+struct HostAttributeList : v3_attribute_list_cpp
+{
+	std::atomic<uint32_t> refCount { 1 };
+	QHash<QString, qint64> ints;
+	QHash<QString, double> floats;
+	QHash<QString, QByteArray> strings;
+	QHash<QString, QByteArray> binaries;
+
+	HostAttributeList()
+	{
+		query_interface = queryInterface;
+		ref = refStatic;
+		unref = unrefStatic;
+		attrlist.set_int = setInt;
+		attrlist.get_int = getInt;
+		attrlist.set_float = setFloat;
+		attrlist.get_float = getFloat;
+		attrlist.set_string = setString;
+		attrlist.get_string = getString;
+		attrlist.set_binary = setBinary;
+		attrlist.get_binary = getBinary;
+	}
+
+	static v3_result V3_API queryInterface(void* self, const v3_tuid iid, void** obj)
+	{
+		if (v3_tuid_match(iid, v3_funknown_iid)
+			|| v3_tuid_match(iid, v3_attribute_list_iid))
+		{
+			refStatic(self);
+			*obj = self;
+			return V3_OK;
+		}
+		*obj = nullptr;
+		return V3_NO_INTERFACE;
+	}
+
+	static uint32_t V3_API refStatic(void* self)
+	{
+		return ++slotObject<HostAttributeList>(self)->refCount;
+	}
+
+	static uint32_t V3_API unrefStatic(void* self)
+	{
+		// The object is owned by the message that created it
+		return --slotObject<HostAttributeList>(self)->refCount;
+	}
+
+	static v3_result V3_API setInt(void* self, const char* id, int64_t value)
+	{
+		if (id == nullptr) { return V3_INVALID_ARG; }
+		slotObject<HostAttributeList>(self)->ints.insert(
+			QString::fromUtf8(id), value);
+		return V3_OK;
+	}
+
+	static v3_result V3_API getInt(void* self, const char* id, int64_t* value)
+	{
+		if (id == nullptr || value == nullptr) { return V3_INVALID_ARG; }
+		auto* list = slotObject<HostAttributeList>(self);
+		const auto found = list->ints.constFind(QString::fromUtf8(id));
+		if (found == list->ints.constEnd()) { return V3_INVALID_ARG; }
+		*value = found.value();
+		return V3_OK;
+	}
+
+	static v3_result V3_API setFloat(void* self, const char* id, double value)
+	{
+		if (id == nullptr) { return V3_INVALID_ARG; }
+		slotObject<HostAttributeList>(self)->floats.insert(
+			QString::fromUtf8(id), value);
+		return V3_OK;
+	}
+
+	static v3_result V3_API getFloat(void* self, const char* id, double* value)
+	{
+		if (id == nullptr || value == nullptr) { return V3_INVALID_ARG; }
+		auto* list = slotObject<HostAttributeList>(self);
+		const auto found = list->floats.constFind(QString::fromUtf8(id));
+		if (found == list->floats.constEnd()) { return V3_INVALID_ARG; }
+		*value = found.value();
+		return V3_OK;
+	}
+
+	static v3_result V3_API setString(void* self, const char* id,
+		const int16_t* string)
+	{
+		if (id == nullptr || string == nullptr) { return V3_INVALID_ARG; }
+		const QString text = QString::fromUtf16(
+			reinterpret_cast<const ushort*>(string));
+		QByteArray utf16(static_cast<int>(text.size()) * 2 + 2, '\0');
+		std::memcpy(utf16.data(), text.utf16(),
+			static_cast<size_t>(text.size()) * 2);
+		slotObject<HostAttributeList>(self)->strings.insert(
+			QString::fromUtf8(id), utf16);
+		return V3_OK;
+	}
+
+	static v3_result V3_API getString(void* self, const char* id, int16_t* string,
+		uint32_t size)
+	{
+		if (id == nullptr || string == nullptr || size == 0)
+		{
+			return V3_INVALID_ARG;
+		}
+		auto* list = slotObject<HostAttributeList>(self);
+		const auto found = list->strings.constFind(QString::fromUtf8(id));
+		if (found == list->strings.constEnd()) { return V3_INVALID_ARG; }
+		const auto& utf16 = found.value();
+		const auto bytes = qMin<size_t>(static_cast<size_t>(size),
+			static_cast<size_t>(utf16.size()));
+		std::memcpy(string, utf16.constData(), bytes);
+		return V3_OK;
+	}
+
+	static v3_result V3_API setBinary(void* self, const char* id, const void* data,
+		uint32_t size)
+	{
+		if (id == nullptr || data == nullptr || size == 0)
+		{
+			return V3_INVALID_ARG;
+		}
+		slotObject<HostAttributeList>(self)->binaries.insert(
+			QString::fromUtf8(id), QByteArray(static_cast<const char*>(data),
+				static_cast<int>(size)));
+		return V3_OK;
+	}
+
+	static v3_result V3_API getBinary(void* self, const char* id, const void** data,
+		uint32_t* size)
+	{
+		if (id == nullptr || data == nullptr || size == nullptr)
+		{
+			return V3_INVALID_ARG;
+		}
+		auto* list = slotObject<HostAttributeList>(self);
+		const auto found = list->binaries.constFind(QString::fromUtf8(id));
+		if (found == list->binaries.constEnd()) { return V3_INVALID_ARG; }
+		*data = found.value().constData();
+		*size = static_cast<uint32_t>(found.value().size());
+		return V3_OK;
+	}
+};
+
+//! Host side IMessage object. Sforzando/ARIA asks for these while initialising.
+struct HostMessage : v3_message_cpp
+{
+	std::atomic<uint32_t> refCount { 1 };
+	std::string messageId;
+	HostAttributeList* const attributes { new HostAttributeList() };
+	HostAttributeList* attributesSlot { attributes };
+
+	HostMessage()
+	{
+		query_interface = queryInterface;
+		ref = refStatic;
+		unref = unrefStatic;
+		msg.get_message_id = getId;
+		msg.set_message_id = setId;
+		msg.get_attributes = getAttributes;
+	}
+
+	~HostMessage()
+	{
+		delete attributes;
+	}
+
+	static v3_result V3_API queryInterface(void* self, const v3_tuid iid, void** obj)
+	{
+		if (v3_tuid_match(iid, v3_funknown_iid)
+			|| v3_tuid_match(iid, v3_message_iid))
+		{
+			refStatic(self);
+			*obj = self;
+			return V3_OK;
+		}
+		*obj = nullptr;
+		return V3_NO_INTERFACE;
+	}
+
+	static uint32_t V3_API refStatic(void* self)
+	{
+		return ++slotObject<HostMessage>(self)->refCount;
+	}
+
+	static uint32_t V3_API unrefStatic(void* self)
+	{
+		// Messages are small and plugins may keep using them past their last
+		// release (ARIA does), so they are intentionally not freed here.
+		auto** slot = static_cast<HostMessage**>(self);
+		HostMessage* message = *slot;
+		if (message->refCount == 0)
+		{
+			return 0;
+		}
+		return --message->refCount;
+	}
+
+	static const char* V3_API getId(void* self)
+	{
+		return slotObject<HostMessage>(self)->messageId.c_str();
+	}
+
+	static void V3_API setId(void* self, const char* id)
+	{
+		slotObject<HostMessage>(self)->messageId = id != nullptr ? id : "";
+	}
+
+	static v3_attribute_list** V3_API getAttributes(void* self)
+	{
+		HostMessage* message = slotObject<HostMessage>(self);
+		HostAttributeList::refStatic(&message->attributesSlot);
+		return reinterpret_cast<v3_attribute_list**>(&message->attributesSlot);
+	}
+};
+
 struct HostApplication : v3_host_application_cpp
 {
+	//! IMessage objects handed to the plugin, kept until the plugin is unloaded
+	struct MessageEntry
+	{
+		std::unique_ptr<HostMessage> object;
+		std::unique_ptr<HostMessage*> slot;
+	};
+	std::vector<MessageEntry> messages;
+
 	HostApplication()
 	{
 		query_interface = queryInterface;
@@ -119,6 +352,12 @@ struct HostApplication : v3_host_application_cpp
 		unref = unrefStatic;
 		app.get_name = getName;
 		app.create_instance = createInstance;
+	}
+
+	//! Frees the messages created for the current plugin instance
+	void clearMessages()
+	{
+		messages.clear();
 	}
 
 private:
@@ -147,12 +386,28 @@ private:
 		return V3_OK;
 	}
 
-	static v3_result V3_API createInstance(void*, v3_tuid, v3_tuid, void** obj)
+	static v3_result V3_API createInstance(void* self, v3_tuid cid, v3_tuid iid,
+		void** obj)
 	{
-		if (obj != nullptr)
+		if (obj == nullptr)
 		{
-			*obj = nullptr;
+			return V3_INVALID_ARG;
 		}
+
+		if (v3_tuid_match(cid, v3_message_iid)
+			&& (v3_tuid_match(iid, v3_message_iid)
+				|| v3_tuid_match(iid, v3_funknown_iid)))
+		{
+			auto* application = slotObject<HostApplication>(self);
+			MessageEntry entry;
+			entry.object = std::make_unique<HostMessage>();
+			entry.slot = std::make_unique<HostMessage*>(entry.object.get());
+			*obj = static_cast<void*>(entry.slot.get());
+			application->messages.push_back(std::move(entry));
+			return V3_OK;
+		}
+
+		*obj = nullptr;
 		return V3_NOT_IMPLEMENTED;
 	}
 };
@@ -1236,6 +1491,7 @@ void Vst3Host::Impl::unload()
 	classId.clear();
 	projectTime = 0;
 	allocatedFrames = 0;
+	hostApplication.clearMessages();
 }
 
 void Vst3Host::Impl::queryClassInfo(const v3_tuid classId)

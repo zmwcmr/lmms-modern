@@ -33,66 +33,55 @@ class DialogWatchdog(threading.Thread):
         self.interval = interval
         self.stop_event = threading.Event()
         self.events: list[dict] = []
-        self.tools = bool(shutil.which("xdotool") or shutil.which("wmctrl"))
+        self.tools = all(shutil.which(name) for name in ("wmctrl", "xdotool"))
 
-    def _windows(self) -> list[tuple[str, str]]:
+    def _windows(self) -> list[str]:
         if not self.tools:
             return []
         try:
-            import window_checks
-
-            return window_checks.windows(self.display)
-        except Exception:  # noqa: BLE001
+            text = subprocess.run(
+                ["wmctrl", "-l"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+                env={**os.environ, "DISPLAY": self.display},
+            ).stdout
+        except (OSError, subprocess.TimeoutExpired):
             return []
+        return [line for line in text.splitlines() if line.strip()]
 
     def run(self) -> None:
         while not self.stop_event.wait(self.interval):
-            for window_id, title in self._windows():
-                lowered = title.lower()
+            for line in self._windows():
+                lowered = line.lower()
                 if not any(word in lowered for word in DIALOG_WORDS):
                     continue
+                parts = line.split(None, 3)
+                if len(parts) != 4:
+                    continue
+                window_id, title = parts[0], parts[3]
                 if any(event["window"] == window_id for event in self.events):
                     continue
                 event = {"time": time.time(), "window": window_id, "title": title}
                 self.events.append(event)
                 try:
                     env = {**os.environ, "DISPLAY": self.display}
-                    # windowactivate needs an EWMH window manager; a bare
-                    # Xephyr server has none, so fall back to setting the
-                    # input focus directly and sending a real (XTEST) key.
                     subprocess.run(
-                        ["xdotool", "windowfocus", "--sync", window_id],
+                        ["xdotool", "windowactivate", "--sync", window_id],
                         check=False,
                         timeout=5,
                         env=env,
-                        stderr=subprocess.DEVNULL,
                     )
                     subprocess.run(
-                        ["xdotool", "key", "--clearmodifiers", "Escape"],
+                        ["xdotool", "key", "--window", window_id, "Escape"],
                         check=False,
                         timeout=5,
                         env=env,
-                        stderr=subprocess.DEVNULL,
                     )
-                    if any(window_id == current for current, _ in self._windows()):
-                        subprocess.run(
-                            ["xdotool", "key", "--window", window_id, "Escape"],
-                            check=False,
-                            timeout=5,
-                            env=env,
-                            stderr=subprocess.DEVNULL,
-                        )
-                    if any(window_id == current for current, _ in self._windows()):
-                        subprocess.run(
-                            ["xdotool", "windowclose", window_id],
-                            check=False,
-                            timeout=5,
-                            env=env,
-                            stderr=subprocess.DEVNULL,
-                        )
                     time.sleep(0.2)
                     event["dismissed"] = not any(
-                        window_id == current for current, _title in self._windows()
+                        window_id in line for line in self._windows()
                     )
                 except (OSError, subprocess.TimeoutExpired):
                     event["dismissed"] = False

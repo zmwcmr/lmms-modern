@@ -306,10 +306,8 @@ private:
 	//! It lives as long as the plugin instance so restored samples etc.
 	//! remain available.
 	std::unique_ptr<QTemporaryDir> m_stateDir;
-	//! Serializes run() against state save/restore and against the remote
-	//! host being torn down (recursive: state saving calls the model copy
-	//! helpers while holding it).
-	std::recursive_mutex m_stateMutex;
+	//! Serializes run() against state save/restore
+	std::mutex m_stateMutex;
 	LV2_State_Make_Path m_makePath;
 	LV2_State_Free_Path m_freePath;
 	LV2_State_Map_Path m_mapPath;

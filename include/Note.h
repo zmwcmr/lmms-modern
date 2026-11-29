@@ -196,8 +196,8 @@ public:
 
 	inline TimePos endPos() const
 	{
-		return TimePos(TimePos::saturatingAdd(pos().getTicks(),
-			length().getTicks()));
+		const int l = length();
+		return pos() + l;
 	}
 
 	inline const TimePos & length() const
