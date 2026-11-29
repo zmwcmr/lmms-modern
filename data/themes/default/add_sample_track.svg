@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-  <g transform="translate(2 5) scale(.85)"><rect x="0" y="5" width="2" height="4" rx="0.55" fill="currentColor"/><rect x="3" y="2" width="2" height="10" rx="0.55" fill="currentColor"/><rect x="6" y="0" width="2" height="14" rx="0.55" fill="currentColor"/><rect x="9" y="3" width="2" height="8" rx="0.55" fill="currentColor"/><rect x="12" y="5" width="2" height="4" rx="0.55" fill="currentColor"/></g>
-  <path d="M16.7 16.15L16.7 15.05Q16.7 14.5 17.25 14.5L18.75 14.5Q19.3 14.5 19.3 15.05L19.3 16.15Q19.3 16.7 19.85 16.7L20.95 16.7Q21.5 16.7 21.5 17.25L21.5 18.75Q21.5 19.3 20.95 19.3L19.85 19.3Q19.3 19.3 19.3 19.85L19.3 20.95Q19.3 21.5 18.75 21.5L17.25 21.5Q16.7 21.5 16.7 20.95L16.7 19.85Q16.7 19.3 16.15 19.3L15.05 19.3Q14.5 19.3 14.5 18.75L14.5 17.25Q14.5 16.7 15.05 16.7L16.15 16.7Q16.7 16.7 16.7 16.15Z" fill="currentColor"/>
+  <g transform="translate(3.4 3.6) scale(.73 1.05)"><rect x="0" y="5.25" width="2.4" height="5.5" rx="0.65" fill="currentColor"/><rect x="3.4" y="2.5" width="2.4" height="11" rx="0.65" fill="currentColor"/><rect x="6.8" y="0" width="2.4" height="16" rx="0.65" fill="currentColor"/><rect x="10.2" y="3" width="2.4" height="10" rx="0.65" fill="currentColor"/><rect x="13.6" y="5.25" width="2.4" height="5.5" rx="0.65" fill="currentColor"/></g>
+  <rect x="16" y="13.9" width="5" height="2.2" rx="0.45" fill="currentColor"/>
+  <rect x="17.4" y="12.5" width="2.2" height="5" rx="0.45" fill="currentColor"/>
 </svg>

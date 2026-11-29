@@ -324,6 +324,7 @@ lmms--gui--CPULoadWidget {
 	background: none;
 	qproperty-stepSize: 1;
 	qproperty-labelColor: white;
+	qproperty-neonGlow: true;
 }
 
 /* scrollbar: trough */

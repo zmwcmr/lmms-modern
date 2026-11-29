@@ -6,22 +6,22 @@
       <stop offset="0.47" stop-color="#8b8f94"/>
       <stop offset="0.52" stop-color="#697075"/>
       <stop offset="0.7" stop-color="#5f656b"/>
-      <stop offset="1" stop-color="#507478"/>
+      <stop offset="1" stop-color="#506977"/>
     </linearGradient>
     <linearGradient id="face" gradientUnits="userSpaceOnUse" x1="0" y1="4.5" x2="0" y2="19.5">
       <stop offset="0" stop-color="#2f3236"/>
       <stop offset="0.8" stop-color="#1e2226"/>
-      <stop offset="0.87" stop-color="#222d30"/>
-      <stop offset="1" stop-color="#376263"/>
+      <stop offset="0.87" stop-color="#222b30"/>
+      <stop offset="1" stop-color="#35566b"/>
     </linearGradient>
     <linearGradient id="inset" gradientUnits="userSpaceOnUse" x1="0" y1="16.5" x2="0" y2="21.5">
       <stop offset="0" stop-color="#050506"/>
-      <stop offset="1" stop-color="#0b2f2e"/>
+      <stop offset="1" stop-color="#0b2532"/>
     </linearGradient>
     <linearGradient id="bevel" gradientUnits="userSpaceOnUse" x1="0" y1="16.5" x2="0" y2="20.5">
       <stop offset="0" stop-color="#191d21"/>
-      <stop offset="0.75" stop-color="#266261"/>
-      <stop offset="1" stop-color="#2b7e7b"/>
+      <stop offset="0.75" stop-color="#254e68"/>
+      <stop offset="1" stop-color="#306b8c"/>
     </linearGradient>
   </defs>
   <rect width="24" height="24" fill="#000000"/>

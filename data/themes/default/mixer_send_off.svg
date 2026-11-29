@@ -9,6 +9,5 @@
   </defs>
   <rect x="1" y="3" width="27" height="13" rx="1.5" fill="#000000"/>
   <rect x="2" y="4" width="25" height="11" rx="1" fill="url(#face)"/>
-  <text x="0" y="12.6" transform="translate(14.5 0) scale(0.84 1)"
-        text-anchor="middle" font-family="LMMS Send Sans" font-size="9" font-weight="bold" fill="#ffffff">SEND</text>
+  <path aria-label="SEND" d="M50 350V250H100V350ZM100 250V200H250V250ZM250 50H100V0H250ZM100 50V100H50V50ZM250 200V50H300V200ZM100 400V350H250V400ZM250 350V300H300V350ZM400 400V0H650V50H450V200H600V250H450V350H650V400ZM750 400V0H800V250H850V300H800V400ZM950 150V0H1000V400H950V200H900V150ZM900 200V250H850V200ZM1100 400V0H1300V50H1150V350H1300V400ZM1300 350V50H1350V350Z" transform="translate(3.300 12.35) scale(0.016 -0.016)" fill="#ffffff"/>
 </svg>

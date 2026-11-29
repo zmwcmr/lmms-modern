@@ -39,7 +39,6 @@
 #include <QTimeLine>
 #include <QTimer>
 #include <QToolButton>
-#include <QTransform>
 
 #include <algorithm>
 
@@ -217,7 +216,7 @@ SongEditor::SongEditor( Song * song ) :
 	getGUI()->mainWindow()->addSpacingToToolBar( 10 );
 
 	auto master_vol_lbl = new QLabel(tb);
-	master_vol_lbl->setPixmap(embed::getIconPixmap("master_volume").transformed(QTransform().rotate(90)));
+	master_vol_lbl->setPixmap(embed::getIconPixmap("master_volume"));
 
 	m_masterVolumeSlider = new AutomatableSlider( tb,
 							tr( "Master volume" ) );
