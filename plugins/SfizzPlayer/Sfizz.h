@@ -85,6 +85,20 @@ public:
 	//! Multi-line engine diagnostics (regions, memory, unknown opcodes)
 	QString engineInfo() const;
 
+	//! Engine tuning shown in the performance dialog
+	int preloadKb() const { return m_preloadKb; }
+	int sampleQuality() const
+	{
+		return m_sampleQuality.load( std::memory_order_relaxed );
+	}
+	int oscillatorQuality() const
+	{
+		return m_oscQuality.load( std::memory_order_relaxed );
+	}
+	//! Applies new engine tuning; a preload change reloads the file
+	void setPerformanceSettings( int preloadKb, int sampleQuality,
+			int oscQuality );
+
 signals:
 	void sfzFileChanged();
 	void statusChanged();
@@ -140,6 +154,12 @@ private:
 	std::shared_ptr<LoadGuard> m_loadGuard;
 	//! True while the synth is in sfizz' offline rendering mode
 	bool m_freewheeling = false;
+
+	//! Engine tuning; quality is latched for the audio thread
+	int m_preloadKb;
+	std::atomic<int> m_sampleQuality;
+	std::atomic<int> m_oscQuality;
+	std::atomic<bool> m_qualityDirty;
 	//! Opcodes sfizz did not understand, shown in the engine info dialog
 	QString m_unknownOpcodes;
 

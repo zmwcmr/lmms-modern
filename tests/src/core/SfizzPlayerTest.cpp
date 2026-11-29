@@ -204,6 +204,34 @@ private slots:
 		QCOMPARE(saved.value(11, -1), 42);
 	}
 
+	//! Engine tuning round-trips through the project
+	void keepsPerformanceSettings()
+	{
+		InstrumentTrack track(Engine::getSong());
+
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		QDomElement instrumentElement = doc.createElement("instrument");
+		instrumentElement.setAttribute("name", "sfizzplayer");
+		QDomElement settings = doc.createElement("sfizzplayer");
+		settings.setAttribute("preloadkb", "128");
+		settings.setAttribute("quality", "7");
+		settings.setAttribute("oscquality", "4");
+		instrumentElement.appendChild(settings);
+		trackElement.appendChild(instrumentElement);
+		track.loadTrackSpecificSettings(trackElement);
+
+		QDomDocument savedDoc;
+		QDomElement savedTrack = savedDoc.createElement("track");
+		track.saveTrackSpecificSettings(savedDoc, savedTrack, false);
+
+		const QDomElement saved = savedTrack.firstChildElement("instrument")
+			.firstChildElement("sfizzplayer");
+		QCOMPARE(saved.attribute("preloadkb").toInt(), 128);
+		QCOMPARE(saved.attribute("quality").toInt(), 7);
+		QCOMPARE(saved.attribute("oscquality").toInt(), 4);
+	}
+
 	//! Loading a project must instantiate the plugin and apply its settings
 	void loadsSettingsAndKeepsThemOnSave()
 	{

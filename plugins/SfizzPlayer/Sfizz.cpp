@@ -176,6 +176,10 @@ SfizzInstrument::SfizzInstrument( InstrumentTrack * _instrument_track ) :
 	m_sustainPedal( false ),
 	m_engineParametersDirty( false ),
 	m_loadGuard( std::make_shared<LoadGuard>() ),
+	m_preloadKb( 0 ),
+	m_sampleQuality( 0 ),
+	m_oscQuality( 0 ),
+	m_qualityDirty( false ),
 	m_pitchBend( PitchBendCenter ),
 	m_channelPressure( 0 ),
 	m_program( 0 ),
@@ -189,6 +193,19 @@ SfizzInstrument::SfizzInstrument( InstrumentTrack * _instrument_track ) :
 	m_lastPlaybackState( -1 )
 {
 	m_status = tr( "No SFZ file loaded" );
+
+	// Adopt the engine defaults; the performance dialog can change them
+	if( m_synth != nullptr )
+	{
+		m_preloadKb = static_cast<int>(
+				sfizz_get_preload_size( m_synth ) * sizeof( float ) / 1024 );
+		m_sampleQuality.store(
+				sfizz_get_sample_quality( m_synth, SFIZZ_PROCESS_LIVE ),
+				std::memory_order_relaxed );
+		m_oscQuality.store(
+				sfizz_get_oscillator_quality( m_synth, SFIZZ_PROCESS_LIVE ),
+				std::memory_order_relaxed );
+	}
 
 	for( auto & value : m_controlValues )
 	{
@@ -324,6 +341,7 @@ void SfizzInstrument::loadFile( const QString & _file )
 	const int blockSize = static_cast<int>(
 			Engine::audioEngine()->framesPerPeriod() );
 	const int voices = static_cast<int>( m_voicesModel.value() );
+	const int preloadKb = m_preloadKb;
 	const float defaultVolumeDb = m_defaultVolumeDb;
 	const float gainDb = m_gainModel.value();
 	const bool markModified = !Engine::getSong()->isLoadingProject();
@@ -341,7 +359,7 @@ void SfizzInstrument::loadFile( const QString & _file )
 	// be created and painted first; the audio thread keeps rendering the
 	// previous synth until the swap.
 	const std::shared_ptr<LoadGuard> guard = m_loadGuard;
-	std::thread( [this, guard, path, sampleRate, blockSize, voices,
+	std::thread( [this, guard, path, sampleRate, blockSize, voices, preloadKb,
 			defaultVolumeDb, gainDb, markModified, generation] {
 		// Parsing is CPU bound: let one instrument parse at a time so a
 		// second drag waits instead of competing for the cores.
@@ -374,6 +392,8 @@ void SfizzInstrument::loadFile( const QString & _file )
 			}
 			sfizz_set_num_voices( synth, voices );
 			sfizz_set_volume( synth, defaultVolumeDb + gainDb );
+			sfizz_set_preload_size( synth, static_cast<unsigned int>(
+					std::max( 0, preloadKb ) ) * 1024u / sizeof( float ) );
 
 			const QByteArray nativePath =
 					QDir::toNativeSeparators( path ).toUtf8();
@@ -489,8 +509,10 @@ void SfizzInstrument::applyLoadResult(
 	}
 
 	m_unknownOpcodes = result->unknownOpcodes;
-	// A fresh synth is not in freewheeling mode; let play() re-apply it.
+	// A fresh synth is not in freewheeling mode and has default quality;
+	// let play() re-apply both.
 	m_freewheeling = false;
+	m_qualityDirty.store( true, std::memory_order_release );
 
 	// The new synth only knows the file's `set_cc` defaults, so replay the
 	// values the user or a controller changed since the last load.
@@ -555,6 +577,12 @@ void SfizzInstrument::saveSettings( QDomDocument & _doc, QDomElement & _this )
 
 	m_gainModel.saveSettings( _doc, _this, "gain" );
 	m_voicesModel.saveSettings( _doc, _this, "voices" );
+
+	_this.setAttribute( "preloadkb", m_preloadKb );
+	_this.setAttribute( "quality",
+			m_sampleQuality.load( std::memory_order_relaxed ) );
+	_this.setAttribute( "oscquality",
+			m_oscQuality.load( std::memory_order_relaxed ) );
 }
 
 
@@ -564,6 +592,16 @@ void SfizzInstrument::loadSettings( const QDomElement & _this )
 {
 	m_gainModel.loadSettings( _this, "gain" );
 	m_voicesModel.loadSettings( _this, "voices" );
+
+	m_preloadKb = _this.attribute( "preloadkb",
+			QString::number( m_preloadKb ) ).toInt();
+	m_sampleQuality.store( _this.attribute( "quality",
+			QString::number( m_sampleQuality.load( std::memory_order_relaxed ) ) )
+			.toInt(), std::memory_order_relaxed );
+	m_oscQuality.store( _this.attribute( "oscquality",
+			QString::number( m_oscQuality.load( std::memory_order_relaxed ) ) )
+			.toInt(), std::memory_order_relaxed );
+	m_qualityDirty.store( true, std::memory_order_release );
 
 	// Restore the CC state first: the values are latched for the engine and
 	// the panel reads them when it is built for the loaded file.
@@ -714,6 +752,34 @@ bool SfizzInstrument::handleMidiEvent( const MidiEvent & event,
 
 		default:
 			return false;
+	}
+}
+
+
+
+
+void SfizzInstrument::setPerformanceSettings( int preloadKb, int sampleQuality,
+		int oscQuality )
+{
+	preloadKb = std::clamp( preloadKb, 0, 4096 );
+	sampleQuality = std::clamp( sampleQuality, 0, 10 );
+	oscQuality = std::clamp( oscQuality, 0, 10 );
+
+	const bool reload = preloadKb != m_preloadKb;
+	m_preloadKb = preloadKb;
+	m_sampleQuality.store( sampleQuality, std::memory_order_relaxed );
+	m_oscQuality.store( oscQuality, std::memory_order_relaxed );
+	m_qualityDirty.store( true, std::memory_order_release );
+
+	// The preload buffer can only be changed by rebuilding the synth
+	if( reload && !m_sfzFile.isEmpty() )
+	{
+		loadFile( m_sfzFile );
+	}
+
+	if( Engine::getSong() != nullptr )
+	{
+		Engine::getSong()->setModified();
 	}
 }
 
@@ -922,6 +988,14 @@ void SfizzInstrument::play( SampleFrame * _working_buffer )
 		{
 			m_sustainPedal = sustain;
 			sfizz_send_cc( m_synth, 0, 64, sustain ? 127 : 0 );
+		}
+
+		if( m_qualityDirty.exchange( false, std::memory_order_acq_rel ) )
+		{
+			sfizz_set_sample_quality( m_synth, SFIZZ_PROCESS_LIVE,
+					m_sampleQuality.load( std::memory_order_relaxed ) );
+			sfizz_set_oscillator_quality( m_synth, SFIZZ_PROCESS_LIVE,
+					m_oscQuality.load( std::memory_order_relaxed ) );
 		}
 
 		applyPendingControls();

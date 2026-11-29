@@ -26,6 +26,10 @@
 
 #include <QColor>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QSpinBox>
 #include <QContextMenuEvent>
 #include <QFileInfo>
 #include <QFont>
@@ -37,6 +41,7 @@
 #include <QPushButton>
 #include <QTimer>
 
+#include "ConfigManager.h"
 #include "FileDialog.h"
 #include "InstrumentTrackWindow.h"
 #include "Knob.h"
@@ -82,6 +87,7 @@ void SfizzView::modelChanged()
 				this, &SfizzView::updateStatusLabel, Qt::UniqueConnection );
 
 	rebuild();
+	rememberRecentFile();
 }
 
 
@@ -305,8 +311,99 @@ void SfizzView::adaptWindowSize()
 
 void SfizzView::fileChanged()
 {
+	rememberRecentFile();
 	// A new file may come with a different view, which can have another size
 	rebuild();
+}
+
+
+
+
+void SfizzView::rememberRecentFile()
+{
+	if( m_sfizz == nullptr || m_sfizz->sfzFile().isEmpty() )
+	{
+		return;
+	}
+
+	const QString file = m_sfizz->sfzFile();
+	ConfigManager * config = ConfigManager::inst();
+	config->setValue( "sfizzplayer", "lastdir",
+			QFileInfo( file ).absolutePath() );
+
+	// Unit separator: cannot appear in a path
+	const QChar separator( QChar::fromLatin1( '\x1f' ) );
+	QStringList recent = config->value( "sfizzplayer", "recent", "" )
+			.split( separator, Qt::SkipEmptyParts );
+	recent.removeAll( file );
+	recent.prepend( file );
+	while( recent.size() > 8 ) { recent.removeLast(); }
+	config->setValue( "sfizzplayer", "recent", recent.join( separator ) );
+}
+
+
+
+
+void SfizzView::openPerformanceDialog()
+{
+	if( m_sfizz == nullptr )
+	{
+		return;
+	}
+
+	QDialog dialog( this );
+	dialog.setWindowTitle( tr( "SFZ engine settings" ) );
+
+	auto * form = new QFormLayout( &dialog );
+
+	auto * preload = new QSpinBox( &dialog );
+	preload->setRange( 0, 4096 );
+	preload->setSuffix( tr( " KB" ) );
+	preload->setValue( m_sfizz->preloadKb() );
+	preload->setToolTip( tr( "Audio preloaded per sample file; larger values "
+			"start voices faster but use more memory. Changing it reloads "
+			"the instrument." ) );
+	form->addRow( tr( "Preload:" ), preload );
+
+	auto * sampleQuality = new QSpinBox( &dialog );
+	sampleQuality->setRange( 0, 10 );
+	sampleQuality->setValue( m_sfizz->sampleQuality() );
+	sampleQuality->setToolTip( tr( "Resampling quality for files without a "
+			"sample_quality opcode" ) );
+	form->addRow( tr( "Sample quality:" ), sampleQuality );
+
+	auto * oscQuality = new QSpinBox( &dialog );
+	oscQuality->setRange( 0, 10 );
+	oscQuality->setValue( m_sfizz->oscillatorQuality() );
+	oscQuality->setToolTip( tr( "Oscillator quality for files without an "
+			"oscillator_quality opcode" ) );
+	form->addRow( tr( "Oscillator quality:" ), oscQuality );
+
+	auto * buttons = new QDialogButtonBox( QDialogButtonBox::Ok
+			| QDialogButtonBox::Cancel, &dialog );
+	form->addRow( buttons );
+	QObject::connect( buttons, &QDialogButtonBox::accepted,
+			&dialog, &QDialog::accept );
+	QObject::connect( buttons, &QDialogButtonBox::rejected,
+			&dialog, &QDialog::reject );
+
+	if( dialog.exec() != QDialog::Accepted )
+	{
+		return;
+	}
+
+	// Applying can reload the file, which rebuilds this panel and deletes the
+	// dialog; do it after the dialog is gone.
+	const int preloadKb = preload->value();
+	const int quality = sampleQuality->value();
+	const int oscQualityValue = oscQuality->value();
+	QTimer::singleShot( 0, this, [this, preloadKb, quality, oscQualityValue] {
+		if( m_sfizz != nullptr )
+		{
+			m_sfizz->setPerformanceSettings( preloadKb, quality,
+					oscQualityValue );
+		}
+	} );
 }
 
 
@@ -324,6 +421,10 @@ void SfizzView::openSfzFile()
 	{
 		directory = QFileInfo( m_sfizz->sfzFile() ).absolutePath();
 	}
+	else
+	{
+		directory = ConfigManager::inst()->value( "sfizzplayer", "lastdir" );
+	}
 
 	const QString file = FileDialog::getOpenFileName( this,
 			tr( "Open SFZ file" ), directory,
@@ -331,6 +432,8 @@ void SfizzView::openSfzFile()
 
 	if( !file.isEmpty() )
 	{
+		ConfigManager::inst()->setValue( "sfizzplayer", "lastdir",
+				QFileInfo( file ).absolutePath() );
 		m_sfizz->loadFile( file );
 	}
 }
@@ -343,6 +446,33 @@ void SfizzView::contextMenuEvent( QContextMenuEvent * event )
 	QMenu menu( this );
 	QAction * open = menu.addAction( tr( "Open SFZ file..." ) );
 	connect( open, &QAction::triggered, this, &SfizzView::openSfzFile );
+
+	QAction * performance = menu.addAction( tr( "Performance..." ) );
+	connect( performance, &QAction::triggered,
+			this, &SfizzView::openPerformanceDialog );
+
+	const QChar separator( QChar::fromLatin1( '\x1f' ) );
+	const QStringList recent = ConfigManager::inst()->value(
+			"sfizzplayer", "recent", "" ).split( separator,
+				Qt::SkipEmptyParts );
+	if( !recent.isEmpty() )
+	{
+		QMenu * recentMenu = menu.addMenu( tr( "Recent SFZ files" ) );
+		for( const QString & file : recent )
+		{
+			QAction * action = recentMenu->addAction(
+					QFontMetrics( recentMenu->font() ).elidedText(
+						QFileInfo( file ).fileName(), Qt::ElideMiddle,
+						320 ) );
+			action->setToolTip( file );
+			connect( action, &QAction::triggered, this, [this, file] {
+				// The panel is rebuilt (and the menu deleted) on load
+				QTimer::singleShot( 0, this, [this, file] {
+					if( m_sfizz != nullptr ) { m_sfizz->loadFile( file ); }
+				} );
+			} );
+		}
+	}
 
 	QAction * info = menu.addAction( tr( "Engine info..." ) );
 	connect( info, &QAction::triggered, this, [this] {

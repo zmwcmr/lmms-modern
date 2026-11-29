@@ -23,6 +23,8 @@
 #ifndef LMMS_SFIZZ_VIEW_H
 #define LMMS_SFIZZ_VIEW_H
 
+#include <QStringList>
+
 #include "InstrumentView.h"
 
 class QComboBox;
@@ -64,6 +66,8 @@ private:
 
 	void rebuild();
 	void clearPanel();
+	void openPerformanceDialog();
+	void rememberRecentFile();
 	void buildFallbackPanel();
 	bool buildInstrumentUi();
 	void adaptWindowSize();
