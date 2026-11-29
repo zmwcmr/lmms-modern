@@ -9,7 +9,7 @@ if [ -f "$ST/DEADLINE" ]; then
   echo "deadline in $(( (dl - $(date +%s)) / 60 )) min"
 fi
 echo "-- lanes --"
-for lane in units stress fuzz gui soak plugins concurrency asan deep; do
+for lane in units stress fuzz gui soak plugins concurrency asan x11 deep; do
   pid=$(cat "$ST/pids/$lane.pid" 2>/dev/null)
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then st=RUNNING; else st=DEAD; fi
   hb=$(stat -c %y "$ST/heartbeat-$lane" 2>/dev/null | cut -d. -f1)

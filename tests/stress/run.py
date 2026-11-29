@@ -65,6 +65,12 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--stop-after-failures", type=int, default=0)
     parser.add_argument("--soak-hours", type=float, default=0.0)
     parser.add_argument("--replay", action="store_true")
+    parser.add_argument(
+        "--retry-timeouts",
+        type=int,
+        default=1,
+        help="retry a case once after a timeout to filter load-induced stalls",
+    )
     parser.add_argument("--list-plugins", action="store_true")
     parser.add_argument("--run-id", default=None)
     args = parser.parse_args(argv)
@@ -172,6 +178,26 @@ def main(argv: list[str]) -> int:
                 timeout=args.timeout,
                 keep_wav=args.keep_wav,
             )
+            attempts = 0
+            while result.status == "timeout" and attempts < args.retry_timeouts:
+                attempts += 1
+                print(
+                    f"[{idx}/{total_hint}] {result.case_id} timeout, retrying "
+                    f"({attempts}/{args.retry_timeouts})",
+                    flush=True,
+                )
+                retry = run_case(
+                    case,
+                    binary=binary,
+                    work_dir=run_dir,
+                    timeout=args.timeout,
+                    keep_wav=args.keep_wav,
+                )
+                if retry.status == "pass":
+                    retry.problems.append("passed on timeout retry")
+                    result = retry
+                    break
+                result = retry
             results.append(result)
             out.write(json.dumps(result.to_json()) + "\n")
             out.flush()

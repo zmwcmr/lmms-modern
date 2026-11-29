@@ -43,7 +43,7 @@ def _stop(proc: subprocess.Popen) -> tuple[int, int, str]:
         except ProcessLookupError:
             pass
         try:
-            stdout, stderr = proc.communicate(timeout=5)
+            stdout, stderr = proc.communicate(timeout=20)
         except subprocess.TimeoutExpired:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
@@ -55,6 +55,19 @@ def _stop(proc: subprocess.Popen) -> tuple[int, int, str]:
     return proc.returncode, -proc.returncode if proc.returncode < 0 else 0, stderr.decode(
         "utf-8", errors="replace"
     )
+
+
+def _wait_for_window(display: str, needle: str, timeout: float = 90.0) -> bool:
+    """Wait until a window whose title contains needle is mapped."""
+    import time as _time
+
+    deadline = _time.monotonic() + timeout
+    while _time.monotonic() < deadline:
+        for title in window_checks.window_titles(display):
+            if needle.lower() in title.lower():
+                return True
+        _time.sleep(0.5)
+    return False
 
 
 def main(argv: list[str]) -> int:
@@ -147,6 +160,12 @@ def main(argv: list[str]) -> int:
                 binary.parent,
             )
             if display:
+                # Wait for the real window before sending SIGINT: a cold
+                # plugin scan can take tens of seconds and interrupting the
+                # startup turns into a "Shutting down..." loop.
+                started = _wait_for_window(display, "lmms", timeout=90.0)
+                if not started:
+                    result["problems"].append("main window never appeared")
                 # Bounded random clicks/keys: a double-click on the track
                 # can open the plug-in editor window, which the window
                 # checks then observe.

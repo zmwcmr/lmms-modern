@@ -161,6 +161,11 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--project", default=None)
     parser.add_argument("--timeout", type=float, default=30)
     parser.add_argument("--xvfb", action="store_true")
+    parser.add_argument(
+        "--external-display",
+        action="store_true",
+        help="use the already running X server given by --display (e.g. Xephyr)",
+    )
     parser.add_argument("--display", default=":99")
     parser.add_argument("--run-id", default=None)
     args = parser.parse_args(argv)
@@ -184,7 +189,22 @@ def main(argv: list[str]) -> int:
             args.project = str(demo)
 
     results = []
-    if args.xvfb:
+    if args.external_display:
+        for scenario in scenarios:
+            out = run_dir / scenario
+            out.mkdir(parents=True, exist_ok=True)
+            result = run_scenario(
+                binary, scenario, args.project, out / "out.mmp",
+                args.timeout, args.display, plugin_dir
+            )
+            results.append(result)
+            print(
+                f"{scenario:16s} {result.exit_code} {result.wall_s:6.1f}s "
+                f"windows={result.windows_before}->{result.windows_after} "
+                f"{result.problems}",
+                flush=True,
+            )
+    elif args.xvfb:
         with XvfbSession(args.display):
             for scenario in scenarios:
                 out = run_dir / scenario

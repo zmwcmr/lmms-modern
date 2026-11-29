@@ -37,6 +37,8 @@ while [ ! -f "$STOP" ]; do
 		--cases 10 --seed-start 4000 --timeout 180 --run-id "deep-perf-$rid"
 	run_step asan-smoke 900 "$PY" tests/stress/run.py --build build-asan --profile tiny \
 		--cases 4 --seed-start 7100 --timeout 300 --run-id "deep-asan-$rid"
+	run_step fingerprint 1200 "$PY" stability/fingerprint.py --build build-release
+	run_step cluster 120 "$PY" stability/cluster_failures.py
 
 	# Keep the work area bounded for a long-running campaign.
 	find /tmp/opencode/lmms-stress/runs -mindepth 1 -maxdepth 1 -type d -mtime +1 \

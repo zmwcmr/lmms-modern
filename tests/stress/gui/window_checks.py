@@ -19,25 +19,43 @@ def _run(cmd: list[str], timeout: float = 5.0, display: str = ":99") -> str:
 
 
 def available() -> bool:
-    return all(shutil.which(name) for name in ("wmctrl", "xwininfo"))
+    # xdotool alone is enough: it can list and inspect windows without a WM.
+    return bool(shutil.which("xdotool") or shutil.which("wmctrl"))
+
+
+def windows(display: str = ":99") -> list[tuple[str, str]]:
+    """Return (window-id, title) pairs, preferring wmctrl but falling back to xdotool."""
+    if shutil.which("wmctrl"):
+        result = []
+        for line in _run(["wmctrl", "-l"], timeout=5, display=display).splitlines():
+            parts = line.split(None, 3)
+            if len(parts) == 4:
+                result.append((parts[0], parts[3]))
+        return result
+    if not shutil.which("xdotool"):
+        return []
+    ids = _run(
+        ["xdotool", "search", "--onlyvisible", "--name", ".*"],
+        timeout=5,
+        display=display,
+    ).split()
+    seen = set()
+    result = []
+    for window_id in ids:
+        if window_id in seen:
+            continue
+        seen.add(window_id)
+        title = _run(["xdotool", "getwindowname", window_id], display=display).strip()
+        result.append((window_id, title))
+    return result
 
 
 def window_count(display: str = ":99") -> int:
-    if not shutil.which("wmctrl"):
-        return 0
-    text = _run(["wmctrl", "-l"], timeout=5, display=display)
-    return len([line for line in text.splitlines() if line.strip()])
+    return len(windows(display))
 
 
 def window_titles(display: str = ":99") -> list[str]:
-    if not shutil.which("wmctrl"):
-        return []
-    titles = []
-    for line in _run(["wmctrl", "-l"], display=display).splitlines():
-        parts = line.split(None, 3)
-        if len(parts) == 4:
-            titles.append(parts[3])
-    return titles
+    return [title for _id, title in windows(display)]
 
 
 def client_count(display: str = ":99") -> int:
