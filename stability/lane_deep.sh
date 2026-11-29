@@ -49,7 +49,20 @@ while [ ! -f "$STOP" ]; do
 		lane_log "tsan $tsan_mode races=$races"
 	done
 
-	run_step sfizz 1200 "$PY" tests/stress/features/sfizz_stress.py --build build-release --cases 8 --timeout 120 --run-id "deep-sfizz-$rid"
+	run_step sfizz-real 1800 "$PY" tests/stress/features/sfizz_real.py --build build-release --cases 8 --timeout 300 --run-id "deep-sfizz-real-$rid"
+	REAL_SFZ_UI="$HOME/SFZ/Black-And-Green-Guitars/Programs/01-green_keyswitch.sfz"
+	if [ -f "$REAL_SFZ_UI" ]; then
+		run_step sfizz-real-ui 600 env \
+			LMMS_PLUGIN_DIR="$ROOT/build-release/plugins" \
+			XDG_CACHE_HOME="$ROOT/build-release/tests/test-cache" \
+			LMMS_SFZ_UI_SAMPLE="$REAL_SFZ_UI" \
+			build-release/tests/SfizzPlayerTest parsesRealSforzandoInstrument
+		run_step sfizz-real-view 600 env \
+			LMMS_PLUGIN_DIR="$ROOT/build-release/plugins" \
+			XDG_CACHE_HOME="$ROOT/build-release/tests/test-cache" \
+			LMMS_SFZ_UI_SAMPLE="$REAL_SFZ_UI" \
+			build-release/tests/SfizzPlayerViewTest paintsRealInstrumentUi
+	fi
 	run_step refresh-cache 300 bash "$ROOT/stability/refresh_cache_seed.sh"
 	run_step fingerprint 1200 "$PY" stability/fingerprint.py --build build-release
 	timeout 180 "$PY" tests/stress/triage.py --build build-release \

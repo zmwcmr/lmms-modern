@@ -39,6 +39,15 @@ while [ ! -f "$STOP" ]; do
   lane_log "sfizz $s rc=$rc"
   [ -f "$STOP" ] && break
 
+  # Real SFZ libraries (large kits, FLAC samples, includes) when present.
+  out="$LOG/sfizz-real-$s.log"
+  timeout 1800 "$PY" tests/stress/features/sfizz_real.py --build build-release \
+      --cases 8 --timeout 300 --run-id "sfizz-real-$s" > "$out" 2>&1
+  rc=$?
+  [ $rc -ne 0 ] && { note_fail "sfizz real $s rc=$rc ($out)"; grep -E " (fail|crash|timeout|sanitizer) " "$out" | head -10 >> "$FAIL"; }
+  lane_log "sfizz real $s rc=$rc"
+  [ -f "$STOP" ] && break
+
   # Rotating LADSPA/LV2/VST3 effect probe (273 effects installed).
   out="$LOG/probe-effects-$s.log"
   offset=$(( (s / 100) % 273 ))

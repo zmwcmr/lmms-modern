@@ -47,6 +47,14 @@ while [ ! -f "$STOP" ]; do
   [ $rc -ne 0 ] && { note_fail "asan sfizz $s rc=$rc ($out)"; grep -E " (fail|crash|timeout|sanitizer) " "$out" | head -10 >> "$FAIL"; }
   lane_log "asan sfizz $s rc=$rc"
 
+  out="$LOG/asan-sfizz-real-$s.log"
+  timeout 2400 "$PY" tests/stress/features/sfizz_real.py --build build-asan \
+      --cases 3 --timeout 900 --repeat-determinism 0 \
+      --run-id "asan-sfizz-real-$s" > "$out" 2>&1
+  rc=$?
+  [ $rc -ne 0 ] && { note_fail "asan sfizz real $s rc=$rc ($out)"; grep -E " (fail|crash|timeout|sanitizer) " "$out" | head -10 >> "$FAIL"; }
+  lane_log "asan sfizz real $s rc=$rc"
+
   out="$LOG/asan-effects-$s.log"
   offset=$(( (s / 100) % 273 ))
   timeout 1800 "$PY" tests/stress/plugins/probe_effects.py --build build-asan \

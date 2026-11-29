@@ -442,6 +442,25 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
   夹到 1024 步后再转回 `int`。
 - 验证：原失败用例 ASan 渲染 2/2 无 runtime error；release 61/61、ASan 59/59。
 
+### 30. 真实 SFZ 音色库测试（本轮）
+
+- 新增 `tests/stress/features/sfizz_real.py`：渲染本机真实音色库，覆盖大鼓组、
+  FLAC 采样、include、keyswitch 与 $-define。无音色库的机器自动跳过。
+- 本机实测 7 套库全部可渲染：
+  - MuldjordKit（381 MB，鼓）、WorldPercussion、jRhodes mono/stereo（FLAC loop）、
+    Black-And-Green Guitars 两个 program（含 GUI XML）、Soft String Spurs；
+  - release 下除鼓组外均逐样本一致；鼓组的差异来自 `lorand/hirand` 随机
+    round-robin，属预期行为，测试已识别并跳过该库的确定性断言。
+- 上游“真实 Sforzando 界面”测试在 Black-And-Green Guitars 上通过
+  （`SfizzPlayerTest` 13/13、`SfizzPlayerViewTest` 6/6）。
+- 观察：ASan 构建下 jRhodes（loop_continuous + FLAC）的 release 尾部偶发
+  与自身不一致（max delta 116–174，仅末 0.25 s）；release 连跑 4 次 delta=0，
+  ASan 默认 `malloc_fill_byte=0xbe` 时也稳定。怀疑 sfizz 在循环尾部读取了
+  未初始化/越界但仍在分配块内的样本数据，无崩溃、无 sanitizer 报告；记为
+  待观察的第三方问题，ASan 真实库测试暂不做逐样本确定性断言。
+- 已接入 `plugins` lane（每轮）、`deep` lane（每 3 小时，含真实 UI 测试）与
+  `asan` lane（真实库内存检查，关闭确定性断言）。
+
 ## 已知限制 / 未修复
 
 - **损坏工程的超长 clip 导致渲染近似无限**：`len="2147483647"` 使歌曲
