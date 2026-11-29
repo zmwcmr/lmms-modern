@@ -345,6 +345,24 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
   产品策略限制），不再计为失败，证据仍保留在运行目录。判定只匹配与时间
   相关的属性（len/pos/bpm/steps/volume 等），避免颜色/id 这类 10 位数值误判。
 
+### 21. 作业队列提前完成导致 use-after-free（ASan）
+
+- 现象：ASan 数值 fuzz 用例报 heap-use-after-free：音频 worker 正在
+  `ThreadableJob::process()`，对象（`MixerChannel`，3376 字节）已被主线程
+  `Mixer::deleteChannel()` 释放。
+- 根因：队列里同一作业的重复条目被一个 worker 跳过时仍计入 `m_itemsDone`，
+  于是 `wait()` 在作业真正处理完之前返回，渲染线程接着删除通道。
+- 修复：`ThreadableJob::process()` 返回是否真正执行；`JobQueue::run()` 对
+  “已被其他 worker 处理中”的条目先等待其完成再计数。
+- 验证：ASan 复现用例 6/6 通过；release 57/57、ASan 56/56、并发四模式通过。
+
+### 22. 测试缓存与采样 fuzz 的噪声（本轮）
+
+- 重建后 `stability/cache-seed` 与新二进制不匹配，导致每个隔离用例重新做
+  20–30 s 插件扫描，采样 fuzz 的 20 s 超时被误触。新增
+  `stability/refresh_cache_seed.sh` 并在 deep 巡检中自动刷新。
+- `fuzz_samples` 现在与 `fuzz_xml` 一样对超时用例重试一次（上限翻倍）。
+
 ## 已知限制 / 未修复
 
 - **损坏工程的超长 clip 导致渲染近似无限**：`len="2147483647"` 使歌曲

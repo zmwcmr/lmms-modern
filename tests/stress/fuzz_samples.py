@@ -117,34 +117,39 @@ def main(argv: list[str]) -> int:
         wav_path = case_dir / "case.wav"
         env = default_env(case_dir)
         cmd = [str(binary), "render", str(project_path), "-o", str(wav_path), "-f", "wav"]
-        timed_out = False
-        t0 = time.monotonic()
-        proc = subprocess.Popen(
-            cmd,
-            cwd=str(REPO_ROOT),
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            start_new_session=True,
-        )
-        try:
-            stdout, stderr = proc.communicate(timeout=args.timeout)
-        except subprocess.TimeoutExpired:
-            timed_out = True
+        def _run(limit):
+            timer = time.monotonic()
+            proc = subprocess.Popen(
+                cmd,
+                cwd=str(REPO_ROOT),
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                start_new_session=True,
+            )
+            hit_timeout = False
             try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            stdout, stderr = proc.communicate(timeout=10)
-        wall = time.monotonic() - t0
+                out, err = proc.communicate(timeout=limit)
+            except subprocess.TimeoutExpired:
+                hit_timeout = True
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                out, err = proc.communicate(timeout=10)
+            return hit_timeout, proc.returncode, out, err, time.monotonic() - timer
+
+        timed_out, returncode, stdout, stderr, wall = _run(args.timeout)
+        if timed_out:
+            timed_out, returncode, stdout, stderr, wall = _run(args.timeout * 2)
         text = (stdout + stderr).decode("utf-8", errors="replace")
         hits = [m for m in SANITIZER_MARKERS if m in text]
-        signal_no = -proc.returncode if proc.returncode < 0 else None
+        signal_no = -returncode if returncode < 0 else None
         status = "pass"
         problems = []
         if timed_out:
             status = "timeout"
-            problems.append(f"timeout {args.timeout}s")
+            problems.append(f"timeout {args.timeout * 2}s after retry")
         elif signal_no is not None:
             status = "crash"
             problems.append(f"signal {signal_no}")
@@ -154,7 +159,7 @@ def main(argv: list[str]) -> int:
         rec = {
             "case": i,
             "status": status,
-            "exit_code": proc.returncode,
+            "exit_code": returncode,
             "wall_s": round(wall, 3),
             "problems": problems,
             "hits": hits,

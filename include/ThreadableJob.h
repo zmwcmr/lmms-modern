@@ -69,14 +69,18 @@ public:
 		m_state = ProcessingState::Done;
 	}
 
-	void process()
+	//! Run the job if it is queued. Returns false when another queue entry
+	//! is already processing it (duplicate entries are possible).
+	bool process()
 	{
 		auto expected = ProcessingState::Queued;
 		if (m_state.compare_exchange_strong(expected, ProcessingState::InProgress))
 		{
 			doProcessing();
 			m_state = ProcessingState::Done;
+			return true;
 		}
+		return false;
 	}
 
 	virtual bool requiresProcessing() const = 0;
