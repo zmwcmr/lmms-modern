@@ -3,6 +3,7 @@
 #include <QPushButton>
 #include <QMdiArea>
 #include <QProxyStyle>
+#include <QScrollBar>
 #include <QVariantAnimation>
 #include <QtTest>
 
@@ -131,6 +132,180 @@ private slots:
 
 		QVERIFY(second->isWorkspaceMaximized());
 		QCOMPARE(area.activeSubWindow(), second);
+	}
+
+	void convertsQtMaximizeToWorkspaceMaximize()
+	{
+		QMdiArea area;
+		area.resize(800, 600);
+		auto* window = new lmms::gui::SubWindow(&area);
+		window->setWidget(new QWidget);
+		area.addSubWindow(window);
+		window->setGeometry(10, 10, 300, 200);
+		area.show();
+		window->show();
+		QCoreApplication::processEvents();
+
+		// Anybody (a window manager, a project file, Qt's own event filter on a
+		// detached child) may ask for Qt's MDI maximize. It must never stick,
+		// because it moves the system icon and buttons into the menu bar.
+		window->showMaximized();
+		QTRY_VERIFY(!window->isMaximized());
+		QVERIFY(window->isWorkspaceMaximized());
+		QCOMPARE(window->geometry(), area.viewport()->rect());
+
+		// Restoring still returns to the geometry the window had before.
+		window->setWorkspaceMaximized(false);
+		QCOMPARE(window->size(), QSize(300, 200));
+	}
+
+	void keepsWorkspaceMaximizeAfterDetachAndClose()
+	{
+		QMdiArea area;
+		area.resize(800, 600);
+		auto* window = new lmms::gui::SubWindow(&area);
+		auto* content = new QWidget;
+		content->setWindowTitle("Song Editor");
+		window->setWidget(content);
+		area.addSubWindow(window);
+		window->setGeometry(10, 10, 300, 200);
+		area.show();
+		window->show();
+		QCoreApplication::processEvents();
+
+		window->setWorkspaceMaximized(true);
+		QTRY_VERIFY(window->isWorkspaceMaximized());
+
+		window->detach();
+		QVERIFY(content->isWindow());
+
+		// Closing a detached window attaches it again (default detach behaviour).
+		content->close();
+		QTRY_VERIFY(!window->isDetached());
+		QVERIFY(!window->isMaximized());
+		QVERIFY(window->isWorkspaceMaximized());
+		QCOMPARE(window->geometry(), area.viewport()->rect());
+
+		// The geometry from before the maximize is still the restore target.
+		window->setWorkspaceMaximized(false);
+		QCOMPARE(window->size(), QSize(300, 200));
+	}
+
+	void hidesScrollBarsWhileWorkspaceMaximized()
+	{
+		QMdiArea area;
+		area.resize(800, 600);
+		area.setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+		area.setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+
+		auto makeWindow = [&area](int x, int y) {
+			auto* window = new lmms::gui::SubWindow(&area);
+			window->setWidget(new QWidget);
+			area.addSubWindow(window);
+			window->setGeometry(x, y, 300, 200);
+			window->show();
+			return window;
+		};
+
+		auto* window = makeWindow(10, 10);
+		// A second window far outside the workspace keeps the scroll bars alive.
+		makeWindow(2000, 1500);
+		area.show();
+		QCoreApplication::processEvents();
+		QTRY_VERIFY(area.horizontalScrollBar()->maximum() > 0);
+
+		window->setWorkspaceMaximized(true);
+		QCoreApplication::processEvents();
+
+		// Nothing outside the maximized window may be reachable by scrolling.
+		QCOMPARE(area.horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+		QCOMPARE(area.verticalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+		QCOMPARE(area.horizontalScrollBar()->maximum(), 0);
+		QCOMPARE(area.verticalScrollBar()->maximum(), 0);
+		area.verticalScrollBar()->setValue(100);
+		QCOMPARE(area.verticalScrollBar()->value(), 0);
+
+		window->setWorkspaceMaximized(false);
+		QTRY_COMPARE(area.horizontalScrollBarPolicy(), Qt::ScrollBarAsNeeded);
+		QCOMPARE(area.verticalScrollBarPolicy(), Qt::ScrollBarAsNeeded);
+		QTRY_VERIFY(area.horizontalScrollBar()->maximum() > 0);
+	}
+
+	void pinsWorkspaceMaximizedWindowToTheWorkspace()
+	{
+		QMdiArea area;
+		area.resize(800, 600);
+		auto* window = new lmms::gui::SubWindow(&area);
+		window->setWidget(new QWidget);
+		area.addSubWindow(window);
+		window->setGeometry(10, 10, 300, 200);
+		area.show();
+		window->show();
+		QCoreApplication::processEvents();
+
+		window->setWorkspaceMaximized(true);
+		QTRY_VERIFY(window->isWorkspaceMaximized());
+		const QRect workspace = area.viewport()->rect();
+
+		// Dragging or resizing the frame must not reveal anything behind it.
+		window->move(300, 250);
+		QCoreApplication::processEvents();
+		QCOMPARE(window->geometry(), workspace);
+
+		window->resize(200, 150);
+		QCoreApplication::processEvents();
+		QCOMPARE(window->geometry(), workspace);
+	}
+
+	void togglesStayOnTop()
+	{
+		QMdiArea area;
+		area.resize(800, 600);
+		auto* window = new lmms::gui::SubWindow(&area);
+		window->setWidget(new QWidget);
+		area.addSubWindow(window);
+		window->setGeometry(10, 10, 300, 200);
+		area.show();
+		window->show();
+		QCoreApplication::processEvents();
+
+		QVERIFY(!window->staysOnTop());
+		window->setStaysOnTop(true);
+		QVERIFY(window->staysOnTop());
+		QVERIFY(window->windowFlags().testFlag(Qt::WindowStaysOnTopHint));
+
+		// A detached window carries the flag over to the top-level child.
+		window->detach();
+		QVERIFY(window->widget()->windowFlags().testFlag(Qt::WindowStaysOnTopHint));
+
+		window->setStaysOnTop(false);
+		QVERIFY(!window->staysOnTop());
+	}
+
+	void doubleClickOnMaximizedTitleBarRestores()
+	{
+		QMdiArea area;
+		area.resize(800, 600);
+		auto* window = new lmms::gui::SubWindow(&area);
+		window->setWidget(new QWidget);
+		area.addSubWindow(window);
+		window->setGeometry(10, 10, 300, 200);
+		area.show();
+		window->show();
+		QCoreApplication::processEvents();
+
+		window->setWorkspaceMaximized(true);
+		QTRY_VERIFY(window->isWorkspaceMaximized());
+
+		const QPoint titlePos(150, window->titleBarHeight() / 2);
+		QMouseEvent doubleClick(QEvent::MouseButtonDblClick, titlePos, window->mapToGlobal(titlePos),
+			Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+		QApplication::sendEvent(window, &doubleClick);
+		QCoreApplication::processEvents();
+
+		QVERIFY(!window->isWorkspaceMaximized());
+		QVERIFY(!window->isMaximized());
+		QCOMPARE(window->size(), QSize(300, 200));
 	}
 
 	void respectsDisabledAnimations()

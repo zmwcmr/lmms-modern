@@ -33,6 +33,8 @@
 #include "lmms_export.h"
 
 class QLabel;
+class QContextMenuEvent;
+class QMouseEvent;
 class QPushButton;
 class QVariantAnimation;
 class QWidget;
@@ -72,6 +74,8 @@ public:
 	void setDetachable(bool on);
 	bool isDetached() const;
 	void setDetached(bool on);
+	bool staysOnTop() const;
+	void setStaysOnTop(bool on);
 
 	// TODO Needed to update the title bar when replacing instruments.
 	// Update works automatically if QMdiSubWindows are used.
@@ -114,6 +118,10 @@ protected:
 
 	void showEvent(QShowEvent* e) override;
 
+	void mousePressEvent(QMouseEvent* event) override;
+	void mouseDoubleClickEvent(QMouseEvent* event) override;
+	void contextMenuEvent(QContextMenuEvent* event) override;
+
 	//! @brief Override of QMdiSubWindow's event filter.
 	//!
 	//! This is not how regular eventFilters work, it is never installed explicitly. Instead, it is installed by Qt and
@@ -131,6 +139,18 @@ private:
 	//! Hides QMdiSubWindow's own stock title buttons, which LMMS replaces.
 	void hideStockTitleButtons();
 
+	//! Replaces a Qt MDI maximize with LMMS' own workspace maximize. Qt's
+	//! maximize moves the system icon and the restore/close controls into the
+	//! main window's menu bar, which LMMS never wants to show.
+	void convertQtMaximize();
+
+	//! Hides the workspace scroll bars while a window fills the workspace, so
+	//! that nothing outside of it can be scrolled into view.
+	void updateWorkspaceScrolling();
+
+	//! Pins the window to the workspace rectangle while it is maximized.
+	void snapToWorkspace();
+
 	//! True when the window no longer tracks its own geometry.
 	bool isExpanded() const { return m_workspaceMaximized || isMaximized() || isFullScreen(); }
 
@@ -146,6 +166,8 @@ private:
 	QRect m_trackedNormalGeom;
 	QLabel * m_windowTitle;
 	bool m_workspaceMaximized = false;
+	bool m_convertingQtMaximize = false;
+	bool m_snappingToWorkspace = false;
 	bool m_hasFocus;
 	bool m_isDetachable;
 	qreal m_activation;

@@ -4,7 +4,7 @@
 > 每次改动图标后，在表中追加或更新一行；只记文件名和一句备注，逐行不嵌图，统一用下面的对照图。
 > 规范见 [`ui-spec.md`](ui-spec.md)。
 >
-> 当前覆盖：208 个图标、8 个滚动条箭头、1 个删除（`note_eight`）。最后更新：2026-11-29。
+> 当前覆盖：209 个图标、8 个滚动条箭头、1 个删除（`note_eight`）。最后更新：2026-11-29。
 >
 > 重新生成图片：`buildtools/icon-audit.py compare`（读取本文件表格）。
 
@@ -103,6 +103,7 @@
 | 窗口/动作 | `restore` | `restore.svg` | `restore.svg` | 同尺寸的叠放窗口 |
 | 窗口/动作 | `maximize` | `maximize.svg` | `maximize.svg` | 保留右上与左下三角，调整面积以协调窗口按钮量感 |
 | 窗口/动作 | `detach` | `detach.svg` | `detach.svg` | 缩小三角与底线，协调窗口按钮量感 |
+| 窗口/动作 | `stay_on_top` | — | `stay_on_top.svg` | 新增：45° 实心图钉（圆角钉帽 + 2.5px 针尖），表示窗口置顶 |
 | 自动滚动/循环 | `autoscroll_on` | `autoscroll_on.svg` | `autoscroll_on.svg` | 统一向右箭头 |
 | 自动滚动/循环 | `autoscroll_off` | `autoscroll_off.svg` | `autoscroll_off.svg` | 统一向右箭头 + 斜线 |
 | 自动滚动/循环 | `autoscroll_continuous_on` | `autoscroll_continuous_on.svg` | `autoscroll_continuous_on.svg` | 统一向右箭头 + 中间导轨 |
