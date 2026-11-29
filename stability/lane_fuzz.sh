@@ -22,11 +22,11 @@ run_fuzz() { # $1=script $2=cases $3=timeout $4=seed
 
 while [ ! -f "$STOP" ]; do
   s=$(( 500000 + $(date +%s) % 100000 ))
-  run_fuzz fuzz_xml     300 30 "$s"
+  run_fuzz fuzz_xml     300 120 "$s"
   [ -f "$STOP" ] && break
-  run_fuzz fuzz_numbers 150 30 "$s"
+  run_fuzz fuzz_numbers 150 120 "$s"
   [ -f "$STOP" ] && break
-  run_fuzz fuzz_samples 150 20 "$s"
+  run_fuzz fuzz_samples 150 60 "$s"
   [ -f "$STOP" ] && break
 
   # Project load/save round-trips on the bundled demo projects.

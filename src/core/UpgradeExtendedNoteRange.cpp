@@ -174,7 +174,12 @@ static void fixAutomationPattern(QDomElement & automationPattern)
 
 static bool affected(QDomElement & instrument)
 {
-	assert(instrument.hasAttribute("name"));
+	// Malformed projects may not carry a name; they cannot be one of the
+	// instruments whose base note was extended.
+	if (!instrument.hasAttribute("name"))
+	{
+		return false;
+	}
 	QString const name = instrument.attribute("name");
 
 	return name == "zynaddsubfx" ||
@@ -199,7 +204,13 @@ static void fixTrack(QDomElement & track, std::set<unsigned int> & automatedBase
 		for (int i = 0; i < subTracks.size(); ++i)
 		{
 			QDomElement subTrack = subTracks.item(i).toElement();
-			assert (static_cast<Track::Type>(subTrack.attribute("type").toInt()) != Track::Type::Pattern);
+			// A malformed project can nest pattern tracks. Do not recurse
+			// into them (and do not assert on untrusted input).
+			if (static_cast<Track::Type>(subTrack.attribute("type").toInt())
+				== Track::Type::Pattern)
+			{
+				continue;
+			}
 			fixTrack(subTrack, automatedBaseNoteIds);
 		}
 	}

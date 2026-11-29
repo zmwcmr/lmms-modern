@@ -17,7 +17,7 @@ round=0
 while [ ! -f "$STOP" ]; do
   round=$((round + 1))
   out="$LOG/asan-units-$round.log"
-  QT_QPA_PLATFORM=offscreen timeout 3600 ctest --test-dir build-asan/tests -j4 \
+  QT_QPA_PLATFORM=offscreen timeout 3600 flock -w 3300 /tmp/lmms-ctest.lock ctest --test-dir build-asan/tests -j4 \
       --output-on-failure --timeout 600 -E Vst2CrashTest > "$out" 2>&1
   rc=$?
   [ $rc -ne 0 ] && { note_fail "asan units round $round rc=$rc ($out)"; grep -E "Failed|ERROR: |SUMMARY: " "$out" | head -20 >> "$FAIL"; }
