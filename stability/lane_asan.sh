@@ -35,6 +35,15 @@ while [ ! -f "$STOP" ]; do
     [ -f "$STOP" ] && break
   done
 
+  # Memory-check the real VST2/LV2/VST3 host paths too.
+  out="$LOG/asan-plugins-$s.log"
+  timeout 1800 "$PY" tests/stress/run.py --build build-asan --profile tiny \
+      --cases 4 --seed-start "$s" --plugin-ratio 0.5 --timeout 300 \
+      --run-id "asan-plugins-$s" > "$out" 2>&1
+  rc=$?
+  [ $rc -ne 0 ] && { note_fail "asan plugins $s rc=$rc ($out)"; grep -E " (fail|crash|timeout|sanitizer) " "$out" | head -10 >> "$FAIL"; }
+  lane_log "asan plugins $s rc=$rc"
+
   out="$LOG/asan-stress-$s.log"
   timeout 3600 "$PY" tests/stress/run.py --build build-asan --profile tiny \
       --cases 40 --seed-start "$s" --plugin-ratio 0 --timeout 180 \

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import shutil
 import subprocess
@@ -256,7 +257,10 @@ def _run_case_once(
     extra_env: dict[str, str] | None = None,
     attempt: int = 0,
 ) -> RunResult:
-    case_dir = Path(tempfile.mkdtemp(prefix=f"{case.case_id}-a{attempt}-", dir=work_dir))
+    # Case ids can come from plugin URIs (slashes, colons); keep them out of
+    # the directory name.
+    prefix = re.sub(r"[^A-Za-z0-9_.-]+", "-", case.case_id)[:96]
+    case_dir = Path(tempfile.mkdtemp(prefix=f"{prefix}-a{attempt}-", dir=work_dir))
     case_path = case_dir / "case.mmp"
     wav_path = case_dir / "case.wav"
     case_path.write_bytes(case.xml_bytes)
