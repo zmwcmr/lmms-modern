@@ -30,7 +30,7 @@ EXCEPTIONS = {
     "#btn-stepper-down": "plugin stepper, migrated in UI-6",
     "#btn-stepper-left": "plugin stepper / LeftRightNav, migrated in UI-6",
     "#btn-stepper-right": "plugin stepper / LeftRightNav, migrated in UI-6",
-    "#btn": "dialog text buttons, migrated in UI-6",
+    "#btn": "Lv2ProcView action buttons, migrated in UI-6",
 }
 
 SELECTOR_RE = re.compile(r"([^{}]+)\{", re.S)

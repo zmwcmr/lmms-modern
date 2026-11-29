@@ -370,7 +370,8 @@ Delay 回归：布局化提交只声明了 `resizeEvent()`/`updateBackground()` 
 - [x] 增加 `lmmsRole` / `lmmsSize` 动态属性与 QSS 角色规则块，先迁工具条（编辑器工具条、轨道头、混音台已打标）。
 - [x] 用"薄板"材质与 6/5px 圆角替换编辑器工具条、轨道头与混音台的材质；工具栏背景同时压平。试样见 `ui-ux-shots/button-role-probe.png`。
 - [x] 侧栏 6 个页面按钮改为 `nav` 角色：去掉旧渐变，选中态用填充加深（同标签页语言）。
-- [ ] 剩下未迁移：对话框按钮、插件 stepper（仍用旧材质）。
+- [x] 对话框文字按钮改用薄板 + 5px 圆角（`QDialog QPushButton` 上下文选择器，Qt 自建按钮无法逐个打标）。
+- [ ] 剩下未迁移：插件 stepper（QSS `image:` 图标）。
 - [ ] 侧栏 `nav` 按钮、对话框 `dialog` 按钮接入角色。
 - [ ] 插件面板 stepper 从 QSS `image:` 迁到代码图标。
 - [x] `buildtools/button-audit.py` 检查实例 ID 规则与角色/尺寸取值，例外集中在脚本里；当前 default 主题 0 违规。

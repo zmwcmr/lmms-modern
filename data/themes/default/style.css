@@ -818,6 +818,32 @@ QPushButton[lmmsSize="compact"] {
 	border-radius: 5px;
 }
 
+/* Dialog buttons follow the dialog role: same plate, text-sized, 5px radius.
+   They are matched by context because Qt creates most of them itself. */
+QDialog QPushButton {
+	padding: 2px 6px;
+	border: 1px solid rgba(0, 0, 0, 64);
+	border-top-color: rgba(255, 255, 255, 31);
+	border-bottom-color: rgba(0, 0, 0, 115);
+	border-radius: 5px;
+	background: rgba(255, 255, 255, 13);
+	color: #d1d8e4;
+}
+
+QDialog QPushButton:hover {
+	background: rgba(255, 255, 255, 23);
+}
+
+QDialog QPushButton:pressed {
+	background: rgba(0, 0, 0, 36);
+	border-top-color: rgba(0, 0, 0, 90);
+	border-bottom-color: rgba(255, 255, 255, 18);
+}
+
+QDialog QPushButton:default {
+	border: 1px solid rgba(11, 213, 86, 140);
+}
+
 /* track label buttons - the part that contains the icon and track title */
 
 lmms--gui--TrackLabelButton {
