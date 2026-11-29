@@ -30,7 +30,6 @@
 
 #include <algorithm>
 
-#include <QGraphicsDropShadowEffect>
 #include <QGuiApplication>
 #include <QLabel>
 #include <QLayout>
@@ -67,7 +66,6 @@ SubWindow::SubWindow(QWidget* parent, Qt::WindowFlags windowFlags)
 
 	// inits the colors
 	m_activeColor = Qt::SolidPattern;
-	m_textShadowColor = Qt::black;
 	m_borderColor = Qt::black;
 
 	// close, maximize, restore, and detach buttons
@@ -103,16 +101,10 @@ SubWindow::SubWindow(QWidget* parent, Qt::WindowFlags windowFlags)
 	m_detachBtn = createButton("detach", tr("Detach"));
 	connect(m_detachBtn, &QPushButton::clicked, this, &SubWindow::detach);
 
-	// QLabel for the window title and the shadow effect
-	m_shadow = new QGraphicsDropShadowEffect();
-	m_shadow->setColor( m_textShadowColor );
-	m_shadow->setXOffset( 1 );
-	m_shadow->setYOffset( 1 );
-
+	// QLabel for the window title
 	m_windowTitle = new QLabel( this );
 	m_windowTitle->setFocusPolicy( Qt::NoFocus );
 	m_windowTitle->setAttribute( Qt::WA_TransparentForMouseEvents, true );
-	m_windowTitle->setGraphicsEffect( m_shadow );
 
 	layout()->setSizeConstraint(QLayout::SetMinAndMaxSize);
 
@@ -323,14 +315,6 @@ QBrush SubWindow::activeColor() const
 
 
 
-QColor SubWindow::textShadowColor() const
-{
-	return m_textShadowColor;
-}
-
-
-
-
 QColor SubWindow::borderColor() const
 {
 	return m_borderColor;
@@ -342,14 +326,6 @@ QColor SubWindow::borderColor() const
 void SubWindow::setActiveColor( const QBrush & b )
 {
 	m_activeColor = b;
-}
-
-
-
-
-void SubWindow::setTextShadowColor( const QColor & c )
-{
-	m_textShadowColor = c;
 }
 
 

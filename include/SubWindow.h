@@ -32,7 +32,6 @@
 
 #include "lmms_export.h"
 
-class QGraphicsDropShadowEffect;
 class QLabel;
 class QPushButton;
 class QVariantAnimation;
@@ -51,7 +50,6 @@ class LMMS_EXPORT SubWindow : public QMdiSubWindow
 {
 	Q_OBJECT
 	Q_PROPERTY( QBrush activeColor READ activeColor WRITE setActiveColor )
-	Q_PROPERTY( QColor textShadowColor READ textShadowColor WRITE setTextShadowColor )
 	Q_PROPERTY( QColor borderColor READ borderColor WRITE setBorderColor )
 
 public:
@@ -59,11 +57,9 @@ public:
 	// same as QWidet::normalGeometry, but works properly under X11 (see https://bugreports.qt.io/browse/QTBUG-256)
 	QRect getTrueNormalGeometry() const;
 	QBrush activeColor() const;
-	QColor textShadowColor() const;
 	QColor borderColor() const;
 	QMargins decorationMargins() const;
 	void setActiveColor( const QBrush & b );
-	void setTextShadowColor( const QColor &c );
 	void setBorderColor( const QColor &c );
 	int titleBarHeight() const;
 	int frameWidth() const;
@@ -134,12 +130,10 @@ private:
 	QPushButton * m_restoreBtn;
 	QPushButton* m_detachBtn;
 	QBrush m_activeColor;
-	QColor m_textShadowColor;
 	QColor m_borderColor;
 	QPoint m_position;
 	QRect m_trackedNormalGeom;
 	QLabel * m_windowTitle;
-	QGraphicsDropShadowEffect * m_shadow;
 	bool m_hasFocus;
 	bool m_isDetachable;
 	qreal m_activation;
