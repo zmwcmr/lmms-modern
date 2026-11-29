@@ -153,7 +153,7 @@
 | `mode` | N 选 1 循环（自动滚动、停止行为） | regular / compact | 档位 | 档位指示；默认档不亮 |
 | `menu` | 菜单或下拉（轨道操作齿轮、工具下拉） | regular / compact | 打开 / 关闭 | 菜单打开期间亮，关闭淡出 |
 | `transport` | 播放、录音 | regular | 进行中 | 录音中使用录制红常亮 |
-| `nav` | 侧栏页面按钮 | nav | 当前页 | 只亮图标 |
+| `nav` | 侧栏页面按钮 | nav | 当前页 | 选中用填充加深（同 §3.1 标签页），不发光 |
 | `dialog` | 对话框文字按钮 | dialog | 无 | 只有 hover / pressed / 焦点 |
 
 `action` 与 `transport` 的区别只在语义色：`transport` 的录音态使用录制红，其余行为与 `action` 相同。
@@ -210,7 +210,7 @@
 - Qt QSS 不支持变量，统一通过动态属性选择：创建按钮时设置 `lmmsRole`（角色）和 `lmmsSize`（尺寸档），QSS 只允许 `[lmmsRole="…"]` 形式的选择器。
 - 禁止新增 `QPushButton#btn-…`、`QToolButton#…` 这类实例样式；现有实例规则属于迁移遗留，新增按钮不得沿用。
 - 每个角色最多一套规则（常态 / hover / pressed / checked / disabled / focus）；同一角色出现第二套即视为偏差。
-- `buildtools/` 需要提供按钮样式检查，发现实例 ID 按钮规则、未登记尺寸或缺失角色属性时报错，与 `icon-audit.py` 并列执行。
+- `buildtools/button-audit.py` 检查实例 ID 按钮规则、未登记的 `lmmsRole` / `lmmsSize` 取值；例外列在脚本的 `EXCEPTIONS` 里，与 `icon-audit.py` 并列执行。
 - 已登记例外：`dialog` 文字按钮不发光、不加描边；插件面板的 stepper 在迁移前继续使用 QSS `image:` 图标。新增例外必须写入本节。
 
 #### 2.4.7 验收

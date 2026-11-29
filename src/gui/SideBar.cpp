@@ -405,6 +405,10 @@ public:
 		m_orientation( _orientation ),
 		m_labelAnimation(clock)
 	{
+		// ui-spec §2.4: the sidebar pages are nav buttons; the selected page is
+		// shown like a tab (filled surface), not with the neon icon light.
+		setProperty("lmmsRole", "nav");
+		setProperty("lmmsSize", "nav");
 		connect(&m_labelAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
 			if (m_orientation == Qt::Vertical) { setMaximumHeight(value.toInt()); }
 			else { setMaximumWidth(value.toInt()); }
