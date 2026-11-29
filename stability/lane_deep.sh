@@ -37,6 +37,18 @@ while [ ! -f "$STOP" ]; do
 		--cases 10 --seed-start 4000 --timeout 180 --run-id "deep-perf-$rid"
 	run_step asan-smoke 900 "$PY" tests/stress/run.py --build build-asan --profile tiny \
 		--cases 4 --seed-start 7100 --timeout 300 --run-id "deep-asan-$rid"
+	# TSAN is informational: many historically known model/GUI races are
+	# reported; look for new LMMS frames in the saved logs.
+	for tsan_mode in audio-model audio-editor automation mixer; do
+		out="$LOG/tsan-$tsan_mode-$(date +%Y%m%d%H%M).log"
+		TSAN_OPTIONS="halt_on_error=0:exitcode=0:second_deadlock_stack=1:suppressions=$ROOT/tests/stress/tsan.supp" \
+			timeout 300 "$PY" tests/stress/concurrency/run_concurrency.py \
+			--build build-tsan --mode "$tsan_mode" --seconds 20 \
+			--run-id "deep-tsan-$tsan_mode-$rid" > "$out" 2>&1
+		races=$(grep -c "WARNING: ThreadSanitizer" "$out" 2>/dev/null || true)
+		lane_log "tsan $tsan_mode races=$races"
+	done
+
 	run_step fingerprint 1200 "$PY" stability/fingerprint.py --build build-release
 	run_step cluster 120 "$PY" stability/cluster_failures.py
 

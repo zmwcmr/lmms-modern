@@ -136,7 +136,18 @@ AudioEngineWorkerThread::~AudioEngineWorkerThread()
 
 void AudioEngineWorkerThread::quit()
 {
-	m_quit.store(true, std::memory_order_relaxed);
+	{
+		QMutexLocker locker(&m_waitMutex);
+		m_quit.store(true, std::memory_order_relaxed);
+	}
+	// Wake the idle worker immediately, and only after m_quit is visible.
+	// Waiting for the next startAndWaitForJobs() call is too late during
+	// engine teardown and leaves the QThread (and its internal wait
+	// condition) to be destroyed while the thread is still alive.
+	if (queueReadyWaitCond != nullptr)
+	{
+		queueReadyWaitCond->wakeAll();
+	}
 	resetJobQueue();
 }
 
@@ -160,13 +171,23 @@ void AudioEngineWorkerThread::run() noexcept LMMS_NONBLOCKING
 {
 	disableDenormals();
 
-	QMutex m;
-	while( !m_quit.load(std::memory_order_relaxed) )
+	for (;;)
 	{
-		m.lock();
-		queueReadyWaitCond->wait( &m );
+		QMutexLocker locker(&m_waitMutex);
+		if (m_quit.load(std::memory_order_relaxed))
+		{
+			break;
+		}
+		// Bounded wait: if a wakeup from startAndWaitForJobs() lands between
+		// the m_quit check and parking, don't sleep through the whole batch;
+		// the renderer would spin in JobQueue::wait() until we look again.
+		queueReadyWaitCond->wait(&m_waitMutex, 20);
+		if (m_quit.load(std::memory_order_relaxed))
+		{
+			break;
+		}
+		locker.unlock();
 		globalJobQueue.run();
-		m.unlock();
 	}
 }
 

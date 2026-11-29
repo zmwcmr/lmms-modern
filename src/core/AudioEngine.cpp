@@ -132,7 +132,13 @@ AudioEngine::~AudioEngine()
 
 	for( int w = 0; w < m_numWorkers; ++w )
 	{
-		m_workers[w]->wait( 500 );
+		if( !m_workers[w]->wait( 5000 ) )
+		{
+			qWarning() << "Audio worker thread" << w
+				<< "did not stop; terminating it";
+			m_workers[w]->terminate();
+			m_workers[w]->wait( 1000 );
+		}
 	}
 
 	delete m_midiClient;
