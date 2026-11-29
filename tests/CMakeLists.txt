@@ -34,6 +34,7 @@ set(LMMS_TESTS
 	src/gui/ToolButtonTest.cpp
 	src/gui/UiFeedbackTest.cpp
 	src/gui/CaptionWidgetsTest.cpp
+	src/gui/BarModelEditorTest.cpp
 	src/gui/FontScaleTest.cpp
 	src/gui/IconTest.cpp
 	src/gui/CompactItemDelegateTest.cpp

@@ -65,6 +65,7 @@ public:
 	QRect valueRect() const;
 
 protected:
+	bool event(QEvent* event) override;
 	void paintEvent(QPaintEvent *event) override;
 
 private:

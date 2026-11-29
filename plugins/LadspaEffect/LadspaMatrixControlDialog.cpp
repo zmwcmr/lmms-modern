@@ -25,12 +25,14 @@
 
 
 #include <QLabel>
+#include <QPainter>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSpacerItem>
 #include <QVBoxLayout>
 
 
+#include "LadspaBase.h"
 #include "LadspaControl.h"
 #include "LadspaControls.h"
 #include "LadspaMatrixControlDialog.h"
@@ -40,6 +42,35 @@
 
 namespace lmms::gui
 {
+
+namespace
+{
+class ParameterLabel : public QLabel
+{
+public:
+	ParameterLabel(const QString& name, QWidget* parent) : QLabel(parent), m_name(name)
+	{
+		setToolTip(name);
+		setAccessibleName(name);
+		setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+	}
+
+	QSize minimumSizeHint() const override { return {60, fontMetrics().height()}; }
+	QSize sizeHint() const override { return {qMin(160, fontMetrics().horizontalAdvance(m_name)), fontMetrics().height()}; }
+
+protected:
+	void paintEvent(QPaintEvent*) override
+	{
+		QPainter painter(this);
+		painter.setPen(palette().color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::WindowText));
+		painter.drawText(rect(), Qt::AlignLeft | Qt::AlignVCenter,
+			fontMetrics().elidedText(m_name, Qt::ElideRight, width()));
+	}
+
+private:
+	QString m_name;
+};
+}
 
 LadspaMatrixControlDialog::LadspaMatrixControlDialog(LadspaControls * ladspaControls) :
 	EffectControlDialog(ladspaControls),
@@ -110,7 +141,9 @@ void LadspaMatrixControlDialog::arrangeControls(QWidget * parent, QGridLayout* g
 		gridLayout->setColumnStretch(linkColumn, 0);
 	}
 
-	int const channelStartColumn = linkColumnNeeded ? 1 : 0;
+	int const nameColumn = linkColumnNeeded ? 1 : 0;
+	int const channelStartColumn = nameColumn + 1;
+	gridLayout->setColumnStretch(nameColumn, 0);
 
 	// The header row should not grow vertically
 	gridLayout->setRowStretch(0, 0);
@@ -143,6 +176,10 @@ void LadspaMatrixControlDialog::arrangeControls(QWidget * parent, QGridLayout* g
 		auto const & currentControls = ladspaControls->m_controls[i];
 		for (auto ladspaControl : currentControls)
 		{
+			if (i == 0)
+			{
+				gridLayout->addWidget(new ParameterLabel(ladspaControl->port()->name, parent), currentRow, nameColumn);
+			}
 			// Only use the first channel to determine if we need to add link controls
 			if (i == 0 && ladspaControl->m_link)
 			{

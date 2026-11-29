@@ -26,14 +26,18 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QGroupBox>
 #include <QImageReader>
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
+#include <QPainter>
 #include <QScrollArea>
+#include <QSlider>
 #include <QSpinBox>
+#include <QStyleOptionSlider>
 
 #include <algorithm>
 
@@ -72,6 +76,42 @@
 
 namespace lmms::gui
 {
+
+namespace
+{
+// Qt's stylesheet slider renderer does not draw tick marks once the groove
+// and handle are customized. Keep the settings' discrete steps visible.
+class SetupSlider : public QSlider
+{
+public:
+	using QSlider::QSlider;
+
+protected:
+	void paintEvent(QPaintEvent* event) override
+	{
+		QSlider::paintEvent(event);
+		if (!QFile::exists(ConfigManager::inst()->themeDir() + "horizontal_slider_hover.svg")
+			|| tickPosition() == QSlider::NoTicks || maximum() <= minimum()) { return; }
+
+		QStyleOptionSlider option;
+		initStyleOption(&option);
+		const auto handle = style()->subControlRect(QStyle::CC_Slider, &option, QStyle::SC_SliderHandle, this);
+		option.sliderPosition = minimum();
+		const int first = style()->subControlRect(QStyle::CC_Slider, &option, QStyle::SC_SliderHandle, this).center().x();
+		option.sliderPosition = maximum();
+		const int last = style()->subControlRect(QStyle::CC_Slider, &option, QStyle::SC_SliderHandle, this).center().x();
+		const int interval = std::max(1, tickInterval() > 0 ? tickInterval() : singleStep());
+
+		QPainter painter(this);
+		painter.setPen(isEnabled() ? QColor("#73818c") : QColor("#465058"));
+		for (int value = minimum(); value <= maximum(); value += interval)
+		{
+			const int x = first + qRound(double(value - minimum()) * (last - first) / (maximum() - minimum()));
+			if (x < handle.left() || x > handle.right()) { painter.drawLine(x, height() - 4, x, height() - 2); }
+		}
+	}
+};
+}
 
 
 constexpr int BUFFERSIZE_RESOLUTION = 32;
@@ -419,7 +459,7 @@ SetupDialog::SetupDialog(ConfigTab tab_to_open) :
 	QVBoxLayout * autoSaveLayout = new QVBoxLayout(autoSaveBox);
 	QHBoxLayout * autoSaveSubLayout = new QHBoxLayout();
 
-	m_saveIntervalSlider = new QSlider(Qt::Horizontal, autoSaveBox);
+	m_saveIntervalSlider = new SetupSlider(Qt::Horizontal, autoSaveBox);
 	m_saveIntervalSlider->setValue(m_saveInterval);
 	m_saveIntervalSlider->setRange(1, 20);
 	m_saveIntervalSlider->setTickInterval(1);
@@ -610,7 +650,7 @@ SetupDialog::SetupDialog(ConfigTab tab_to_open) :
 
 	auto sampleRateBox = new QGroupBox{tr("Sample rate"), audio_w};
 
-	m_sampleRateSlider = new QSlider{Qt::Horizontal};
+	m_sampleRateSlider = new SetupSlider{Qt::Horizontal};
 	m_sampleRateSlider->setRange(0, SUPPORTED_SAMPLERATES.size() - 1);
 	m_sampleRateSlider->setTickPosition(QSlider::TicksBelow);
 
@@ -651,7 +691,7 @@ SetupDialog::SetupDialog(ConfigTab tab_to_open) :
 	QVBoxLayout * bufferSizeLayout = new QVBoxLayout(bufferSizeBox);
 	QHBoxLayout * bufferSizeSubLayout = new QHBoxLayout();
 
-	m_bufferSizeSlider = new QSlider(Qt::Horizontal, bufferSizeBox);
+	m_bufferSizeSlider = new SetupSlider(Qt::Horizontal, bufferSizeBox);
 	m_bufferSizeSlider->setRange(1, MAXIMUM_BUFFER_SIZE / BUFFERSIZE_RESOLUTION);
 	m_bufferSizeSlider->setTickInterval(8);
 	m_bufferSizeSlider->setPageStep(8);

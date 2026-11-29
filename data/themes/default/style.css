@@ -604,39 +604,56 @@ lmms--gui--Sf2InstrumentView > QLabel {
 /* main toolbar sliders (master vol, master pitch) */
 
 lmms--gui--AutomatableSlider::groove:vertical {
-	background: #040506;
-	border: none;
+	background: #101417;
+	border: 1px solid #080a0c;
 	border-radius: 2px;
-	width: 2px;
+	width: 5px;
 	margin: 2px 2px;
 }
 
 lmms--gui--AutomatableSlider::handle:vertical {
 	background: none;
 	border-image: url("resources:main_slider.svg");
-	width: 26px;
-	height: 10px;
+	width: 24px;
+	height: 14px;
 	border-radius: 2px;
-	margin: -4px -12px -2px;
+	margin: 0 -9px;
 }
 
 /* main horizontal sliders (zoom) */
 
-lmms--gui--AutomatableSlider::groove:horizontal {
-	background: #040506;
-	border: none;
+lmms--gui--SetupDialog QSlider:horizontal {
+	min-height: 36px;
+}
+
+lmms--gui--AutomatableSlider::groove:horizontal,
+lmms--gui--SetupDialog QSlider::groove:horizontal {
+	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+		stop:0 #090c0e, stop:0.55 #101417, stop:1 #1b2024);
+	border: 1px solid #080a0c;
 	border-radius: 2px;
-	height: 2px;
+	height: 5px;
 	margin: 2px;
 }
 
-lmms--gui--AutomatableSlider::handle:horizontal {
+lmms--gui--AutomatableSlider::handle:horizontal,
+lmms--gui--SetupDialog QSlider::handle:horizontal {
 	background: none;
 	border-image: url("resources:horizontal_slider.svg");
-	width: 10px;
-	height: 26px;
+	width: 14px;
+	height: 24px;
 	border-radius: 2px;
-	margin: -12px -2px;
+	margin: -9px 0;
+}
+
+lmms--gui--AutomatableSlider::handle:horizontal:hover,
+lmms--gui--SetupDialog QSlider::handle:horizontal:hover {
+	border-image: url("resources:horizontal_slider_hover.svg");
+}
+
+lmms--gui--AutomatableSlider::handle:horizontal:pressed,
+lmms--gui--SetupDialog QSlider::handle:horizontal:pressed {
+	border-image: url("resources:horizontal_slider_pressed.svg");
 }
 
 /* window that shows up when you add effects */
@@ -1373,8 +1390,8 @@ lmms--gui--VectorView {
 }
 
 lmms--gui--BarModelEditor {
-	qproperty-backgroundBrush: rgba(28, 73, 51, 255);
-	qproperty-barBrush: rgba(17, 136, 71, 255);
+	qproperty-backgroundBrush: #101417;
+	qproperty-barBrush: #080a0c;
 }
 
 /* status bar (hints while hovering controls, short messages) */
