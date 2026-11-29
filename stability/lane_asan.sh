@@ -35,6 +35,17 @@ while [ ! -f "$STOP" ]; do
     [ -f "$STOP" ] && break
   done
 
+  # Memory-check LADSPA/VST3/LV2 effects (in-process LADSPA is the most
+  # likely place for ownership bugs). Three effects per cycle, rotating.
+  out="$LOG/asan-effects-$s.log"
+  offset=$(( (s / 100) % 273 ))
+  timeout 1800 "$PY" tests/stress/plugins/probe_effects.py --build build-asan \
+      --include-optional --max-effects 3 --effect-offset "$offset" \
+      --timeout 240 --run-id "asan-effects-$s" > "$out" 2>&1
+  rc=$?
+  [ $rc -ne 0 ] && { note_fail "asan effects $s rc=$rc ($out)"; grep -E "crash|fail|timeout|sanitizer" "$out" | head -10 >> "$FAIL"; }
+  lane_log "asan effects $s rc=$rc"
+
   # Memory-check the real VST2/LV2/VST3 host paths too.
   out="$LOG/asan-plugins-$s.log"
   timeout 1800 "$PY" tests/stress/run.py --build build-asan --profile tiny \
