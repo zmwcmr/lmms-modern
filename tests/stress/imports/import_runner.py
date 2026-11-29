@@ -134,10 +134,13 @@ def main(argv: list[str]) -> int:
         )
 
     (run_dir / "results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+    # A timeout kills the process group, so returncode is -9 and "signal"
+    # is set even for the known offscreen dialog timeouts.
     hard = [
         r for r in results
-        if r["signal"] is not None or r["sanitizer_hits"]
+        if r["sanitizer_hits"]
         or (r["timed_out"] and args.display)
+        or (r["signal"] is not None and not r["timed_out"])
     ]
     return 0 if not hard else 1
 
