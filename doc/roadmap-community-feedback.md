@@ -91,7 +91,7 @@
 
 | 社区诉求 | 本仓证据 | 仍缺 / 非目标 |
 |---|---|---|
-| VST3 #4715 | `WANT_VST3 ON`；`plugins/Vst3Base/Vst3Effect/Vst3Instrument`；`feature/vst3`；`doc/vst3-implementation-plan.md`（P6 complete） | note expression/MIDI2、multi-out、surround、32-bit VST3 Linux、preset browser parity、**跨平台打包 deferred**；sidechain 独立 |
+| VST3 #4715 | `WANT_VST3 ON`；`plugins/Vst3Base/Vst3Effect/Vst3Instrument`；`feature/vst3`；P6 已完成 | note expression/MIDI2、multi-out、surround、32-bit VST3 Linux、preset browser parity、**跨平台打包 deferred**；sidechain 独立 |
 | PDC #4510 | `src/core/Mixer.cpp` `updateLatencyCompensation` + `DelayLine` + `m_latencyByChannel/m_outputLatencyByChannel` + clamp `maxFrames` + saturation（15 hits；上游 0）；`doc/pdc-design.md` P6.2 | 需边界测试后再宣称完成；sample-accurate 见 P6.3 |
 | sample-accurate automation | `doc/automation-timing-design.md`；`AutomatableModel::valueBuffer`；frame-offset MIDI | VST2 仍块级；LV2 control-port 块级（doc 承认） |
 | LV2 UI #6707 | SUIL `ui:X11UI`；独立 `lmms-lv2-host`；`doc/lv2-plugin-ui.md`、`doc/lv2-host-design.md`；`LMMS_HAVE_SUIL` | `instance-access`→单进程；embedding 移除；XWayland |
