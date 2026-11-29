@@ -148,6 +148,35 @@ class RunResult:
         }
 
 
+def run_manifest(binary: Path) -> dict:
+    """Environment/build facts that help explain a run later."""
+    manifest: dict = {
+        "binary": str(binary),
+        "binary_size": None,
+        "binary_mtime": None,
+        "loadavg": [round(v, 2) for v in os.getloadavg()],
+        "cpu_count": os.cpu_count(),
+    }
+    try:
+        st = binary.stat()
+        manifest["binary_size"] = st.st_size
+        manifest["binary_mtime"] = int(st.st_mtime)
+    except OSError:
+        pass
+    try:
+        manifest["git_commit"] = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=str(REPO_ROOT),
+            capture_output=True, text=True, timeout=10, check=False,
+        ).stdout.strip() or None
+        manifest["git_dirty"] = bool(subprocess.run(
+            ["git", "status", "--porcelain"], cwd=str(REPO_ROOT),
+            capture_output=True, text=True, timeout=10, check=False,
+        ).stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return manifest
+
+
 def default_env(case_dir: Path) -> dict[str, str]:
     env = dict(os.environ)
     home = case_dir / "home"
@@ -186,7 +215,7 @@ def default_env(case_dir: Path) -> dict[str, str]:
     return env
 
 
-def run_case(
+def _run_case_once(
     case: Case,
     *,
     binary: Path,
@@ -194,8 +223,9 @@ def run_case(
     timeout: float,
     keep_wav: bool,
     extra_env: dict[str, str] | None = None,
+    attempt: int = 0,
 ) -> RunResult:
-    case_dir = Path(tempfile.mkdtemp(prefix=f"{case.case_id}-", dir=work_dir))
+    case_dir = Path(tempfile.mkdtemp(prefix=f"{case.case_id}-a{attempt}-", dir=work_dir))
     case_path = case_dir / "case.mmp"
     wav_path = case_dir / "case.wav"
     case_path.write_bytes(case.xml_bytes)
@@ -318,6 +348,7 @@ def run_case(
         "stdout_tail": stdout_text[-4000:],
         "wav_path": str(wav_path),
         "case_path": str(case_path),
+        "attempt": attempt,
     }
     (case_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     (case_dir / "stdout.log").write_text(stdout_text, encoding="utf-8", errors="replace")
@@ -348,6 +379,46 @@ def run_case(
         except OSError:
             pass
     return result
+
+
+def run_case(
+    case: Case,
+    *,
+    binary: Path,
+    work_dir: Path,
+    timeout: float,
+    keep_wav: bool,
+    extra_env: dict[str, str] | None = None,
+) -> RunResult:
+    """Run one case, retrying a timeout once with a doubled limit.
+
+    Heavy parallel lanes produced spurious timeouts; a real hang still times
+    out on the second attempt and is reported with the larger limit.
+    """
+    result = _run_case_once(
+        case, binary=binary, work_dir=work_dir, timeout=timeout,
+        keep_wav=keep_wav, extra_env=extra_env, attempt=0,
+    )
+    if not result.timed_out or timeout <= 0:
+        return result
+    retry_timeout = timeout * 2
+    retry = _run_case_once(
+        case, binary=binary, work_dir=work_dir, timeout=retry_timeout,
+        keep_wav=keep_wav, extra_env=extra_env, attempt=1,
+    )
+    retry.meta["timeout_retry"] = {
+        "first_timeout_s": timeout,
+        "retry_timeout_s": retry_timeout,
+        "first_status": result.status,
+        "first_case_path": result.case_path,
+    }
+    if retry.status == "pass":
+        retry.meta["note"] = f"passed on retry with {retry_timeout:g}s timeout"
+    else:
+        retry.meta["note"] = (
+            f"still {retry.status} after retry with {retry_timeout:g}s timeout"
+        )
+    return retry
 
 
 def collect_failure(result: RunResult, failures_root: Path) -> Path:

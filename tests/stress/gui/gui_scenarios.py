@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive GuiStress one scenario per process, offscreen or under Xvfb."""
+"""Drive GuiStress one scenario per process, offscreen, X11 or Wayland."""
 
 from __future__ import annotations
 
@@ -36,22 +36,53 @@ DEFAULT_SCENARIOS = [
 
 
 class XvfbSession:
-    def __init__(self, display: str = ":99"):
+    """Standalone X11 display.
+
+    Prefers Xvfb (works headless). When Xvfb is not installed but Xephyr and
+    an outer X display (Xwayland/X11) exist, run a nested Xephyr instead, so
+    the X11 lane still works on desktop machines without Xvfb.
+    """
+
+    def __init__(self, display: str = ":99", size: str = "1920x1080x24"):
         self.display = display
-        self.xvfb: subprocess.Popen | None = None
+        self.size = size
+        self.xserver: subprocess.Popen | None = None
         self.wm: subprocess.Popen | None = None
 
+    def _wait_for_socket(self, timeout: float = 10.0) -> None:
+        number = self.display.lstrip(":")
+        socket = Path(f"/tmp/.X11-unix/X{number}")
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if socket.exists():
+                return
+            if self.xserver is not None and self.xserver.poll() is not None:
+                raise RuntimeError(f"X server exited with {self.xserver.returncode}")
+            time.sleep(0.1)
+        raise RuntimeError(f"X server did not create {socket}")
+
     def __enter__(self):
-        if not shutil.which("Xvfb"):
+        xvfb = shutil.which("Xvfb")
+        xephyr = shutil.which("Xephyr")
+        if xvfb:
+            cmd = [xvfb, self.display, "-screen", "0", self.size,
+                   "-nolisten", "tcp"]
+            mode = "xvfb"
+        elif xephyr and os.environ.get("DISPLAY"):
+            # Xephyr takes the screen size without a screen index.
+            cmd = [xephyr, self.display, "-screen", self.size,
+                   "-nolisten", "tcp"]
+            mode = "xephyr"
+        else:
             raise RuntimeError(
-                "Xvfb not found; install xorg-x11-server-Xvfb"
+                "no Xvfb, and no Xephyr with an outer DISPLAY; "
+                "install xorg-x11-server-Xvfb"
             )
-        self.xvfb = subprocess.Popen(
-            [shutil.which("Xvfb"), self.display, "-screen", "0", "1920x1080x24", "-nolisten", "tcp"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+        self.mode = mode
+        self.xserver = subprocess.Popen(
+            cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        time.sleep(0.5)
+        self._wait_for_socket()
         if shutil.which("openbox"):
             self.wm = subprocess.Popen(
                 [shutil.which("openbox")],
@@ -62,13 +93,68 @@ class XvfbSession:
         return self
 
     def __exit__(self, *_exc):
-        for proc in (self.wm, self.xvfb):
+        for proc in (self.wm, self.xserver):
             if proc is not None and proc.poll() is None:
                 proc.terminate()
                 try:
                     proc.wait(timeout=3)
                 except subprocess.TimeoutExpired:
                     proc.kill()
+
+
+class WaylandSession:
+    """Private headless Wayland compositor (mutter --headless).
+
+    Independent of the logged-in session, so it keeps working while the
+    screen is locked and never shows test windows on the real desktop.
+    """
+
+    def __init__(self, name: str | None = None, size: str = "1920x1080"):
+        self.name = name or f"wayland-lmms-{os.getpid()}"
+        self.size = size
+        self.proc: subprocess.Popen | None = None
+        self.runtime_dir = (
+            os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+        )
+
+    def __enter__(self):
+        mutter = shutil.which("mutter")
+        if not mutter:
+            raise RuntimeError("mutter not found; cannot start a Wayland compositor")
+        if not Path(self.runtime_dir).is_dir():
+            raise RuntimeError(f"XDG_RUNTIME_DIR not found: {self.runtime_dir}")
+        env = {**os.environ, "XDG_RUNTIME_DIR": self.runtime_dir}
+        self.proc = subprocess.Popen(
+            [mutter, "--headless", "--wayland",
+             f"--wayland-display={self.name}",
+             "--virtual-monitor", self.size],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env,
+        )
+        socket = Path(self.runtime_dir) / self.name
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if socket.exists():
+                return self
+            if self.proc.poll() is not None:
+                raise RuntimeError(
+                    f"mutter exited with {self.proc.returncode}"
+                )
+            time.sleep(0.1)
+        raise RuntimeError(f"Wayland socket {socket} was not created")
+
+    def environment(self) -> dict[str, str]:
+        return {
+            "XDG_RUNTIME_DIR": self.runtime_dir,
+            "WAYLAND_DISPLAY": self.name,
+        }
+
+    def __exit__(self, *_exc):
+        if self.proc is not None and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
 
 
 def resolve_binary(build: str) -> Path:
@@ -91,6 +177,7 @@ def run_scenario(
     output: Path,
     timeout: float,
     display: str | None,
+    wayland_env: dict[str, str] | None = None,
 ) -> gui_checks.GuiResult:
     result = gui_checks.GuiResult(scenario=scenario)
     env = dict(os.environ)
@@ -99,12 +186,18 @@ def run_scenario(
     # plugin factory does not find the freshly built plugin modules when the
     # isolated HOME has no scan cache yet.
     env.setdefault("LMMS_PLUGIN_DIR", str(binary.parent.parent.parent / "plugins"))
-    if display:
+    if wayland_env is not None:
+        env.update(wayland_env)
+        env["QT_QPA_PLATFORM"] = "wayland"
+        display = None
+    elif display:
         env["DISPLAY"] = display
         env["QT_QPA_PLATFORM"] = "xcb"
     else:
         env["QT_QPA_PLATFORM"] = "offscreen"
 
+    # Window counting, screenshots and the X11 modal watchdog need an X
+    # server; they are skipped on Wayland/offscreen.
     result.windows_before = window_checks.window_count(display or ":99")
     result.clients_before = window_checks.client_count(display or ":99")
     watchdog = DialogWatchdog(display or ":99")
@@ -161,7 +254,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--scenarios", default=",".join(DEFAULT_SCENARIOS))
     parser.add_argument("--project", default=None)
     parser.add_argument("--timeout", type=float, default=30)
-    parser.add_argument("--xvfb", action="store_true")
+    parser.add_argument("--xvfb", "--x11", dest="xvfb", action="store_true",
+                        help="run on an X11 display (Xvfb, or nested Xephyr)")
+    parser.add_argument("--wayland", action="store_true",
+                        help="run on a private headless Wayland compositor")
     parser.add_argument("--display", default=":99")
     parser.add_argument("--run-id", default=None)
     args = parser.parse_args(argv)
@@ -180,40 +276,43 @@ def main(argv: list[str]) -> int:
             args.project = str(demo)
 
     results = []
-    if args.xvfb:
-        with XvfbSession(args.display):
-            for scenario in scenarios:
-                out = run_dir / scenario
-                out.mkdir(parents=True, exist_ok=True)
-                result = run_scenario(
-                    binary, scenario, args.project, out / "out.mmp",
-                    args.timeout, args.display
-                )
-                results.append(result)
-                print(
-                    f"{scenario:16s} {result.exit_code} {result.wall_s:6.1f}s "
-                    f"windows={result.windows_before}->{result.windows_after} "
-                    f"{result.problems}",
-                    flush=True,
-                )
-    else:
+
+    def run_all(display: str | None, wayland_env: dict[str, str] | None = None) -> None:
         for scenario in scenarios:
             out = run_dir / scenario
             out.mkdir(parents=True, exist_ok=True)
             result = run_scenario(
                 binary, scenario, args.project, out / "out.mmp",
-                args.timeout, None
+                args.timeout, display, wayland_env
             )
             results.append(result)
+            suffix = (
+                f"windows={result.windows_before}->{result.windows_after} "
+                if display else ""
+            )
             print(
                 f"{scenario:16s} {result.exit_code} {result.wall_s:6.1f}s "
-                f"{result.problems}",
+                f"{suffix}{result.problems}",
                 flush=True,
             )
+
+    if args.wayland:
+        try:
+            with WaylandSession() as session:
+                run_all(None, session.environment())
+        except RuntimeError as exc:
+            print(f"wayland lane skipped: {exc}", flush=True)
+            return 0
+    elif args.xvfb:
+        with XvfbSession(args.display):
+            run_all(args.display)
+    else:
+        run_all(None)
 
     summary = {
         "run_id": run_id,
         "binary": str(binary),
+        "mode": "wayland" if args.wayland else ("x11" if args.xvfb else "offscreen"),
         "total": len(results),
         "failures": sum(1 for result in results if result.problems),
         "results": [result.to_dict() for result in results],

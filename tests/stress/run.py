@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 from generator import DEFAULT_SEEDS, PLUGIN_DEFS, PROFILES, Case, REPO_ROOT, generate_case
-from runner import RunResult, collect_failure, run_case
+from runner import RunResult, collect_failure, run_case, run_manifest
 
 STRESS_ROOT = Path(__file__).resolve().parent
 DEFAULT_WORK = Path("/tmp/opencode/lmms-stress")
@@ -195,6 +195,7 @@ def main(argv: list[str]) -> int:
             "plugins": args.force_plugin or args.plugin_ratio,
             "elapsed_s": round(time.monotonic() - started, 1),
             "failures_dir": str(failures_dir),
+            "manifest": run_manifest(binary),
         }
     )
     (run_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
