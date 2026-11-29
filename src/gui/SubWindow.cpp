@@ -206,6 +206,7 @@ void SubWindow::changeEvent( QEvent *event )
 	if (event->type() == QEvent::WindowTitleChange || event->type() == QEvent::WindowStateChange)
 	{
 		adjustTitleBar();
+		if ((isMaximized() || isFullScreen()) && widget()) { widget()->setGeometry(rect()); }
 	}
 }
 
@@ -591,6 +592,13 @@ void SubWindow::resizeEvent( QResizeEvent * event )
 	// to ensure we get the correct window state.
 	QMdiSubWindow::resizeEvent( event );
 	adjustTitleBar();
+	// Qt keeps reserving the title-bar strip for a maximized sub-window and
+	// paints its own frame there. LMMS has no title bar in that state, so let
+	// the child fill the whole window instead of being pushed down by it.
+	if ((isMaximized() || isFullScreen()) && widget())
+	{
+		widget()->setGeometry(rect());
+	}
 
 	// if the window was resized and ISN'T minimized/maximized/fullscreen,
 	// then save the current size

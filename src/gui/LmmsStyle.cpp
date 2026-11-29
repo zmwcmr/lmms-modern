@@ -262,6 +262,14 @@ void LmmsStyle::drawComplexControl( ComplexControl control,
 					QPainter *painter,
 						const QWidget *widget ) const
 {
+	// LMMS paints its own sub-window title bar. Qt still asks for the stock one
+	// (system menu icon on the left, title and buttons) when a sub-window is
+	// maximized, which would drop the plain app icon onto the child's menu bar.
+	if( control == CC_TitleBar && qobject_cast<const QMdiSubWindow*>(widget) )
+	{
+		return;
+	}
+
 	// fix broken titlebar styling on win32
 	if( control == CC_TitleBar )
 	{
