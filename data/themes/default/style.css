@@ -535,13 +535,7 @@ QPushButton#btn-stepper-right {
 	max-width: 10;
 }
 
-QPushButton#btn-stepper-down,
-QPushButton#btn-stepper-left,
-QPushButton#btn-stepper-right,
-QPushButton#btn-mute,
-QPushButton#btn-mute-inv:checked,
-QPushButton#btn-solo,
-lmms--gui--TrackOperationsWidget QPushButton {
+QPushButton#btn-mute-inv:checked {
 	border: 1 solid #080b12;
 	border-top: 1 solid #0e1218;
 	border-bottom: 1 solid #03060b;
@@ -573,21 +567,9 @@ QPushButton#btn-stepper-down {
 	image: url("resources:arrow-down.svg");
 }
 
-QPushButton#btn-stepper-down:hover,
-QPushButton#btn-stepper-left:hover,
-QPushButton#btn-stepper-right:hover,
-QPushButton#btn-mute:hover,
-QPushButton#btn-solo:hover,
-lmms--gui--TrackOperationsWidget QPushButton:hover {
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 255, 255, 25%), stop:0.1 rgba(255, 255, 255, 7%), stop:0.9 transparent, stop:1 rgba(0, 0, 0, 35%));
-}
 
-QPushButton#btn-stepper-down:pressed,
-QPushButton#btn-stepper-left:pressed,
-QPushButton#btn-stepper-right:pressed,
-lmms--gui--TrackOperationsWidget QPushButton:pressed {
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(0, 0, 0, 25%), stop:0.1 transparent, stop:0.8 rgba(0, 0, 0, 15%), stop:1 rgba(0, 0, 0, 35%));
-}
+
+
 
 QPushButton#btn-mute-inv {
 	image: url("resources:speaker.svg");
@@ -599,15 +581,8 @@ QPushButton#btn-mute-inv:checked {
 	background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #e2515b, stop:0.1 #d40237, stop:0.9 #d40237, stop:1 #900122);
 }
 
-QPushButton#btn-mute:checked {
-	border: 1 solid #890120;
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #e2515b, stop:0.1 #d40237, stop:0.9 #d40237, stop:1 #900122);
-}
-
-QPushButton#btn-solo:checked {
-	border: 1 solid #055f89;
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #5aa8d9, stop:0.1 #2696d1, stop:0.9 #2696d1, stop:1 #16638c);
-}
+/* Mute and solo change only their icon when checked; the button chrome
+   stays in its idle state so the icon carries the lit/unlit signal. */
 
 /* font sizes */
 
@@ -738,7 +713,7 @@ QToolButton:hover:checked {
 }
 
 QToolButton:pressed {
-	padding: 3px 2px 1px 2px;
+	/* No padding change: pressing must not move the icon. */
 	border-top: 1px solid #778394;
 	border-bottom: 1px solid #1e2226;
 	border-radius: 2px;
@@ -753,7 +728,6 @@ QToolButton:checked {
 }
 
 QToolButton:checked:pressed {
-	padding: 3px 2px 1px 2px;
 	background: #191d21;
 }
 
@@ -773,6 +747,108 @@ QToolButton::menu-button {
 	border-bottom-left-radius: 0;
 }
 
+/* Track operation buttons */
+lmms--gui--TrackOperationsWidget QPushButton {
+	border: 1px solid #101416;
+	border-top-color: #596169;
+	border-bottom-color: #0b0d0f;
+	border-radius: 3px;
+	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+		stop:0 #555e62, stop:0.035 #3c4448, stop:0.16 #343b3f,
+		stop:0.48 #282e31, stop:0.88 #191e21, stop:1 #22282b);
+}
+
+lmms--gui--TrackOperationsWidget QPushButton:hover {
+	border-top-color: #7a858a;
+	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+		stop:0 #727c80, stop:0.035 #505a5e, stop:0.16 #454e52,
+		stop:0.48 #343c40, stop:0.88 #22292c, stop:1 #2b3336);
+}
+
+lmms--gui--TrackOperationsWidget QPushButton:pressed {
+	border: 1px solid #151a1c;
+	border-top-color: #080a0b;
+	border-bottom-color: #4b5458;
+	background-image: none;
+	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+		stop:0 #101416, stop:0.08 #181d1f, stop:0.55 #202629,
+		stop:0.94 #293135, stop:1 #353e42);
+}
+
+/* Mixer channel and stepper buttons use the same material as the track head
+   buttons so the small controls read as one family. */
+QPushButton#btn-mute,
+QPushButton#btn-solo,
+QPushButton#btn-stepper-down,
+QPushButton#btn-stepper-left,
+QPushButton#btn-stepper-right {
+	border: 1px solid #101416;
+	border-top-color: #596169;
+	border-bottom-color: #0b0d0f;
+	border-radius: 3px;
+	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+		stop:0 #555e62, stop:0.035 #3c4448, stop:0.16 #343b3f,
+		stop:0.48 #282e31, stop:0.88 #191e21, stop:1 #22282b);
+}
+
+QPushButton#btn-mute:hover,
+QPushButton#btn-solo:hover,
+QPushButton#btn-stepper-down:hover,
+QPushButton#btn-stepper-left:hover,
+QPushButton#btn-stepper-right:hover {
+	border-top-color: #7a858a;
+	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+		stop:0 #727c80, stop:0.035 #505a5e, stop:0.16 #454e52,
+		stop:0.48 #343c40, stop:0.88 #22292c, stop:1 #2b3336);
+}
+
+QPushButton#btn-mute:pressed,
+QPushButton#btn-solo:pressed,
+QPushButton#btn-stepper-down:pressed,
+QPushButton#btn-stepper-left:pressed,
+QPushButton#btn-stepper-right:pressed {
+	border: 1px solid #151a1c;
+	border-top-color: #080a0b;
+	border-bottom-color: #4b5458;
+	background-image: none;
+	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+		stop:0 #101416, stop:0.08 #181d1f, stop:0.55 #202629,
+		stop:0.94 #293135, stop:1 #353e42);
+}
+
+/* Give the toolbar buttons a soft bevel with a darker lower seam. */
+lmms--gui--SongEditorWindow QToolBar QToolButton,
+lmms--gui--SongEditorWindow QToolBar QToolButton:hover,
+lmms--gui--SongEditorWindow QToolBar QToolButton:pressed,
+lmms--gui--SongEditorWindow QToolBar QToolButton:checked,
+lmms--gui--SongEditorWindow QToolBar QToolButton:hover:checked {
+	border: 1px solid #20262a;
+	border-top-color: #343b40;
+	border-bottom-color: #151a1e;
+	border-radius: 3px;
+}
+
+lmms--gui--SongEditorWindow QToolBar QToolButton {
+	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+		stop:0 #495258, stop:0.10 #3b4348, stop:0.55 #30363b, stop:1 #242a2e);
+}
+
+lmms--gui--SongEditorWindow QToolBar QToolButton:hover {
+	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+		stop:0 #5a646b, stop:0.10 #464f55, stop:0.55 #373f44, stop:1 #272e33);
+}
+
+lmms--gui--SongEditorWindow QToolBar QToolButton:checked,
+lmms--gui--SongEditorWindow QToolBar QToolButton:hover:checked,
+lmms--gui--SongEditorWindow QToolBar QToolButton:pressed,
+lmms--gui--SongEditorWindow QToolBar QToolButton:checked:pressed {
+	border-top-color: #151a1e;
+	border-bottom-color: #30383d;
+	background-image: none;
+	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+		stop:0 #20262a, stop:0.12 #262c30, stop:0.70 #292f33, stop:1 #323a3f);
+}
+
 /* track label buttons - the part that contains the icon and track title */
 
 lmms--gui--TrackLabelButton {
@@ -789,7 +865,6 @@ lmms--gui--TrackLabelButton:hover {
 }
 
 lmms--gui--TrackLabelButton:pressed {
-	padding: 3px 1px 1px;
 	background: #262B30;
 	border-radius: none;
 }
@@ -806,7 +881,6 @@ lmms--gui--TrackLabelButton:hover:checked {
 }
 
 lmms--gui--TrackLabelButton:checked:pressed {
-	padding: 3px 1px 1px;
 	border: 1px solid #2f353b;
 	background: #0e1012;
 	font-weight: 600;
@@ -832,8 +906,6 @@ lmms--gui--SideBar QToolButton:hover {
 }
 
 lmms--gui--SideBar QToolButton:pressed {
-	/* The vertical sidebar rotates the button, so shift along its local x axis. */
-	padding: 2px 3px 2px 1px;
 	background: #262b30;
 	border: none;
 	font-size: 10px;
@@ -851,7 +923,6 @@ lmms--gui--SideBar QToolButton:hover:checked {
 }
 
 lmms--gui--SideBar QToolButton:checked:pressed {
-	padding: 2px 3px 2px 1px;
 	background: #262b30;
 	border: none;
 }
