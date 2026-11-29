@@ -28,6 +28,14 @@ sys.path.insert(0, str(STRESS_ROOT))
 from runner import SANITIZER_MARKERS, default_env  # noqa: E402
 
 SEED_PROJECT = REPO_ROOT / "data/projects/shorties/Crunk(Demo).mmp"
+
+# Time-relevant attributes with absurd magnitudes produce days-long renders.
+# (Colours/ids are also 10-digit values but harmless, so match by name.)
+EXTREME_VALUE_RE = re.compile(
+    rb'(?:len|pos|length|bpm|tempo|steps|volume|vol|pan|mastervol|masterpitch|'
+    rb'offset|start|end|frames)="[-+]?(?:\d{10,}|inf|nan|Infinity)"',
+    re.I,
+)
 VALUES = [
     "2147483647",
     "-2147483648",
