@@ -301,6 +301,10 @@ Verified: all four tests pass without any installed third-party VST3 plugin.
 
 Active for this pass: none.
 
+Commercial-host parity follow-up (transport, MIDI output, preset files,
+instrument multi-output, plugin management, packaging): see
+`doc/vst-commercial-parity-plan.md`.
+
 Retained intentionally:
 
 - the in-process host fallback when the remote helper is missing or fails;
