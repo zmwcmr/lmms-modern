@@ -40,6 +40,7 @@
 #include "Engine.h"
 #include "Instrument.h"
 #include "InstrumentTrack.h"
+#include "MidiEvent.h"
 #include "Plugin.h"
 #include "PluginFactory.h"
 
@@ -139,6 +140,35 @@ private slots:
 		QVERIFY(!infoAndKey.isNull());
 		QCOMPARE(infoAndKey.info.name(), QString("sfizzplayer"));
 		QCOMPARE(infoAndKey.info.descriptor->type, Plugin::Type::Instrument);
+	}
+
+	//! MIDI input is latched for the audio thread instead of being dropped
+	void handlesMidiPerformanceEvents()
+	{
+		InstrumentTrack track(Engine::getSong());
+		Instrument* const sfizz = track.loadInstrument("sfizzplayer");
+		QVERIFY(sfizz != nullptr);
+
+		QVERIFY(sfizz->handleMidiEvent(
+				MidiEvent(MidiControlChange, 0, 11, 42)));
+		QVERIFY(sfizz->handleMidiEvent(
+				MidiEvent(MidiPitchBend, 0, 9000, 0)));
+		QVERIFY(sfizz->handleMidiEvent(
+				MidiEvent(MidiChannelPressure, 0, 64, 0)));
+		QVERIFY(sfizz->handleMidiEvent(
+				MidiEvent(MidiProgramChange, 0, 3, 0)));
+		QVERIFY(sfizz->handleMidiEvent(
+				MidiEvent(MidiControlChange, 0,
+						MidiControllerAllSoundOff, 0)));
+		QVERIFY(sfizz->handleMidiEvent(
+				MidiEvent(MidiControlChange, 0,
+						MidiControllerAllNotesOff, 0)));
+
+		// Notes stay with InstrumentTrack; unknown events are not consumed
+		QVERIFY(!sfizz->handleMidiEvent(
+				MidiEvent(MidiNoteOn, 0, 60, 100)));
+		QVERIFY(!sfizz->handleMidiEvent(
+				MidiEvent(MidiActiveSensing)));
 	}
 
 	//! Loading a project must instantiate the plugin and apply its settings

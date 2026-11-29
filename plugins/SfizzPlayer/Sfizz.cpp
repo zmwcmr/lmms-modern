@@ -39,6 +39,7 @@
 #include "Engine.h"
 #include "InstrumentPlayHandle.h"
 #include "InstrumentTrack.h"
+#include "MidiEvent.h"
 #include "LmmsCommonMacros.h"
 #include "NotePlayHandle.h"
 #include "Song.h"
@@ -114,6 +115,9 @@ namespace
 //! Largest block size sfizz can be configured with (see sfizz Config.h)
 constexpr int MaxSfizzBlockSize = 8192;
 
+//! Raw MIDI pitch bend value which leaves the pitch unchanged
+constexpr int PitchBendCenter = ( MidiMaxPitchBend + 1 ) / 2;
+
 } // namespace
 
 
@@ -131,7 +135,18 @@ SfizzInstrument::SfizzInstrument( InstrumentTrack * _instrument_track ) :
 	m_sustainPedal( false ),
 	m_engineParametersDirty( false ),
 	m_loadGuard( std::make_shared<LoadGuard>() ),
-	m_loadGeneration( 0 )
+	m_loadGeneration( 0 ),
+	m_pitchBend( PitchBendCenter ),
+	m_channelPressure( 0 ),
+	m_program( 0 ),
+	m_pitchBendDirty( false ),
+	m_channelPressureDirty( false ),
+	m_programDirty( false ),
+	m_allSoundOff( false ),
+	m_lastBpm( -1.0f ),
+	m_lastBeatsPerBar( -1 ),
+	m_lastBeatUnit( -1 ),
+	m_lastPlaybackState( -1 )
 {
 	m_status = tr( "No SFZ file loaded" );
 
@@ -553,6 +568,51 @@ void SfizzInstrument::deleteNotePluginData( NotePlayHandle * _n )
 
 
 
+bool SfizzInstrument::handleMidiEvent( const MidiEvent & event,
+		const TimePos & _time, f_cnt_t _offset )
+{
+	Q_UNUSED( _time )
+	Q_UNUSED( _offset )
+
+	// sfizz may only be called from the audio thread, so performance events
+	// are latched here and applied at the start of the next render block.
+	switch( event.type() )
+	{
+		case MidiControlChange:
+			if( event.controllerNumber() == MidiControllerAllSoundOff
+					|| event.controllerNumber() == MidiControllerAllNotesOff )
+			{
+				m_allSoundOff.store( true, std::memory_order_release );
+				return true;
+			}
+			setControlValue( event.controllerNumber(),
+					event.controllerValue() );
+			return true;
+
+		case MidiPitchBend:
+			m_pitchBend.store( event.pitchBend(), std::memory_order_relaxed );
+			m_pitchBendDirty.store( true, std::memory_order_release );
+			return true;
+
+		case MidiChannelPressure:
+			m_channelPressure.store( event.channelPressure(),
+					std::memory_order_relaxed );
+			m_channelPressureDirty.store( true, std::memory_order_release );
+			return true;
+
+		case MidiProgramChange:
+			m_program.store( event.program(), std::memory_order_relaxed );
+			m_programDirty.store( true, std::memory_order_release );
+			return true;
+
+		default:
+			return false;
+	}
+}
+
+
+
+
 void SfizzInstrument::setControlValue( int cc, int value )
 {
 	if( cc < 0 || cc > 127 )
@@ -591,6 +651,64 @@ void SfizzInstrument::applyPendingControls()
 			sfizz_send_cc( m_synth, 0, cc,
 					m_controlValues[cc].load( std::memory_order_relaxed ) );
 		}
+	}
+
+	// Performance events arriving from MIDI input or a MIDI file
+	if( m_pitchBendDirty.exchange( false, std::memory_order_acq_rel ) )
+	{
+		sfizz_send_pitch_wheel( m_synth, 0,
+				m_pitchBend.load( std::memory_order_relaxed )
+				- PitchBendCenter );
+	}
+	if( m_channelPressureDirty.exchange( false, std::memory_order_acq_rel ) )
+	{
+		sfizz_send_channel_aftertouch( m_synth, 0,
+				m_channelPressure.load( std::memory_order_relaxed ) );
+	}
+	if( m_programDirty.exchange( false, std::memory_order_acq_rel ) )
+	{
+		sfizz_send_program_change( m_synth, 0,
+				m_program.load( std::memory_order_relaxed ) );
+	}
+	if( m_allSoundOff.exchange( false, std::memory_order_acq_rel ) )
+	{
+		sfizz_all_sound_off( m_synth );
+	}
+}
+
+
+
+
+void SfizzInstrument::syncTransport()
+{
+	Song * song = Engine::getSong();
+	if( song == nullptr )
+	{
+		return;
+	}
+
+	const float bpm = song->getTempo();
+	if( bpm != m_lastBpm )
+	{
+		m_lastBpm = bpm;
+		sfizz_send_bpm_tempo( m_synth, 0, bpm );
+	}
+
+	MeterModel & sig = song->getTimeSigModel();
+	const int beatsPerBar = sig.getNumerator();
+	const int beatUnit = sig.getDenominator();
+	if( beatsPerBar != m_lastBeatsPerBar || beatUnit != m_lastBeatUnit )
+	{
+		m_lastBeatsPerBar = beatsPerBar;
+		m_lastBeatUnit = beatUnit;
+		sfizz_send_time_signature( m_synth, 0, beatsPerBar, beatUnit );
+	}
+
+	const int playbackState = song->isPlaying() ? 1 : 0;
+	if( playbackState != m_lastPlaybackState )
+	{
+		m_lastPlaybackState = playbackState;
+		sfizz_send_playback_state( m_synth, 0, playbackState );
 	}
 }
 
@@ -634,6 +752,7 @@ void SfizzInstrument::play( SampleFrame * _working_buffer )
 		}
 
 		applyPendingControls();
+		syncTransport();
 
 		// Never render more frames than sfizz has been told about
 		const int chunk = m_synthBlockSize > 0 ? m_synthBlockSize : 512;

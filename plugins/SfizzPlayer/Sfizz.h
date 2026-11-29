@@ -58,6 +58,8 @@ public:
 	void loadSettings(const QDomElement& elem) override;
 
 	void loadFile(const QString& file) override;
+	bool handleMidiEvent(const MidiEvent& event,
+			const TimePos& time = TimePos(), f_cnt_t offset = 0) override;
 
 	QString nodeName() const override;
 
@@ -99,6 +101,7 @@ private:
 	void ensureBuffers(f_cnt_t frames);
 	void applySampleRateAndBlockSize();
 	void applyPendingControls();
+	void syncTransport();
 
 	struct NoteData
 	{
@@ -133,6 +136,21 @@ private:
 	std::shared_ptr<LoadGuard> m_loadGuard;
 	//! Monotonic id so a superseded parse never replaces a newer file
 	std::atomic<quint64> m_loadGeneration;
+
+	//! Latest MIDI performance state, handed to sfizz from the audio thread
+	std::atomic<int> m_pitchBend;
+	std::atomic<int> m_channelPressure;
+	std::atomic<int> m_program;
+	std::atomic<bool> m_pitchBendDirty;
+	std::atomic<bool> m_channelPressureDirty;
+	std::atomic<bool> m_programDirty;
+	std::atomic<bool> m_allSoundOff;
+
+	//! Last transport state sent to sfizz (audio thread only)
+	float m_lastBpm;
+	int m_lastBeatsPerBar;
+	int m_lastBeatUnit;
+	int m_lastPlaybackState;
 
 	//! Latest UI value per MIDI CC plus a dirty mask handed to the audio thread
 	std::array<std::atomic<int>, 128> m_controlValues;
