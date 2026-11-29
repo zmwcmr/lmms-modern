@@ -40,6 +40,8 @@
 #include <QTimer>
 #include <QToolButton>
 
+#include <memory>
+
 #include <algorithm>
 
 #include "ActionGroup.h"
@@ -172,9 +174,11 @@ SongEditor::SongEditor( Song * song ) :
 	// when tracks realign, adjust height of position line
 	connect(this, &TrackContainerView::tracksRealigned, this, &SongEditor::updatePositionLine);
 
-	m_positionLine = new PositionLine(this, Song::PlayMode::Song);
+	m_positionLine = new PositionLine(this, Song::PlayMode::Song, *m_timeLine);
 	static_cast<QVBoxLayout *>( layout() )->insertWidget( 1, m_timeLine );
 
+	connect(m_song, &Song::recordingChanged, m_timeLine, &TimeLineWidget::setRecording);
+	connect(m_song, &Song::stopped, m_timeLine, [timeline = m_timeLine] { timeline->setRecording(false); });
 	connect( m_song, SIGNAL(playbackStateChanged()),
 			 m_positionLine, SLOT(update()));
 
@@ -1182,6 +1186,48 @@ SongEditorWindow::SongEditorWindow(Song* song) :
 	snapToolBar->addSeparator();
 	snapToolBar->addWidget( m_snapSizeLabel );
 
+	// The record buttons light up exactly while the timeline paints a recording
+	// position line, so their state follows Song::recordingChanged() instead of
+	// the last click. A white position line therefore never leaves a red button
+	// behind, and stopping from any path clears both.
+	const auto activeRecord = std::make_shared<QString>();
+	const auto updateRecordIndicators = [songToolBar, song, activeRecord](bool recording) {
+		if (!recording) { activeRecord->clear(); }
+		else if (activeRecord->isEmpty())
+		{
+			// Started from another path (shortcut or editor): pick the button
+			// that matches how the recording was started.
+			*activeRecord = song->isPlaying() ? QStringLiteral("recordAccompanyButton")
+											  : QStringLiteral("recordButton");
+		}
+		for (const auto name : {"recordButton", "recordAccompanyButton"})
+		{
+			if (auto* button = songToolBar->findChild<QToolButton*>(name))
+			{
+				button->setProperty("lmmsRecordingActive",
+					recording && *activeRecord == QLatin1String(name));
+				button->update();
+			}
+		}
+	};
+	const auto noteRecordSource = [song, activeRecord, updateRecordIndicators](const char* name) {
+		*activeRecord = QString::fromLatin1(name);
+		updateRecordIndicators(song->isRecording());
+	};
+	connect(m_recordAction, &QAction::triggered, this, [noteRecordSource] { noteRecordSource("recordButton"); });
+	connect(m_recordAccompanyAction, &QAction::triggered, this, [noteRecordSource] { noteRecordSource("recordAccompanyButton"); });
+	connect(song, &Song::recordingChanged, this, updateRecordIndicators);
+	updateRecordIndicators(song->isRecording());
+	const auto updatePlaybackIndicator = [songToolBar, song] {
+		if (auto* button = songToolBar->findChild<QToolButton*>("playButton"))
+		{
+			button->setProperty("lmmsPlaybackActive", song->isPlaying() && !song->isPaused());
+			button->update();
+		}
+	};
+	connect(song, &Song::playbackStateChanged, this, updatePlaybackIndicator);
+	updatePlaybackIndicator();
+
 	auto setupOverflowButton = [this](DropToolBar* const bar) {
 		if (QToolButton* const ext = bar->findChild<QToolButton*>("qt_toolbar_ext_button"))
 		{
@@ -1263,8 +1309,6 @@ void SongEditorWindow::play()
 void SongEditorWindow::record()
 {
 	m_editor->m_song->record();
-	m_editor->m_timeLine->setRecording(true);
-	m_editor->m_positionLine->setRecording(true);
 }
 
 
@@ -1273,8 +1317,6 @@ void SongEditorWindow::record()
 void SongEditorWindow::recordAccompany()
 {
 	m_editor->m_song->playAndRecord();
-	m_editor->m_timeLine->setRecording(true);
-	m_editor->m_positionLine->setRecording(true);
 }
 
 
@@ -1285,7 +1327,6 @@ void SongEditorWindow::stop()
 	m_editor->m_song->stop();
 	getGUI()->pianoRoll()->stopRecording();
 	m_editor->m_timeLine->setRecording(false);
-	m_editor->m_positionLine->setRecording(false);
 }
 
 

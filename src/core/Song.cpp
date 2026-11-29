@@ -512,7 +512,7 @@ int Song::getExportProgress() const
 
 void Song::playSong()
 {
-	m_recording = false;
+	setRecording(false);
 
 	if( isStopped() == false )
 	{
@@ -535,7 +535,7 @@ void Song::playSong()
 
 void Song::record()
 {
-	m_recording = true;
+	setRecording(true);
 	// TODO: Implement
 }
 
@@ -545,9 +545,17 @@ void Song::record()
 void Song::playAndRecord()
 {
 	playSong();
-	m_recording = true;
+	setRecording(true);
 }
 
+
+void Song::setRecording(bool recording)
+{
+	if (m_recording.exchange(recording) != recording)
+	{
+		emit recordingChanged(recording);
+	}
+}
 
 
 
@@ -657,6 +665,7 @@ void Song::stop()
 	// do not stop/reset things again if we're stopped already
 	if( m_playMode == PlayMode::None )
 	{
+		setRecording(false);
 		return;
 	}
 
@@ -667,7 +676,6 @@ void Song::stop()
 
 	auto& timeline = getTimeline();
 	m_paused = false;
-	m_recording = true;
 	m_playing = false;
 
 	switch (timeline.stopBehaviour())
@@ -720,6 +728,7 @@ void Song::stop()
 
 	Engine::audioEngine()->doneChangeInModel();
 
+	setRecording(false);
 	emit stopped();
 	emit playbackStateChanged();
 }

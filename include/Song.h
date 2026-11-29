@@ -409,6 +409,7 @@ private:
 
 	void processAutomations(const TrackList& tracks, TimePos timeStart, f_cnt_t frames);
 	void processMetronome(size_t bufferOffset);
+	void setRecording(bool recording);
 
 	void setModified(bool value);
 
@@ -480,6 +481,7 @@ private:
 signals:
 	void projectLoaded();
 	void playbackStateChanged();
+	void recordingChanged(bool recording);
 	void playbackPositionJumped();
 	void lengthChanged( int bars );
 	void tempoChanged( lmms::bpm_t newBPM );

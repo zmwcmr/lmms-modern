@@ -26,13 +26,16 @@
 
 #include <QPainter>
 
+#include "TimeLineWidget.h"
+
 
 namespace lmms::gui
 {
 
-PositionLine::PositionLine(QWidget* parent, Song::PlayMode playMode) :
+PositionLine::PositionLine(QWidget* parent, Song::PlayMode playMode, const TimeLineWidget& timeline) :
 	QWidget(parent),
 	m_playMode(playMode),
+	m_timeline(timeline),
 	m_hasTailGradient(false),
 	m_lineColor(0, 0, 0, 0),
 	m_recordingColor(255, 71, 87)
@@ -41,21 +44,13 @@ PositionLine::PositionLine(QWidget* parent, Song::PlayMode playMode) :
 
 	setAttribute(Qt::WA_NoSystemBackground, true);
 	setAttribute(Qt::WA_TransparentForMouseEvents);
-}
-
-void PositionLine::setRecording(bool recording)
-{
-	if (m_isRecording != recording)
-	{
-		m_isRecording = recording;
-		update();
-	}
+	connect(&m_timeline, &TimeLineWidget::recordingChanged, this, qOverload<>(&QWidget::update));
 }
 
 void PositionLine::paintEvent(QPaintEvent* pe)
 {
 	QPainter p(this);
-	auto c = !m_isRecording ? m_lineColor : m_recordingColor;
+	auto c = m_timeline.isRecording() ? m_recordingColor : m_lineColor;
 
 	// If width is 1, we don't need a gradient
 	if (width() == 1)

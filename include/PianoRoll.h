@@ -126,10 +126,7 @@ public:
 	void loadGhostNotes( const QDomElement & de );
 	void loadMarkedSemiTones(const QDomElement & de);
 
-	inline void stopRecording()
-	{
-		m_recording = false;
-	}
+	void stopRecording();
 
 	inline bool isRecording() const
 	{

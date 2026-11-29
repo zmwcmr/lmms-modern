@@ -83,6 +83,14 @@ TimeLineWidget::~TimeLineWidget()
 }
 
 
+void TimeLineWidget::setRecording(bool recording)
+{
+	if (m_isRecording == recording) { return; }
+	m_isRecording = recording;
+	update();
+	emit recordingChanged(recording);
+}
+
 
 void TimeLineWidget::setXOffset(const int x)
 {
@@ -108,6 +116,14 @@ void TimeLineWidget::addToolButtons( QToolBar * _tool_bar )
 	connect(loopPoints, &NStateButton::changedState, m_timeline, &Timeline::setLoopEnabled);
 	connect(m_timeline, &Timeline::loopEnabledChanged, loopPoints, &NStateButton::changeState);
 	connect(m_timeline, &Timeline::loopEnabledChanged, this, static_cast<void (QWidget::*)()>(&QWidget::update));
+	// The loop button is a two-state cycler rather than a checked toggle. Drive
+	// the neon light from the timeline so it stays lit exactly while looping.
+	const auto updateLoopLight = [button = loopPoints](bool enabled) {
+		button->setProperty("lmmsLoopActive", enabled);
+		button->update();
+	};
+	connect(m_timeline, &Timeline::loopEnabledChanged, this, updateLoopLight);
+	updateLoopLight(m_timeline->loopEnabled());
 	loopPoints->changeState(static_cast<int>(m_timeline->loopEnabled()));
 
 	auto behaviourAtStop = new NStateButton(_tool_bar);
