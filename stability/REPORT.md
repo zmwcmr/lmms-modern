@@ -318,6 +318,29 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
 - **效果器 GUI 编辑器**：`surge-xt-effects-vst3` 的编辑器打开/关闭通过，
   已加入 x11 lane 的编辑器列表。
 
+### 19. LADSPA 效果器析构 double free（LSP/SWH 多个插件必崩）
+
+- 现象：`probe_effects` 对 `slap_delay_mono`、`plate_1423` 等 LADSPA 效果稳定
+  触发 `free(): double free detected in tcache 2` → SIGABRT；栈为
+  `LadspaEffect::pluginDestruction()`（changeSampleRate 采样率变化时）。
+- 根因：输出端口在 in-place 模式下复用输入端口缓冲区，但析构时按
+  `m_inPlaceBroken || rate != ChannelOut` 判断是否释放；当
+  `m_inPlaceBroken` 在端口遍历中途被置真，输入/输出两个描述符都会释放
+  同一块内存。
+- 修复：`port_desc_t` 增加 `owns_buffer`，仅释放自己分配且未别名的缓冲；
+  别名端口的缓冲区由输入端口释放。
+- 验证：两个复现 fixture 渲染成功；`probe_effects` 8 个 LADSPA 无崩溃；
+  release 57/57、ASan 56/56。
+
+### 20. LV2 atom 事件未按 64 位对齐（UBSan）
+
+- 现象：ASan+UBSan 的真实插件渲染报 `Lv2Host.cpp:930`：
+  `LV2_Atom_Event` 访问未对齐地址。
+- 修复：宿主写入 MIDI 输入序列时按 8 字节对齐（含 padding，并计入
+  sequence size）；读取插件输出的 MIDI 事件时同样按对齐步进。
+  测试用 fake-midi 插件此前也未按规范处理 padding，一并修正。
+- 验证：UBSan 用例复跑 0 报告；`Lv2HostClientTest` 恢复通过。
+
 ## 已知限制 / 未修复
 
 - **损坏工程的超长 clip 导致渲染近似无限**：`len="2147483647"` 使歌曲
