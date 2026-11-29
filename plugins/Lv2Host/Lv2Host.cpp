@@ -431,6 +431,7 @@ private:
 	void echoBlock();
 	void buildMidiInput();
 	void sendMidiOutput();
+	void collectUiAtomEvents();
 	void sendFailed(const std::string& reason);
 
 	bool saveState(const std::string& directory);
@@ -438,6 +439,7 @@ private:
 	bool loadPreset(const std::string& presetUri);
 	void sendControlValues();
 	void syncControlValuesFromAudio();
+	void publishOutputControlValues();
 
 	void startAudioThread();
 	void stopAudioThread();
@@ -522,8 +524,21 @@ private:
 	int32_t m_optionSequenceSize = 1 << 15;
 
 	std::vector<float> m_controlValues;
+	//! Control ports the plugin writes (input pins are ignored here: their
+	//! values travel host -> audio, never back)
+	std::vector<bool> m_controlPortIsOutput;
 	std::vector<float> m_portScratch;
 	std::vector<std::vector<uint8_t>> m_atomBuffers;
+	//! Output atom ports, so their events can be forwarded to the UI
+	std::vector<bool> m_atomPortIsOutput;
+	//! Atom events produced by the plugin since the UI last polled them
+	struct UiAtomEvent
+	{
+		uint32_t index;
+		std::vector<uint8_t> data;
+	};
+	std::mutex m_uiAtomMutex;
+	std::deque<UiAtomEvent> m_uiAtomEvents;
 	std::vector<float> m_audioScratch;
 	std::vector<lv2host::MidiEventData> m_pendingMidi;
 	int m_midiInPort = -1;
@@ -838,6 +853,24 @@ void Lv2HostProcess::syncControlValuesFromAudio()
 
 
 
+void Lv2HostProcess::publishOutputControlValues()
+{
+	// The plugin writes output control ports into m_audioControlValues. The UI
+	// thread reads m_controlValues, so publish the written values there;
+	// Zyn-Fusion, for example, stays black until it receives its OSC port.
+	std::lock_guard<std::mutex> lock(m_stateMutex);
+	for (std::size_t i = 0; i < m_controlPortIsOutput.size(); ++i)
+	{
+		if (m_controlPortIsOutput[i] && i < m_controlValues.size())
+		{
+			m_controlValues[i] = m_audioControlValues[i];
+		}
+	}
+}
+
+
+
+
 void Lv2HostProcess::processBlock()
 {
 	if (!m_audio || m_frames == 0)
@@ -872,6 +905,8 @@ void Lv2HostProcess::processBlock()
 
 	lilv_instance_run(m_instance, static_cast<uint32_t>(m_frames));
 	sendMidiOutput();
+	collectUiAtomEvents();
+	publishOutputControlValues();
 
 	if (m_latencyPort >= 0)
 	{
@@ -922,7 +957,10 @@ void Lv2HostProcess::buildMidiInput()
 	for (const auto& event : m_audioMidi)
 	{
 		const std::size_t total = sizeof(LV2_Atom_Event) + event.data.size();
-		if (out + total > end)
+		// LV2 atom events are 64-bit aligned and the sequence size includes
+		// the padding; unaligned writes are UB (UBSan flags them).
+		const std::size_t aligned = (total + 7u) & ~std::size_t(7u);
+		if (out + aligned > end)
 		{
 			break;
 		}
@@ -932,8 +970,9 @@ void Lv2HostProcess::buildMidiInput()
 		atomEvent->body.type = midiType;
 		std::memcpy(out + sizeof(LV2_Atom_Event),
 			event.data.data(), event.data.size());
-		out += total;
-		sequence->atom.size += static_cast<uint32_t>(total);
+		std::memset(out + total, 0, aligned - total);
+		out += aligned;
+		sequence->atom.size += static_cast<uint32_t>(aligned);
 	}
 	m_audioMidi.clear();
 }
@@ -964,14 +1003,17 @@ void Lv2HostProcess::sendMidiOutput()
 		{
 			const auto* atomEvent = reinterpret_cast<const LV2_Atom_Event*>(cursor);
 			const std::size_t total = sizeof(LV2_Atom_Event) + atomEvent->body.size;
-			if (cursor + total > end)
+			// Events are 64-bit aligned in the sequence; step by the padded
+			// size or the second event is parsed at the wrong offset.
+			const std::size_t aligned = (total + 7u) & ~std::size_t(7u);
+			if (cursor + aligned > end)
 			{
 				break;
 			}
 			events.push_back(lv2host::MidiEventData{
 				static_cast<uint32_t>(atomEvent->time.frames),
 				std::vector<uint8_t>(cursor + sizeof(LV2_Atom_Event), cursor + total)});
-			cursor += total;
+			cursor += aligned;
 		}
 	}
 	if (!events.empty())
@@ -984,6 +1026,74 @@ void Lv2HostProcess::sendMidiOutput()
 	sequence->atom.size = sizeof(LV2_Atom_Sequence_Body);
 	sequence->body.unit = 0;
 	sequence->body.pad = 0;
+}
+
+
+
+
+void Lv2HostProcess::collectUiAtomEvents()
+{
+	const LV2_URID sequenceType = m_urids.map(LV2_ATOM__Sequence);
+	const LV2_URID midiType = m_urids.map(LV2_MIDI__MidiEvent);
+
+	for( std::size_t port = 0; port < m_atomBuffers.size(); ++port )
+	{
+		if( m_atomBuffers[port].empty()
+			|| port >= m_atomPortIsOutput.size()
+			|| !m_atomPortIsOutput[port]
+			|| static_cast<int>( port ) == m_midiOutPort )
+		{
+			continue;
+		}
+
+		auto& buffer = m_atomBuffers[port];
+		auto* sequence = reinterpret_cast<LV2_Atom_Sequence*>( buffer.data() );
+		if( sequence->atom.type != sequenceType
+			|| sequence->atom.size <= sizeof( LV2_Atom_Sequence_Body ) )
+		{
+			continue;
+		}
+
+		const uint8_t* cursor = buffer.data() + sizeof( LV2_Atom )
+			+ sizeof( LV2_Atom_Sequence_Body );
+		const uint8_t* const end = cursor
+			+ ( sequence->atom.size - sizeof( LV2_Atom_Sequence_Body ) );
+
+		while( cursor + sizeof( LV2_Atom_Event ) <= end )
+		{
+			const auto* atomEvent = reinterpret_cast<const LV2_Atom_Event*>( cursor );
+			const std::size_t total = sizeof( LV2_Atom_Event ) + atomEvent->body.size;
+			// Events are 64-bit aligned in the sequence; step by the padded
+			// size or the next event is parsed at the wrong offset.
+			const std::size_t aligned = ( total + 7u ) & ~std::size_t( 7u );
+			if( cursor + aligned > end )
+			{
+				break;
+			}
+
+			// MIDI is converted to host events by sendMidiOutput(); the rest
+			// (state keys, patch messages, meters...) belongs to the UI
+			if( atomEvent->body.type != midiType )
+			{
+				UiAtomEvent event;
+				event.index = static_cast<uint32_t>( port );
+				event.data.resize( sizeof( LV2_Atom ) + atomEvent->body.size );
+				auto* atom = reinterpret_cast<LV2_Atom*>( event.data.data() );
+				atom->size = atomEvent->body.size;
+				atom->type = atomEvent->body.type;
+				std::memcpy( event.data.data() + sizeof( LV2_Atom ),
+					cursor + sizeof( LV2_Atom_Event ), atomEvent->body.size );
+
+				std::lock_guard<std::mutex> lock( m_uiAtomMutex );
+				if( m_uiAtomEvents.size() < 256 )
+				{
+					m_uiAtomEvents.push_back( std::move( event ) );
+				}
+			}
+
+			cursor += aligned;
+		}
+	}
 }
 
 
@@ -1274,6 +1384,10 @@ void Lv2HostProcess::destroyUiNow()
 		suil_instance_free(m_uiInstance);
 		m_uiInstance = nullptr;
 		m_lastUiControl.clear();
+		{
+			std::lock_guard<std::mutex> lock(m_uiAtomMutex);
+			m_uiAtomEvents.clear();
+		}
 	}
 	if (m_uiHost != nullptr)
 	{
@@ -1357,6 +1471,23 @@ void Lv2HostProcess::idleUi()
 				m_lastUiControl.resize(i + 1);
 			}
 			m_lastUiControl[i] = value;
+		}
+	}
+
+	// Plugin => UI atom events (state keys, patch messages, meters, ...)
+	std::deque<UiAtomEvent> uiAtoms;
+	{
+		std::lock_guard<std::mutex> lock(m_uiAtomMutex);
+		uiAtoms.swap(m_uiAtomEvents);
+	}
+	if (!uiAtoms.empty())
+	{
+		const LV2_URID atomEvent = m_urids.map(LV2_ATOM__eventTransfer);
+		for (const auto& event : uiAtoms)
+		{
+			suil_instance_port_event(m_uiInstance, event.index,
+				static_cast<uint32_t>(event.data.size()), atomEvent,
+				event.data.data());
 		}
 	}
 
@@ -1884,6 +2015,7 @@ void Lv2HostProcess::connectPorts()
 
 	const auto frames = static_cast<std::size_t>(m_frames);
 	m_controlValues.assign(portCount, 0.0f);
+	m_controlPortIsOutput.assign(portCount, false);
 	m_audioControlValues.assign(portCount, 0.0f);
 	m_portScratch.assign(portCount, 0.0f);
 	m_atomBuffers.resize(portCount);
@@ -1929,6 +2061,7 @@ void Lv2HostProcess::connectPorts()
 
 		if (lilv_port_is_a(m_plugin, port, controlClass))
 		{
+			m_controlPortIsOutput[i] = !isInput;
 			LilvNode* def = nullptr;
 			LilvNode* min = nullptr;
 			LilvNode* max = nullptr;
@@ -1960,6 +2093,11 @@ void Lv2HostProcess::connectPorts()
 		}
 		else if (lilv_port_is_a(m_plugin, port, atomClass))
 		{
+			if (m_atomPortIsOutput.size() <= i)
+			{
+				m_atomPortIsOutput.resize(i + 1, false);
+			}
+			m_atomPortIsOutput[i] = !isInput;
 			m_atomBuffers[i].assign(8192, 0);
 			auto* sequence = reinterpret_cast<LV2_Atom_Sequence*>(m_atomBuffers[i].data());
 			sequence->atom.type = m_urids.map(LV2_ATOM__Sequence);
@@ -2100,11 +2238,6 @@ int connectToHost(const char* path)
 
 int main(int argc, char** argv)
 {
-#ifndef LMMS_BUILD_WIN32
-	// LMMS owns SIGINT: a terminal Ctrl-C must not kill this helper before
-	// the parent can shut it down cleanly (that stalled the GUI shutdown).
-	std::signal(SIGINT, SIG_IGN);
-#endif
 #if defined(LMMS_BUILD_LINUX) && defined(LMMS_HAVE_SUIL)
 	// Many LV2 UIs render from a second thread; Xlib must be thread safe
 	// before the first display connection is opened.

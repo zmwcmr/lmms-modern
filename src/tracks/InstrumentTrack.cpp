@@ -131,6 +131,11 @@ InstrumentTrack::InstrumentTrack(TrackContainer* tc) :
 	connect(this, &InstrumentTrack::instrumentChanged, this, [this] {
 		m_audioBusHandle.setSourceLatency(
 			m_instrument != nullptr ? m_instrument->latency() : 0);
+		m_piano.setKeyLabels(m_instrument != nullptr
+				? m_instrument->keyLabels() : QHash<int, QString>());
+	});
+	connect(this, &InstrumentTrack::instrumentAboutToBeReplaced, this, [this] {
+		m_piano.setKeyLabels(QHash<int, QString>());
 	});
 
 	// Some plugins change their reported latency at runtime (for example

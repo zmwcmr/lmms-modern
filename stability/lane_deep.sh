@@ -25,8 +25,8 @@ run_step() { # name, timeout_seconds, command...
 while [ ! -f "$STOP" ]; do
 	rid=$(date +%Y%m%d%H%M)
 
-	run_step ctest-release 1800 flock -w 1500 /tmp/lmms-ctest.lock ctest --test-dir build-release/tests -j6 --timeout 300
-	run_step ctest-asan 2400 flock -w 2100 /tmp/lmms-ctest.lock ctest --test-dir build-asan/tests -j4 --timeout 600 -E Vst2CrashTest
+	run_step ctest-release 1200 ctest --test-dir build-release/tests -j6 --timeout 300
+	run_step ctest-asan 1800 ctest --test-dir build-asan/tests -j4 --timeout 600 -E Vst2CrashTest
 	run_step replay 900 "$PY" tests/stress/run.py --build build-release --replay --run-id "deep-replay-$rid"
 	run_step gui 1200 "$PY" tests/stress/gui/gui_scenarios.py --build build-release --run-id "deep-gui-$rid"
 	for mode in audio-model audio-editor automation mixer; do
@@ -50,8 +50,9 @@ while [ ! -f "$STOP" ]; do
 	done
 
 	run_step fingerprint 1200 "$PY" stability/fingerprint.py --build build-release
-	run_step cluster 180 "$PY" tests/stress/triage.py --build build-release \
-		--failures "$ROOT/tests/stress/failures"
+	timeout 180 "$PY" tests/stress/triage.py --build build-release \
+		--failures "$ROOT/tests/stress/failures" > "$ROOT/stability/FAILURE-SUMMARY.md" 2>&1
+	lane_log "triage $(grep -c '^\[' "$ROOT/stability/FAILURE-SUMMARY.md" 2>/dev/null || echo 0) clusters"
 
 	# Keep the work area bounded for a long-running campaign.
 	find /tmp/opencode/lmms-stress/runs -mindepth 1 -maxdepth 1 -type d -mtime +1 \

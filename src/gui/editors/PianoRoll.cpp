@@ -3335,9 +3335,10 @@ void PianoRoll::paintEvent(QPaintEvent * pe )
 		return;
 	}
 
-	// set font-size to 80% of key line height
+	// Set the font to 80% of the key line height, but keep it compact when
+	// zoomed in so long instrument key names do not fill the whole keyboard.
 	QFont f = p.font();
-	int keyFontSize = m_keyLineHeight * 0.8;
+	int keyFontSize = std::min(static_cast<int>(m_keyLineHeight * 0.8), 11);
 	// The key line height is already in scaled layout pixels.
 	f.setPixelSize(keyFontSize);
 	p.setFont(f);
@@ -3394,6 +3395,9 @@ void PianoRoll::paintEvent(QPaintEvent * pe )
 				PR_TOP_MARGIN - PR_BOTTOM_MARGIN;
 			partialKeyVisible = 0;
 		}
+		// Instrument supplied note names (SFZ `key_label`), if any
+		const QHash<int, QString> keyLabels =
+				m_midiClip->instrumentTrack()->pianoModel()->keyLabels();
 		int topKey = std::clamp(m_startKey + m_pianoKeysVisible - 1, 0, NumKeys - 1);
 		int topNote = topKey % KeysPerOctave;
 		// if not resizing the note edit area, we can change m_notesEditHeight
@@ -3531,23 +3535,44 @@ void PianoRoll::paintEvent(QPaintEvent * pe )
 			}
 			// draw key
 			p.drawRect(PIANO_X, yt, kw, kh);
-			// draw note name
-			if (static_cast<Key>(keyCode) == Key::C || (drawNoteNames && Piano::isWhiteKey(key)))
+			// draw note name (instrument labels win over the standard ones)
+			const QString keyLabel = keyLabels.value(key);
+			const bool hasKeyLabel = !keyLabel.isEmpty();
+			const bool blackKey = prKeyOrder[keyCode] == KeyType::Black;
+			if (hasKeyLabel || static_cast<Key>(keyCode) == Key::C
+					|| (drawNoteNames && Piano::isWhiteKey(key)))
 			{
 				// small font sizes have 1 pixel offset instead of 2
 				auto zoomOffset = m_zoomYLevels[m_zoomingYModel.value()] > 1.0f ? 2 : 1;
-				QString noteString = getNoteString(key);
+				QString noteString = hasKeyLabel ? keyLabel : getNoteString(key);
+				// Black keys are narrower; their labels must stay on them
+				const int keyBoxWidth = blackKey ? m_blackKeyWidth : m_whiteKeyWidth;
+				const int textWidth = hasKeyLabel
+						? std::max(1, keyBoxWidth - 4) : boundingRect.width();
+				noteString = fontMetrics.elidedText(noteString, Qt::ElideRight,
+						textWidth);
 				QRect textRect(
-					m_whiteKeyWidth - boundingRect.width() - 2,
+					keyBoxWidth - textWidth - 2,
 					yb - m_keyLineHeight + zoomOffset,
-					boundingRect.width(),
+					textWidth,
 					boundingRect.height()
 				);
-				p.setPen(pressed ? m_whiteKeyActiveTextShadow : m_whiteKeyInactiveTextShadow);
-				p.drawText(textRect.adjusted(0, 1, 1, 0), Qt::AlignRight | Qt::AlignHCenter, noteString);
-				p.setPen(pressed ? m_whiteKeyActiveTextColor : m_whiteKeyInactiveTextColor);
-				// if (static_cast<Key>(keyCode) == Key::C) { p.setPen(textColor()); }
-				// else { p.setPen(textColorLight()); }
+				const QColor textColor = blackKey
+						? QColor( 232, 236, 240 )
+						: ( pressed ? m_whiteKeyActiveTextColor
+									: m_whiteKeyInactiveTextColor );
+				const QColor shadowColor = blackKey
+						? QColor( 0, 0, 0, 160 )
+						: ( pressed ? m_whiteKeyActiveTextShadow
+									: m_whiteKeyInactiveTextShadow );
+				// A shadow is only needed for the standard (short) names; the
+				// instrument labels already pick a colour with contrast.
+				if( !hasKeyLabel )
+				{
+					p.setPen(shadowColor);
+					p.drawText(textRect.adjusted(0, 1, 1, 0), Qt::AlignRight | Qt::AlignHCenter, noteString);
+				}
+				p.setPen(textColor);
 				p.drawText(textRect, Qt::AlignRight | Qt::AlignHCenter, noteString);
 			}
 		};

@@ -7,7 +7,7 @@ round=0
 while [ ! -f "$STOP" ]; do
   round=$((round + 1))
   out="$LOG/units-round-$round.log"
-  QT_QPA_PLATFORM=offscreen timeout 2400 flock -w 3000 /tmp/lmms-ctest.lock ctest --test-dir build-release/tests -j6 \
+  QT_QPA_PLATFORM=offscreen timeout 2400 ctest --test-dir build-release/tests -j6 \
       --output-on-failure --timeout 300 > "$out" 2>&1
   rc=$?
   if [ $rc -ne 0 ]; then

@@ -314,6 +314,7 @@ void LadspaEffect::pluginInstantiation()
 			p->port_id = port;
 			p->control = nullptr;
 			p->buffer = nullptr;
+			p->owns_buffer = true;
 
 			// Determine the port's category.
 			if( manager->isPortAudio( m_key, port ) )
@@ -342,7 +343,10 @@ void LadspaEffect::pluginInstantiation()
 					if( ! m_inPlaceBroken && outputch < static_cast<int>(inbuf.size())
 						&& inbuf[ outputch ] )
 					{
+						// Alias the input buffer (in-place processing); the
+						// matching input port owns the allocation.
 						p->buffer = inbuf[ outputch ];
+						p->owns_buffer = false;
 						outputch++;
 					}
 					else
@@ -569,9 +573,12 @@ void LadspaEffect::pluginDestruction()
 		for( int port = 0; port < m_portCount; port++ )
 		{
 			port_desc_t * pp = m_ports.at( proc ).at( port );
-			if( m_inPlaceBroken || pp->rate != BufferRate::ChannelOut )
+			// Free every allocation exactly once. Output ports that alias an
+			// input buffer (in-place) do not own it; freeing by rate alone
+			// double-frees when m_inPlaceBroken changes mid-setup.
+			if( pp->owns_buffer && pp->buffer != nullptr )
 			{
-				if( pp->buffer) delete[] pp->buffer;
+				delete[] pp->buffer;
 			}
 			delete pp;
 		}

@@ -97,6 +97,7 @@ OPTION(WANT_PORTAUDIO	"Include PortAudio support" ON)
 OPTION(WANT_SNDIO	"Include sndio support" ON)
 OPTION(WANT_SDL		"Include SDL (Simple DirectMedia Layer) support" ON)
 OPTION(WANT_SF2		"Include SoundFont2 player plugin" ON)
+OPTION(WANT_SFZ		"Include SFZ player plugin (vendored sfizz)" ON)
 OPTION(WANT_GIG		"Include GIG player plugin" ON)
 option(WANT_SID		"Include Sid instrument" ON)
 OPTION(WANT_STK		"Include Stk (Synthesis Toolkit) support" ON)
@@ -631,6 +632,14 @@ if(WANT_SF2)
 	endif()
 endif()
 
+# SFZ player (sfizz) has no external dependency: the engine is vendored under
+# src/3rdparty/sfizz and built as a static library inside plugins/SfizzPlayer.
+if(WANT_SFZ)
+	set(STATUS_SFZ "OK (vendored sfizz)")
+else()
+	set(STATUS_SFZ "Not built, as requested")
+endif()
+
 # check for libgig
 If(WANT_GIG)
 	PKG_CHECK_MODULES(GIG gig)
@@ -962,6 +971,7 @@ MESSAGE(
 "* ZynAddSubFX instrument      : ${STATUS_ZYN}\n"
 "* Carla Patchbay & Rack       : ${STATUS_CARLA}\n"
 "* SoundFont2 player           : ${STATUS_FLUIDSYNTH}\n"
+"* SFZ player                  : ${STATUS_SFZ}\n"
 "* Sid instrument              : ${STATUS_SID}\n"
 "* Stk Mallets                 : ${STATUS_STK}\n"
 "* VST plugin host             : ${STATUS_VST}\n"

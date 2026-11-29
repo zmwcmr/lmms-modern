@@ -249,6 +249,20 @@ editor host appears and the window remains usable.
 This unblocks plugins whose editor relies on the host run loop instead of
 handling its own event source.
 
+### P5.9: Host messages (`IMessage`)
+
+- `IHostApplication::createInstance` now returns real `IMessage` objects with a
+  working `IAttributeList` (int, float, UTF-16 string and binary attributes)
+  instead of `kNotImplemented`.
+- Messages are owned by the host application and live until the plugin is
+  unloaded; they are not freed on `release()` because some plugins (ARIA /
+  Sforzando) keep using them past the last release.
+- This unblocks plugins that refuse to create their editor without host
+  messages: Sforzando's VST3 editor used to stay black / fail with
+  "Plugin did not create an editor view" and now opens normally.
+- `Vst3X11Editor` closes its window when the editor host reports an error, so a
+  failed editor no longer leaves an empty black frame behind.
+
 ### P5.8: State snapshot invalidation
 
 - The remote host client marks its cached component/controller state dirty
@@ -300,6 +314,10 @@ Verified: all four tests pass without any installed third-party VST3 plugin.
 ## Open work
 
 Active for this pass: none.
+
+Commercial-host parity follow-up (transport, MIDI output, preset files,
+instrument multi-output, plugin management, packaging): see
+`doc/vst-commercial-parity-plan.md`.
 
 Retained intentionally:
 

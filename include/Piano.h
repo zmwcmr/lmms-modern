@@ -25,6 +25,7 @@
 #ifndef LMMS_PIANO_H
 #define LMMS_PIANO_H
 
+#include <QHash>
 #include <array>
 
 #include "Model.h"
@@ -50,6 +51,18 @@ public:
 	//!
 	//! @param track The InstrumentTrack window to attach to
 	Piano(InstrumentTrack* track);
+
+	//! @brief Replace the per-key names shown by the piano views
+	//!
+	//! Inline so plugins can publish their labels without exporting Piano.
+	void setKeyLabels(const QHash<int, QString>& labels)
+	{
+		if (m_keyLabels == labels) { return; }
+		m_keyLabels = labels;
+		emit dataChanged();
+	}
+
+	const QHash<int, QString>& keyLabels() const { return m_keyLabels; }
 
 	//! @brief Turn a key on or off
 	//!
@@ -100,6 +113,7 @@ private:
 	InstrumentTrack* m_instrumentTrack;
 	MidiEventProcessor* m_midiEvProc;
 	std::array<bool, NumKeys> m_pressedKeys = {};
+	QHash<int, QString> m_keyLabels;
 
 } ;
 

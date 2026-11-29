@@ -26,6 +26,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--keep-wav", action="store_true")
     parser.add_argument("--run-id", default="effect-probe")
     parser.add_argument("--effect", default=None)
+    parser.add_argument("--max-effects", type=int, default=0,
+                        help="probe at most N effects (0 = all)")
+    parser.add_argument("--effect-offset", type=int, default=0,
+                        help="start at this index, for rotating coverage")
     args = parser.parse_args(argv)
 
     binary = Path(args.build)
@@ -37,6 +41,9 @@ def main(argv: list[str]) -> int:
     effects = inventory.by_role(plugins, "effect")
     if args.effect:
         effects = [p for p in effects if p.get("id") == args.effect]
+    elif args.max_effects > 0:
+        start = args.effect_offset % max(1, len(effects))
+        effects = (effects[start:] + effects[:start])[:args.max_effects]
 
     work = Path("/tmp/opencode/lmms-stress/runs") / args.run_id
     work.mkdir(parents=True, exist_ok=True)

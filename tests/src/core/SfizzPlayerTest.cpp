@@ -1,0 +1,480 @@
+/*
+ * SfizzPlayerTest.cpp - tests for the SFZ Player plugin
+ *
+ * Copyright (c) 2026 LMMS contributors
+ *
+ * This file is part of LMMS - https://lmms.io
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public
+ * License as published by the Free Software Foundation; either
+ * version 2 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this program (see COPYING); if not, write to the
+ * Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+ * Boston, MA 02110-1301 USA.
+ *
+ */
+
+#include <QtTest>
+
+#include <QDataStream>
+#include <QDir>
+#include <QDomDocument>
+#include <QDomElement>
+#include <QFile>
+#include <QFileInfo>
+#include <QImage>
+#include <QPixmap>
+#include <QTemporaryDir>
+
+#include <type_traits>
+#include <utility>
+
+#include "Engine.h"
+#include "Instrument.h"
+#include "InstrumentTrack.h"
+#include "MidiEvent.h"
+#include "Piano.h"
+#include "Plugin.h"
+#include "PluginFactory.h"
+
+#include "Sfizz.h"
+#include "SfzCcDefaults.h"
+#include "SfzUi.h"
+#include "Song.h"
+
+using namespace lmms;
+
+// The panel binds both knobs to models of the instrument. Knobs are
+// FloatModel views, so a model of another type leaves them without a model and
+// crashes as soon as the panel is painted.
+static_assert(std::is_same_v<decltype(std::declval<SfizzInstrument&>().gainModel()),
+		FloatModel&>);
+static_assert(std::is_same_v<decltype(std::declval<SfizzInstrument&>().voicesModel()),
+		FloatModel&>);
+
+namespace
+{
+
+bool writeTextFile(const QString& path, const QByteArray& content)
+{
+	QFile file(path);
+	if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) { return false; }
+	return file.write(content) == content.size();
+}
+
+//! Write a minimal 16 bit mono WAV file which sfizz can load
+bool writeTestSample(const QString& path)
+{
+	QFile file(path);
+	if (!file.open(QIODevice::WriteOnly)) { return false; }
+
+	constexpr int frameCount = 4410; // 0.1 s at 44.1 kHz
+	constexpr int sampleRate = 44100;
+	constexpr int dataSize = frameCount * 2;
+
+	auto write32 = [&file](quint32 value) {
+		char bytes[4] = {
+			static_cast<char>(value & 0xff),
+			static_cast<char>((value >> 8) & 0xff),
+			static_cast<char>((value >> 16) & 0xff),
+			static_cast<char>((value >> 24) & 0xff)
+		};
+		file.write(bytes, 4);
+	};
+	auto write16 = [&file](quint16 value) {
+		char bytes[2] = {
+			static_cast<char>(value & 0xff),
+			static_cast<char>((value >> 8) & 0xff)
+		};
+		file.write(bytes, 2);
+	};
+
+	file.write("RIFF", 4);
+	write32(36 + dataSize);
+	file.write("WAVEfmt ", 8);
+	write32(16);
+	write16(1); // PCM
+	write16(1); // mono
+	write32(sampleRate);
+	write32(sampleRate * 2);
+	write16(2);
+	write16(16);
+	file.write("data", 4);
+	write32(dataSize);
+	for (int i = 0; i < frameCount; ++i)
+	{
+		write16(static_cast<quint16>(6000 * ((i / 20) % 2 ? 1 : -1)));
+	}
+
+	return file.error() == QFile::NoError;
+}
+
+} // namespace
+
+class SfizzPlayerTest : public QObject
+{
+	Q_OBJECT
+
+private slots:
+	void initTestCase()
+	{
+		Engine::init(true);
+	}
+
+	void cleanupTestCase()
+	{
+		Engine::destroy();
+	}
+
+	//! Dragging an .sfz file relies on the plugin claiming the extension
+	void pluginClaimsSfzExtension()
+	{
+		const auto infoAndKey = getPluginFactory()->pluginSupportingExtension("sfz");
+		QVERIFY(!infoAndKey.isNull());
+		QCOMPARE(infoAndKey.info.name(), QString("sfizzplayer"));
+		QCOMPARE(infoAndKey.info.descriptor->type, Plugin::Type::Instrument);
+	}
+
+	//! MIDI input is latched for the audio thread instead of being dropped
+	void handlesMidiPerformanceEvents()
+	{
+		InstrumentTrack track(Engine::getSong());
+		Instrument* const sfizz = track.loadInstrument("sfizzplayer");
+		QVERIFY(sfizz != nullptr);
+
+		QVERIFY(sfizz->handleMidiEvent(
+				MidiEvent(MidiControlChange, 0, 11, 42)));
+		QVERIFY(sfizz->handleMidiEvent(
+				MidiEvent(MidiPitchBend, 0, 9000, 0)));
+		QVERIFY(sfizz->handleMidiEvent(
+				MidiEvent(MidiChannelPressure, 0, 64, 0)));
+		QVERIFY(sfizz->handleMidiEvent(
+				MidiEvent(MidiProgramChange, 0, 3, 0)));
+		QVERIFY(sfizz->handleMidiEvent(
+				MidiEvent(MidiControlChange, 0,
+						MidiControllerAllSoundOff, 0)));
+		QVERIFY(sfizz->handleMidiEvent(
+				MidiEvent(MidiControlChange, 0,
+						MidiControllerAllNotesOff, 0)));
+
+		// Notes stay with InstrumentTrack; unknown events are not consumed
+		QVERIFY(!sfizz->handleMidiEvent(
+				MidiEvent(MidiNoteOn, 0, 60, 100)));
+		QVERIFY(!sfizz->handleMidiEvent(
+				MidiEvent(MidiActiveSensing)));
+	}
+
+	//! Panel and MIDI CC state is saved with the project
+	void savesControlState()
+	{
+		InstrumentTrack track(Engine::getSong());
+		Instrument* const instrument = track.loadInstrument("sfizzplayer");
+		QVERIFY(instrument != nullptr);
+
+		QVERIFY(instrument->handleMidiEvent(
+				MidiEvent(MidiControlChange, 0, 70, 99)));
+		QVERIFY(instrument->handleMidiEvent(
+				MidiEvent(MidiControlChange, 0, 11, 42)));
+
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		track.saveTrackSpecificSettings(doc, trackElement, false);
+
+		const QDomElement settings = trackElement
+			.firstChildElement("instrument")
+			.firstChildElement("sfizzplayer");
+		QVERIFY(!settings.isNull());
+
+		QHash<int, int> saved;
+		for (QDomElement entry = settings.firstChildElement("ccValues")
+				.firstChildElement("cc");
+			!entry.isNull(); entry = entry.nextSiblingElement("cc"))
+		{
+			saved.insert(entry.attribute("number").toInt(),
+					entry.attribute("value").toInt());
+		}
+		QCOMPARE(saved.value(70, -1), 99);
+		QCOMPARE(saved.value(11, -1), 42);
+	}
+
+	//! `key_label` names reach the piano views through the track's model
+	void reportsKeyLabels()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		const QString samplePath = dir.filePath("tone.wav");
+		QVERIFY(writeTestSample(samplePath));
+
+		const QString sfzPath = dir.filePath("kit.sfz");
+		QVERIFY(writeTextFile(sfzPath,
+				"<control>\n"
+				"label_key36=Kick\n"
+				"<master>\n"
+				"sw_last=38\n"
+				"sw_label=Snare\n"
+				"<region> sample=tone.wav key=36\n"
+				"<region> sample=tone.wav key=38\n"));
+
+		InstrumentTrack track(Engine::getSong());
+
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		QDomElement instrumentElement = doc.createElement("instrument");
+		instrumentElement.setAttribute("name", "sfizzplayer");
+		QDomElement settings = doc.createElement("sfizzplayer");
+		settings.setAttribute("sfz", sfzPath);
+		instrumentElement.appendChild(settings);
+		trackElement.appendChild(instrumentElement);
+		track.loadTrackSpecificSettings(trackElement);
+
+		QTRY_COMPARE(track.pianoModel()->keyLabels().value(36), QString("Kick"));
+		QTRY_COMPARE(track.pianoModel()->keyLabels().value(38), QString("Snare"));
+	}
+
+	//! Engine tuning round-trips through the project
+	void keepsPerformanceSettings()
+	{
+		InstrumentTrack track(Engine::getSong());
+
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		QDomElement instrumentElement = doc.createElement("instrument");
+		instrumentElement.setAttribute("name", "sfizzplayer");
+		QDomElement settings = doc.createElement("sfizzplayer");
+		settings.setAttribute("preloadkb", "128");
+		settings.setAttribute("quality", "7");
+		settings.setAttribute("oscquality", "4");
+		instrumentElement.appendChild(settings);
+		trackElement.appendChild(instrumentElement);
+		track.loadTrackSpecificSettings(trackElement);
+
+		QDomDocument savedDoc;
+		QDomElement savedTrack = savedDoc.createElement("track");
+		track.saveTrackSpecificSettings(savedDoc, savedTrack, false);
+
+		const QDomElement saved = savedTrack.firstChildElement("instrument")
+			.firstChildElement("sfizzplayer");
+		QCOMPARE(saved.attribute("preloadkb").toInt(), 128);
+		QCOMPARE(saved.attribute("quality").toInt(), 7);
+		QCOMPARE(saved.attribute("oscquality").toInt(), 4);
+	}
+
+	//! Loading a project must instantiate the plugin and apply its settings
+	void loadsSettingsAndKeepsThemOnSave()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+
+		const QString samplePath = dir.filePath("tone.wav");
+		QVERIFY(writeTestSample(samplePath));
+
+		const QString sfzPath = dir.filePath("test.sfz");
+		QFile sfz(sfzPath);
+		QVERIFY(sfz.open(QIODevice::WriteOnly | QIODevice::Text));
+		sfz.write("<region>\nsample=tone.wav\nlokey=0\nhikey=127\n");
+		sfz.close();
+
+		InstrumentTrack track(Engine::getSong());
+
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		trackElement.setAttribute("type", "instrument");
+
+		QDomElement instrumentElement = doc.createElement("instrument");
+		instrumentElement.setAttribute("name", "sfizzplayer");
+
+		QDomElement settings = doc.createElement("sfizzplayer");
+		settings.setAttribute("sfz", sfzPath);
+		settings.setAttribute("gain", "-6");
+		settings.setAttribute("voices", "32");
+		instrumentElement.appendChild(settings);
+
+		trackElement.appendChild(instrumentElement);
+		track.loadTrackSpecificSettings(trackElement);
+
+		Instrument* const instrument = track.instrument();
+		QVERIFY(instrument != nullptr);
+		QCOMPARE(instrument->nodeName(), QString("sfizzplayer"));
+		QVERIFY(instrument->descriptor()->supportsFileType("sfz"));
+
+		// The saved track has to round-trip the file and the two models
+		QDomDocument savedDoc;
+		QDomElement savedTrack = savedDoc.createElement("track");
+		track.saveTrackSpecificSettings(savedDoc, savedTrack, false);
+
+		const QDomElement savedInstrument = savedTrack.firstChildElement("instrument");
+		QCOMPARE(savedInstrument.attribute("name"), QString("sfizzplayer"));
+
+		const QDomElement savedSettings = savedInstrument.firstChildElement("sfizzplayer");
+		QVERIFY(!savedSettings.isNull());
+		QCOMPARE(savedSettings.attribute("sfz"), QFileInfo(sfzPath).absoluteFilePath());
+		QCOMPARE(savedSettings.attribute("gain").toFloat(), -6.f);
+		QCOMPARE(savedSettings.attribute("voices").toFloat(), 32.f);
+	}
+
+	//! The ARIA view positions its controls from `set_ccNN` defaults, which may
+	//! be built from `#define` macros and `#include`d files.
+	void readsControlDefaultsThroughDefineAndInclude()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		QVERIFY(QDir(dir.path()).mkpath("sub"));
+
+		QVERIFY(writeTextFile(dir.filePath("sub/extra.sfz"),
+				"#define $DYN 21\nset_cc$DYN=0\n"));
+		QVERIFY(writeTextFile(dir.filePath("main.sfz"),
+				"// a comment with set_cc99=1\n"
+				"#define $VOL 70\n"
+				"#define $TUNE 20\n"
+				"<control>\n"
+				"label_cc$VOL=Vol\n"
+				"set_cc$VOL=127\n"
+				"set_cc$TUNE=63\n"
+				"#include \"sub/extra.sfz\"\n"));
+
+		const auto values = SfzCcDefaults::read(dir.filePath("main.sfz"));
+		QCOMPARE(values.value(70, -1), 127);
+		QCOMPARE(values.value(20, -1), 63);
+		QCOMPARE(values.value(21, -1), 0);
+		QCOMPARE(values.contains(99), false);
+	}
+
+	//! The view XML next to the SFZ file is picked up and parsed
+	void findsAndParsesSforzandoView()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+
+		QVERIFY(writeTextFile(dir.filePath("inst.sfz"),
+				"<region> sample=tone.wav lokey=0 hikey=127\n"));
+
+		QImage frames(30, 120, QImage::Format_ARGB32);
+		frames.fill(Qt::transparent);
+		QVERIFY(frames.save(dir.filePath("knob.png")));
+
+		QVERIFY(writeTextFile(dir.filePath("inst.xml"),
+				"<GUI w=\"200\" h=\"120\">\n"
+				"  <StaticText x=\"10\" y=\"8\" w=\"180\" h=\"18\" text=\"Kick\" color_text=\"#FFFFFFFF\"/>\n"
+				"  <Knob param=\"70\" x=\"20\" y=\"40\" image=\"knob.png\" frames=\"4\"/>\n"
+				"  <OnOffButton param=\"71\" x=\"80\" y=\"40\" w=\"30\" h=\"30\" image=\"knob.png\"/>\n"
+				"  <OptionMenu param=\"72\" x=\"120\" y=\"40\" w=\"60\" h=\"20\">\n"
+				"    <OptionItem name=\"Soft\" value=\"0.2\"/>\n"
+				"    <OptionItem name=\"Hard\" value=\"0.8\"/>\n"
+				"  </OptionMenu>\n"
+				"</GUI>\n"));
+
+		const QString uiFile = SfzUi::findFor(dir.filePath("inst.sfz"));
+		QCOMPARE(uiFile, dir.filePath("inst.xml"));
+
+		SfzUi ui;
+		QVERIFY(ui.load(uiFile));
+		QCOMPARE(ui.size(), QSize(200, 120));
+		QCOMPARE(ui.elements().size(), 4);
+
+		QCOMPARE(ui.elements().at(1).type, SfzUi::Element::Type::Knob);
+		QCOMPARE(ui.elements().at(1).param, 70);
+		QCOMPARE(ui.elements().at(1).frames, 4);
+
+		QCOMPARE(ui.elements().at(3).type, SfzUi::Element::Type::OptionMenu);
+		QCOMPARE(ui.elements().at(3).options.size(), 2);
+		QCOMPARE(ui.elements().at(3).options.at(1).second, 102);
+	}
+
+	//! Sforzando banks map programs to their view and SFZ file
+	void findsViewThroughBankFile()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		QDir root(dir.path());
+		QVERIFY(root.mkpath("Programs"));
+		QVERIFY(root.mkpath("GUI"));
+
+		QVERIFY(writeTextFile(dir.filePath("Programs/kit.sfz"),
+				"<region> sample=tone.wav\n"));
+		QVERIFY(writeTextFile(dir.filePath("Programs/kitb.sfz"),
+				"<region> sample=tone.wav\n"));
+		QVERIFY(writeTextFile(dir.filePath("GUI/kit.xml"),
+				"<GUI w=\"100\" h=\"80\"><StaticText text=\"x\"/></GUI>\n"));
+		QVERIFY(writeTextFile(dir.filePath("kits.bank.xml"),
+				"<AriaBank>\n"
+				"  <AriaProgram name=\"Kit\" gui=\"GUI/kit.xml\">\n"
+				"    <AriaElement path=\"Programs/kit.sfz\"/>\n"
+				"  </AriaProgram>\n"
+				"  <AriaProgram name=\"Kit B\" gui=\"GUI/kit.xml\">\n"
+				"    <AriaElement path=\"Programs/kitb.sfz\"/>\n"
+				"  </AriaProgram>\n"
+				"</AriaBank>\n"));
+
+		QCOMPARE(SfzUi::findFor(dir.filePath("Programs/kit.sfz")),
+				dir.filePath("GUI/kit.xml"));
+
+		// The bank programs are what a program selector offers
+		const QVector<SfzUi::BankProgram> programs =
+			SfzUi::bankPrograms(dir.filePath("Programs/kit.sfz"));
+		QCOMPARE(programs.size(), 2);
+		QCOMPARE(programs.at(0).name, QString("Kit"));
+		QCOMPARE(programs.at(0).sfzFile, dir.filePath("Programs/kit.sfz"));
+		QCOMPARE(programs.at(0).guiFile, dir.filePath("GUI/kit.xml"));
+		QCOMPARE(programs.at(1).name, QString("Kit B"));
+		QCOMPARE(programs.at(1).sfzFile, dir.filePath("Programs/kitb.sfz"));
+	}
+
+	//! Opt-in check against a real instrument, e.g.
+	//! LMMS_SFZ_UI_SAMPLE=~/Documents/lmms/samples/sfz/SMDrums_Sforzando_1.2/SM_Drums_kit.sfz
+	void parsesRealSforzandoInstrument()
+	{
+		const QString sfzFile = qEnvironmentVariable("LMMS_SFZ_UI_SAMPLE");
+		if (sfzFile.isEmpty()) { QSKIP("LMMS_SFZ_UI_SAMPLE is not set"); }
+
+		const QString uiFile = SfzUi::findFor(sfzFile);
+		QVERIFY2(!uiFile.isEmpty(), qPrintable(QStringLiteral("no view for ") + sfzFile));
+
+		SfzUi ui;
+		QVERIFY(ui.load(uiFile, 1.0));
+		QVERIFY(ui.isValid());
+		QVERIFY(ui.size().width() > 200);
+	}
+
+	//! A missing file must not take the instrument down: the path is kept so
+	//! that the user can relink it
+	void missingFileIsKeptForRelinking()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+
+		InstrumentTrack track(Engine::getSong());
+
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		QDomElement instrumentElement = doc.createElement("instrument");
+		instrumentElement.setAttribute("name", "sfizzplayer");
+		QDomElement settings = doc.createElement("sfizzplayer");
+		const QString missing = dir.filePath("does-not-exist.sfz");
+		settings.setAttribute("sfz", missing);
+		instrumentElement.appendChild(settings);
+		trackElement.appendChild(instrumentElement);
+		track.loadTrackSpecificSettings(trackElement);
+
+		Instrument* const instrument = track.instrument();
+		QVERIFY(instrument != nullptr);
+		QCOMPARE(instrument->nodeName(), QString("sfizzplayer"));
+
+		QDomDocument savedDoc;
+		QDomElement savedTrack = savedDoc.createElement("track");
+		track.saveTrackSpecificSettings(savedDoc, savedTrack, false);
+		const QDomElement savedSettings =
+			savedTrack.firstChildElement("instrument").firstChildElement("sfizzplayer");
+		QCOMPARE(savedSettings.attribute("sfz"), QFileInfo(missing).absoluteFilePath());
+	}
+};
+
+QTEST_MAIN(SfizzPlayerTest)
+#include "SfizzPlayerTest.moc"

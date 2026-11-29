@@ -53,7 +53,7 @@ while [ ! -f "$STOP" ]; do
 	lane_log "x11 gui rc=$rc"
 	[ -f "$STOP" ] && break
 
-	for pair in "surge-xt-vst3 vst3" "surge-xt lv2" "zyn-add-sub-fx vst2"; do
+	for pair in "surge-xt-vst3 vst3" "surge-xt lv2" "zyn-add-sub-fx vst2" "surge-xt-effects-vst3 vst3"; do
 		set -- $pair
 		out="$LOG/x11-editor-$1-$rid.log"
 		timeout 300 "$PY" tests/stress/gui/plugin_editors.py --build build-release \
@@ -67,7 +67,7 @@ while [ ! -f "$STOP" ]; do
 
 	out="$LOG/x11-import-$rid.log"
 	timeout 1200 "$PY" tests/stress/imports/import_runner.py --build build-release \
-		--cases 12 --timeout 60 --display "$XDISPLAY" --run-id "x11-imp-$rid" > "$out" 2>&1
+		--cases 12 --timeout 20 --display "$XDISPLAY" --run-id "x11-imp-$rid" > "$out" 2>&1
 	rc=$?
 	[ $rc -ne 0 ] && { note_fail "x11 import $rid rc=$rc ($out)"; tail -8 "$out" >> "$FAIL"; }
 	lane_log "x11 import rc=$rc"

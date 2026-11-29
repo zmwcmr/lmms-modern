@@ -138,17 +138,20 @@ static void run(LV2_Handle instance, uint32_t frames)
 	{
 		const LV2_Atom_Event* event = (const LV2_Atom_Event*)cursor;
 		const size_t total = sizeof(LV2_Atom_Event) + event->body.size;
-		if (cursor + total > end)
+		/* Atom events are 64-bit aligned; padding belongs to the event. */
+		const size_t aligned = (total + 7u) & ~(size_t)7u;
+		if (cursor + aligned > end)
 		{
 			break;
 		}
 		if (event->body.type == plugin->midiType)
 		{
 			memcpy(out, event, total);
-			out += total;
-			plugin->midiOut->atom.size += (uint32_t)total;
+			memset(out + total, 0, aligned - total);
+			out += aligned;
+			plugin->midiOut->atom.size += (uint32_t)aligned;
 		}
-		cursor += total;
+		cursor += aligned;
 	}
 }
 

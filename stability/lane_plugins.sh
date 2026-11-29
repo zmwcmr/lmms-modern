@@ -30,6 +30,41 @@ while [ ! -f "$STOP" ]; do
     [ -f "$STOP" ] && break
   done
 
+  # Rotating LADSPA/LV2/VST3 effect probe (273 effects installed).
+  out="$LOG/probe-effects-$s.log"
+  offset=$(( (s / 100) % 273 ))
+  timeout 1200 "$PY" tests/stress/plugins/probe_effects.py --build build-release \
+      --include-optional --max-effects 8 --effect-offset "$offset" \
+      --timeout 90 --run-id "effects-$s" > "$out" 2>&1
+  rc=$?
+  [ $rc -ne 0 ] && { note_fail "probe_effects $s rc=$rc ($out)"; grep -E "fail|crash|timeout|sanitizer" "$out" | head -10 >> "$FAIL"; }
+  lane_log "probe_effects $s rc=$rc"
+
+  # Multiple instances of one instrument host.
+  for pair in "surge-xt-vst3 1,4" "surge-xt 1,4"; do
+    set -- $pair
+    out="$LOG/multi-$1-$s.log"
+    timeout 900 "$PY" tests/stress/plugins/multi_instance.py --build build-release \
+        --plugin "$1" --counts "$2" --timeout 120 --run-id "multi-$1-$s" > "$out" 2>&1
+    rc=$?
+    [ $rc -ne 0 ] && { note_fail "multi_instance $1 $s rc=$rc ($out)"; tail -8 "$out" >> "$FAIL"; }
+    lane_log "multi_instance $1 $s rc=$rc"
+    [ -f "$STOP" ] && break
+  done
+
+  # Plugin state save/restore fuzz (instrument + effect).
+  for spec in "surge-xt-vst3 instrument" "surge-xt instrument" "surge-xt-effects-vst3 effect"; do
+    set -- $spec
+    out="$LOG/statefuzz-$1-$s.log"
+    timeout 900 "$PY" tests/stress/plugins/state_fuzz.py --build build-release \
+        --plugin "$1" --kind "$2" --cases 4 --timeout 90 \
+        --run-id "state-$1-$s" > "$out" 2>&1
+    rc=$?
+    [ $rc -ne 0 ] && { note_fail "state_fuzz $1 $s rc=$rc ($out)"; tail -8 "$out" >> "$FAIL"; }
+    lane_log "state_fuzz $1 $s rc=$rc"
+    [ -f "$STOP" ] && break
+  done
+
   for pair in "zyn-add-sub-fx vst2" "surge-xt lv2" "surge-xt-vst3 vst3"; do
     set -- $pair
     out="$LOG/hostkill-$1-$s.log"
