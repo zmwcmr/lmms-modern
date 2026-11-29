@@ -43,6 +43,7 @@
 #include <QKeyEvent>
 #include <QPainter>
 #include <QPainterPath>  // IWYU pragma: keep
+#include <QToolTip>
 #include <QVBoxLayout>
 
 #include "AutomatableModelView.h"
@@ -81,6 +82,8 @@ PianoView::PianoView(QWidget *parent)
 	, ModelView(nullptr, this)
 	, m_startKey{Octave::Octave_3 + Key::C}
 {
+	// Needed for the key name tooltips on hover
+	setMouseTracking( true );
 	setFocusPolicy(Qt::StrongFocus);
 
 	// Black keys are drawn halfway between successive white keys, so they do not
@@ -455,6 +458,12 @@ void PianoView::mouseMoveEvent( QMouseEvent * _me )
 	const auto pos = position(_me);
 
 	int key_num = getKeyFromMouse(pos);
+	if( !( _me->buttons() & Qt::LeftButton ) )
+	{
+		const QString label = m_piano->keyLabels().value( key_num );
+		if( label.isEmpty() ) { QToolTip::hideText(); }
+		else { QToolTip::showText( _me->globalPos(), label, this ); }
+	}
 	int y_diff = pos.y() - PIANO_BASE;
 	int velocity = (int)( (float) y_diff /
 		( Piano::isWhiteKey( key_num ) ?

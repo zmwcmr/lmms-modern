@@ -42,10 +42,12 @@
 #include "MidiEvent.h"
 #include "LmmsCommonMacros.h"
 #include "NotePlayHandle.h"
+#include "Piano.h"
 #include "PathUtil.h"
 #include "Song.h"
 
 #include "SfizzView.h"
+#include "SfzCcDefaults.h"
 #include "SfzUi.h"
 #include "embed.h"
 #include "plugin_export.h"
@@ -90,6 +92,7 @@ struct SfizzInstrument::LoadResult
 	bool markModified = false;
 	QString unknownOpcodes;
 	QHash<int, QString> ccLabels;
+	QHash<int, QString> keyLabels;
 };
 
 
@@ -433,6 +436,11 @@ void SfizzInstrument::loadFile( const QString & _file )
 				}
 				result->regions = sfizz_get_num_regions( synth );
 
+				// `label_key` opcodes and keyswitch labels name the keys. The
+				// sfizz getters return pointers into a temporary copy, so the
+				// file is scanned instead (SfzCcDefaults follows includes).
+				result->keyLabels = SfzCcDefaults::readKeyLabels( path );
+
 				// `label_ccNN` entries of the SFZ become the panel tooltips
 				const unsigned int labelCount =
 						sfizz_get_num_cc_labels( synth );
@@ -509,6 +517,12 @@ void SfizzInstrument::applyLoadResult(
 	}
 
 	m_unknownOpcodes = result->unknownOpcodes;
+	m_keyLabels = result->keyLabels;
+	if( auto * track = instrumentTrack() )
+	{
+		// The piano roll and the instrument keyboard read the track's model
+		track->pianoModel()->setKeyLabels( m_keyLabels );
+	}
 	// A fresh synth is not in freewheeling mode and has default quality;
 	// let play() re-apply both.
 	m_freewheeling = false;

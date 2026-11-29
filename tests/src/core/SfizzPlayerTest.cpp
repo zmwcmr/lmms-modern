@@ -41,6 +41,7 @@
 #include "Instrument.h"
 #include "InstrumentTrack.h"
 #include "MidiEvent.h"
+#include "Piano.h"
 #include "Plugin.h"
 #include "PluginFactory.h"
 
@@ -202,6 +203,40 @@ private slots:
 		}
 		QCOMPARE(saved.value(70, -1), 99);
 		QCOMPARE(saved.value(11, -1), 42);
+	}
+
+	//! `key_label` names reach the piano views through the track's model
+	void reportsKeyLabels()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		const QString samplePath = dir.filePath("tone.wav");
+		QVERIFY(writeTestSample(samplePath));
+
+		const QString sfzPath = dir.filePath("kit.sfz");
+		QVERIFY(writeTextFile(sfzPath,
+				"<control>\n"
+				"label_key36=Kick\n"
+				"<master>\n"
+				"sw_last=38\n"
+				"sw_label=Snare\n"
+				"<region> sample=tone.wav key=36\n"
+				"<region> sample=tone.wav key=38\n"));
+
+		InstrumentTrack track(Engine::getSong());
+
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		QDomElement instrumentElement = doc.createElement("instrument");
+		instrumentElement.setAttribute("name", "sfizzplayer");
+		QDomElement settings = doc.createElement("sfizzplayer");
+		settings.setAttribute("sfz", sfzPath);
+		instrumentElement.appendChild(settings);
+		trackElement.appendChild(instrumentElement);
+		track.loadTrackSpecificSettings(trackElement);
+
+		QTRY_COMPARE(track.pianoModel()->keyLabels().value(36), QString("Kick"));
+		QTRY_COMPARE(track.pianoModel()->keyLabels().value(38), QString("Snare"));
 	}
 
 	//! Engine tuning round-trips through the project

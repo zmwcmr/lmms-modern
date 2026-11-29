@@ -32,6 +32,8 @@
 #include "lmms_export.h"
 #include "LmmsTypes.h"
 #include "MidiPatch.h"
+#include <QHash>
+
 #include "Plugin.h"
 #include "TimePos.h"
 
@@ -74,6 +76,10 @@ public:
 	// --------------------------------------------------------------------
 
 	virtual bool hasNoteInput() const { return true; }
+
+	//! Human readable names of notes (for example SFZ `key_label` opcodes),
+	//! shown by the piano views. Keys missing here keep their normal name.
+	virtual QHash<int, QString> keyLabels() const { return {}; }
 
 	// if the plugin doesn't play each note, it can create an instrument-
 	// play-handle and re-implement this method, so that it mixes its

@@ -63,6 +63,8 @@ public:
 
 	QString nodeName() const override;
 
+	QHash<int, QString> keyLabels() const override { return m_keyLabels; }
+
 	gui::PluginView* instantiateView(QWidget* parent) override;
 
 	FloatModel& gainModel() { return m_gainModel; }
@@ -162,6 +164,8 @@ private:
 	std::atomic<bool> m_qualityDirty;
 	//! Opcodes sfizz did not understand, shown in the engine info dialog
 	QString m_unknownOpcodes;
+	//! `key_label` names of the loaded file
+	QHash<int, QString> m_keyLabels;
 
 	//! Latest MIDI performance state, handed to sfizz from the audio thread
 	std::atomic<int> m_pitchBend;

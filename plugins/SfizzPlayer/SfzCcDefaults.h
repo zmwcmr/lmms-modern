@@ -43,6 +43,11 @@ class SfzCcDefaults
 public:
 	//! Returns a map of MIDI CC number to its default value (0-127)
 	static QHash<int, int> read(const QString& sfzFile);
+
+	//! Returns the key names of an SFZ file: `label_keyNN` and the keyswitch
+	//! labels (`sw_label` with `sw_last`/`sw_lokey`..`sw_hikey`). sfizz only
+	//! exposes the former through its C API, so the latter is read here.
+	static QHash<int, QString> readKeyLabels(const QString& sfzFile);
 };
 
 } // namespace lmms

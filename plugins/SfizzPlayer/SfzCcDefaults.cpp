@@ -22,6 +22,8 @@
 
 #include "SfzCcDefaults.h"
 
+#include <algorithm>
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -120,8 +122,31 @@ struct Reader
 {
 	QHash<QString, QString> macros;
 	QHash<int, int> values;
+	QHash<int, QString> keyLabels;
+	//! Keyswitch state of the block being read
+	QString swLabel;
+	int swLast = -1;
+	int swLo = -1;
+	int swHi = -1;
 	QStringList filesInProgress;
 };
+
+//! Records the pending keyswitch label for the pending key or key range
+void commitKeyswitchLabel( Reader & reader )
+{
+	if( reader.swLabel.isEmpty() ) { return; }
+	if( reader.swLast >= 0 && reader.swLast < 128 )
+	{
+		reader.keyLabels.insert( reader.swLast, reader.swLabel );
+	}
+	if( reader.swLo >= 0 && reader.swHi >= reader.swLo )
+	{
+		for( int key = reader.swLo; key <= std::min( reader.swHi, 127 ); ++key )
+		{
+			reader.keyLabels.insert( key, reader.swLabel );
+		}
+	}
+}
 
 void readFile( const QString & path, Reader & reader, int depth );
 
@@ -133,6 +158,16 @@ void readText( const QString & text, const QString & baseDir, Reader & reader, i
 			QStringLiteral( "^\\s*#include\\s+\"([^\"]+)\"" ) );
 	static const QRegularExpression setCcPattern(
 			QStringLiteral( "^\\s*set_cc(\\d+)\\s*=\\s*(-?[0-9]+(?:\\.[0-9]+)?)" ) );
+	static const QRegularExpression keyLabelPattern(
+			QStringLiteral( "^\\s*label_key(\\d+)\\s*=\\s*(.+)$" ) );
+	static const QRegularExpression swLabelPattern(
+			QStringLiteral( "^\\s*sw_label\\s*=\\s*(.+)$" ) );
+	static const QRegularExpression swLastPattern(
+			QStringLiteral( "^\\s*sw_last\\s*=\\s*(-?\\d+)" ) );
+	static const QRegularExpression swLoPattern(
+			QStringLiteral( "^\\s*sw_lokey\\s*=\\s*(-?\\d+)" ) );
+	static const QRegularExpression swHiPattern(
+			QStringLiteral( "^\\s*sw_hikey\\s*=\\s*(-?\\d+)" ) );
 
 	const auto lines = stripComments( text ).split( QLatin1Char( '\n' ) );
 	for( const QString & rawLine : lines )
@@ -157,6 +192,53 @@ void readText( const QString & text, const QString & baseDir, Reader & reader, i
 		}
 
 		const QString expanded = expandMacros( line, reader.macros );
+
+		if( expanded.startsWith( QLatin1Char( '<' ) ) )
+		{
+			commitKeyswitchLabel( reader );
+			reader.swLabel.clear();
+			reader.swLast = -1;
+			reader.swLo = -1;
+			reader.swHi = -1;
+			continue;
+		}
+
+		if( auto match = keyLabelPattern.match( expanded ); match.hasMatch() )
+		{
+			const int key = match.captured( 1 ).toInt();
+			const QString label = match.captured( 2 ).trimmed();
+			if( key >= 0 && key < 128 && !label.isEmpty() )
+			{
+				reader.keyLabels.insert( key, label );
+			}
+			continue;
+		}
+
+		if( auto match = swLabelPattern.match( expanded ); match.hasMatch() )
+		{
+			reader.swLabel = match.captured( 1 ).trimmed();
+			commitKeyswitchLabel( reader );
+			continue;
+		}
+		if( auto match = swLastPattern.match( expanded ); match.hasMatch() )
+		{
+			reader.swLast = match.captured( 1 ).toInt();
+			commitKeyswitchLabel( reader );
+			continue;
+		}
+		if( auto match = swLoPattern.match( expanded ); match.hasMatch() )
+		{
+			reader.swLo = match.captured( 1 ).toInt();
+			commitKeyswitchLabel( reader );
+			continue;
+		}
+		if( auto match = swHiPattern.match( expanded ); match.hasMatch() )
+		{
+			reader.swHi = match.captured( 1 ).toInt();
+			commitKeyswitchLabel( reader );
+			continue;
+		}
+
 		if( auto match = setCcPattern.match( expanded ); match.hasMatch() )
 		{
 			const int cc = match.captured( 1 ).toInt();
@@ -197,6 +279,16 @@ QHash<int, int> SfzCcDefaults::read( const QString & sfzFile )
 	Reader reader;
 	readFile( sfzFile, reader, 0 );
 	return reader.values;
+}
+
+
+
+
+QHash<int, QString> SfzCcDefaults::readKeyLabels( const QString & sfzFile )
+{
+	Reader reader;
+	readFile( sfzFile, reader, 0 );
+	return reader.keyLabels;
 }
 
 } // namespace lmms
