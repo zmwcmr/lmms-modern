@@ -67,6 +67,9 @@ struct port_desc_t
 	//! Note however that the model can still decide to use a linear scale
 	bool suggests_logscale;
 	LADSPA_Data* buffer;
+	//! True when this port owns (and must free) buffer. Output ports that
+	//! alias an input port for in-place processing do not own it.
+	bool owns_buffer = true;
 	LadspaControl* control;
 };
 

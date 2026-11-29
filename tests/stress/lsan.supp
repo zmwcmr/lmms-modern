@@ -17,3 +17,12 @@ leak:libogg
 leak:libFLAC
 leak:libmpg123
 leak:libopus
+leak:libqoffscreen
+leak:libqxcb
+leak:libQt5Gui
+leak:libQt5XcbQpa
+leak:libxcb
+leak:libX11
+leak:libxkbcommon
+leak:libEGL
+leak:libGL

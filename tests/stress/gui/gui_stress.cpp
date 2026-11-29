@@ -41,6 +41,7 @@
 #include "ProjectJournal.h"
 #include "Song.h"
 #include "SongEditor.h"
+#include "TrackView.h"
 #include "TimePos.h"
 #include "Track.h"
 
@@ -65,7 +66,11 @@ void installModalWatchdog()
 {
 	auto* timer = new QTimer(qApp);
 	QObject::connect(timer, &QTimer::timeout, []() {
-		if (QWidget* modal = QApplication::activeModalWidget())
+		// Dismiss unexpected modal dialogs, but never LMMS's project-load
+		// QProgressDialog: closing that cancels the load and makes
+		// load_play_save fail at random.
+		auto* modal = QApplication::activeModalWidget();
+		if (modal != nullptr)
 		{
 			// A progress dialog is informational; closing it would cancel
 			// the operation it reports on (e.g. project loading).
@@ -95,13 +100,34 @@ void createAndDeleteTracks()
 	};
 	for (Track::Type type : types)
 	{
-		TrackContainer* container = type == Track::Type::Pattern
+		const bool isPattern = type == Track::Type::Pattern;
+		TrackContainer* container = isPattern
 			? static_cast<TrackContainer*>(Engine::patternStore())
 			: static_cast<TrackContainer*>(song);
+		gui::TrackContainerView* view = isPattern
+			? static_cast<gui::TrackContainerView*>(getGUI()->patternEditor()->m_editor)
+			: static_cast<gui::TrackContainerView*>(getGUI()->songEditor()->m_editor);
+
 		Track* track = Track::create(type, container);
 		check(track != nullptr, "track creation");
+		if (track == nullptr) { continue; }
 		QTest::qWait(20);
-		delete track;
+
+		// Delete the way the editor does it: drop the view first, then the model.
+		gui::TrackView* trackView = nullptr;
+		for (gui::TrackView* candidate : view->trackViews())
+		{
+			if (candidate->getTrack() == track) { trackView = candidate; break; }
+		}
+		if (trackView != nullptr)
+		{
+			view->deleteTrackView(trackView);
+		}
+		else
+		{
+			container->removeTrack(track);
+			delete track;
+		}
 		QTest::qWait(20);
 	}
 }
@@ -219,6 +245,8 @@ void randomSafeActions()
 	const QStringList blocked = {
 		"quit", "exit", "open", "save", "export", "delete", "remove",
 		"clear", "reset", "uninstall", "settings", "preferences",
+		"import", "load", "browse", "recent", "template", "help", "about",
+		"tutorial", "manual", "online", "upgrade", "donate",
 	};
 	QList<QPointer<QAction>> actions;
 	for (QAction* action : gui->mainWindow()->findChildren<QAction*>())

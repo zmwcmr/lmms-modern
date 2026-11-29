@@ -27,10 +27,13 @@ EXTREME = ["-1", "0", "1", "2147483647", "99999999999999999999", "nan", "inf"]
 def mutate(data: bytes, rng: random.Random) -> bytes:
     tree = ET.ElementTree(ET.fromstring(data))
     root = tree.getroot()
+    effect_names = ("vst3effect", "lv2effect", "vsteffect", "ladspaeffect")
     elements = [
         element
         for element in root.iter()
-        if element.tag in ("vst3instrument", "vst3effect", "vestige", "lv2instrument", "lv2effect")
+        if element.tag in ("vst3instrument", "vst3effect", "vestige",
+                          "lv2instrument", "lv2effect")
+        or (element.tag == "effect" and element.get("name") in effect_names)
     ]
     if not elements:
         raise RuntimeError("fixture has no plugin element")

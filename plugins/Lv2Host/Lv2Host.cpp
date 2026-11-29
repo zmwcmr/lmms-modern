@@ -957,7 +957,10 @@ void Lv2HostProcess::buildMidiInput()
 	for (const auto& event : m_audioMidi)
 	{
 		const std::size_t total = sizeof(LV2_Atom_Event) + event.data.size();
-		if (out + total > end)
+		// LV2 atom events are 64-bit aligned and the sequence size includes
+		// the padding; unaligned writes are UB (UBSan flags them).
+		const std::size_t aligned = (total + 7u) & ~std::size_t(7u);
+		if (out + aligned > end)
 		{
 			break;
 		}
@@ -967,8 +970,9 @@ void Lv2HostProcess::buildMidiInput()
 		atomEvent->body.type = midiType;
 		std::memcpy(out + sizeof(LV2_Atom_Event),
 			event.data.data(), event.data.size());
-		out += total;
-		sequence->atom.size += static_cast<uint32_t>(total);
+		std::memset(out + total, 0, aligned - total);
+		out += aligned;
+		sequence->atom.size += static_cast<uint32_t>(aligned);
 	}
 	m_audioMidi.clear();
 }
@@ -999,14 +1003,17 @@ void Lv2HostProcess::sendMidiOutput()
 		{
 			const auto* atomEvent = reinterpret_cast<const LV2_Atom_Event*>(cursor);
 			const std::size_t total = sizeof(LV2_Atom_Event) + atomEvent->body.size;
-			if (cursor + total > end)
+			// Events are 64-bit aligned in the sequence; step by the padded
+			// size or the second event is parsed at the wrong offset.
+			const std::size_t aligned = (total + 7u) & ~std::size_t(7u);
+			if (cursor + aligned > end)
 			{
 				break;
 			}
 			events.push_back(lv2host::MidiEventData{
 				static_cast<uint32_t>(atomEvent->time.frames),
 				std::vector<uint8_t>(cursor + sizeof(LV2_Atom_Event), cursor + total)});
-			cursor += total;
+			cursor += aligned;
 		}
 	}
 	if (!events.empty())
@@ -1056,7 +1063,10 @@ void Lv2HostProcess::collectUiAtomEvents()
 		{
 			const auto* atomEvent = reinterpret_cast<const LV2_Atom_Event*>( cursor );
 			const std::size_t total = sizeof( LV2_Atom_Event ) + atomEvent->body.size;
-			if( cursor + total > end )
+			// Events are 64-bit aligned in the sequence; step by the padded
+			// size or the next event is parsed at the wrong offset.
+			const std::size_t aligned = ( total + 7u ) & ~std::size_t( 7u );
+			if( cursor + aligned > end )
 			{
 				break;
 			}
@@ -1081,7 +1091,7 @@ void Lv2HostProcess::collectUiAtomEvents()
 				}
 			}
 
-			cursor += total;
+			cursor += aligned;
 		}
 	}
 }

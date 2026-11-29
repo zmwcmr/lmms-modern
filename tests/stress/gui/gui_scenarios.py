@@ -197,11 +197,12 @@ def run_scenario(
         env["QT_QPA_PLATFORM"] = "offscreen"
 
     # Window counting, screenshots and the X11 modal watchdog need an X
-    # server; they are skipped on Wayland/offscreen.
-    result.windows_before = window_checks.window_count(display or ":99")
-    result.clients_before = window_checks.client_count(display or ":99")
+    # server; they are skipped on Wayland/offscreen. Counting on the default
+    # display would otherwise report unrelated windows as leaks.
     watchdog = DialogWatchdog(display or ":99")
     if display:
+        result.windows_before = window_checks.window_count(display)
+        result.clients_before = window_checks.client_count(display)
         watchdog.start()
 
     cmd = [str(binary), "--scenario", scenario, "--output", str(output)]
@@ -236,9 +237,9 @@ def run_scenario(
     result.wall_s = round(time.monotonic() - started, 3)
     result.stdout = stdout.decode("utf-8", errors="replace")[-8000:]
     result.stderr = stderr.decode("utf-8", errors="replace")[-16000:]
-    result.windows_after = window_checks.window_count(display or ":99")
-    result.clients_after = window_checks.client_count(display or ":99")
     if display:
+        result.windows_after = window_checks.window_count(display)
+        result.clients_after = window_checks.client_count(display)
         result.screenshot = window_checks.screenshot(
             output.parent / "screenshot.png", display
         )
@@ -258,6 +259,11 @@ def main(argv: list[str]) -> int:
                         help="run on an X11 display (Xvfb, or nested Xephyr)")
     parser.add_argument("--wayland", action="store_true",
                         help="run on a private headless Wayland compositor")
+    parser.add_argument(
+        "--external-display",
+        action="store_true",
+        help="use the already running X server given by --display (e.g. Xephyr)",
+    )
     parser.add_argument("--display", default=":99")
     parser.add_argument("--run-id", default=None)
     args = parser.parse_args(argv)
@@ -303,6 +309,8 @@ def main(argv: list[str]) -> int:
         except RuntimeError as exc:
             print(f"wayland lane skipped: {exc}", flush=True)
             return 0
+    elif args.external_display:
+        run_all(args.display)
     elif args.xvfb:
         with XvfbSession(args.display):
             run_all(args.display)
@@ -312,7 +320,10 @@ def main(argv: list[str]) -> int:
     summary = {
         "run_id": run_id,
         "binary": str(binary),
-        "mode": "wayland" if args.wayland else ("x11" if args.xvfb else "offscreen"),
+        "mode": (
+            "wayland" if args.wayland
+            else ("x11" if (args.xvfb or args.external_display) else "offscreen")
+        ),
         "total": len(results),
         "failures": sum(1 for result in results if result.problems),
         "results": [result.to_dict() for result in results],

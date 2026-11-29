@@ -339,7 +339,7 @@ Lv2Proc::~Lv2Proc()
 
 void Lv2Proc::reload()
 {
-	std::lock_guard<std::mutex> lock(m_stateMutex);
+	std::lock_guard<std::recursive_mutex> lock(m_stateMutex);
 	Lv2ProcSuspender suspender(this);
 }
 
@@ -442,7 +442,7 @@ bool Lv2Proc::loadPreset(std::size_t index)
 	{
 		bool restored = false;
 		{
-			std::lock_guard<std::mutex> lock(m_stateMutex);
+			std::lock_guard<std::recursive_mutex> lock(m_stateMutex);
 			restored = m_remote->loadPreset(m_presets[index].uri);
 		}
 		if (restored)
@@ -495,7 +495,7 @@ bool Lv2Proc::loadPreset(std::size_t index)
 	RestoreContext context{this, &restoredValues};
 
 	{
-		std::lock_guard<std::mutex> lock(m_stateMutex);
+		std::lock_guard<std::recursive_mutex> lock(m_stateMutex);
 		lilv_state_restore(state, m_instance,
 			[](const char* portSymbol, void* userData, const void* value,
 				uint32_t size, uint32_t)
@@ -786,7 +786,7 @@ bool Lv2Proc::writeUiEvent(uint32_t portIndex, uint32_t protocol,
 		return false;
 	}
 
-	std::lock_guard<std::mutex> lock(m_stateMutex);
+	std::lock_guard<std::recursive_mutex> lock(m_stateMutex);
 	auto it = lv2_evbuf_end(atomSeq->m_buf.get());
 	lv2_evbuf_write(&it, 0, atom->type, atom->size,
 		static_cast<const uint8_t*>(LV2_ATOM_BODY_CONST(atom)));
@@ -1002,7 +1002,7 @@ void Lv2Proc::saveState(QDomDocument& doc, QDomElement& that)
 	const QByteArray savePath = saveDir.path().toUtf8();
 	const QByteArray scratchPath = m_stateDir ? m_stateDir->path().toUtf8() : QByteArray();
 	{
-		std::lock_guard<std::mutex> lock(m_stateMutex);
+		std::lock_guard<std::recursive_mutex> lock(m_stateMutex);
 		LilvState* state = lilv_state_new_from_instance(
 			m_plugin, m_instance, mgr->uridMap().mapFeature(),
 			scratchPath.isEmpty() ? nullptr : scratchPath.constData(),
@@ -1063,7 +1063,7 @@ void Lv2Proc::saveStateRemote(QDomDocument& doc, QDomElement& that)
 	}
 
 	{
-		std::lock_guard<std::mutex> lock(m_stateMutex);
+		std::lock_guard<std::recursive_mutex> lock(m_stateMutex);
 		// The child owns the control values it saves; refresh the port values
 		// from the models and push them first so a change made just before
 		// saving is not lost.
@@ -1136,7 +1136,7 @@ void Lv2Proc::loadState(const QDomElement& that)
 
 	m_stateDir = std::move(stateDir);
 	{
-		std::lock_guard<std::mutex> lock(m_stateMutex);
+		std::lock_guard<std::recursive_mutex> lock(m_stateMutex);
 		LV2_Feature mapPathFeature{LV2_STATE__mapPath, &m_mapPath};
 		LV2_Feature makePathFeature{LV2_STATE__makePath, &m_makePath};
 		LV2_Feature freePathFeature{LV2_STATE__freePath, &m_freePath};
@@ -1182,7 +1182,7 @@ void Lv2Proc::loadStateRemote(const QDomElement& that)
 
 	bool restored = false;
 	{
-		std::lock_guard<std::mutex> lock(m_stateMutex);
+		std::lock_guard<std::recursive_mutex> lock(m_stateMutex);
 		restored = m_remote->restoreState(stateDir->path());
 	}
 	if (!restored)
@@ -1292,7 +1292,7 @@ char* Lv2Proc::abstractPath(LV2_State_Map_Path_Handle handle, const char* path)
 void Lv2Proc::run(f_cnt_t frames)
 {
 	// State save/restore must not run concurrently with the plugin instance
-	std::lock_guard<std::mutex> lock(m_stateMutex);
+	std::lock_guard<std::recursive_mutex> lock(m_stateMutex);
 
 	if (m_remote)
 	{
@@ -1578,6 +1578,9 @@ void Lv2Proc::runRemote(f_cnt_t frames)
 
 void Lv2Proc::copyModelsToRemote()
 {
+	// The GUI may reload/stop the host (and delete m_remote) at any time;
+	// the audio thread must not touch the client without this lock.
+	std::lock_guard<std::recursive_mutex> lock(m_stateMutex);
 	std::vector<lv2host::MidiEventData> events;
 	if (m_midiIn)
 	{

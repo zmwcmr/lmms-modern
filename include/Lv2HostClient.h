@@ -26,6 +26,7 @@
 #define LMMS_LV2_HOST_CLIENT_H
 
 #include <QObject>
+#include <QRecursiveMutex>
 #include <QString>
 #include <QStringList>
 
@@ -155,6 +156,8 @@ private:
 	void clearAudioSegment();
 	void silenceOutput(float* const* out, f_cnt_t frames) const;
 
+	//! Serializes send/reply transactions from the audio and GUI threads.
+	QRecursiveMutex m_commMutex;
 	PluginProcessSupervisor m_supervisor;
 	SharedMemory<float[]> m_audio;
 	std::vector<Lv2HostPort> m_ports;

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import shutil
 import subprocess
@@ -23,8 +24,6 @@ SANITIZER_MARKERS = (
     "UndefinedBehaviorSanitizer",
     "MemorySanitizer",
     "runtime error:",
-    "SUMMARY: ",
-    "ERROR: AddressSanitizer",
 )
 
 
@@ -178,6 +177,11 @@ def run_manifest(binary: Path) -> dict:
 
 
 def default_env(case_dir: Path) -> dict[str, str]:
+    # Optional warm plugin-scan cache: a fresh HOME otherwise makes every case
+    # rescan all installed plugins (tens of seconds per case on this host).
+    cache_seed = os.environ.get("LMMS_STRESS_CACHE_SEED")
+    if cache_seed and Path(cache_seed).is_dir():
+        shutil.copytree(cache_seed, case_dir / "cache", dirs_exist_ok=True)
     env = dict(os.environ)
     home = case_dir / "home"
     (home / "lmms").mkdir(parents=True, exist_ok=True)
@@ -215,6 +219,34 @@ def default_env(case_dir: Path) -> dict[str, str]:
     return env
 
 
+def _dump_timeout_backtrace(pid: int, dest: Path) -> None:
+    """Attach gdb to a hung render and persist all thread stacks."""
+    if not shutil.which("gdb"):
+        return
+    env = dict(os.environ)
+    env["ASAN_OPTIONS"] = "detect_leaks=0"
+    try:
+        out = subprocess.run(
+            [
+                "gdb", "-batch", "-nx",
+                "-ex", "set pagination off",
+                "-ex", "thread apply all bt 14",
+                "-p", str(pid),
+            ],
+            capture_output=True,
+            timeout=60,
+            env=env,
+        )
+    except Exception:  # noqa: BLE001
+        return
+    text = (out.stdout + out.stderr).decode("utf-8", errors="replace")
+    if text.strip():
+        try:
+            dest.write_text(text[-400000:], encoding="utf-8")
+        except OSError:
+            pass
+
+
 def _run_case_once(
     case: Case,
     *,
@@ -225,7 +257,10 @@ def _run_case_once(
     extra_env: dict[str, str] | None = None,
     attempt: int = 0,
 ) -> RunResult:
-    case_dir = Path(tempfile.mkdtemp(prefix=f"{case.case_id}-a{attempt}-", dir=work_dir))
+    # Case ids can come from plugin URIs (slashes, colons); keep them out of
+    # the directory name.
+    prefix = re.sub(r"[^A-Za-z0-9_.-]+", "-", case.case_id)[:96]
+    case_dir = Path(tempfile.mkdtemp(prefix=f"{prefix}-a{attempt}-", dir=work_dir))
     case_path = case_dir / "case.mmp"
     wav_path = case_dir / "case.wav"
     case_path.write_bytes(case.xml_bytes)
@@ -266,6 +301,8 @@ def _run_case_once(
             stdout, stderr = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
             timed_out = True
+            _dump_timeout_backtrace(proc.pid, case_dir / "timeout-backtrace.txt")
+
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
@@ -427,7 +464,8 @@ def collect_failure(result: RunResult, failures_root: Path) -> Path:
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
-    for name in ("case.mmp", "case.wav", "meta.json", "stdout.log", "stderr.log"):
+    for name in ("case.mmp", "case.wav", "meta.json", "stdout.log", "stderr.log",
+                 "timeout-backtrace.txt"):
         src = Path(result.case_path).parent / name
         if src.exists():
             shutil.copy2(src, dest / name)

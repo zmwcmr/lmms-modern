@@ -54,9 +54,13 @@ void PlayHandle::doProcessing()
 {
 	if( m_usesBuffer )
 	{
-		m_bufferReleased = false;
+		m_bufferReleased.store(false, std::memory_order_relaxed);
 		zeroSampleFrames(m_playHandleBuffer, Engine::audioEngine()->framesPerPeriod());
-		play( buffer() );
+		// Pass the buffer directly: an audio bus may release the handle's
+		// buffer from another worker thread while this job runs, and
+		// buffer() would then return null for an instrument that writes
+		// into it (observed as a null-deref in AudioFileProcessor).
+		play( m_playHandleBuffer );
 	}
 	else
 	{
@@ -65,14 +69,17 @@ void PlayHandle::doProcessing()
 }
 
 
+
+
 void PlayHandle::releaseBuffer()
 {
-	m_bufferReleased = true;
+	m_bufferReleased.store(true, std::memory_order_relaxed);
 }
 
 SampleFrame* PlayHandle::buffer()
 {
-	return m_bufferReleased ? nullptr : m_playHandleBuffer;
+	return m_bufferReleased.load(std::memory_order_relaxed)
+		? nullptr : m_playHandleBuffer;
 };
 
 } // namespace lmms
