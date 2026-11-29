@@ -136,9 +136,14 @@ void MidiClip::updateLength()
 			// Keep the step count in sync with note-driven lengths. Older
 			// projects only store the steps, so without this a melody clip
 			// longer than a bar would be truncated to one bar on load (#8575).
+			// Compute in 64 bit: a malformed/project-supplied length near
+			// INT_MAX overflows the 32-bit tick type when multiplied by the
+			// steps per bar.
+			const auto stepsFromLength = static_cast<qint64>(
+					length.getTicks()) * TimePos::stepsPerBar()
+					/ TimePos::ticksPerBar();
 			m_steps = std::min(1024, std::max(m_steps,
-				static_cast<int>(length.getTicks()
-					* TimePos::stepsPerBar() / TimePos::ticksPerBar())));
+				static_cast<int>(std::min<qint64>(stepsFromLength, 1024))));
 			changeLength(length);
 			updatePatternTrack();
 			return;

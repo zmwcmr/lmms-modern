@@ -434,6 +434,14 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
 - 结果：`FAILURE-SUMMARY.md` 从 “92x unknown” 变为明确的
   `50x known-slow` / `38x timeout 30s` / 若干 crash/sanitizer 簇，未知仅 1 例。
 
+### 29. MidiClip 长度换算的 32 位溢出（UBSan，已修）
+
+- ASan 数值 fuzz（`len≈INT_MAX` 的 pattern clip）报
+  `MidiClip.cpp:141 signed integer overflow: 2147483520 * 16`。
+- 修复：`updateLength()` 中先提升到 `qint64` 再乘 `stepsPerBar`，并把结果
+  夹到 1024 步后再转回 `int`。
+- 验证：原失败用例 ASan 渲染 2/2 无 runtime error；release 61/61、ASan 59/59。
+
 ## 已知限制 / 未修复
 
 - **损坏工程的超长 clip 导致渲染近似无限**：`len="2147483647"` 使歌曲
