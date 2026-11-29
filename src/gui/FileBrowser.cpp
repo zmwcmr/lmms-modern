@@ -146,6 +146,9 @@ FileBrowser::FileBrowser(Type type, const QString& directories, const QString& f
 
 	m_searchIndicator = new QProgressBar(this);
 	m_searchIndicator->setRange(0, 1);
+	// Only shown while a search is running; otherwise it is just an empty bar at
+	// the bottom of the page.
+	m_searchIndicator->hide();
 	addContentWidget(m_searchIndicator);
 
 	auto filterFocusShortcut = new QShortcut(searchShortcut, this, SLOT(giveFocusToFilter()));
@@ -272,11 +275,13 @@ void FileBrowser::onSearchMatch(const QString& path)
 void FileBrowser::onSearchStarted()
 {
 	m_searchIndicator->setRange(0, 0);
+	m_searchIndicator->show();
 }
 
 void FileBrowser::onSearchFinished()
 {
 	m_searchIndicator->setRange(0, 1);
+	m_searchIndicator->hide();
 }
 
 void FileBrowser::reloadTree()
