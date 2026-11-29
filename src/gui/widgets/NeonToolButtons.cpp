@@ -27,6 +27,7 @@
 #include <QAbstractButton>
 #include <QEvent>
 #include <QImage>
+#include <QPalette>
 #include <QPainter>
 #include <QStyleOptionToolButton>
 #include <QTimer>
@@ -251,6 +252,42 @@ private:
 	QVariantAnimation m_lightAnimation;
 };
 
+// QToolBar's built-in overflow button paints a style arrow that is nearly
+// invisible with this theme, so draw a three-dot ellipsis instead.
+class ToolBarOverflowFilter : public QObject
+{
+public:
+	explicit ToolBarOverflowFilter(QToolButton* button) : QObject(button), m_button(button) {}
+
+protected:
+	bool eventFilter(QObject* object, QEvent* event) override
+	{
+		if (object == m_button && event->type() == QEvent::Paint)
+		{
+			QPainter painter(m_button);
+			painter.setRenderHint(QPainter::Antialiasing, true);
+
+			QStyleOptionToolButton option;
+			option.initFrom(m_button);
+			if (m_button->isDown()) { option.state |= QStyle::State_Sunken; }
+			m_button->style()->drawPrimitive(QStyle::PE_PanelButtonTool, &option, &painter, m_button);
+
+			const qreal y = m_button->height() / 2.0 + (m_button->isDown() ? 1 : 0);
+			const qreal x = m_button->width() / 2.0;
+			painter.setPen(Qt::NoPen);
+			painter.setBrush(m_button->palette().color(QPalette::WindowText));
+			painter.drawEllipse(QPointF(x - 4.0, y), 1.5, 1.5);
+			painter.drawEllipse(QPointF(x, y), 1.5, 1.5);
+			painter.drawEllipse(QPointF(x + 4.0, y), 1.5, 1.5);
+			return true;
+		}
+		return QObject::eventFilter(object, event);
+	}
+
+private:
+	QToolButton* const m_button;
+};
+
 void attachLight(QToolBar* bar);
 
 class ToolBarWatcher : public QObject
@@ -290,16 +327,27 @@ void attachLight(QToolBar* bar)
 {
 	for (auto* button : bar->findChildren<QToolButton*>())
 	{
-		if (button->objectName() == QLatin1String("qt_toolbar_ext_button")
-			|| button->property("lmmsNeonLight").toBool())
+		const bool overflow = button->objectName() == QLatin1String("qt_toolbar_ext_button");
+		// ui-spec §2.4: every toolbar button is an action unless its owner
+		// tagged it as a toggle, mode, menu or transport button. The overflow
+		// button is a menu button but keeps its custom ellipsis painting.
+		if (!button->property("lmmsRole").isValid())
 		{
+			button->setProperty("lmmsRole", overflow ? "menu" : "action");
+		}
+		if (!button->property("lmmsSize").isValid()) { button->setProperty("lmmsSize", "regular"); }
+
+		if (overflow)
+		{
+			if (!button->property("lmmsOverflowFilter").toBool())
+			{
+				button->installEventFilter(new ToolBarOverflowFilter(button));
+				button->setProperty("lmmsOverflowFilter", true);
+			}
 			continue;
 		}
+		if (button->property("lmmsNeonLight").toBool()) { continue; }
 		button->setProperty("lmmsNeonLight", true);
-		// ui-spec §2.4: every toolbar button is an action unless its owner
-		// tagged it as a toggle, mode, menu or transport button.
-		if (!button->property("lmmsRole").isValid()) { button->setProperty("lmmsRole", "action"); }
-		if (!button->property("lmmsSize").isValid()) { button->setProperty("lmmsSize", "regular"); }
 		button->installEventFilter(new NeonToolButtonFilter(button));
 	}
 }

@@ -79,45 +79,6 @@ constexpr int MIN_PIXELS_PER_BAR = 4;
 constexpr int MAX_PIXELS_PER_BAR = 400;
 constexpr int ZOOM_STEPS = 200;
 
-// QToolBar's built-in overflow button paints a style arrow, which is nearly
-// invisible with the LMMS theme. Draw a clear three-dot ellipsis instead while
-// keeping the button's normal click/menu behaviour.
-class ToolBarOverflowButtonFilter : public QObject
-{
-public:
-	explicit ToolBarOverflowButtonFilter(QToolButton* button)
-		: QObject(button), m_button(button) {}
-
-protected:
-	bool eventFilter(QObject* object, QEvent* event) override
-	{
-		if (object == m_button && event->type() == QEvent::Paint)
-		{
-			QPainter painter(m_button);
-			painter.setRenderHint(QPainter::Antialiasing, true);
-
-			QStyleOptionToolButton option;
-			option.initFrom(m_button);
-			if (m_button->isDown()) { option.state |= QStyle::State_Sunken; }
-			m_button->style()->drawPrimitive(QStyle::PE_PanelButtonTool, &option, &painter, m_button);
-
-			const qreal y = m_button->height() / 2.0 + (m_button->isDown() ? 1 : 0);
-			const qreal x = m_button->width() / 2.0;
-			painter.setPen(Qt::NoPen);
-			painter.setBrush(m_button->palette().color(QPalette::WindowText));
-			painter.drawEllipse(QPointF(x - 4.0, y), 1.5, 1.5);
-			painter.drawEllipse(QPointF(x, y), 1.5, 1.5);
-			painter.drawEllipse(QPointF(x + 4.0, y), 1.5, 1.5);
-			return true;
-		}
-
-		return QObject::eventFilter(object, event);
-	}
-
-private:
-	QToolButton* const m_button;
-};
-
 constexpr std::array SNAP_SIZES{8.f, 4.f, 2.f, 1.f, 1/2.f, 1/4.f, 1/8.f, 1/16.f};
 constexpr std::array PROPORTIONAL_SNAP_SIZES{64.f, 32.f, 16.f, 8.f, 4.f, 2.f, 1.f, 1/2.f, 1/4.f, 1/8.f, 1/16.f, 1/32.f, 1/64.f};
 
@@ -1231,11 +1192,6 @@ SongEditorWindow::SongEditorWindow(Song* song) :
 	auto setupOverflowButton = [this](DropToolBar* const bar) {
 		if (QToolButton* const ext = bar->findChild<QToolButton*>("qt_toolbar_ext_button"))
 		{
-			if (!ext->property("lmmsOverflowFilter").toBool())
-			{
-				ext->installEventFilter(new ToolBarOverflowButtonFilter(ext));
-				ext->setProperty("lmmsOverflowFilter", true);
-			}
 			ext->setToolTip(tr("More tools"));
 		}
 	};
