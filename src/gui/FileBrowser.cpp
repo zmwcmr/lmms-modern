@@ -950,6 +950,15 @@ void FileBrowserTreeWidget::previewFileItem(FileItem* file)
 	const QString fileName = file->fullName();
 	const QString ext = file->extension();
 
+	// SFZ banks expand into thousands of regions (a full kit is 8016) and the
+	// audio thread then preloads samples, all on the event loop. Auditioning
+	// one would freeze the GUI for seconds, so they are never previewed; they
+	// are only loaded when added to a track or dropped on an instrument.
+	if (ext == "sfz")
+	{
+		return;
+	}
+
 	// In special case of sample-files we do not care about
 	// handling() rather than directly creating a SamplePlayHandle
 	if (file->type() == FileItem::FileType::Sample)
@@ -970,7 +979,7 @@ void FileBrowserTreeWidget::previewFileItem(FileItem* file)
 	}
 	else if (
 		(ext == "xiz" || ext == "sf2" || ext == "sf3" ||
-		 ext == "gig" || ext == "pat" || ext == "sfz")
+		 ext == "gig" || ext == "pat")
 		&& !getPluginFactory()->pluginSupportingExtension(ext).isNull())
 	{
 		const bool isPlugin = file->handling() == FileItem::FileHandling::LoadByPlugin;
