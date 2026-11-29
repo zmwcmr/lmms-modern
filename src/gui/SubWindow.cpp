@@ -97,6 +97,7 @@ SubWindow::SubWindow(QWidget* parent, Qt::WindowFlags windowFlags)
 		return button;
 	};
 	m_closeBtn = createButton("close", tr("Close"));
+	m_closeBtn->setObjectName("subWindowCloseButton");
 	m_closeBtn->installEventFilter(this);
 	connect(m_closeBtn, &QPushButton::clicked, this, &QWidget::close);
 
@@ -147,6 +148,13 @@ void SubWindow::paintEvent( QPaintEvent * )
 		p.setOpacity(m_activation);
 		p.fillRect(rect, activeColor());
 		p.restore();
+	}
+
+	// Optional separator is controlled by the theme; older themes leave it transparent.
+	if (m_titleSeparatorColor.alpha() > 0)
+	{
+		p.setPen(m_titleSeparatorColor);
+		p.drawLine(0, m_titleBarHeight - 1, width() - 1, m_titleBarHeight - 1);
 	}
 
 	// window border

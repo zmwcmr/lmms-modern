@@ -53,6 +53,7 @@ class LMMS_EXPORT SubWindow : public QMdiSubWindow
 	Q_OBJECT
 	Q_PROPERTY( QBrush activeColor READ activeColor WRITE setActiveColor )
 	Q_PROPERTY( QColor borderColor READ borderColor WRITE setBorderColor )
+	Q_PROPERTY(QColor titleSeparatorColor MEMBER m_titleSeparatorColor)
 
 public:
 	SubWindow( QWidget *parent = nullptr, Qt::WindowFlags windowFlags = QFlag(0) );
@@ -162,6 +163,7 @@ private:
 	QPushButton* m_detachBtn;
 	QBrush m_activeColor;
 	QColor m_borderColor;
+	QColor m_titleSeparatorColor = Qt::transparent;
 	QPoint m_position;
 	QRect m_trackedNormalGeom;
 	QLabel * m_windowTitle;
