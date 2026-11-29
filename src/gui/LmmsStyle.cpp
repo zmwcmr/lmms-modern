@@ -23,15 +23,20 @@
  *
  */
 
+#include <algorithm>
 #include <array>
 
 #include <QAbstractButton>
 #include <QApplication>
+#include <QCheckBox>
 #include <QFile>
 #include <QFileInfo>
 #include <QPainter>
 #include <QPainterPath>  // IWYU pragma: keep
 #include <QPixmapCache>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QToolButton>
 #include <QFontMetrics>
 #include <QMdiSubWindow>
 #include <QRegularExpression>
@@ -335,6 +340,46 @@ void LmmsStyle::drawPrimitive( PrimitiveElement element,
 		const QStyleOption *option, QPainter *painter,
 		const QWidget *widget) const
 {
+	if (element == QStyle::PE_FrameFocusRect && widget)
+	{
+		const bool isPushButton = qobject_cast<const QPushButton*>(widget)
+			|| qobject_cast<const QToolButton*>(widget);
+		const bool isCheckBox = qobject_cast<const QCheckBox*>(widget) != nullptr;
+		const bool isRadioButton = qobject_cast<const QRadioButton*>(widget) != nullptr;
+
+		if (!isPushButton && !isCheckBox && !isRadioButton)
+		{
+			QProxyStyle::drawPrimitive(element, option, painter, widget);
+			return;
+		}
+
+		// Qt asks for the focus rectangle at different places depending on the
+		// control (the button bevel, the button label, a check box label).
+		// Together with the stylesheet outline that painted two nested green
+		// rings. LMMS draws exactly one thin ring instead: around the whole
+		// button, around the check indicator and its label for check boxes.
+		QRect rect = widget->rect();
+		if (isCheckBox || isRadioButton)
+		{
+			// Keep the ring around the indicator and its label instead of the
+			// whole (often very wide) row the check box lives in.
+			const QSize hint = widget->sizeHint();
+			rect = QRect(rect.left(), rect.top() + (rect.height() - hint.height()) / 2,
+				std::min(rect.width(), hint.width()), hint.height());
+		}
+		if (rect.width() < 8 || rect.height() < 8) { return; }
+
+		const QColor focusColor = styleColor("_lmms_iconAccentColor", QColor(11, 213, 86));
+
+		painter->save();
+		painter->setRenderHint(QPainter::Antialiasing, true);
+		painter->setPen(QPen(focusColor, 1));
+		painter->setBrush(Qt::NoBrush);
+		painter->drawRoundedRect(QRectF(rect).adjusted(2, 2, -2, -2), 3, 3);
+		painter->restore();
+		return;
+	}
+
 	if( element == QStyle::PE_Frame ||
 			element == QStyle::PE_FrameLineEdit ||
 			element == QStyle::PE_PanelLineEdit )

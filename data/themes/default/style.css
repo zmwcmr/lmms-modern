@@ -153,18 +153,12 @@ lmms--gui--ProjectNotes QTextEdit {
 }
 
 /* Keyboard focus indication.
-   These rules only draw an outline; they never change border widths or
-   padding, so focus cannot shift the layout. An outline is used instead of
-   border colours because most buttons are styled through ID selectors
-   (QPushButton#btn), which outrank a plain ":focus" rule on specificity.
-   Combo boxes and spin boxes are painted by LmmsStyle and are not covered
-   here yet. */
-
-QToolButton:focus,
-QPushButton:focus {
-	outline: 1px solid #0bd556;
-	outline-offset: -2px;
-}
+   Push buttons draw exactly one ring from LmmsStyle (PE_FrameFocusRect), so
+   they must not also get a stylesheet outline: Qt asks for a focus rectangle
+   both for the bevel and for the label, which painted two nested green rings.
+   Tool buttons never request a focus rectangle, so they only recolour the
+   1px border they always reserve (see the QToolButton rules below). Item
+   views draw their own single outline below. */
 
 QTreeView:focus,
 QListView:focus,
@@ -752,6 +746,15 @@ QToolButton:checked {
 
 QToolButton:checked:pressed {
 	background: #191d21;
+}
+
+/* Keyboard focus only recolours the border that is always reserved, so the
+   icon never moves. */
+QToolButton:focus,
+QToolButton:focus:hover,
+QToolButton:focus:checked,
+QToolButton:focus:pressed {
+	border-color: #0bd556;
 }
 
 /* buttons with combined menu */
