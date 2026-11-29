@@ -1086,9 +1086,10 @@ lmms--gui--PatternClipView {
 
 /* Subwindows in MDI-Area */
 lmms--gui--SubWindow {
-	color: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1, stop:0 #090909, stop:0.05 #3D454F, stop:1 #262B30);
-	qproperty-activeColor: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1 stop:0 #090909, stop:0.05 #636c7a, stop:1 #343840);
-	qproperty-borderColor: #5c6b7a;
+	color: #292f35;
+	qproperty-activeColor: #343b43;
+	qproperty-borderColor: #424c56;
+	qproperty-titleSeparatorColor: #20262b;
 }
 
 /* Subwindow title text */
@@ -1101,21 +1102,19 @@ lmms--gui--SubWindow > QLabel {
 
 /* SubWindow titlebar button */
 lmms--gui--SubWindow > QPushButton {
-	/* The title-bar buttons are glyphs on the gradient chrome, not plates. */
+	/* The title-bar buttons are glyphs until hovered. */
 	background: none;
 	background-color: rgba( 255, 255, 255, 0% );
-	border-width: 0px;
-	border-color: none;
-	border-style: none;
-	border-radius: 0px;
+	border: 1px solid transparent;
+	border-radius: 4px;
 }
 
-lmms--gui--SubWindow > QPushButton:hover{
-	background-color: rgba( 255, 255, 255, 15% );
-	border-width: 1px;
-	border-color: rgba( 0, 0, 0, 20% );
-	border-style: solid;
-	border-radius: 2px;
+lmms--gui--SubWindow > QPushButton:hover {
+	background-color: rgba(255, 255, 255, 23);
+}
+
+lmms--gui--SubWindow > QPushButton#subWindowCloseButton:hover {
+	background-color: rgba(255, 71, 87, 70);
 }
 
 /* Instrument */
