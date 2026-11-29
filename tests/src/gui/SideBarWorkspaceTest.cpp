@@ -152,7 +152,7 @@ private slots:
 		QCOMPARE(workspace->size(), panel->size());
 	}
 
-	void skipsUnpreparedAndStalePreviews()
+	void grabsUnpreparedOrStalePreviewWhenFreezing()
 	{
 		QSplitter splitter;
 		splitter.resize(520, 360);
@@ -161,18 +161,26 @@ private slots:
 		splitter.show();
 		QCoreApplication::processEvents();
 
+		// Without a prepared preview the snapshot is taken on the spot: freezing
+		// without one would let the workspace travel with the panel's moving edge.
 		panel->freeze();
-		QVERIFY(workspace->updatesEnabled());
+		QVERIFY(!workspace->updatesEnabled());
 		panel->thaw();
+		QVERIFY(workspace->updatesEnabled());
+
 		panel->preparePreview();
 		const int paintsSinceCapture = workspace->paintCount;
 		workspace->viewport()->update();
 		QTRY_VERIFY(workspace->paintCount > paintsSinceCapture);
+		// The paint invalidated the prepared snapshot, so this freezes with a
+		// fresh grab as well.
 		panel->freeze();
+		QVERIFY(!workspace->updatesEnabled());
+		panel->thaw();
 		QVERIFY(workspace->updatesEnabled());
 	}
 
-	void clipsLiveWorkspaceWithoutResizingItPerFrame()
+	void clipsFrozenWorkspaceWithoutResizingItPerFrame()
 	{
 		QSplitter splitter;
 		splitter.resize(520, 360);
@@ -186,7 +194,7 @@ private slots:
 		panel->freeze();
 		panel->resize(initialSize.width() - 40, initialSize.height());
 		panel->resize(initialSize.width() - 120, initialSize.height());
-		QVERIFY(workspace->updatesEnabled());
+		QVERIFY(!workspace->updatesEnabled());
 		QCOMPARE(workspace->size(), initialSize);
 		QCOMPARE(workspace->resizeCount, 0);
 		panel->thaw();
