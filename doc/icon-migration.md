@@ -41,7 +41,7 @@
 | 轨道与编辑器 | `pattern_track` | `pattern_track.svg` | `pattern_track.svg` | 居中的两行三列方块，与其余轨道图标平衡用墨 |
 | 轨道与编辑器 | `automation_track` | `automation_track.svg` | `automation_track.svg` | 沿用旧版轮廓，统一单色 SVG |
 | 轨道与编辑器 | `master_volume` | `master_volume.svg` | `master_volume.svg` | 扬声器 + 声波 |
-| 轨道与编辑器 | `metronome` | `metronome.svg` | `metronome.svg` | 底部中心轴，无配重 |
+| 轨道与编辑器 | `metronome` | `metronome.svg` | `metronome.svg` | 梯形箱体 + 2 道刻度，与箱体等高的斜杆带配重 |
 | 轨道与编辑器 | `clock` | `clock.svg` | `clock.svg` | 时钟 |
 | 轨道与编辑器 | `tempo_sync` | `tempo_sync.svg` | `tempo_sync.svg` | 时钟 alias |
 | 轨道与编辑器 | `reload` | `reload.svg` | `reload.svg` | 环形箭头 |
