@@ -115,7 +115,13 @@ void ToolButton::animateHover(qreal target)
 
 void ToolButton::paintEvent(QPaintEvent* event)
 {
-	if (!m_hoverAnimation || m_hoverAnimation->state() != QAbstractAnimation::Running || isDown() || !isEnabled()
+	// Keep compositing for as long as the hover layer is visible, not only
+	// while the animation runs. Falling back to QToolButton::paintEvent at the
+	// end of the fade would draw the translucent hover plate only once, a
+	// different brightness than the cross-faded result, and the button would
+	// flicker.
+	const qreal progress = m_hoverAnimation ? m_hoverAnimation->currentValue().toReal() : 0.0;
+	if (!m_hoverAnimation || progress <= 0.0 || isDown() || !isEnabled()
 		|| menu() || arrowType() != Qt::NoArrow)
 	{
 		QToolButton::paintEvent(event);
@@ -129,9 +135,15 @@ void ToolButton::paintEvent(QPaintEvent* event)
 	background.icon = QIcon{};
 	background.text.clear();
 	background.state &= ~QStyle::State_MouseOver;
-	painter.drawComplexControl(QStyle::CC_ToolButton, background);
+
+	// Cross-fade the two faces instead of stacking the hover face on top of the
+	// normal one: the plates are translucent, so stacking would end brighter
+	// than the settled hover style and the button would flicker when the fade
+	// finished.
 	painter.save();
-	painter.setOpacity(m_hoverAnimation->currentValue().toReal());
+	painter.setOpacity(1.0 - progress);
+	painter.drawComplexControl(QStyle::CC_ToolButton, background);
+	painter.setOpacity(progress);
 	background.state |= QStyle::State_MouseOver;
 	painter.drawComplexControl(QStyle::CC_ToolButton, background);
 	painter.restore();
