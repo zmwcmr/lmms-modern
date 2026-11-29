@@ -34,6 +34,7 @@
 #include "Song.h"
 #include "embed.h"
 #include "NeonToolButtons.h"
+#include "SubWindow.h"
 
 namespace lmms::gui
 {
@@ -97,7 +98,12 @@ void Editor::togglePause()
 
 void Editor::toggleMaximize()
 {
-	isMaximized() ? showNormal() : showMaximized();
+	// Fill the MDI workspace instead of asking Qt for its own MDI maximize,
+	// which adds the stock title bar above the editor menu.
+	if (auto* subWindow = qobject_cast<SubWindow*>(parentWidget()))
+	{
+		subWindow->setWorkspaceMaximized(!subWindow->isWorkspaceMaximized());
+	}
 }
 
 Editor::Editor(bool record, bool stepRecord) :

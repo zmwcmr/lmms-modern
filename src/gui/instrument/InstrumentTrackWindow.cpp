@@ -809,9 +809,11 @@ void InstrumentTrackWindow::updateSubWindow()
 
 			// The sub window might be reused from an instrument that was maximized. Show the sub window
 			// as normal, i.e. not maximized, if the instrument view is not resizable.
-			if (subWindow->isMaximized())
+			if (auto* sub = qobject_cast<SubWindow*>(subWindow);
+				sub && (sub->isMaximized() || sub->isWorkspaceMaximized()))
 			{
-				subWindow->showNormal();
+				sub->setWorkspaceMaximized(false);
+				sub->showNormal();
 			}
 		}
 

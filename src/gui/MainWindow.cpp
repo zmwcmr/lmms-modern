@@ -30,6 +30,7 @@
 #include <QDomElement>
 #include <QFileInfo>
 #include <QMdiArea>
+#include <QDebug>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QShortcut>
@@ -271,6 +272,48 @@ MainWindow::MainWindow() :
 	}
 
 	installEventFilter(this);
+
+	if (qEnvironmentVariableIsSet("LMMS_UI_DUMP"))
+	{
+		// Diagnostic: list the widgets and subwindows in the top-right area so
+		// custom window chrome can be identified.
+		auto* dumpTimer = new QTimer(this);
+		connect(dumpTimer, &QTimer::timeout, this, [this] {
+			qWarning("[ui-dump] main window geometry %d,%d %dx%d maximized=%d",
+				x(), y(), width(), height(), isMaximized());
+			qWarning("[ui-dump] menu bar %d,%d %dx%d", menuBar()->mapToGlobal(QPoint(0,0)).x(),
+				menuBar()->mapToGlobal(QPoint(0,0)).y(), menuBar()->width(), menuBar()->height());
+			if (m_workspace)
+			{
+				const QPoint workspaceOrigin = m_workspace->mapToGlobal(QPoint(0,0));
+				qWarning("[ui-dump] workspace %d,%d %dx%d", workspaceOrigin.x(), workspaceOrigin.y(),
+					m_workspace->width(), m_workspace->height());
+				for (auto* sub : m_workspace->subWindowList())
+				{
+					const QPoint subOrigin = sub->mapToGlobal(QPoint(0,0));
+					qWarning("[ui-dump]   subwindow %d,%d %dx%d maximized=%d visible=%d",
+						subOrigin.x(), subOrigin.y(), sub->width(), sub->height(),
+						sub->isMaximized(), sub->isVisible());
+				}
+			}
+			qWarning("[ui-dump] widgets in the top-right area:");
+		qWarning("[ui-dump] buttons in the top-right area:");
+			for (auto* widget : QApplication::allWidgets())
+			{
+				if (!widget->isVisible()) { continue; }
+				const QPoint origin = widget->mapToGlobal(QPoint(0, 0));
+				if (origin.x() < 900 || origin.y() > 160) { continue; }
+				qWarning().nospace()
+					<< "  " << widget->metaObject()->className()
+					<< " name='" << widget->objectName() << "'"
+					<< " at " << origin.x() << "," << origin.y()
+					<< " size " << widget->width() << "x" << widget->height()
+					<< " parent " << (widget->parentWidget() ? widget->parentWidget()->metaObject()->className() : "null")
+					<< " window '" << (widget->window() ? widget->window()->windowTitle() : QString()) << "'";
+			}
+		});
+		dumpTimer->start(3000);
+	}
 }
 
 
@@ -742,7 +785,7 @@ void MainWindow::saveWidgetState(QWidget* w, QDomElement& de)
 	}
 
 	de.setAttribute("visible", bool{win->widget() && win->widget()->isVisible()});
-	de.setAttribute("maximized", win->isMaximized());
+	de.setAttribute("maximized", win->isMaximized() || win->isWorkspaceMaximized());
 
 	QRect normalGeometry = win->getTrueNormalGeometry();
 	de.setAttribute("x", normalGeometry.x());
@@ -777,10 +820,9 @@ void MainWindow::restoreWidgetState(QWidget* w, const QDomElement& de)
 	// Then resize it. `QWidget::setGeometry` adjusts the size if it is invalid / under the minimum size.
 	win->setGeometry(normalGeometry);
 
-	// Set the window to its correct "maximized?" state.
-	auto winState = win->windowState();
-	winState.setFlag(Qt::WindowMaximized, de.attribute("maximized").toInt());
-	win->setWindowState(winState);
+	// Set the window to its correct "maximized?" state. LMMS fills the
+	// workspace itself instead of using Qt's MDI maximize.
+	win->setWorkspaceMaximized(de.attribute("maximized").toInt());
 
 	if (const auto visible = de.attribute("visible"); !visible.isEmpty())
 	{
@@ -1781,7 +1823,8 @@ void MainWindow::MovableQMdiArea::mouseMoveEvent(QMouseEvent* event)
 	{
 		// if widgets are maximized, then they shouldn't be moved
 		// moving a maximized window's normalGeometry is not implemented because of difficulties
-		if (curWindow->isMaximized() == false)
+		const auto* subWindow = qobject_cast<const SubWindow*>(curWindow);
+		if (!curWindow->isMaximized() && !(subWindow && subWindow->isWorkspaceMaximized()))
 		{
 			curWindow->move(curWindow->x() - scrollX, curWindow->y() - scrollY);
 		}

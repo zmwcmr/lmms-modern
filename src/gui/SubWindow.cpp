@@ -93,10 +93,10 @@ SubWindow::SubWindow(QWidget* parent, Qt::WindowFlags windowFlags)
 	connect(m_closeBtn, &QPushButton::clicked, this, &QWidget::close);
 
 	m_maximizeBtn = createButton("maximize", tr("Maximize"));
-	connect(m_maximizeBtn, &QPushButton::clicked, this, &QWidget::showMaximized);
+	connect(m_maximizeBtn, &QPushButton::clicked, this, [this] { setWorkspaceMaximized(true); });
 
 	m_restoreBtn = createButton("restore", tr("Restore"));
-	connect(m_restoreBtn, &QPushButton::clicked, this, &QWidget::showNormal);
+	connect(m_restoreBtn, &QPushButton::clicked, this, [this] { setWorkspaceMaximized(false); });
 
 	m_detachBtn = createButton("detach", tr("Detach"));
 	connect(m_detachBtn, &QPushButton::clicked, this, &SubWindow::detach);
@@ -117,8 +117,9 @@ SubWindow::SubWindow(QWidget* parent, Qt::WindowFlags windowFlags)
 
 void SubWindow::paintEvent( QPaintEvent * )
 {
-	// Don't paint any of the other stuff if the sub window is maximized
-	// so that only its child content is painted.
+	// Don't paint any of the other stuff if the sub window is maximized by Qt
+	// so that only its child content is painted. The workspace-maximized state
+	// keeps LMMS' own title bar.
 	if (isMaximized()) { return; }
 
 	QPainter p( this );
@@ -452,13 +453,40 @@ void SubWindow::moveEvent( QMoveEvent * event )
 	QMdiSubWindow::moveEvent( event );
 	// if the window was moved and ISN'T minimized/maximized/fullscreen,
 	// then save the current position
-	if( !isMaximized() && !isMinimized() && !isFullScreen() )
+	if (!isExpanded() && !isMinimized())
 	{
 		m_trackedNormalGeom.moveTopLeft( event->pos() );
 	}
 }
 
 
+
+
+void SubWindow::setWorkspaceMaximized(bool on)
+{
+	if (on == m_workspaceMaximized) { return; }
+
+	if (on) { m_trackedNormalGeom = geometry(); }
+	m_workspaceMaximized = on;
+
+	if (auto* area = mdiArea())
+	{
+		if (on)
+		{
+			area->viewport()->installEventFilter(this);
+			setGeometry(area->viewport()->rect());
+			area->setActiveSubWindow(this);
+		}
+		else
+		{
+			area->viewport()->removeEventFilter(this);
+			setGeometry(m_trackedNormalGeom);
+		}
+	}
+
+	adjustTitleBar();
+	update();
+}
 
 
 void SubWindow::hideStockTitleButtons()
@@ -521,7 +549,7 @@ void SubWindow::adjustTitleBar()
 
 	// we're keeping the restore button around if we open projects
 	// from older versions that have saved minimized windows
-	if (isMinimized())
+	if (isMinimized() || m_workspaceMaximized)
 	{
 		placeButton(m_restoreBtn);
 	}
@@ -602,7 +630,7 @@ void SubWindow::resizeEvent( QResizeEvent * event )
 
 	// if the window was resized and ISN'T minimized/maximized/fullscreen,
 	// then save the current size
-	if( !isMaximized() && !isMinimized() && !isFullScreen() )
+	if (!isExpanded() && !isMinimized())
 	{
 		m_trackedNormalGeom.setSize( event->size() );
 	}
@@ -613,6 +641,13 @@ void SubWindow::resizeEvent( QResizeEvent * event )
 
 bool SubWindow::eventFilter(QObject* obj, QEvent* event)
 {
+	if (m_workspaceMaximized && mdiArea() && obj == mdiArea()->viewport()
+		&& event->type() == QEvent::Resize)
+	{
+		setGeometry(mdiArea()->viewport()->rect());
+		return false;
+	}
+
 	if (obj != static_cast<QObject*>(widget()))
 	{
 		return QMdiSubWindow::eventFilter(obj, event);
