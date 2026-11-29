@@ -90,15 +90,19 @@ SubWindow::SubWindow(QWidget* parent, Qt::WindowFlags windowFlags)
 		return button;
 	};
 	m_closeBtn = createButton("close", tr("Close"));
+	m_closeBtn->installEventFilter(this);
 	connect(m_closeBtn, &QPushButton::clicked, this, &QWidget::close);
 
 	m_maximizeBtn = createButton("maximize", tr("Maximize"));
+	m_maximizeBtn->installEventFilter(this);
 	connect(m_maximizeBtn, &QPushButton::clicked, this, [this] { setWorkspaceMaximized(true); });
 
 	m_restoreBtn = createButton("restore", tr("Restore"));
+	m_restoreBtn->installEventFilter(this);
 	connect(m_restoreBtn, &QPushButton::clicked, this, [this] { setWorkspaceMaximized(false); });
 
 	m_detachBtn = createButton("detach", tr("Detach"));
+	m_detachBtn->installEventFilter(this);
 	connect(m_detachBtn, &QPushButton::clicked, this, &SubWindow::detach);
 
 	// QLabel for the window title
@@ -646,6 +650,31 @@ bool SubWindow::eventFilter(QObject* obj, QEvent* event)
 	{
 		setGeometry(mdiArea()->viewport()->rect());
 		return false;
+	}
+
+	// The first click on a title button of an inactive window used to be eaten
+	// by the activation: the window got the focus and nothing else happened.
+	// Activate and run the action on the press itself, then swallow the event so
+	// the button does not fire twice.
+	if (event->type() == QEvent::MouseButtonPress)
+	{
+		auto* area = mdiArea();
+		const bool wasInactive = area && area->activeSubWindow() != this;
+		if (wasInactive)
+		{
+			for (auto* button : {m_closeBtn, m_maximizeBtn, m_restoreBtn, m_detachBtn})
+			{
+				if (obj != button) { continue; }
+
+				area->setActiveSubWindow(this);
+				raise();
+				if (button == m_closeBtn) { close(); }
+				else if (button == m_maximizeBtn) { setWorkspaceMaximized(true); }
+				else if (button == m_restoreBtn) { setWorkspaceMaximized(false); }
+				else { detach(); }
+				return true;
+			}
+		}
 	}
 
 	if (obj != static_cast<QObject*>(widget()))
