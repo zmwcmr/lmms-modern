@@ -53,7 +53,7 @@ while [ ! -f "$STOP" ]; do
   done
 
   # Plugin state save/restore fuzz (instrument + effect).
-  for spec in "surge-xt-vst3 instrument" "surge-xt instrument"; do
+  for spec in "surge-xt-vst3 instrument" "surge-xt instrument" "surge-xt-effects-vst3 effect"; do
     set -- $spec
     out="$LOG/statefuzz-$1-$s.log"
     timeout 900 "$PY" tests/stress/plugins/state_fuzz.py --build build-release \

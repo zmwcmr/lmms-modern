@@ -53,7 +53,7 @@ while [ ! -f "$STOP" ]; do
 	lane_log "x11 gui rc=$rc"
 	[ -f "$STOP" ] && break
 
-	for pair in "surge-xt-vst3 vst3" "surge-xt lv2" "zyn-add-sub-fx vst2"; do
+	for pair in "surge-xt-vst3 vst3" "surge-xt lv2" "zyn-add-sub-fx vst2" "surge-xt-effects-vst3 vst3"; do
 		set -- $pair
 		out="$LOG/x11-editor-$1-$rid.log"
 		timeout 300 "$PY" tests/stress/gui/plugin_editors.py --build build-release \

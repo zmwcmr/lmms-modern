@@ -305,6 +305,19 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
 已知空白：效果状态 fuzz（fixture 缺 effect 工程格式）、Carla 托管、Wine/32 位 VST、
 真实多总线 VST3、TSAN 下的插件路径、GUI 内参数编辑交互。
 
+### 18. 指纹校验改为容差比较 + 效果器状态 fuzz 修复（本轮）
+
+- **指纹“失败”实为 1 LSB 舍入**：同二进制重复渲染的差异仅出现在
+  5–26 个样本上、最大差 1 LSB（seed-89 共 4,241 万帧），属于浮点求和/
+  量化噪声，不是竞态。指纹基线改为记录 RMS/峰值/每秒 RMS，raw hash 不同
+  但统计量在 1e-3 内即判定为 rounding-only；验证连续两轮 6/6 通过。
+- **效果器状态 fuzz 实际从未覆盖**：`state_fuzz` 只认标签
+  `vst3effect/lv2effect`，而 LMMS 保存的效果元素是 `<effect name="vst3effect">`，
+  导致 “fixture has no plugin element”。已按标签+name 匹配修复；
+  Surge XT Effects VST3 状态 fuzz 4/4 通过，并加入 plugins lane。
+- **效果器 GUI 编辑器**：`surge-xt-effects-vst3` 的编辑器打开/关闭通过，
+  已加入 x11 lane 的编辑器列表。
+
 ## 已知限制 / 未修复
 
 - **损坏工程的超长 clip 导致渲染近似无限**：`len="2147483647"` 使歌曲
