@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QLabel>
+#include <QPushButton>
 #include <QMdiArea>
 #include <QProxyStyle>
 #include <QVariantAnimation>
@@ -89,6 +90,47 @@ private slots:
 		QVERIFY(titleBottom >= 0);
 		QVERIFY(titleBottom < contentTop);
 		QVERIFY(contentTop >= titleBarHeight);
+	}
+
+	void titleButtonsActOnFirstPress()
+	{
+		QMdiArea area;
+		area.resize(800, 600);
+
+		auto makeWindow = [&area](const QString& title, int x) {
+			auto* window = new lmms::gui::SubWindow(&area);
+			auto* content = new QWidget;
+			content->setWindowTitle(title);
+			window->setWidget(content);
+			area.addSubWindow(window);
+			window->setGeometry(x, 20, 300, 200);
+			window->show();
+			return window;
+		};
+
+		area.show();
+		auto* first = makeWindow("A", 10);
+		auto* second = makeWindow("B", 400);
+		QCoreApplication::processEvents();
+		area.setActiveSubWindow(first);
+		QCoreApplication::processEvents();
+		QCOMPARE(area.activeSubWindow(), first);
+
+		QPushButton* maximize = nullptr;
+		for (auto* candidate : second->findChildren<QPushButton*>())
+		{
+			if (candidate->toolTip() == "Maximize") { maximize = candidate; }
+		}
+		QVERIFY(maximize);
+
+		// Only press: in the real application the release never reaches the
+		// title button because the press activates the sub-window and clears
+		// Qt's mouse grab.
+		QTest::mousePress(maximize, Qt::LeftButton);
+		QCoreApplication::processEvents();
+
+		QVERIFY(second->isWorkspaceMaximized());
+		QCOMPARE(area.activeSubWindow(), second);
 	}
 
 	void respectsDisabledAnimations()

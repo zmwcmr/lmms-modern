@@ -36,6 +36,7 @@
 #include <QMdiArea>
 #include <QMetaMethod>
 #include <QMoveEvent>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
 #include <QStyleOption>
@@ -652,29 +653,28 @@ bool SubWindow::eventFilter(QObject* obj, QEvent* event)
 		return false;
 	}
 
-	// The first click on a title button of an inactive window used to be eaten
-	// by the activation: the window got the focus and nothing else happened.
-	// Activate and run the action on the press itself, then swallow the event so
-	// the button does not fire twice.
-	if (event->type() == QEvent::MouseButtonPress)
+	// The title buttons are handled on press instead of on release. Activating
+	// the sub-window steals Qt's mouse grab before the press reaches the button,
+	// so the matching release never arrives and QPushButton::clicked would not
+	// fire. Acting on the press makes the first click always count, whether the
+	// window was active or not.
+	if (event->type() == QEvent::MouseButtonPress
+		&& static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton)
 	{
-		auto* area = mdiArea();
-		const bool wasInactive = area && area->activeSubWindow() != this;
-		if (wasInactive)
-		{
-			for (auto* button : {m_closeBtn, m_maximizeBtn, m_restoreBtn, m_detachBtn})
-			{
-				if (obj != button) { continue; }
+		const bool isTitleButton = obj == m_closeBtn || obj == m_maximizeBtn
+			|| obj == m_restoreBtn || obj == m_detachBtn;
+		if (!isTitleButton) { return QMdiSubWindow::eventFilter(obj, event); }
 
-				area->setActiveSubWindow(this);
-				raise();
-				if (button == m_closeBtn) { close(); }
-				else if (button == m_maximizeBtn) { setWorkspaceMaximized(true); }
-				else if (button == m_restoreBtn) { setWorkspaceMaximized(false); }
-				else { detach(); }
-				return true;
-			}
-		}
+		if (auto* area = mdiArea()) { area->setActiveSubWindow(this); }
+		raise();
+
+		if (obj == m_closeBtn) { close(); }
+		else if (obj == m_maximizeBtn) { setWorkspaceMaximized(true); }
+		else if (obj == m_restoreBtn) { setWorkspaceMaximized(false); }
+		else { detach(); }
+
+		// Swallow the press so the button does not also fire on release.
+		return true;
 	}
 
 	if (obj != static_cast<QObject*>(widget()))
