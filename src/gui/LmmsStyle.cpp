@@ -283,9 +283,29 @@ void LmmsStyle::drawComplexControl( ComplexControl control,
 	}
 	else if (control == CC_MdiControls)
 	{
-		QStyleOptionComplex so(*option);
-		so.palette.setColor(QPalette::Button, styleColor("_lmms_mdiButton", QColor(223, 228, 236)));
-		QProxyStyle::drawComplexControl(control, &so, painter, widget);
+		// Qt paints its own restore/close buttons for a maximized MDI window.
+		// Draw them with the theme's plate and icons so they match the sub-window
+		// buttons instead of the base style's stock glyphs on a light face.
+		const auto drawControl = [&](QStyle::SubControl subControl, const char* iconName) {
+			const QRect rect = subControlRect(control, option, subControl, widget);
+			if (!rect.isValid()) { return; }
+
+			QPainterPath path;
+			path.addRoundedRect(QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5), 5, 5);
+			const bool hovered = option->activeSubControls & subControl;
+			painter->fillPath(path, hovered ? QColor(255, 255, 255, 23) : QColor(255, 255, 255, 13));
+			painter->setPen(QColor(0, 0, 0, 64));
+			painter->drawPath(path);
+
+			const QPixmap pixmap = embed::getIconPixmap(iconName, 16, 16);
+			if (pixmap.isNull()) { return; }
+			const QSize logical = pixmap.size() / pixmap.devicePixelRatioF();
+			painter->drawPixmap(rect.center() - QPoint(logical.width() / 2, logical.height() / 2),
+				pixmap);
+		};
+		drawControl(SC_MdiCloseButton, "close");
+		drawControl(SC_MdiNormalButton, "restore");
+		drawControl(SC_MdiMinButton, "minimize");
 		return;
 	}
 /*	else if( control == CC_ScrollBar )
