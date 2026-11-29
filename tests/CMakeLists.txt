@@ -420,3 +420,9 @@ if(TARGET Lv2PluginHostTest AND TARGET FakeLv2Gain)
 		${LV2_INCLUDE_DIRS})
 	target_link_libraries(Lv2PluginHostTest PRIVATE Lilv::lilv)
 endif()
+
+# The close-request test drives a real X11 window and is sensitive to X
+# server latency when many tests/lanes compete; run it alone.
+if(TARGET X11EditorWindowTest)
+	set_tests_properties(X11EditorWindowTest PROPERTIES RUN_SERIAL TRUE)
+endif()

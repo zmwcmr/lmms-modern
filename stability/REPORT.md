@@ -260,6 +260,33 @@ X11 lane 的 `load_play_save` 在**无窗口管理器**的裸 Xephyr 上会被�
 下均正常加载（CLI 渲染也 0 错误），因此 x11 lane 跳过该场景，由 offscreen
 GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
 
+### 15. 合并后 SIGINT 关闭再次挂起（GLib 丢失退出唤醒）
+
+- 现象：合并远端代码后，`gui_smoke` 约 3/5 超时；gdb 显示主线程仍在
+  `QCoreApplication::exec()` 的 `ppoll` 里，日志已打印一次 “Shutting down...”，
+  说明 `exit(3)` 与 queued re-exit 都没能让事件循环返回。空载时难复现，
+  10 条 lane 负载下稳定复现——属于 Qt/GLib 唤醒丢失的调度竞态。
+- 处理：保留优雅退出路径，同时在 SIGINT 时启动 detached 5 s 看门狗，
+  若 `exec()` 仍未返回则打印说明并 `_Exit(3)`。
+- 验证：gui_smoke 10/10、挂起复现脚本 20/20 无复现；release 57/57、
+  ASan 56/56。根因（GLib wakeup 丢失）仍记录为已知问题。
+
+### 16. 无窗口管理器时模态对话框无法自动关闭
+
+- 现象：X11 lane 的 MIDI 导入有一条 `dialog_timeout`，xdotool 报
+  “windowmanager claims not to support _NET_ACTIVE_WINDOW”。
+- 修复：看门狗改为 `windowfocus` + XTEST Escape，再退回 `key --window`
+  与 `windowclose`。同一条用例现可在 Xephyr 上 5.4 s 内关闭对话框并通过。
+
+### 17. 测试设施噪声（本轮清理）
+
+- **offscreen GUI 场景误报窗口泄漏**：新增的 xdotool 窗口回退让 offscreen
+  模式在默认 `:99` 上统计 Xephyr 的无关窗口，出现 “window leak 2 -> 4”。
+  已改为只在真正使用 X display 时统计/截图。
+- **X11EditorWindowTest 在极限负载下事件延迟**：第二个 WM_DELETE 在
+  ctest -j6 + 10 lane 时偶尔要 >15 s 才被处理。等待上限提到 30 s，并给该
+  测试加 `RUN_SERIAL`（单独运行，避免 X 服务器竞争）。
+
 ## 已知限制 / 未修复
 
 - **损坏工程的超长 clip 导致渲染近似无限**：`len="2147483647"` 使歌曲
