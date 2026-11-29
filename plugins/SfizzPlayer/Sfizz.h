@@ -28,6 +28,7 @@
 #include <QString>
 #include <array>
 #include <atomic>
+#include <memory>
 #include <vector>
 
 #include "AutomatableModel.h"
@@ -88,6 +89,13 @@ private slots:
 	void updateVoices();
 
 private:
+	//! Result of a background parse, applied on the GUI thread
+	struct LoadResult;
+	//! Keeps an in-flight parse from posting to a destroyed instrument
+	struct LoadGuard;
+
+	void applyLoadResult( const std::shared_ptr<LoadResult>& result );
+
 	void ensureBuffers(f_cnt_t frames);
 	void applySampleRateAndBlockSize();
 	void applyPendingControls();
@@ -120,6 +128,11 @@ private:
 	bool m_sustainPedal;
 
 	std::atomic<bool> m_engineParametersDirty;
+
+	//! Guards posting the result of a background parse to this object
+	std::shared_ptr<LoadGuard> m_loadGuard;
+	//! Monotonic id so a superseded parse never replaces a newer file
+	std::atomic<quint64> m_loadGeneration;
 
 	//! Latest UI value per MIDI CC plus a dirty mask handed to the audio thread
 	std::array<std::atomic<int>, 128> m_controlValues;
