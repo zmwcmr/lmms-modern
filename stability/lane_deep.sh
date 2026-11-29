@@ -49,6 +49,7 @@ while [ ! -f "$STOP" ]; do
 		lane_log "tsan $tsan_mode races=$races"
 	done
 
+	run_step refresh-cache 300 bash "$ROOT/stability/refresh_cache_seed.sh"
 	run_step fingerprint 1200 "$PY" stability/fingerprint.py --build build-release
 	timeout 180 "$PY" tests/stress/triage.py --build build-release \
 		--failures "$ROOT/tests/stress/failures" > "$ROOT/stability/FAILURE-SUMMARY.md" 2>&1

@@ -28,6 +28,8 @@
 #include <QMutex>
 #include <QWaitCondition>
 
+#include <thread>
+
 #include "AudioEngine.h"
 #include "Hardware.h"
 #include "LmmsCommonMacros.h"
@@ -81,7 +83,18 @@ void AudioEngineWorkerThread::JobQueue::run()
 			ThreadableJob * job = m_items[i].exchange(nullptr);
 			if( job )
 			{
-				job->process();
+				if( !job->process() )
+				{
+					// A duplicate queue entry was already being processed by
+					// another worker. Do not count it as done before that
+					// processing finishes, or wait() returns while a job is
+					// still touching objects the renderer may delete.
+					while( job->state() ==
+						ThreadableJob::ProcessingState::InProgress )
+					{
+						std::this_thread::yield();
+					}
+				}
 				processedJob = true;
 				++m_itemsDone;
 			}
