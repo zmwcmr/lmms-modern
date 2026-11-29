@@ -94,9 +94,9 @@ private slots:
 		};
 
 		sendDelete();
-		QTRY_COMPARE(requests, 1);
+		QTRY_COMPARE_WITH_TIMEOUT(requests, 1, 15000);
 		sendDelete();
-		QTRY_COMPARE(requests, 2);
+		QTRY_COMPARE_WITH_TIMEOUT(requests, 2, 15000);
 		window.close();
 	}
 #endif

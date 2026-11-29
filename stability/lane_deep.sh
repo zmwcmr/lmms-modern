@@ -50,8 +50,9 @@ while [ ! -f "$STOP" ]; do
 	done
 
 	run_step fingerprint 1200 "$PY" stability/fingerprint.py --build build-release
-	run_step cluster 180 "$PY" tests/stress/triage.py --build build-release \
-		--failures "$ROOT/tests/stress/failures"
+	timeout 180 "$PY" tests/stress/triage.py --build build-release \
+		--failures "$ROOT/tests/stress/failures" > "$ROOT/stability/FAILURE-SUMMARY.md" 2>&1
+	lane_log "triage $(grep -c '^\[' "$ROOT/stability/FAILURE-SUMMARY.md" 2>/dev/null || echo 0) clusters"
 
 	# Keep the work area bounded for a long-running campaign.
 	find /tmp/opencode/lmms-stress/runs -mindepth 1 -maxdepth 1 -type d -mtime +1 \
