@@ -132,7 +132,8 @@ inline void labelWidget(QWidget * w, const QString & txt)
 
 
 
-SetupDialog::SetupDialog(ConfigTab tab_to_open) :
+SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
+	QDialog(parent),
 	m_tooltips(!ConfigManager::inst()->value(
 			"tooltips", "disabled").toInt()),
 	m_displayWaveform(ConfigManager::inst()->value(

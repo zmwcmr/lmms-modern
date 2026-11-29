@@ -33,6 +33,8 @@
 #include <QDebug>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMouseEvent>
+#include <QPainter>
 #include <QShortcut>
 #include <QSplitter>
 #include <QStatusBar>
@@ -101,6 +103,39 @@ QString statusTipFor(const QString& text)
 	if (tip.endsWith(QLatin1String("..."))) { tip.chop(3); }
 	return tip;
 }
+
+//! Dims the main window while an application-modal dialog is open. The modal
+//! dialog is a separate top-level window that window managers can still push
+//! behind the main window when it is clicked, which makes the blocked main
+//! window look usable. The shield makes the blocked state obvious and puts the
+//! dialog back in front when the user clicks the dimmed area.
+class ModalShield : public QWidget
+{
+public:
+	explicit ModalShield(QWidget* parent) : QWidget(parent)
+	{
+		setAttribute(Qt::WA_NoSystemBackground);
+		setFocusPolicy(Qt::NoFocus);
+		setAccessibleName(tr("Main window blocked by a dialog"));
+		hide();
+	}
+
+protected:
+	void paintEvent(QPaintEvent*) override
+	{
+		QPainter painter(this);
+		painter.fillRect(rect(), QColor(0, 0, 0, 120));
+	}
+
+	void mousePressEvent(QMouseEvent*) override
+	{
+		if (auto* modal = QApplication::activeModalWidget())
+		{
+			modal->raise();
+			modal->activateWindow();
+		}
+	}
+};
 
 } // namespace
 
@@ -563,7 +598,7 @@ void MainWindow::finalize()
 	{
 		ConfigManager::inst()->setValue( "app", "configured", "1" );
 		// no, so show it that user can setup everything
-		SetupDialog sd;
+		SetupDialog sd(this);
 		sd.exec();
 	}
 	// look whether the audio engine failed to start the audio device selected by the
@@ -572,11 +607,11 @@ void MainWindow::finalize()
 	else if( Engine::audioEngine()->audioDevStartFailed() || !AudioEngine::isAudioDevNameValid(
 		ConfigManager::inst()->value( "audioengine", "audiodev" ) ) )
 	{
-		QMessageBox::critical(nullptr, "Audio device setup failed",
+		QMessageBox::critical(this, "Audio device setup failed",
 			tr("Failed to setup audio device for playback. Try adjusting your audio device settings (e.g. the sample rate), then restart LMMS."));
 
 		// if so, offer the audio settings section of the setup dialog
-		SetupDialog sd( SetupDialog::ConfigTab::AudioSettings );
+		SetupDialog sd(this, SetupDialog::ConfigTab::AudioSettings);
 		sd.exec();
 	}
 
@@ -1003,7 +1038,10 @@ void MainWindow::saveProjectAsDefaultTemplate()
 
 void MainWindow::showSettingsDialog()
 {
-	SetupDialog sd;
+	// The dialog is application modal. Giving it the main window as its
+	// parent makes it a transient window, which window managers (Wayland's
+	// included) keep above the window it blocks.
+	SetupDialog sd(this);
 	sd.exec();
 }
 
@@ -1030,6 +1068,23 @@ void MainWindow::help()
 }
 
 
+
+
+void MainWindow::showModalShield()
+{
+	if (!isVisible()) { return; }
+
+	if (!m_modalShield) { m_modalShield = new ModalShield(this); }
+	m_modalShield->setGeometry(rect());
+	m_modalShield->raise();
+	m_modalShield->show();
+}
+
+
+void MainWindow::hideModalShield()
+{
+	if (m_modalShield) { m_modalShield->hide(); }
+}
 
 
 void MainWindow::toggleWindow( QWidget *window, bool forceShow )
@@ -1401,6 +1456,38 @@ void MainWindow::sessionCleanup()
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
+	// Dim the window while an application-modal dialog blocks it, and keep the
+	// shield sized with the window. Qt sends these events to every top-level
+	// window that a modal dialog blocks.
+	if (dynamic_cast<MainWindow*>(watched) != nullptr)
+	{
+		switch (event->type())
+		{
+		case QEvent::WindowBlocked:
+			showModalShield();
+			break;
+		case QEvent::WindowUnblocked:
+			hideModalShield();
+			break;
+		case QEvent::WindowActivate:
+			// Some window managers (the Wayland ones in particular) raise a
+			// blocked window when it is clicked. Asking for the modal dialog to
+			// be activated again brings it back in front; raise() alone is a
+			// no-op on Wayland.
+			if (auto* modal = QApplication::activeModalWidget(); modal && modal != this)
+			{
+				modal->raise();
+				modal->activateWindow();
+			}
+			break;
+		case QEvent::Resize:
+			if (m_modalShield && m_modalShield->isVisible()) { m_modalShield->setGeometry(rect()); }
+			break;
+		default:
+			break;
+		}
+	}
+
 	const auto isWinDeactivate = [](QEvent* event) -> bool
 	{
 		if (event->type() == QEvent::WindowDeactivate) { return true; }

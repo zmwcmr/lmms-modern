@@ -203,6 +203,10 @@ private:
 
 	void toggleWindow( QWidget *window, bool forceShow = false );
 
+	//! Dims the blocked main window while an application-modal dialog is open.
+	void showModalShield();
+	void hideModalShield();
+
 	void exportProject(bool multiExport = false);
 	void handleSaveResult(QString const & filename, bool songSavedSuccessfully);
 	bool guiSaveProject();
@@ -224,6 +228,8 @@ private:
 	};
 
 	MovableQMdiArea * m_workspace;
+
+	QWidget * m_modalShield = nullptr;
 
 	QWidget * m_toolBar;
 	QHBoxLayout* m_toolBarLayout;
