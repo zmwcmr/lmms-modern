@@ -388,7 +388,11 @@ private:
 		const int contentWidth = std::max(width(), m_contentWidth);
 		const auto* splitter = qobject_cast<QSplitter*>(parentWidget());
 		const bool left = !splitter || splitter->indexOf(this) < splitter->count() - 1;
-		m_content->setGeometry(left ? width() - contentWidth : 0, 0, contentWidth, height());
+		// Layout the page against the edge that stays put while the panel slides
+		// and let the moving edge clip it. Anchoring it to the moving edge instead
+		// dragged the page (and with it the scroll bar) sideways during the
+		// animation.
+		m_content->setGeometry(left ? 0 : width() - contentWidth, 0, contentWidth, height());
 	}
 
 	SideBarWidget* m_content = nullptr;
