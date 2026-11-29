@@ -31,6 +31,7 @@
 #include "AutomationClip.h"
 #include "AutomationTrack.h"
 #include "Engine.h"
+#include "PatternStore.h"
 #include "Song.h"
 #include "TimePos.h"
 
@@ -47,6 +48,19 @@ private slots:
 	void cleanupTestCase()
 	{
 		lmms::Engine::destroy();
+	}
+
+	void negativeTimeIsClampedForPatternAutomation()
+	{
+		using namespace lmms;
+
+		auto* store = Engine::patternStore();
+		QVERIFY(store);
+		// A malformed project can produce negative pattern positions. This
+		// used to assert in Debug builds and index with a negative value in
+		// release builds.
+		const auto values = store->automatedValuesAt(TimePos(-1), 0);
+		QVERIFY(values.empty());
 	}
 
 	//! Destroying an automated model must not leave a dangling pointer in
