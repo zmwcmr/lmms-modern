@@ -1,15 +1,7 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="40" height="15" viewBox="0 0 40 15" preserveAspectRatio="xMidYMid meet">
-<g transform="translate(0.000000,15.000000) scale(0.100000,-0.100000)"
-fill="#b50e29" stroke="none">
-<path d="M37 112 c-33 -36 -8 -92 40 -92 25 0 53 30 53 57 0 46 -62 69 -93 35z"/>
-<path d="M150 75 c0 -30 5 -55 10 -55 6 0 10 10 11 23 l0 22 16 -22 c20 -30
-40 -30 21 0 -11 16 -12 27 -5 38 15 24 1 49 -28 49 -24 0 -25 -3 -25 -55z m40
-25 c0 -5 -4 -10 -10 -10 -5 0 -10 5 -10 10 0 6 5 10 10 10 6 0 10 -4 10 -10z"/>
-<path d="M230 75 l0 -55 35 0 c19 0 35 5 35 10 0 6 -11 10 -25 10 -16 0 -25 6
--25 15 0 8 9 15 20 15 11 0 20 5 20 10 0 6 -9 10 -20 10 -11 0 -20 5 -20 10 0
-6 11 10 25 10 14 0 25 5 25 10 0 6 -16 10 -35 10 l-35 0 0 -55z"/>
-<path d="M327 112 c-10 -10 -17 -28 -17 -39 0 -28 35 -57 57 -47 16 7 16 8 -4
-11 -40 7 -41 73 -1 73 10 0 16 5 13 10 -10 15 -30 12 -48 -8z"/>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="15" viewBox="0 0 40 15">
+  <!-- Departure Mono Regular; see data/fonts/licenses/DepartureMono-OFL.txt. -->
+  <circle cx="6" cy="7.5" r="5" fill="#ff344c" opacity=".12"/>
+  <circle cx="6" cy="7.5" r="3.9" fill="#ff344c" opacity=".22"/>
+  <circle cx="6" cy="7.5" r="2.9" fill="#ff344c"/>
+  <path aria-label="REC" d="M50 400V0H100V150H200V100H250V200H100V350H250V400ZM250 350V200H300V350ZM250 100V0H300V100ZM400 400V0H650V50H450V200H600V250H450V350H650V400ZM750 350V50H800V350ZM800 50V0H950V50ZM950 100V50H1000V100ZM800 400V350H950V400ZM950 350V300H1000V350Z" transform="translate(12.5 11.3) scale(.018 -.018)" fill="#ff5365"/>
 </svg>

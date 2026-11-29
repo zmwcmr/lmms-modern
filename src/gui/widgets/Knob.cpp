@@ -26,6 +26,7 @@
 
 #include <QPainter>
 
+#include "ConfigManager.h"
 #include "DeprecationHelper.h"
 #include "embed.h"
 #include "FontHelper.h"
@@ -466,17 +467,34 @@ void Knob::drawKnob( QPainter * _p )
 	p.setPen(QPen(currentArcColor, arcLineWidth));
 	p.drawArc( arcRect, 315*16, static_cast<int>( 16 * m_totalAngle ) );
 
-	p.setPen(QPen(currentLineColor, 2));
+	const bool neonPointer = enabled && m_knobNum != KnobType::Vintage32
+		&& ConfigManager::inst()->themeDir() == ConfigManager::inst()->defaultThemeDir()
+		&& currentLineColor.green() > currentLineColor.red() * 1.3
+		&& currentLineColor.green() > currentLineColor.blue() * 1.15;
+	const auto drawPointer = [&](const QLineF& line) {
+		if (neonPointer)
+		{
+			auto glow = currentLineColor;
+			glow.setAlpha(32);
+			p.setPen(QPen(glow, 6, Qt::SolidLine, Qt::RoundCap));
+			p.drawLine(line);
+			glow.setAlpha(65);
+			p.setPen(QPen(glow, 4, Qt::SolidLine, Qt::RoundCap));
+			p.drawLine(line);
+		}
+		p.setPen(QPen(currentLineColor, 2, Qt::SolidLine, Qt::RoundCap));
+		p.drawLine(line);
+	};
 	switch( m_knobNum )
 	{
 		case KnobType::Small17:
 		{
-			p.drawLine( calculateLine( mid, radius-2 ) );
+			drawPointer( calculateLine( mid, radius-2 ) );
 			break;
 		}
 		case KnobType::Bright26:
 		{
-			p.drawLine( calculateLine( mid, radius-5 ) );
+			drawPointer( calculateLine( mid, radius-5 ) );
 			break;
 		}
 		case KnobType::Dark28:
@@ -486,18 +504,19 @@ void Knob::drawKnob( QPainter * _p )
 			const float re = qMax<float>( ( radius - 4 ), 0.0 );
 			QLineF ln = calculateLine( mid, re, rb );
 			ln.translate( 1, 1 );
-			p.drawLine( ln );
+			drawPointer( ln );
 			break;
 		}
 		case KnobType::Vintage32:
 		{
-			p.drawLine( calculateLine( mid, radius-2, 2 ) );
+			drawPointer( calculateLine( mid, radius-2, 2 ) );
 			break;
 		}
 		case KnobType::Styled:
 			break;
 	}
 
+	p.setPen(QPen(currentLineColor, 2));
 	p.drawArc( arcRect, (90-centerAngle)*16, -16*(m_angle-centerAngle) );
 
 	p.end();

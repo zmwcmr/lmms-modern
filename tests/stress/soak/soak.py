@@ -68,7 +68,8 @@ def main(argv: list[str]) -> int:
             "--seconds", str(seconds),
             "--project", args.project,
             "--mix", args.mix,
-            "--output", str(out_dir / "output.mmp"),
+            # Keep concurrent soak runs from overwriting each other's output.
+            "--output", str(out_dir / "soak-output.mmp"),
         ]
         if args.rss_limit_mb:
             cmd += ["--rss-limit-mb", str(args.rss_limit_mb)]

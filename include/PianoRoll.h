@@ -353,7 +353,7 @@ private:
 	QPixmap m_toolMove = embed::getIconPixmap("edit_move");
 	QPixmap m_toolOpen = embed::getIconPixmap("automation");
 	QPixmap m_toolKnife = embed::getIconPixmap("edit_knife");
-	QPixmap m_toolStrum = embed::getIconPixmap("arp_free");
+	QPixmap m_toolStrum = embed::getIconPixmap("strum");
 
 	static std::array<KeyType, 12> prKeyOrder;
 

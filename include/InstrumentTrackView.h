@@ -37,6 +37,7 @@ namespace lmms::gui
 class InstrumentTrackWindow;
 class Knob;
 class MidiCCRackView;
+class MidiPortMenu;
 class MixerChannelLcdSpinBox;
 class TrackContainerView;
 class TrackLabelButton;
@@ -113,6 +114,12 @@ private:
 	FadeButton * m_activityIndicator;
 
 	QMenu * m_midiMenu;
+
+	// Owned by this view (the MidiPort only keeps a back pointer while the
+	// track is alive). Keep them here so the destructor does not have to
+	// dereference a model that may already have been deleted.
+	MidiPortMenu* m_readablePortsMenu = nullptr;
+	MidiPortMenu* m_writablePortsMenu = nullptr;
 
 	QAction * m_midiInputAction;
 	QAction * m_midiOutputAction;

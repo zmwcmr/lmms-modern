@@ -30,6 +30,7 @@
 #include "MidiClip.h"
 #include "Mixer.h"
 #include "Note.h"
+#include "NotePlayHandle.h"
 #include "Song.h"
 #include "TimePos.h"
 #include "Track.h"
@@ -79,13 +80,12 @@ void audioThread(Song* song)
 	song->playSong();
 	while (!g_stop.load(std::memory_order_relaxed))
 	{
-		// Production renders through AudioEngine::renderNextBuffer(), which
-		// holds the model-change mutex while the song is processed. Take the
-		// same guard so structural edits (track create/delete) are serialized
-		// the way they are in the real editor; otherwise the harness only
-		// provokes races that the engine already prevents.
-		auto guard = Engine::audioEngine()->requestChangesGuard();
-		song->processNextBuffer();
+		// Render through the audio engine: renderNextPeriod() takes
+		// m_changeMutex, which is what requestChangeInModel()/ModelGuard
+		// synchronizes with. Calling Song::processNextBuffer() directly
+		// would leave the model mutations unprotected and turn a valid
+		// test into a use-after-free.
+		Engine::audioEngine()->renderNextPeriod();
 		g_audioIterations.fetch_add(1, std::memory_order_relaxed);
 	}
 }
@@ -123,6 +123,10 @@ void modelThread(Song* song, InstrumentTrack* track, MidiClip* clip, int mode)
 			}
 			else if (mode == 2)
 			{
+				// A real edit command runs with the audio engine held off
+				// for the whole mutation, not only for the final delete:
+				// otherwise the audio thread can observe a track that is
+				// still being constructed.
 				ModelGuard guard;
 				auto* automationTrack = dynamic_cast<AutomationTrack*>(
 					Track::create(Track::Type::Automation, song));
@@ -138,8 +142,12 @@ void modelThread(Song* song, InstrumentTrack* track, MidiClip* clip, int mode)
 							automationClip->putValue(
 								TimePos(i * 48), (i * 37) % 200, false);
 						}
+						delete automationTrack;
 					}
-					delete automationTrack;
+					else
+					{
+						delete automationTrack;
+					}
 				}
 			}
 			else
@@ -152,7 +160,6 @@ void modelThread(Song* song, InstrumentTrack* track, MidiClip* clip, int mode)
 				}
 				if (channel != nullptr)
 				{
-					ModelGuard guard;
 					auto* effect = Effect::instantiate(
 						"amplifier", &channel->m_fxChain, nullptr);
 					if (effect != nullptr)
@@ -205,6 +212,9 @@ int main(int argc, char** argv)
 	}
 
 	Engine::init(true);
+	// main.cpp normally initializes the note-play-handle cache; the audio
+	// thread below plays notes and would otherwise dereference null.
+	NotePlayHandleManager::init();
 	Engine::audioEngine()->audioDev()->stopProcessing();
 	auto* song = Engine::getSong();
 	auto* track = makeInstrumentTrack(song);
@@ -238,5 +248,6 @@ int main(int argc, char** argv)
 		static_cast<unsigned long long>(g_errors.load()));
 
 	Engine::destroy();
+	NotePlayHandleManager::free();
 	return g_errors.load() == 0 ? 0 : 1;
 }

@@ -239,8 +239,12 @@ InstrumentTrack::~InstrumentTrack()
 	// kill all running notes and the iph
 	silenceAllNotes( true );
 
-	// now we're save deleting the instrument
-	if( m_instrument ) delete m_instrument;
+	// now we're save deleting the instrument. Clear the pointer first:
+	// plugin teardown and instantiation can run the event loop, and the
+	// latency timer must never see a dangling instrument.
+	auto* instrument = m_instrument;
+	m_instrument = nullptr;
+	delete instrument;
 }
 
 
@@ -262,16 +266,16 @@ void InstrumentTrack::processAudioBuffer( SampleFrame* buf, const f_cnt_t frames
 	if (m_instrument->isSingleStreamed() && MixHelpers::isSilent(buf, frames))
 	{
 		// at least pass one silent buffer to allow
-		if( m_silentBuffersProcessed )
+		if( m_silentBuffersProcessed.load( std::memory_order_relaxed ) )
 		{
 			// skip further processing
 			return;
 		}
-		m_silentBuffersProcessed = true;
+		m_silentBuffersProcessed.store( true, std::memory_order_relaxed );
 	}
 	else
 	{
-		m_silentBuffersProcessed = false;
+		m_silentBuffersProcessed.store( false, std::memory_order_relaxed );
 	}
 
 	// get volume knob data
@@ -1012,8 +1016,9 @@ void InstrumentTrack::loadTrackSpecificSettings( const QDomElement & thisElement
 				else
 				{
 					emit instrumentAboutToBeReplaced();
-					delete m_instrument;
+					auto* oldInstrument = m_instrument;
 					m_instrument = nullptr;
+					delete oldInstrument;
 					m_instrument = Instrument::instantiate(
 						node.toElement().attribute("name"), this, &key);
 					if( dynamic_cast<DummyInstrument*>( m_instrument ) != nullptr )
@@ -1044,8 +1049,9 @@ void InstrumentTrack::loadTrackSpecificSettings( const QDomElement & thisElement
 					!node.toElement().hasAttribute( "id" ))
 			{
 				emit instrumentAboutToBeReplaced();
-				delete m_instrument;
+				auto* oldInstrument = m_instrument;
 				m_instrument = nullptr;
+				delete oldInstrument;
 				m_instrument = Instrument::instantiate(
 					node.nodeName(), this, nullptr, true);
 				if( dynamic_cast<DummyInstrument*>( m_instrument ) != nullptr )
@@ -1128,8 +1134,9 @@ Instrument * InstrumentTrack::loadInstrument(const QString & _plugin_name,
 
 	lock();
 	emit instrumentAboutToBeReplaced();
-	delete m_instrument;
+	auto* oldInstrument = m_instrument;
 	m_instrument = nullptr;
+	delete oldInstrument;
 	m_unknownInstrumentXml.clear();
 	m_instrument = Instrument::instantiate(_plugin_name, this,
 					key, keyFromDnd);

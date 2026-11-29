@@ -1,7 +1,7 @@
-<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="6" height="22" viewBox="0 0 6 22">
+  <!-- DSEG7 Classic Mini Bold period, scaled to the existing dot cell. -->
   <rect width="6" height="22" fill="#000000"/>
-  <rect y="1" width="5" height="9" fill="#02200d"/>
-  <path d="M2 7h1v1h1v1H3v1H2V9H1V8h1z" fill="#0bd556"/>
-  <path d="M2 18h1v1h1v1H3v1H2v-1H1v-1h1z" fill="#02200d"/>
+  <circle cx="2.5" cy="8.83" r="1.05" fill="#0bd556" opacity=".25"/>
+  <circle cx="2.5" cy="8.83" r=".47" fill="#0bd556"/>
+  <circle cx="2.5" cy="19.83" r=".47" fill="#02200d"/>
 </svg>

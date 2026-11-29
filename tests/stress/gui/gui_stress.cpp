@@ -16,9 +16,8 @@
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QList>
-#include <QMessageBox>
-#include <QProgressDialog>
 #include <QPointer>
+#include <QProgressDialog>
 #include <QSize>
 #include <QStringList>
 #include <QTimer>
@@ -34,6 +33,7 @@
 #include "MainWindow.h"
 #include "Mixer.h"
 #include "MixerView.h"
+#include "NotePlayHandle.h"
 #include "PatternEditor.h"
 #include "PatternStore.h"
 #include "PianoRoll.h"
@@ -70,8 +70,14 @@ void installModalWatchdog()
 		// QProgressDialog: closing that cancels the load and makes
 		// load_play_save fail at random.
 		auto* modal = QApplication::activeModalWidget();
-		if (modal != nullptr && qobject_cast<QProgressDialog*>(modal) == nullptr)
+		if (modal != nullptr)
 		{
+			// A progress dialog is informational; closing it would cancel
+			// the operation it reports on (e.g. project loading).
+			if (qobject_cast<QProgressDialog*>(modal) != nullptr)
+			{
+				return;
+			}
 			std::fprintf(
 				stderr,
 				"modal dialog auto-closed: %s / %s\n",
@@ -292,6 +298,11 @@ int main(int argc, char** argv)
 	{
 		output = QDir::tempPath() + "/lmms-gui-stress-output.mmp";
 	}
+
+	// main.cpp normally initializes the note-play-handle cache; this helper
+	// talks to the engine directly, so do it here or playing a project
+	// dereferences a null cache.
+	NotePlayHandleManager::init();
 
 	const QString home = qEnvironmentVariable("LMMS_STRESS_HOME",
 		QDir::tempPath() + "/lmms-gui-stress");

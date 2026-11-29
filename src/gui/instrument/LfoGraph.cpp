@@ -25,6 +25,7 @@
 
 #include "LfoGraph.h"
 
+#include <algorithm>
 #include <QMouseEvent>
 #include <QPainter>
 
@@ -146,8 +147,14 @@ void LfoGraph::paintEvent(QPaintEvent*)
 	const float absAmount = std::abs(amount);
 	const QColor lineColor{ColorHelper::interpolateInRgb(m_noAmountColor, m_fullAmountColor, absAmount)};
 
+	if (m_neonGlow && isEnabled() && absAmount > 0)
+	{
+		auto glow = lineColor;
+		glow.setAlphaF(std::clamp(absAmount, 0.0f, 1.0f) * 0.18);
+		p.setPen(QPen(glow, 4.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+		p.drawPolyline(polyLine);
+	}
 	p.setPen(QPen(lineColor, 1.5));
-
 	p.drawPolyline(polyLine);
 
 	drawInfoText(*params);

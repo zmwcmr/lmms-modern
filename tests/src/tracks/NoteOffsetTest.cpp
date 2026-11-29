@@ -24,6 +24,9 @@
 
 #include <QtTest>
 
+#include <set>
+#include <vector>
+
 #include "AudioEngine.h"
 #include "Engine.h"
 #include "InstrumentTrack.h"
@@ -88,6 +91,29 @@ private slots:
 		QVERIFY(handle != nullptr);
 		QCOMPARE(handle->framesLeftForCurrentPeriod(), f_cnt_t(0));
 		NotePlayHandleManager::release(handle);
+	}
+
+	void cacheExtensionReturnsDistinctHandles()
+	{
+		// Regression: NotePlayHandleManager::extend() used to drop the
+		// entries of the old free list and hand out uninitialised pointers
+		// once a project needed more than INITIAL_NPH_CACHE notes.
+		const int count = INITIAL_NPH_CACHE + 2 * NPH_CACHE_INCREMENT;
+		std::vector<NotePlayHandle*> handles;
+		handles.reserve(count);
+		for (int i = 0; i < count; ++i)
+		{
+			auto* handle = NotePlayHandleManager::acquire(
+				m_track, 0, 1000, Note(TimePos(192), TimePos(0), 60, 100, 0));
+			QVERIFY(handle != nullptr);
+			handles.push_back(handle);
+		}
+		const std::set<NotePlayHandle*> unique(handles.begin(), handles.end());
+		QCOMPARE(static_cast<int>(unique.size()), count);
+		for (auto* handle : handles)
+		{
+			NotePlayHandleManager::release(handle);
+		}
 	}
 
 	void oversizedOffsetIsAdvancedWithoutPlayback()

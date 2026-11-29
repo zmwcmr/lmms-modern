@@ -75,7 +75,9 @@ public:
 		std::atomic<ThreadableJob*> m_items[JOB_QUEUE_SIZE];
 		std::atomic_size_t m_writeIndex;
 		std::atomic_size_t m_itemsDone;
-		OperationMode m_opMode;
+		// reset() runs on the controlling thread while worker threads may
+		// still be inside run(), so the mode has to be atomic too.
+		std::atomic<OperationMode> m_opMode;
 	} ;
 
 

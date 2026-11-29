@@ -364,7 +364,12 @@ void LadspaEffect::pluginInstantiation()
 			}
 			else
 			{
+				// Control buffers are read by the plugin's activate()
+				// callback before the first process() call. They must not
+				// contain uninitialised heap data (SWH delays use the
+				// value to size their delay line and can hang on garbage).
 				p->buffer = new LADSPA_Data[1];
+				p->buffer[0] = 0.0f;
 
 				if( manager->isPortInput( m_key, port ) )
 				{
@@ -464,6 +469,10 @@ void LadspaEffect::pluginInstantiation()
 			p->def *= p->scale;
 
 			p->value = p->def;
+			if( p->rate == BufferRate::ControlRateInput && p->buffer != nullptr )
+			{
+				p->buffer[0] = p->def;
+			}
 
 			p->suggests_logscale = manager->isLogarithmic( m_key, port );
 

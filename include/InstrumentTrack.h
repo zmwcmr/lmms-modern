@@ -27,12 +27,15 @@
 #define LMMS_INSTRUMENT_TRACK_H
 
 
+#include <atomic>
+
 #include "AudioBusHandle.h"
 #include "InstrumentFunctions.h"
 #include "InstrumentSoundShaping.h"
 #include "Microtuner.h"
 #include "Midi.h"
 #include "MidiEventProcessor.h"
+
 #include "MidiPort.h"
 #include "NotePlayHandle.h"
 #include "Piano.h"
@@ -303,7 +306,8 @@ private:
 
 	bool m_sustainPedalPressed;
 
-	bool m_silentBuffersProcessed;
+	// Read/written from the audio and worker threads.
+	std::atomic<bool> m_silentBuffersProcessed;
 
 	bool m_previewMode;
 

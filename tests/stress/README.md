@@ -128,13 +128,24 @@ LMMS GUI and it joins the effect inventory automatically.
 ```bash
 cmake --build build --target GuiStress
 python3 tests/stress/gui/gui_scenarios.py --build build
-python3 tests/stress/gui/gui_scenarios.py --build build --xvfb \
+python3 tests/stress/gui/gui_scenarios.py --build build --x11 \
     --project 'data/projects/shorties/Crunk(Demo).mmp'
+python3 tests/stress/gui/gui_scenarios.py --build build --wayland
 python3 tests/stress/gui/plugin_editors.py --build build --xvfb \
     --plugin dexed --format vst3
 ```
 
-The X11 lane needs `Xvfb`, `openbox`, `xdotool`, `wmctrl`,
+`--x11` (also accepted as `--xvfb`) prefers Xvfb and falls back to a nested
+Xephyr on `$DISPLAY` when Xvfb is not installed - useful on desktop
+machines. `--wayland` starts a private headless `mutter` compositor
+(`--headless --wayland --virtual-monitor`); it is independent of the logged
+in session, so it keeps working while the screen is locked, and it never
+shows test windows on the real desktop. Wayland skips X11-only checks
+(window counting, screenshots, the wmctrl/xdotool dialog watchdog); GuiStress
+still drives input through QTest. If no compositor can be started the lane
+prints `wayland lane skipped:` and exits successfully.
+
+The full X11 lane additionally benefits from `openbox`, `xdotool`, `wmctrl`,
 `xorg-x11-utils` and ImageMagick. Unexpected modal dialogs are closed by
 `gui/dialog_watchdog.py`.
 
@@ -155,6 +166,24 @@ python3 tests/stress/soak/soak.py --build build \
 `StressConcurrency` covers audio vs model, editor, automation and mixer
 mutations. `SingleProcessSoak` keeps one LMMS process alive and reports peak
 RSS, file descriptors, thread count and sanitizer markers per chunk.
+
+## Triage and run metadata
+
+Every run writes a manifest (git commit, dirty state, binary size/mtime,
+load average, CPU count) into `summary.json`. A timed-out randomized case is
+retried once with a doubled timeout; the retry is recorded under
+`meta.timeout_retry` so load-induced timeouts do not look like hangs.
+
+Failures can be grouped by symbolized crash signature:
+
+```bash
+python3 tests/stress/triage.py --build build
+python3 tests/stress/triage.py --build build --json
+```
+
+The signature is derived from the first meaningful backtrace frames (or the
+sanitizer summary), which turns a large failure tree into a short list of
+root causes.
 
 ## ASan notes
 

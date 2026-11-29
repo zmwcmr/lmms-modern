@@ -21,6 +21,7 @@
 
 #include "AudioEngine.h"
 #include "Engine.h"
+#include "NotePlayHandle.h"
 #include "Song.h"
 
 using namespace lmms;
@@ -46,9 +47,9 @@ ProcStats readStats()
 		{
 			if (line.startsWith("VmRSS:"))
 			{
-				// "VmRSS:   12345 kB" - toLong() would stop at the unit.
-				stats.rssKb = line.section(':', 1).trimmed().section(' ', 0, 0)
-					.toLong();
+				// The value is followed by " kB", which toLong() rejects.
+				stats.rssKb = line.mid(line.indexOf(':') + 1)
+					.trimmed().section(' ', 0, 0).toLong();
 			}
 			else if (line.startsWith("Threads:"))
 			{
@@ -93,6 +94,9 @@ int main(int argc, char** argv)
 	}
 
 	Engine::init(true);
+	// main.cpp normally initializes the note-play-handle cache; without it
+	// the first note played dereferences a null cache.
+	NotePlayHandleManager::init();
 	Engine::audioEngine()->audioDev()->stopProcessing();
 	auto* song = Engine::getSong();
 
@@ -163,5 +167,6 @@ int main(int argc, char** argv)
 		maxThreads, failures, mix.toUtf8().constData());
 
 	Engine::destroy();
+	NotePlayHandleManager::free();
 	return failures == 0 ? 0 : 1;
 }

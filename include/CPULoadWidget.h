@@ -44,6 +44,7 @@ class CPULoadWidget : public QWidget
 	Q_OBJECT
 	Q_PROPERTY(int stepSize MEMBER m_stepSize)
 	Q_PROPERTY(QColor labelColor MEMBER m_labelColor)
+	Q_PROPERTY(bool neonGlow MEMBER m_neonGlow)
 public:
 	CPULoadWidget( QWidget * _parent );
 	~CPULoadWidget() override = default;
@@ -71,6 +72,7 @@ private:
 	QTimer m_updateTimer;
 
 	int m_stepSize = 1;
+	bool m_neonGlow = false;
 
 	QColor m_labelColor = Qt::white;
 

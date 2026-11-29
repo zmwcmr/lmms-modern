@@ -56,7 +56,7 @@ Plugin::Descriptor PLUGIN_EXPORT ladspabrowser_plugin_descriptor =
 	"Danny McRae <khjklujn/at/users.sourceforge.net>",
 	0x0100,
 	Plugin::Type::Tool,
-	new PluginPixmapLoader("logo"),
+	new PixmapLoader("plugins"),
 	nullptr,
 	nullptr,
 } ;

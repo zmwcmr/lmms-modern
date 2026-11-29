@@ -17,6 +17,6 @@
   </defs>
   <rect x="0.5" y="0.5" width="25" height="9" rx="1.5" fill="#000000" fill-opacity="0.8"/>
   <rect x="0.5" y="0.5" width="25" height="9" rx="1.5" fill="url(#body)"/>
-  <rect x="2" y="4" width="22" height="1" fill="url(#marker)"/>
+  <rect x="2.5" y="2.5" width="21" height="4" rx="2" fill="#0bd556" opacity=".08"/><rect x="2" y="3.3" width="22" height="2.4" rx="1.2" fill="#0bd556" opacity=".18"/><rect x="2" y="4" width="22" height="1" rx=".5" fill="#72f6a3"/>
   <rect x="0.5" y="0.5" width="25" height="9" rx="1.5" fill="none" stroke="#000000" stroke-opacity="0.8"/>
 </svg>

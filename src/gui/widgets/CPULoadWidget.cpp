@@ -29,6 +29,7 @@
 #include <QFontMetrics>
 #include <QImage>
 #include <QPainter>
+#include <QRadialGradient>
 
 #include "AudioEngine.h"
 #include "CPULoadWidget.h"
@@ -46,6 +47,7 @@ namespace
 const QString cpuLabel = QStringLiteral("CPU");
 constexpr int meterLeft = 21;
 constexpr int labelGap = 3;
+constexpr int glowPadding = 2;
 
 int meterOffset(const QFontMetrics& metrics)
 {
@@ -92,7 +94,8 @@ QSize CPULoadWidget::sizeHint() const
 {
 	const auto meterSize = embed::logicalSize(m_background);
 	const QFontMetrics metrics(auxiliaryFont(font()));
-	return {meterSize.width() + meterOffset(metrics), std::max(meterSize.height(), metrics.height())};
+	return {meterSize.width() + meterOffset(metrics),
+		std::max(meterSize.height() + (m_neonGlow ? glowPadding * 2 : 0), metrics.height())};
 }
 
 void CPULoadWidget::changeEvent(QEvent* event)
@@ -119,10 +122,58 @@ void CPULoadWidget::paintEvent( QPaintEvent *  )
 	// Keep the color ramp anchored to the full meter while revealing it in theme-defined steps.
 	const auto ledSize = embed::logicalSize(m_leds);
 	const int litWidth = (ledSize.width() * std::min(m_currentLoad, 100) / 100 / stepSize()) * stepSize();
+	if (m_neonGlow && litWidth < ledSize.width())
+	{
+		// A faint unlit ramp makes the full range visible without changing
+		// the meaning or the length of the bright load indicator.
+		p.save();
+		const QPoint ledOrigin(23, 3);
+		p.setClipRect(QRect(ledOrigin.x() + litWidth, ledOrigin.y(),
+			ledSize.width() - litWidth, ledSize.height()));
+		p.setOpacity(0.12);
+		p.drawPixmap(ledOrigin, m_leds);
+		p.restore();
+	}
 	if (litWidth > 0)
 	{
 		p.save();
 		const QPoint ledOrigin(23, 3);
+		if (m_neonGlow)
+		{
+			// Stretch the same color ramp vertically so the halo follows both
+			// the load and its green-to-red warning colors.
+			p.save();
+			p.setClipRect(QRectF(ledOrigin.x(), -glowPadding, litWidth,
+				backgroundSize.height() + glowPadding * 2));
+			p.setRenderHint(QPainter::SmoothPixmapTransform);
+			p.setOpacity(0.13);
+			p.drawPixmap(QRectF(ledOrigin.x(), ledOrigin.y() - 3, ledSize.width(), ledSize.height() + 6),
+				m_leds, QRectF(m_leds.rect()));
+			p.setOpacity(0.24);
+			p.drawPixmap(QRectF(ledOrigin.x(), ledOrigin.y() - 1.5, ledSize.width(), ledSize.height() + 3),
+				m_leds, QRectF(m_leds.rect()));
+			p.restore();
+
+			// Let light from the last illuminated pixel spill gently into the
+			// dim portion, while keeping the bright load boundary unchanged.
+			if (litWidth < ledSize.width())
+			{
+				const auto image = m_leds.toImage();
+				const int x = std::clamp(int((litWidth - 0.5) * image.width() / ledSize.width()),
+					0, image.width() - 1);
+				auto color = image.pixelColor(x, image.height() / 2);
+				const QPointF end(ledOrigin.x() + litWidth, ledOrigin.y() + ledSize.height() / 2.0);
+				QRadialGradient spill(end, 3.5);
+				color.setAlphaF(0.32);
+				spill.setColorAt(0, color);
+				color.setAlphaF(0);
+				spill.setColorAt(1, color);
+				p.save();
+				p.setClipRect(QRectF(end.x(), ledOrigin.y(), ledSize.width() - litWidth, ledSize.height()));
+				p.fillRect(QRectF(end.x(), end.y() - 3.5, 3.5, 7), spill);
+				p.restore();
+			}
+		}
 		p.setClipRect(QRect(ledOrigin, QSize(litWidth, ledSize.height())));
 		p.drawPixmap(ledOrigin, m_leds);
 		p.restore();

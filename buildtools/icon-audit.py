@@ -446,10 +446,10 @@ def migration_items(path):
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
         if len(cells) != 5:
             continue
-        group, name, _old, _new, _note = cells
-        match = re.fullmatch(r"`([a-z0-9_]+)`", name)
+        group, name, old, new, _note = cells
+        match = re.fullmatch(r"`([a-z0-9_-]+)`", name)
         if match:
-            items.append((group, match.group(1)))
+            items.append((group, match.group(1), old.strip("`"), new.strip("`")))
     return items
 
 
@@ -489,6 +489,22 @@ def compare(args):
         "编辑器工具": "Editor tools",
         "Arp": "Arp",
         "窗口/动作": "Window & actions",
+        "轨道添加": "Add track",
+        "音符": "Note values",
+        "文本格式": "Text formatting",
+        "自动滚动/循环": "Auto scroll & loop",
+        "状态/帮助": "State & help",
+        "文件/窗口": "Files & windows",
+        "播放/混音": "Playback & mixing",
+        "编辑器/缩放": "Editors & zoom",
+        "动作/工具": "Actions & tools",
+        "自动化/幽灵音符": "Automation & ghost notes",
+        "自动化工具": "Automation tools",
+        "小节/片段": "Bars & clips",
+        "步进/录音": "Steps & recording",
+        "波形按钮": "Waveform buttons",
+        "滤波器": "Filters",
+        "插件/端口": "Plugins & ports",
     }
 
     size = args.size
@@ -507,7 +523,7 @@ def compare(args):
     y = top
     column = 0
     last_group = None
-    for group, name in items:
+    for group, name, old, new in items:
         if group != last_group:
             if column:
                 y += row_h
@@ -515,7 +531,7 @@ def compare(args):
             layout.append(("group", group, margin, y))
             y += header_h
             last_group = group
-        layout.append(("item", name, margin + column * block_w, y))
+        layout.append(("item", (name, old, new), margin + column * block_w, y))
         column += 1
         if column == columns:
             column = 0
@@ -535,10 +551,11 @@ def compare(args):
             if kind == "group":
                 draw.text((x, y + 2), group_labels.get(value, value), font=group_font, fill=(150, 158, 170))
                 continue
-            old_path = old_dir / f"{value}.svg"
-            new_path = new_dir / f"{value}.svg"
-            old_png = temporary / f"{value}-old.png"
-            new_png = temporary / f"{value}-new.png"
+            name, old, new = value
+            old_path = old_dir / old
+            new_path = new_dir / new
+            old_png = temporary / f"{name}-old.png"
+            new_png = temporary / f"{name}-new.png"
             if old_path.is_file():
                 render_icon(old_path, old_png, icon_px, ink)
             if new_path.is_file():
@@ -557,7 +574,7 @@ def compare(args):
                 image.paste(icon, (x + 112, y + 8), icon)
             else:
                 draw.text((x + 122, y + 20), "—", font=font, fill=fg)
-            draw.text((x + 20, y + size + 14), value, font=font, fill=fg)
+            draw.text((x + 20, y + size + 14), name, font=font, fill=fg)
 
     image.save(out)
     print(out)

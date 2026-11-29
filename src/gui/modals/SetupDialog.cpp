@@ -252,8 +252,6 @@ SetupDialog::SetupDialog(ConfigTab tab_to_open) :
 		m_oneInstrumentTrackWindow, SLOT(toggleOneInstrumentTrackWindow(bool)), true);
 	addCheckBox(tr("Show sidebar on the right-hand side"), guiGroupBox, guiGroupLayout,
 		m_sideBarOnRight, SLOT(toggleSideBarOnRight(bool)), true);
-	addCheckBox(tr("Enable interface animations"), guiGroupBox, guiGroupLayout,
-		m_uiAnimations, SLOT(toggleUiAnimations(bool)), false);
 	addCheckBox(tr("Let sample previews continue when mouse is released"), guiGroupBox, guiGroupLayout,
 		m_letPreviewsFinish, SLOT(toggleLetPreviewsFinish(bool)), false);
 	addCheckBox(tr("Mute automation tracks during solo"), guiGroupBox, guiGroupLayout,
@@ -459,6 +457,8 @@ SetupDialog::SetupDialog(ConfigTab tab_to_open) :
 	QGroupBox * uiFxBox = new QGroupBox(tr("User interface (UI) effects vs. performance"), performance_w);
 	QVBoxLayout * uiFxLayout = new QVBoxLayout(uiFxBox);
 
+	addCheckBox(tr("Enable interface animations"), uiFxBox, uiFxLayout,
+		m_uiAnimations, SLOT(toggleUiAnimations(bool)), false);
 	addCheckBox(tr("Smooth scroll in Song Editor"), uiFxBox, uiFxLayout,
 		m_smoothScroll, SLOT(toggleSmoothScroll(bool)), false);
 	addCheckBox(tr("Display playback cursor in AudioFileProcessor"), uiFxBox, uiFxLayout,

@@ -94,6 +94,9 @@ LocalZynAddSubFx::~LocalZynAddSubFx()
 	if( --s_instanceCount == 0 )
 	{
 		delete[] denormalkillbuf;
+		denormalkillbuf = nullptr;
+		delete synth;
+		synth = nullptr;
 	}
 }
 

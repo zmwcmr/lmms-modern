@@ -1057,6 +1057,15 @@ int main( int argc, char * * argv )
 
 	const int ret = app->exec();
 
+	// Stop the audio device before the GUI is torn down. Controllers are
+	// still alive during QApplication destruction and emit valueChanged()
+	// to widgets; rendering at the same time calls into destroyed objects.
+	if (Engine::audioEngine() != nullptr
+		&& Engine::audioEngine()->audioDev() != nullptr)
+	{
+		Engine::audioEngine()->audioDev()->stopProcessing();
+	}
+
 	// Destroy the renderer before the application object and the engine:
 	// restoring the original audio device emits sampleRateChanged and some
 	// plugin slots need a live QCoreApplication while doing so.

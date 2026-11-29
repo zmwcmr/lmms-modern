@@ -30,6 +30,7 @@
 
 #include <vector>
 
+#include "AudioDevice.h"
 #include "Engine.h"
 #include "Instrument.h"
 #include "InstrumentTrack.h"
@@ -42,6 +43,9 @@
 class Lv2ProcTest : public QObject
 {
 	Q_OBJECT
+private:
+	lmms::InstrumentTrack* m_track = nullptr;
+
 private slots:
 	void initTestCase()
 	{
@@ -49,10 +53,16 @@ private slots:
 			QFileInfo(QString::fromUtf8(LMMS_FAKE_LV2_GAIN_BUNDLE))
 				.absolutePath().toUtf8());
 		lmms::Engine::init(true);
+		// The track created below is added to the song, so the dummy device
+		// would process the same remote client concurrently with the direct
+		// processBlock() calls and race on the shared audio segment.
+		lmms::Engine::audioEngine()->audioDev()->stopProcessing();
 	}
 
 	void cleanupTestCase()
 	{
+		delete m_track;
+		m_track = nullptr;
 		lmms::Engine::destroy();
 	}
 
@@ -68,6 +78,7 @@ private slots:
 		auto* song = Engine::getSong();
 		QVERIFY(song);
 		auto* track = new InstrumentTrack(song);
+		m_track = track;
 
 		Plugin::Descriptor::SubPluginFeatures::Key key;
 		key.attributes["uri"] =

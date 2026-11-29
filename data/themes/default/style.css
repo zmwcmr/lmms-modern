@@ -315,6 +315,7 @@ lmms--gui--Oscilloscope {
 	qproperty-otherChannelsColor: rgb(71, 235, 253);
 	qproperty-clippingColor: rgb(255, 64, 64);
 	qproperty-hintTextColor: #c0c0c0;
+	qproperty-neonGlow: true;
 }
 
 /* main toolbar cpu load widget - this can have transparent bg now */
@@ -324,6 +325,7 @@ lmms--gui--CPULoadWidget {
 	background: none;
 	qproperty-stepSize: 1;
 	qproperty-labelColor: white;
+	qproperty-neonGlow: true;
 }
 
 /* scrollbar: trough */
@@ -994,15 +996,14 @@ lmms--gui--PatternClipView {
 lmms--gui--SubWindow {
 	color: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1, stop:0 #090909, stop:0.05 #3D454F, stop:1 #262B30);
 	qproperty-activeColor: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1 stop:0 #090909, stop:0.05 #636c7a, stop:1 #343840);
-	qproperty-textShadowColor: #000;
 	qproperty-borderColor: #5c6b7a;
 }
 
 /* Subwindow title text */
 lmms--gui--SubWindow > QLabel {
 	color: #d1d8e4;
-	font-size: 13px;
-	font-weight: 600;
+	font-size: 12px;
+	font-weight: normal;
 	font-style: normal;
 }
 
@@ -1030,6 +1031,7 @@ lmms--gui--EnvelopeGraph {
 	qproperty-fullAmountColor: rgb(0, 255, 128);
 	qproperty-markerFillColor: rgb(153, 175, 255);
 	qproperty-markerOutlineColor: rgb(0, 0, 0);
+	qproperty-neonGlow: true;
 }
 
 /* LFO graph */
@@ -1038,6 +1040,7 @@ lmms--gui--LfoGraph {
 	qproperty-infoBackgroundColor: rgba(0, 0, 0, 192);
 	qproperty-noAmountColor: rgb(96, 91, 96);
 	qproperty-fullAmountColor: rgb(0, 255, 128);
+	qproperty-neonGlow: true;
 }
 
 /* Plugins */

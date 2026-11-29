@@ -672,7 +672,8 @@ void NotePlayHandleManager::release( NotePlayHandle * nph )
 {
 	nph->NotePlayHandle::~NotePlayHandle();
 	// Release publishes a slot back, so it needs the write lock: a read
-	// lock lets a concurrent acquire() see a half-updated index.
+	// lock here would allow concurrent releases to interleave with extend()
+	// or let acquire() see a half-updated index.
 	s_mutex.lockForWrite();
 	s_available[++s_availableIndex] = nph;
 	s_mutex.unlock();
@@ -681,8 +682,17 @@ void NotePlayHandleManager::release( NotePlayHandle * nph )
 
 void NotePlayHandleManager::extend( int c )
 {
+	// The old free-list entries stay valid; copy them into the grown array
+	// before replacing it. Leaving the lower indices uninitialised made
+	// acquire() hand out garbage pointers once a busy project needed more
+	// than the initial cache (crash in arbitrary plugin code later).
+	const int oldCount = s_availableIndex + 1;
 	s_size += c;
 	auto tmp = new NotePlayHandle*[s_size];
+	for( int i = 0; i < oldCount; ++i )
+	{
+		tmp[i] = s_available[i];
+	}
 	delete[] s_available;
 	s_available = tmp;
 

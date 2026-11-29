@@ -45,7 +45,7 @@ void AudioEngineWorkerThread::JobQueue::reset( OperationMode _opMode )
 {
 	m_writeIndex = 0;
 	m_itemsDone = 0;
-	m_opMode = _opMode;
+	m_opMode.store( _opMode, std::memory_order_relaxed );
 }
 
 
@@ -87,7 +87,8 @@ void AudioEngineWorkerThread::JobQueue::run()
 			}
 		}
 		// always exit loop if we're not in dynamic mode
-		processedJob = processedJob && ( m_opMode == OperationMode::Dynamic );
+		processedJob = processedJob && ( m_opMode.load(
+			std::memory_order_relaxed ) == OperationMode::Dynamic );
 	}
 }
 

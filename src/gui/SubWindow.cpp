@@ -30,7 +30,6 @@
 
 #include <algorithm>
 
-#include <QGraphicsDropShadowEffect>
 #include <QGuiApplication>
 #include <QLabel>
 #include <QLayout>
@@ -67,7 +66,6 @@ SubWindow::SubWindow(QWidget* parent, Qt::WindowFlags windowFlags)
 
 	// inits the colors
 	m_activeColor = Qt::SolidPattern;
-	m_textShadowColor = Qt::black;
 	m_borderColor = Qt::black;
 
 	// close, maximize, restore, and detach buttons
@@ -81,7 +79,7 @@ SubWindow::SubWindow(QWidget* parent, Qt::WindowFlags windowFlags)
 
 		// Draw the pixmap with a QLabel so its devicePixelRatio is preserved.
 		// QPushButton/QIcon downscales HiDPI pixmaps to the logical icon size.
-		const QPixmap pixmap = embed::getIconPixmap(iconName);
+		const QPixmap pixmap = embed::getIconPixmap(iconName, lmms::icon::Small, lmms::icon::Small);
 		const QSize iconSize = embed::logicalSize(pixmap);
 		auto icon = new QLabel{button};
 		icon->setPixmap(pixmap);
@@ -103,16 +101,10 @@ SubWindow::SubWindow(QWidget* parent, Qt::WindowFlags windowFlags)
 	m_detachBtn = createButton("detach", tr("Detach"));
 	connect(m_detachBtn, &QPushButton::clicked, this, &SubWindow::detach);
 
-	// QLabel for the window title and the shadow effect
-	m_shadow = new QGraphicsDropShadowEffect();
-	m_shadow->setColor( m_textShadowColor );
-	m_shadow->setXOffset( 1 );
-	m_shadow->setYOffset( 1 );
-
+	// QLabel for the window title
 	m_windowTitle = new QLabel( this );
 	m_windowTitle->setFocusPolicy( Qt::NoFocus );
 	m_windowTitle->setAttribute( Qt::WA_TransparentForMouseEvents, true );
-	m_windowTitle->setGraphicsEffect( m_shadow );
 
 	layout()->setSizeConstraint(QLayout::SetMinAndMaxSize);
 
@@ -211,7 +203,7 @@ void SubWindow::changeEvent( QEvent *event )
 {
 	QMdiSubWindow::changeEvent( event );
 
-	if( event->type() == QEvent::WindowTitleChange )
+	if (event->type() == QEvent::WindowTitleChange || event->type() == QEvent::WindowStateChange)
 	{
 		adjustTitleBar();
 	}
@@ -323,14 +315,6 @@ QBrush SubWindow::activeColor() const
 
 
 
-QColor SubWindow::textShadowColor() const
-{
-	return m_textShadowColor;
-}
-
-
-
-
 QColor SubWindow::borderColor() const
 {
 	return m_borderColor;
@@ -342,14 +326,6 @@ QColor SubWindow::borderColor() const
 void SubWindow::setActiveColor( const QBrush & b )
 {
 	m_activeColor = b;
-}
-
-
-
-
-void SubWindow::setTextShadowColor( const QColor & c )
-{
-	m_textShadowColor = c;
 }
 
 
@@ -492,6 +468,7 @@ void SubWindow::adjustTitleBar()
 		m_closeBtn->hide();
 		m_maximizeBtn->hide();
 		m_restoreBtn->hide();
+		m_detachBtn->hide();
 		m_windowTitle->hide();
 
 		return;
@@ -507,7 +484,6 @@ void SubWindow::adjustTitleBar()
 	m_maximizeBtn->hide();
 	m_restoreBtn->hide();
 	m_detachBtn->hide();
-	m_closeBtn->show();
 
 	const int rightSpace = 3;
 	const int buttonGap = 1;
@@ -517,42 +493,30 @@ void SubWindow::adjustTitleBar()
 		(m_titleBarHeight - m_buttonSize.height()) / 2};
 	const auto buttonStep = QPoint{m_buttonSize.width() + buttonGap, 0};
 
-	// the buttonBarWidth depends on the number of buttons.
-	// we need it to calculate the width of window title label
-	int buttonBarWidth = rightSpace + m_buttonSize.width();
-
-	// set the buttons on their positions.
-	// the close button is always needed and on the rightButtonPos
-	m_closeBtn->move(buttonPos);
-	buttonPos -= buttonStep;
-
-	// here we ask: is the Subwindow maximizable and
-	// then we set the buttons and show them if needed
-	if( windowFlags() & Qt::WindowMaximizeButtonHint )
-	{
-		buttonBarWidth = buttonBarWidth + m_buttonSize.width() + buttonGap;
-		m_maximizeBtn->move(buttonPos);
-		m_restoreBtn->move(buttonPos);
-		if (!isMaximized())
-		{
-			m_maximizeBtn->show();
-			buttonPos -= buttonStep;
-		}
-	}
+	// Lay out the visible buttons in order from the right edge.
+	int buttonBarWidth = rightSpace - buttonGap;
+	const auto placeButton = [&](QPushButton* button) {
+		button->move(buttonPos);
+		button->show();
+		buttonPos -= buttonStep;
+		buttonBarWidth += buttonStep.x();
+	};
+	placeButton(m_closeBtn);
 
 	// we're keeping the restore button around if we open projects
 	// from older versions that have saved minimized windows
 	if (isMinimized())
 	{
-		m_restoreBtn->show();
-		buttonPos -= buttonStep;
+		placeButton(m_restoreBtn);
+	}
+	else if (windowFlags() & Qt::WindowMaximizeButtonHint)
+	{
+		placeButton(m_maximizeBtn);
 	}
 
 	if (isDetachable())
 	{
-		m_detachBtn->move(buttonPos);
-		m_detachBtn->show();
-		buttonBarWidth = buttonBarWidth + m_buttonSize.width() + buttonGap;
+		placeButton(m_detachBtn);
 	}
 
 	if( widget() )
