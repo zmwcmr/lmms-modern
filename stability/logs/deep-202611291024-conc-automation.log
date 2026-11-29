@@ -1,9 +1,0 @@
-{
-  "run_id": "deep-conc-automation-202611291019",
-  "mode": "automation",
-  "seconds": 30.0,
-  "exit_code": 0,
-  "timed_out": false,
-  "wall_s": 33.4,
-  "sanitizer_hits": []
-}

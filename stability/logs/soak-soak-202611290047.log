@@ -1,8 +1,0 @@
-chunk 0: rc=-11 wall=4.0s asan=0
-{
-  "run_id": "soak-202611290047",
-  "chunks": 0,
-  "failures": 1,
-  "hours_requested": 1.1,
-  "mix": "load-render-save"
-}

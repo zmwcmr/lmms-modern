@@ -1,9 +1,0 @@
-{
-  "plugin": "surge-xt",
-  "format": "lv2",
-  "exit_code": -9,
-  "problems": [
-    "signal 9",
-    "exit code -9"
-  ]
-}

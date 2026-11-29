@@ -1,9 +1,0 @@
-{
-  "run_id": "conc-mixer-1795884450",
-  "mode": "mixer",
-  "seconds": 60.0,
-  "exit_code": -11,
-  "timed_out": false,
-  "wall_s": 3.9,
-  "sanitizer_hits": []
-}

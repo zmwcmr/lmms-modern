@@ -1,4 +1,0 @@
-[25/150] timeout ['timeout 30.0s'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-515187/num-000024
-[50/150] pass 5.66s
-[59/150] crash ['signal 15'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/fz-fuzz_numbers-515187/num-000058
-[75/150] pass 4.29s

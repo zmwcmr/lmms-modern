@@ -1,9 +1,0 @@
-{
-  "run_id": "deep-conc-mixer-202611291019",
-  "mode": "mixer",
-  "seconds": 30.0,
-  "exit_code": 0,
-  "timed_out": false,
-  "wall_s": 33.6,
-  "sanitizer_hits": []
-}

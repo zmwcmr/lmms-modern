@@ -1,9 +1,0 @@
-{
-  "run_id": "conc-automation-1795884445",
-  "mode": "automation",
-  "seconds": 60.0,
-  "exit_code": -11,
-  "timed_out": false,
-  "wall_s": 4.1,
-  "sanitizer_hits": []
-}

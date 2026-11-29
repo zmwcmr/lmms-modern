@@ -1,5 +1,0 @@
-run_id=s-small-216303 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=50 profiles=['small'] plugin_ratio=0.0
-[7/50] small-217309 crash ['killed by signal 15', 'wav invalid: ValueError: truncated chunk'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-small-216303/small-217309
-[10/50] small-217312 pass 5.38s rss=428960KB
-[20/50] small-217322 pass 4.69s rss=448364KB
-[30/50] small-217332 pass 5.62s rss=422884KB

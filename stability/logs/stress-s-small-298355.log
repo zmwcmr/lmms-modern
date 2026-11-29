@@ -1,7 +1,0 @@
-run_id=s-small-298355 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=50 profiles=['small'] plugin_ratio=0.0
-[10/50] small-299364 pass 3.65s rss=429856KB
-[20/50] small-299374 pass 5.21s rss=428192KB
-[30/50] small-299384 pass 4.62s rss=442068KB
-[38/50] small-299392 crash ['killed by signal 9', 'wav missing'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-small-298355/small-299392
-[39/50] small-299393 crash ['killed by signal 9', 'wav invalid: ValueError: truncated chunk'] -> /home/jonas/文档/Projects/LMMS_verify/tests/stress/failures/s-small-298355/small-299393
-[40/50] small-299394 pass 2.90s rss=345364KB

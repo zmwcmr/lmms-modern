@@ -1,4 +1,0 @@
-run_id=s-tiny-217439 binary=/home/jonas/文档/Projects/LMMS_verify/build-release/lmms cases=100 profiles=['tiny'] plugin_ratio=0.0
-[10/100] tiny-217448 pass 4.64s rss=425312KB
-[20/100] tiny-217458 pass 4.40s rss=424536KB
-[30/100] tiny-217468 pass 4.42s rss=426036KB
