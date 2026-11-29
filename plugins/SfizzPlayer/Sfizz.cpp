@@ -73,6 +73,8 @@ struct SfizzInstrument::LoadGuard
 {
 	std::mutex mutex;
 	bool alive = true;
+	//! Newest requested load; older parses bail out before doing any work
+	std::atomic<quint64> generation { 0 };
 };
 
 //! Everything a background parse produces; applied under the GUI thread
@@ -86,6 +88,7 @@ struct SfizzInstrument::LoadResult
 	int regions = 0;
 	bool loaded = false;
 	bool markModified = false;
+	QString unknownOpcodes;
 	QHash<int, QString> ccLabels;
 };
 
@@ -118,6 +121,13 @@ constexpr int MaxSfizzBlockSize = 8192;
 
 //! Raw MIDI pitch bend value which leaves the pitch unchanged
 constexpr int PitchBendCenter = ( MidiMaxPitchBend + 1 ) / 2;
+
+//! Serializes background parses across instruments
+std::mutex & parseMutex()
+{
+	static std::mutex mutex;
+	return mutex;
+}
 
 //! Shortest path the project can store for an SFZ file. Only the bases that
 //! make sense for sample libraries are tried; anything else stays absolute.
@@ -166,7 +176,6 @@ SfizzInstrument::SfizzInstrument( InstrumentTrack * _instrument_track ) :
 	m_sustainPedal( false ),
 	m_engineParametersDirty( false ),
 	m_loadGuard( std::make_shared<LoadGuard>() ),
-	m_loadGeneration( 0 ),
 	m_pitchBend( PitchBendCenter ),
 	m_channelPressure( 0 ),
 	m_program( 0 ),
@@ -318,8 +327,8 @@ void SfizzInstrument::loadFile( const QString & _file )
 	const float defaultVolumeDb = m_defaultVolumeDb;
 	const float gainDb = m_gainModel.value();
 	const bool markModified = !Engine::getSong()->isLoadingProject();
-	const quint64 generation =
-			m_loadGeneration.fetch_add( 1, std::memory_order_relaxed ) + 1;
+	const quint64 generation = m_loadGuard->generation.fetch_add(
+			1, std::memory_order_relaxed ) + 1;
 
 	m_sfzFile = path;
 	m_status = tr( "Loading \"%1\"..." ).arg( info.fileName() );
@@ -334,6 +343,19 @@ void SfizzInstrument::loadFile( const QString & _file )
 	const std::shared_ptr<LoadGuard> guard = m_loadGuard;
 	std::thread( [this, guard, path, sampleRate, blockSize, voices,
 			defaultVolumeDb, gainDb, markModified, generation] {
+		// Parsing is CPU bound: let one instrument parse at a time so a
+		// second drag waits instead of competing for the cores.
+		std::unique_lock<std::mutex> parseLock( parseMutex() );
+		{
+			std::lock_guard<std::mutex> guardLock( guard->mutex );
+			if( !guard->alive
+					|| guard->generation.load( std::memory_order_relaxed )
+						!= generation )
+			{
+				return;
+			}
+		}
+
 		auto result = std::make_shared<LoadResult>();
 		result->file = path;
 		result->generation = generation;
@@ -384,6 +406,11 @@ void SfizzInstrument::loadFile( const QString & _file )
 
 			if( result->loaded )
 			{
+				if( char * unknown = sfizz_get_unknown_opcodes( synth ) )
+				{
+					result->unknownOpcodes = QString::fromUtf8( unknown ).trimmed();
+					sfizz_free_memory( unknown );
+				}
 				result->regions = sfizz_get_num_regions( synth );
 
 				// `label_ccNN` entries of the SFZ become the panel tooltips
@@ -423,8 +450,8 @@ void SfizzInstrument::loadFile( const QString & _file )
 void SfizzInstrument::applyLoadResult(
 		const std::shared_ptr<LoadResult>& result )
 {
-	if( result == nullptr
-			|| result->generation != m_loadGeneration.load(
+	if( result == nullptr || m_loadGuard == nullptr
+			|| result->generation != m_loadGuard->generation.load(
 					std::memory_order_relaxed ) )
 	{
 		return;
@@ -460,6 +487,10 @@ void SfizzInstrument::applyLoadResult(
 				? result->blockSize : 0;
 		m_appliedGainDb = result->gainDb;
 	}
+
+	m_unknownOpcodes = result->unknownOpcodes;
+	// A fresh synth is not in freewheeling mode; let play() re-apply it.
+	m_freewheeling = false;
 
 	// The new synth only knows the file's `set_cc` defaults, so replay the
 	// values the user or a controller changed since the last load.
@@ -689,6 +720,38 @@ bool SfizzInstrument::handleMidiEvent( const MidiEvent & event,
 
 
 
+QString SfizzInstrument::engineInfo() const
+{
+	QStringList lines;
+	lines << tr( "File: %1" ).arg(
+			m_sfzFile.isEmpty() ? tr( "(none)" ) : m_sfzFile );
+
+	{
+		QMutexLocker lock( &m_synthMutex );
+		if( m_synth != nullptr )
+		{
+			lines << tr( "Regions: %1" )
+					.arg( sfizz_get_num_regions( m_synth ) );
+			lines << tr( "Preloaded samples: %1" ).arg(
+					static_cast<qulonglong>(
+						sfizz_get_num_preloaded_samples( m_synth ) ) );
+			const double mib =
+					sfizz_get_num_bytes( m_synth ) / ( 1024.0 * 1024.0 );
+			lines << tr( "Memory: %1 MiB" ).arg( mib, 0, 'f', 1 );
+		}
+	}
+
+	if( !m_unknownOpcodes.isEmpty() )
+	{
+		lines << tr( "Unknown opcodes: %1" ).arg( m_unknownOpcodes );
+	}
+
+	return lines.join( QLatin1Char( '\n' ) );
+}
+
+
+
+
 QHash<int, int> SfizzInstrument::controlValues() const
 {
 	QHash<int, int> values;
@@ -810,6 +873,15 @@ void SfizzInstrument::syncTransport()
 	{
 		m_lastPlaybackState = playbackState;
 		sfizz_send_playback_state( m_synth, 0, playbackState );
+	}
+
+	// Offline rendering can run ahead of real time
+	const bool freewheeling = song->isExporting();
+	if( freewheeling != m_freewheeling )
+	{
+		m_freewheeling = freewheeling;
+		if( freewheeling ) { sfizz_enable_freewheeling( m_synth ); }
+		else { sfizz_disable_freewheeling( m_synth ); }
 	}
 }
 

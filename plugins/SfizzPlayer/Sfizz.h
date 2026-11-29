@@ -82,6 +82,8 @@ public:
 	QHash<int, QString> controlLabels() const { return m_ccLabels; }
 	//! CC values changed from the SFZ defaults, for saving and the panel
 	QHash<int, int> controlValues() const;
+	//! Multi-line engine diagnostics (regions, memory, unknown opcodes)
+	QString engineInfo() const;
 
 signals:
 	void sfzFileChanged();
@@ -136,8 +138,10 @@ private:
 
 	//! Guards posting the result of a background parse to this object
 	std::shared_ptr<LoadGuard> m_loadGuard;
-	//! Monotonic id so a superseded parse never replaces a newer file
-	std::atomic<quint64> m_loadGeneration;
+	//! True while the synth is in sfizz' offline rendering mode
+	bool m_freewheeling = false;
+	//! Opcodes sfizz did not understand, shown in the engine info dialog
+	QString m_unknownOpcodes;
 
 	//! Latest MIDI performance state, handed to sfizz from the audio thread
 	std::atomic<int> m_pitchBend;

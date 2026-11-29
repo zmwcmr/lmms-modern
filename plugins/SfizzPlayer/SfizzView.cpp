@@ -32,6 +32,7 @@
 #include <QFontMetrics>
 #include <QLabel>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPalette>
 #include <QPushButton>
 #include <QTimer>
@@ -342,6 +343,16 @@ void SfizzView::contextMenuEvent( QContextMenuEvent * event )
 	QMenu menu( this );
 	QAction * open = menu.addAction( tr( "Open SFZ file..." ) );
 	connect( open, &QAction::triggered, this, &SfizzView::openSfzFile );
+
+	QAction * info = menu.addAction( tr( "Engine info..." ) );
+	connect( info, &QAction::triggered, this, [this] {
+		if( m_sfizz != nullptr )
+		{
+			QMessageBox::information( this, tr( "SFZ engine info" ),
+					m_sfizz->engineInfo() );
+		}
+	} );
+
 	menu.exec( event->globalPos() );
 }
 
