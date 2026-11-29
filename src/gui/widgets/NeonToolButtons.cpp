@@ -296,6 +296,10 @@ void attachLight(QToolBar* bar)
 			continue;
 		}
 		button->setProperty("lmmsNeonLight", true);
+		// ui-spec §2.4: every toolbar button is an action unless its owner
+		// tagged it as a toggle, mode, menu or transport button.
+		if (!button->property("lmmsRole").isValid()) { button->setProperty("lmmsRole", "action"); }
+		if (!button->property("lmmsSize").isValid()) { button->setProperty("lmmsSize", "regular"); }
 		button->installEventFilter(new NeonToolButtonFilter(button));
 	}
 }

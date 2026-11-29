@@ -101,6 +101,8 @@ void TimeLineWidget::setXOffset(const int x)
 void TimeLineWidget::addToolButtons( QToolBar * _tool_bar )
 {
 	auto autoScroll = new NStateButton(_tool_bar);
+	autoScroll->setProperty("lmmsRole", "mode");
+	autoScroll->setProperty("lmmsSize", "regular");
 	autoScroll->setGeneralToolTip(tr("Auto scrolling"));
 	autoScroll->addState(embed::getIconPixmap("autoscroll_stepped_on"), tr("Stepped auto scrolling"));
 	autoScroll->addState(embed::getIconPixmap("autoscroll_continuous_on"), tr("Continuous auto scrolling"));
@@ -110,6 +112,8 @@ void TimeLineWidget::addToolButtons( QToolBar * _tool_bar )
 					SLOT(toggleAutoScroll(int)));
 
 	auto loopPoints = new NStateButton(_tool_bar);
+	loopPoints->setProperty("lmmsRole", "toggle");
+	loopPoints->setProperty("lmmsSize", "regular");
 	loopPoints->setGeneralToolTip( tr( "Loop points" ) );
 	loopPoints->addState( embed::getIconPixmap( "loop_points_off" ) );
 	loopPoints->addState( embed::getIconPixmap( "loop_points_on" ) );
@@ -127,6 +131,8 @@ void TimeLineWidget::addToolButtons( QToolBar * _tool_bar )
 	loopPoints->changeState(static_cast<int>(m_timeline->loopEnabled()));
 
 	auto behaviourAtStop = new NStateButton(_tool_bar);
+	behaviourAtStop->setProperty("lmmsRole", "mode");
+	behaviourAtStop->setProperty("lmmsSize", "regular");
 	behaviourAtStop->addState( embed::getIconPixmap( "back_to_zero" ),
 					tr( "After stopping go back to beginning" )
 									);

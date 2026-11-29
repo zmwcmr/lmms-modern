@@ -134,6 +134,10 @@ MixerChannelView::MixerChannelView(QWidget* parent, MixerView* mixerView, int ch
 	// Icons and their neon light are drawn in code so they follow the theme ink
 	// and animate like the track head buttons.
 	constexpr int channelButtonIconSize = 14;
+	m_muteButton->setProperty("lmmsRole", "toggle");
+	m_soloButton->setProperty("lmmsRole", "toggle");
+	m_muteButton->setProperty("lmmsSize", "compact");
+	m_soloButton->setProperty("lmmsSize", "compact");
 	m_muteButton->setIconSize(QSize(channelButtonIconSize, channelButtonIconSize));
 	m_soloButton->setIconSize(QSize(channelButtonIconSize, channelButtonIconSize));
 

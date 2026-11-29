@@ -113,7 +113,13 @@ Editor::Editor(bool record, bool stepRecord) :
 
 	auto addButton = [this](QAction* action, QString objectName) {
 		m_toolBar->addAction(action);
-		m_toolBar->widgetForAction(action)->setObjectName(objectName);
+		auto* button = m_toolBar->widgetForAction(action);
+		button->setObjectName(objectName);
+		// ui-spec §2.4: record buttons are transport, everything else here is
+		// a plain action button. The neon light installs the remaining defaults.
+		const bool transport = objectName == "recordButton" || objectName == "recordAccompanyButton";
+		button->setProperty("lmmsRole", transport ? "transport" : "action");
+		button->setProperty("lmmsSize", "regular");
 	};
 
 	// Set up play and record actions

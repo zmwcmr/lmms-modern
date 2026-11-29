@@ -674,7 +674,7 @@ QWidget#mainToolbar {
 /* smaller toolbars */
 
 QToolBar {
-	background: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1, stop:0 #434b57, stop:1 #22252c);
+	background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #2f3439, stop:1 #262a2f);
 	border: none;
 	padding: 2px;
 	spacing: 0;
@@ -747,38 +747,7 @@ QToolButton::menu-button {
 	border-bottom-left-radius: 0;
 }
 
-/* Track operation buttons */
-lmms--gui--TrackOperationsWidget QPushButton {
-	border: 1px solid #101416;
-	border-top-color: #596169;
-	border-bottom-color: #0b0d0f;
-	border-radius: 3px;
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-		stop:0 #555e62, stop:0.035 #3c4448, stop:0.16 #343b3f,
-		stop:0.48 #282e31, stop:0.88 #191e21, stop:1 #22282b);
-}
-
-lmms--gui--TrackOperationsWidget QPushButton:hover {
-	border-top-color: #7a858a;
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-		stop:0 #727c80, stop:0.035 #505a5e, stop:0.16 #454e52,
-		stop:0.48 #343c40, stop:0.88 #22292c, stop:1 #2b3336);
-}
-
-lmms--gui--TrackOperationsWidget QPushButton:pressed {
-	border: 1px solid #151a1c;
-	border-top-color: #080a0b;
-	border-bottom-color: #4b5458;
-	background-image: none;
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-		stop:0 #101416, stop:0.08 #181d1f, stop:0.55 #202629,
-		stop:0.94 #293135, stop:1 #353e42);
-}
-
-/* Mixer channel and stepper buttons use the same material as the track head
-   buttons so the small controls read as one family. */
-QPushButton#btn-mute,
-QPushButton#btn-solo,
+/* Steppers keep their own block until they join the role system. */
 QPushButton#btn-stepper-down,
 QPushButton#btn-stepper-left,
 QPushButton#btn-stepper-right {
@@ -791,8 +760,6 @@ QPushButton#btn-stepper-right {
 		stop:0.48 #282e31, stop:0.88 #191e21, stop:1 #22282b);
 }
 
-QPushButton#btn-mute:hover,
-QPushButton#btn-solo:hover,
 QPushButton#btn-stepper-down:hover,
 QPushButton#btn-stepper-left:hover,
 QPushButton#btn-stepper-right:hover {
@@ -802,8 +769,6 @@ QPushButton#btn-stepper-right:hover {
 		stop:0.48 #343c40, stop:0.88 #22292c, stop:1 #2b3336);
 }
 
-QPushButton#btn-mute:pressed,
-QPushButton#btn-solo:pressed,
 QPushButton#btn-stepper-down:pressed,
 QPushButton#btn-stepper-left:pressed,
 QPushButton#btn-stepper-right:pressed {
@@ -816,37 +781,35 @@ QPushButton#btn-stepper-right:pressed {
 		stop:0.94 #293135, stop:1 #353e42);
 }
 
-/* Give the toolbar buttons a soft bevel with a darker lower seam. */
-lmms--gui--SongEditorWindow QToolBar QToolButton,
-lmms--gui--SongEditorWindow QToolBar QToolButton:hover,
-lmms--gui--SongEditorWindow QToolBar QToolButton:pressed,
-lmms--gui--SongEditorWindow QToolBar QToolButton:checked,
-lmms--gui--SongEditorWindow QToolBar QToolButton:hover:checked {
-	border: 1px solid #20262a;
-	border-top-color: #343b40;
-	border-bottom-color: #151a1e;
-	border-radius: 3px;
+/* Role-based button surface (ui-spec §2.4). One translucent plate for every
+   migrated button: it reads as a slightly raised sheet on any background and
+   only the icon carries the state. Sizes come from lmmsSize. */
+QToolButton[lmmsRole],
+QPushButton[lmmsRole],
+QToolButton[lmmsRole]::menu-button {
+	border: 1px solid rgba(0, 0, 0, 64);
+	border-top-color: rgba(255, 255, 255, 31);
+	border-bottom-color: rgba(0, 0, 0, 115);
+	border-radius: 6px;
+	background: rgba(255, 255, 255, 13);
 }
 
-lmms--gui--SongEditorWindow QToolBar QToolButton {
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-		stop:0 #495258, stop:0.10 #3b4348, stop:0.55 #30363b, stop:1 #242a2e);
+QToolButton[lmmsRole]:hover,
+QPushButton[lmmsRole]:hover,
+QToolButton[lmmsRole]::menu-button:hover {
+	background: rgba(255, 255, 255, 23);
 }
 
-lmms--gui--SongEditorWindow QToolBar QToolButton:hover {
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-		stop:0 #5a646b, stop:0.10 #464f55, stop:0.55 #373f44, stop:1 #272e33);
+QToolButton[lmmsRole]:pressed,
+QPushButton[lmmsRole]:pressed {
+	background: rgba(0, 0, 0, 36);
+	border-top-color: rgba(0, 0, 0, 90);
+	border-bottom-color: rgba(255, 255, 255, 18);
 }
 
-lmms--gui--SongEditorWindow QToolBar QToolButton:checked,
-lmms--gui--SongEditorWindow QToolBar QToolButton:hover:checked,
-lmms--gui--SongEditorWindow QToolBar QToolButton:pressed,
-lmms--gui--SongEditorWindow QToolBar QToolButton:checked:pressed {
-	border-top-color: #151a1e;
-	border-bottom-color: #30383d;
-	background-image: none;
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-		stop:0 #20262a, stop:0.12 #262c30, stop:0.70 #292f33, stop:1 #323a3f);
+QToolButton[lmmsSize="compact"],
+QPushButton[lmmsSize="compact"] {
+	border-radius: 5px;
 }
 
 /* track label buttons - the part that contains the icon and track title */
