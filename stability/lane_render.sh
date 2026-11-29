@@ -23,6 +23,7 @@ run_one() { # $1=profile $2=cases $3=timeout $4=seedbase $5=runid
     grep -E " (fail|crash|timeout|sanitizer) " "$out" | head -20 >> "$FAIL"
   fi
   lane_log "stress $rid rc=$rc $(grep -E '"total"|"by_status"' -A3 "$out" | tr -d '\n ' | head -c 200)"
+  touch "$ROOT/stability/heartbeat-render"
 }
 
 run_fuzz() { # $1=script $2=cases $3=timeout $4=seed
@@ -38,6 +39,7 @@ run_fuzz() { # $1=script $2=cases $3=timeout $4=seed
     grep -E " (fail|crash|timeout|sanitizer) " "$out" | head -20 >> "$FAIL"
   fi
   lane_log "$script seed=$seed rc=$rc $(grep -cE ' pass ' "$out" 2>/dev/null) pass-lines"
+  touch "$ROOT/stability/heartbeat-render"
 }
 
 while [ ! -f "$STOP" ]; do
@@ -61,6 +63,7 @@ while [ ! -f "$STOP" ]; do
   rc=$?
   [ $rc -ne 0 ] && { note_fail "replay-$base rc=$rc ($out)"; grep -E " (fail|crash|timeout|sanitizer) " "$out" | head -20 >> "$FAIL"; }
   lane_log "replay-$base rc=$rc"
+  touch "$ROOT/stability/heartbeat-render"
   [ -f "$STOP" ] && break
 
   # Malformed project/sample fuzzing.
@@ -94,6 +97,7 @@ while [ ! -f "$STOP" ]; do
     rc=$?
     [ $rc -ne 0 ] && { note_fail "concurrency $mode rc=$rc ($out)"; tail -20 "$out" >> "$FAIL"; }
     lane_log "concurrency $mode rc=$rc"
+    touch "$ROOT/stability/heartbeat-render"
   done
 
   lane_log "cycle done"

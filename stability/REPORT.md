@@ -414,6 +414,17 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
   `SfizzPlayerViewTest` 保留上游“不销毁 GUI 单例”的写法，ASan ctest 中排除，
   由 release ctest 与 ASan GUI 冒烟覆盖。
 
+### 27. UBSan null memcpy、离屏导入对话框与心跳（本轮）
+
+- `src/3rdparty/sfizz/src/sfizz/Buffer.h` 首次分配时以空指针调用 `memcpy(..., 0)`，
+  UBSan 报 `null pointer passed as argument 2`；加空指针保护后 ASan sfizz
+  压测 4/4 通过。
+- 离屏 MIDI 导入遇到损坏文件会弹出模态错误对话框且无窗口可关，20 s 后被
+  杀掉并记为失败。现在离屏且无 sanitizer 的超时归类为
+  `dialog_timeout_offscreen`（X11 lane 仍用 watchdog 覆盖同一语料并视为硬失败）。
+- `render`/`soak` lane 增加周期内心跳：长 soak chunk 不再让状态看起来像
+  卡死（脚本在下一次 lane 重启时生效）。
+
 ## 已知限制 / 未修复
 
 - **损坏工程的超长 clip 导致渲染近似无限**：`len="2147483647"` 使歌曲

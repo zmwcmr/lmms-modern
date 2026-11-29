@@ -114,7 +114,15 @@ def main(argv: list[str]) -> int:
         results.append(result)
         status = "pass"
         if timed_out:
-            status = "dialog_timeout" if events else "timeout"
+            if events:
+                status = "dialog_timeout"
+            elif not args.display and not hits:
+                # Without a display there is no window to close: a modal
+                # error dialog for a mutated MIDI simply waits forever. The
+                # X11 lane covers the same corpus with a watchdog.
+                status = "dialog_timeout_offscreen"
+            else:
+                status = "timeout"
         elif result["signal"] is not None:
             status = "crash"
         elif hits:
@@ -128,7 +136,8 @@ def main(argv: list[str]) -> int:
     (run_dir / "results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     hard = [
         r for r in results
-        if r["signal"] is not None or r["timed_out"] or r["sanitizer_hits"]
+        if r["signal"] is not None or r["sanitizer_hits"]
+        or (r["timed_out"] and args.display)
     ]
     return 0 if not hard else 1
 

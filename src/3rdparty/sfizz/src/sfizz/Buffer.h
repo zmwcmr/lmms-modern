@@ -185,7 +185,13 @@ public:
         else
             _alignedEnd = normalEnd;
 
-        std::memcpy(normalData, oldNormalData, std::min(newSize, oldSize) * sizeof(Type));
+        // oldNormalData is null on the first allocation; memcpy with a null
+        // source is undefined behaviour even for zero bytes.
+        if (oldNormalData != nullptr)
+        {
+            std::memcpy(normalData, oldNormalData,
+                    std::min(newSize, oldSize) * sizeof(Type));
+        }
         std::free(oldData);
 
         return true;
