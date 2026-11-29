@@ -1084,10 +1084,13 @@ lmms--gui--SubWindow > QLabel {
 
 /* SubWindow titlebar button */
 lmms--gui--SubWindow > QPushButton {
+	/* The title-bar buttons are glyphs on the gradient chrome, not plates. */
+	background: none;
 	background-color: rgba( 255, 255, 255, 0% );
 	border-width: 0px;
 	border-color: none;
 	border-style: none;
+	border-radius: 0px;
 }
 
 lmms--gui--SubWindow > QPushButton:hover{
