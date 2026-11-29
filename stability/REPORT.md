@@ -289,6 +289,22 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
   “重发直到收到目标次数（30 s 上限）”，并保持 `RUN_SERIAL`。
   验证：单跑 5/5、两轮全量 ctest 均 57/57。
 
+## 插件测试覆盖（2026-11-29 扩充）
+
+| 维度 | 覆盖 | 工具 |
+|---|---|---|
+| 单元/集成（假插件） | VST2 宿主与崩溃隔离、VST3 宿主/多总线/自动化/扫描器、LV2 client/proc/pluginhost/ports/presets、宿主进程监督、扫描缓存 | ctest（57 项中的 10 余项） |
+| 真实乐器（系统） | ZynAddSubFX VST2、Surge XT LV2、Surge XT VST3，按 50% 概率注入随机 tiny/medium 工程 | `run.py --plugin-ratio 0.5` |
+| 真实效果 | Surge XT Effects VST3/LV2、ZynChorus VST2 注入工程；LADSPA/VST3/LV2 效果按 8 个/轮轮转探活（本机共 273 个） | `probe_effects`、`run.py` |
+| 多实例 | Surge XT VST3/LV2 各 1、4 实例同时渲染 | `multi_instance.py` |
+| 状态保存/恢复 | Surge XT VST3/LV2 乐器状态 fuzz（每轮 4 例） | `state_fuzz.py` |
+| 宿主崩溃恢复 | 渲染中分别 kill VST2、LV2、VST3 宿主，要求 LMMS 干净退出 | `host_kill.py` |
+| GUI 编辑器 | Xephyr 真实 X11 下打开/关闭 VST3、LV2、VST2 插件编辑器 | `plugin_editors.py`（x11 lane） |
+| ASan | 每轮 4 个 `plugin-ratio 0.5` 工程（真实宿主路径内存检查） | asan lane |
+
+已知空白：效果状态 fuzz（fixture 缺 effect 工程格式）、Carla 托管、Wine/32 位 VST、
+真实多总线 VST3、TSAN 下的插件路径、GUI 内参数编辑交互。
+
 ## 已知限制 / 未修复
 
 - **损坏工程的超长 clip 导致渲染近似无限**：`len="2147483647"` 使歌曲
