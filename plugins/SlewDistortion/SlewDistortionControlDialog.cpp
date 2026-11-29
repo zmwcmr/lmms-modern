@@ -47,16 +47,12 @@ SlewDistortionControlDialog::SlewDistortionControlDialog(SlewDistortionControls*
 	using DirectionOfManipulation = FloatModelEditorBase::DirectionOfManipulation;
 	// Draggable uses pixel-sized geometry, so rasterize the theme artwork at
 	// the plugin's original handle size instead of passing its high-DPI pixmap.
-	auto makeHandle = [](const char* name)
+	QPixmap handle(28, 15);
+	handle.fill(Qt::transparent);
 	{
-		QPixmap result(28, 15);
-		result.fill(Qt::transparent);
-		QPainter painter(&result);
-		painter.drawPixmap(result.rect(), embed::getIconPixmap(name, 28, 15));
-		return result;
-	};
-	const auto handle = makeHandle("main_slider");
-	const auto zeroHandle = makeHandle("main_slider_zero");
+		QPainter painter(&handle);
+		painter.drawPixmap(handle.rect(), embed::getIconPixmap("main_slider", 28, 15));
+	}
 
 	setAutoFillBackground(true);
 	QPalette pal;
@@ -108,20 +104,16 @@ SlewDistortionControlDialog::SlewDistortionControlDialog(SlewDistortionControls*
 	Draggable* drive1Draggable = new Draggable(DirectionOfManipulation::Vertical,
 		&controls->m_drive1Model, handle, 108, 34, this);
 	drive1Draggable->move(16, drive1Draggable->y());
-	drive1Draggable->setDefaultValPixmap(zeroHandle);
 	Draggable* drive2Draggable = new Draggable(DirectionOfManipulation::Vertical,
 		&controls->m_drive2Model, handle, 229, 155, this);
 	drive2Draggable->move(16, drive2Draggable->y());
-	drive2Draggable->setDefaultValPixmap(zeroHandle);
 	
 	Draggable* bias1Draggable = new Draggable(DirectionOfManipulation::Vertical,
 		&controls->m_bias1Model, handle, 112, 34, this);
 	bias1Draggable->move(416, bias1Draggable->y());
-	bias1Draggable->setDefaultValPixmap(zeroHandle);
 	Draggable* bias2Draggable = new Draggable(DirectionOfManipulation::Vertical,
 		&controls->m_bias2Model, handle, 233, 155, this);
 	bias2Draggable->move(416, bias2Draggable->y());
-	bias2Draggable->setDefaultValPixmap(zeroHandle);
 	
 	m_slewUp1Knob = makeKnob(96, 65, tr("Slew up 1:"), "", &controls->m_slewUp1Model);
 	m_slewUp2Knob = makeKnob(96, 186, tr("Slew up 2:"), "", &controls->m_slewUp2Model);
@@ -145,11 +137,9 @@ SlewDistortionControlDialog::SlewDistortionControlDialog(SlewDistortionControls*
 	Draggable* outVol1Draggable = new Draggable(DirectionOfManipulation::Vertical,
 		&controls->m_outVol1Model, handle, 108, 34, this);
 	outVol1Draggable->move(594, outVol1Draggable->y());
-	outVol1Draggable->setDefaultValPixmap(zeroHandle);
 	Draggable* outVol2Draggable = new Draggable(DirectionOfManipulation::Vertical,
 		&controls->m_outVol2Model, handle, 229, 155, this);
 	outVol2Draggable->move(594, outVol2Draggable->y());
-	outVol2Draggable->setDefaultValPixmap(zeroHandle);
 	
 	makeToggleButton(132, 70, tr("Slew link 1"), "link_on", "link_off", &controls->m_slewLink1Model);
 	connect(&controls->m_slewLink1Model, &BoolModel::dataChanged, this, [this, controls]{
