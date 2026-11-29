@@ -23,16 +23,13 @@ while [ ! -f "$STOP" ]; do
   [ $rc -ne 0 ] && note_fail "gui_smoke(no-project) $s rc=$rc ($out)"
   lane_log "gui_noproj $s rc=$rc"
 
-  # ASan GUI smoke once the sanitizer build exists.
-  if [ -x build-asan/lmms ]; then
-    out="$LOG/gui-asan-$s.log"
-    timeout 1800 "$PY" tests/stress/gui_smoke.py --build build-asan \
-        --cases 6 --seed-start "$s" --profile tiny --plugin-ratio 0 \
-        --settle 5 --timeout 60 --run-id "guiasan-$s" > "$out" 2>&1
-    rc=$?
-    [ $rc -ne 0 ] && { note_fail "gui_smoke(asan) $s rc=$rc ($out)"; grep -E " (fail|crash|timeout|sanitizer) " "$out" | head -10 >> "$FAIL"; }
-    lane_log "gui_smoke(asan) $s rc=$rc"
-  fi
+  # MIDI import through the GUI (offscreen).
+  out="$LOG/gui-import-$s.log"
+  timeout 900 "$PY" tests/stress/imports/import_runner.py --build build-release \
+      --cases 12 --timeout 20 --run-id "gui-imp-$s" > "$out" 2>&1
+  rc=$?
+  [ $rc -ne 0 ] && { note_fail "gui imports $s rc=$rc ($out)"; tail -8 "$out" >> "$FAIL"; }
+  lane_log "gui_imports $s rc=$rc"
 
   # In-process scenarios, if the helper has been built.
   if [ -x build-release/tests/stress/GuiStress ]; then

@@ -363,6 +363,57 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
   `stability/refresh_cache_seed.sh` 并在 deep 巡检中自动刷新。
 - `fuzz_samples` 现在与 `fuzz_xml` 一样对超时用例重试一次（上限翻倍）。
 
+### 23. 同步 GitHub 最新 develop 并全量重建（本轮）
+
+- 远端 `origin/develop` 新增 54 个提交（Sfizz SFZ 播放器、全新 UI/霓虹主题、
+  MDI 工作区、VST 改进、子模块更新），本地快进合并到 `4298b1e70`。
+- `build-release` / `build-asan` / `build-tsan` 全部从零配置重建；子模块
+  `submodule update --init --recursive` 完成。
+- 新增 `stability/full_build.sh`（release/asan/tsan/all 全量重建，含压力测试
+  辅助目标），重建后 release ctest **61/61**、ASan ctest **59/59**（排除
+  `Vst2CrashTest` 与下述 `SfizzPlayerViewTest`）。
+
+### 24. Sfizz 异步解析线程导致退出崩溃（产品缺陷，已修）
+
+- 现象：大 SFZ（3000 区域）+ 短渲染时，约 25 次中 10 次在进程退出阶段报
+  `SIGSEGV`；栈顶落在 `SfzCcDefaults::readFile` 的
+  `QRegularExpression`/`QHash`，即 Qt 全局对象销毁后解析线程仍在运行。
+- 另一个后果：普通 `lmms render` 会在解析完成前开始渲染，输出偶发静音且
+  不确定（同一工程两次渲染哈希不同）。
+- 修复（`plugins/SfizzPlayer/Sfizz.cpp`）：
+  1. `AudioEngine::renderOnly()` 时同步解析，离线渲染结果完整且确定；
+  2. GUI 模式仍异步解析，但新增 `ParseRegistry`：进程退出前等待所有解析
+     线程结束，避免与 Qt 静态析构竞态。
+- 验证：同一大 SFZ 25/25 无崩溃、无静音；Sfizz 特征压测 12/12 通过且
+  两次渲染最大样本差 ≤1 LSB（容差 8）。
+
+### 25. vendored sfizz label getter 返回悬垂指针（上游 UAF，已修）
+
+- ASan 在 `SfizzPlayerTest` 中报 heap-use-after-free：`sfizz_get_cc_label_text`
+  内部把 `getCCLabels()` 的**拷贝**析构后返回 `.c_str()`。
+- 修复：`src/3rdparty/sfizz/src/sfizz/sfizz_wrapper.cpp` 中 key/CC label 的
+  getter 改为 `const auto &`，返回持久容器内的指针。
+- 验证：ASan `SfizzPlayerTest` 12/12 通过，无 sanitizer 报告。
+
+### 26. 测试矩阵精简与新功能覆盖（本轮）
+
+- 10 条 lane 合并为 **8 条**：`units render gui soak plugins asan x11 deep`。
+  `stress`/`fuzz`/`concurrency` 合并为 `render`（同属渲染路径，顺序执行，
+  释放 CPU 给 sanitizer/插件 lane）；`units` 周期间隔 45s → 240s，去掉大量
+  重复 ctest 与日志；`gui` 去掉与 `asan`/`deep` 重复的 ASan 冒烟，新增
+  offscreen MIDI 导入。
+- 新功能专用测试：
+  - `tests/stress/features/sfizz_stress.py`：真实/缺失/空/损坏 SFZ、深/递归
+    include、128 区域、极端 gain/voices、重复渲染确定性；
+  - GUI 新场景 `subwindows`（MDI 最大化/还原/置顶/分离）、`plugin_browser`
+    （展开/折叠/搜索）、`piano_roll_record`（录音与步进录音切换）、
+    `sfizz_editor`（加载 SFZ、键名标签、打开/缩放/关闭编辑器）；
+  - `sfizz` 同时接入 `plugins`/`asan`/`deep` lane，X11 lane 也跑新 UI 场景。
+- 已知噪声：TSAN 仍报告 `AutomatableModel` GUI↔音频竞态（广域修复，仅记录）
+  以及 `AudioEngineWorkerThread` 退出阶段的良性 atomic 读/delete 报告；
+  `SfizzPlayerViewTest` 保留上游“不销毁 GUI 单例”的写法，ASan ctest 中排除，
+  由 release ctest 与 ASan GUI 冒烟覆盖。
+
 ## 已知限制 / 未修复
 
 - **损坏工程的超长 clip 导致渲染近似无限**：`len="2147483647"` 使歌曲

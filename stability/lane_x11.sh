@@ -46,7 +46,7 @@ while [ ! -f "$STOP" ]; do
 	# offscreen GUI lane already covers with a valid environment.
 	timeout 1200 "$PY" tests/stress/gui/gui_scenarios.py --build build-release \
 		--external-display --display "$XDISPLAY" \
-		--scenarios startup_quit,track_crud,editors,undo_redo,mixer_effects,resize,keyboard,random_actions \
+		--scenarios startup_quit,track_crud,editors,undo_redo,mixer_effects,resize,keyboard,random_actions,subwindows,plugin_browser,piano_roll_record,sfizz_editor \
 		--run-id "x11-gui-$rid" > "$out" 2>&1
 	rc=$?
 	[ $rc -ne 0 ] && { note_fail "x11 gui $rid rc=$rc ($out)"; grep -E " (fail|crash|timeout|sanitizer) " "$out" | head -10 >> "$FAIL"; }

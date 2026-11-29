@@ -12,15 +12,22 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QDataStream>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
+#include <QLineEdit>
 #include <QList>
+#include <QMdiArea>
+#include <QMdiSubWindow>
 #include <QPointer>
 #include <QProgressDialog>
 #include <QSize>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QTimer>
+#include <QTreeWidget>
 
 #include <QtTest>
 
@@ -30,6 +37,10 @@
 #include "EffectChain.h"
 #include "Engine.h"
 #include "GuiApplication.h"
+#include "Instrument.h"
+#include "InstrumentTrack.h"
+#include "InstrumentTrackView.h"
+#include "InstrumentTrackWindow.h"
 #include "MainWindow.h"
 #include "Mixer.h"
 #include "MixerView.h"
@@ -37,11 +48,14 @@
 #include "PatternEditor.h"
 #include "PatternStore.h"
 #include "PianoRoll.h"
+#include "PluginBrowser.h"
 #include "PluginView.h"
 #include "ProjectJournal.h"
 #include "Song.h"
 #include "SongEditor.h"
+#include "SubWindow.h"
 #include "TrackView.h"
+#include "TrackContainerView.h"
 #include "TimePos.h"
 #include "Track.h"
 
@@ -272,6 +286,222 @@ void randomSafeActions()
 	check(triggered > 0, "at least one safe action triggered");
 }
 
+//! Exercise the MDI workspace: every editor becomes a SubWindow which can be
+//! maximized, restored, pinned on top and detached/reattached.
+void subWindowStorm()
+{
+	auto* gui = getGUI();
+	if (gui == nullptr) { return; }
+	QWidget* editors[] = {
+		gui->songEditor(),
+		gui->patternEditor(),
+		gui->pianoRoll(),
+		gui->automationEditor(),
+		gui->mixerView(),
+	};
+	for (QWidget* editor : editors)
+	{
+		if (editor == nullptr) { continue; }
+		editor->show();
+		QTest::qWait(30);
+	}
+
+	auto* area = gui->mainWindow()->findChild<QMdiArea*>();
+	check(area != nullptr, "MDI workspace");
+	if (area == nullptr) { return; }
+
+	for (int round = 0; round < 3; ++round)
+	{
+		const auto windows = area->subWindowList();
+		check(!windows.isEmpty(), "editor subwindows exist");
+		for (QMdiSubWindow* window : windows)
+		{
+			window->showMaximized();
+			QTest::qWait(15);
+			window->showNormal();
+			QTest::qWait(15);
+			auto* sub = qobject_cast<gui::SubWindow*>(window);
+			if (sub == nullptr) { continue; }
+			// Workspace maximize must not use Qt's stock MDI maximize state.
+			sub->setWorkspaceMaximized(true);
+			QTest::qWait(10);
+			sub->setWorkspaceMaximized(false);
+			sub->setStaysOnTop(true);
+			QTest::qWait(5);
+			sub->setStaysOnTop(false);
+			QTest::qWait(10);
+		}
+	}
+
+	const auto windows = area->subWindowList();
+	if (!windows.isEmpty())
+	{
+		auto* sub = qobject_cast<gui::SubWindow*>(windows.last());
+		if (sub != nullptr)
+		{
+			sub->setDetached(true);
+			QTest::qWait(60);
+			sub->setDetached(false);
+			QTest::qWait(60);
+		}
+	}
+}
+
+//! Expand/collapse the plugin browser tree and drive its search filter.
+void pluginBrowserStorm()
+{
+	auto* gui = getGUI();
+	if (gui == nullptr) { return; }
+	auto* browser = gui->mainWindow()->findChild<gui::PluginBrowser*>();
+	check(browser != nullptr, "plugin browser");
+	if (browser == nullptr) { return; }
+
+	auto* tree = browser->findChild<QTreeWidget*>();
+	auto* search = browser->findChild<QLineEdit*>();
+	check(tree != nullptr, "plugin tree");
+	check(search != nullptr, "plugin search box");
+	if (tree == nullptr || search == nullptr) { return; }
+
+	tree->expandAll();
+	QTest::qWait(80);
+	tree->collapseAll();
+	QTest::qWait(40);
+
+	const QStringList filters = {
+		"surge", "sfizz", "no-such-plugin-xyz", QString(),
+	};
+	for (const QString& filter : filters)
+	{
+		search->setText(filter);
+		QTest::qWait(80);
+	}
+	search->clear();
+	tree->expandAll();
+	QTest::qWait(50);
+}
+
+//! Toggle transport recording and step recording on the piano roll. The
+//! point is that both paths may run without a MIDI clip and must not crash.
+void pianoRollRecording()
+{
+	auto* gui = getGUI();
+	if (gui == nullptr) { return; }
+	auto* roll = gui->pianoRoll();
+	check(roll != nullptr, "piano roll");
+	if (roll == nullptr) { return; }
+	roll->show();
+	QTest::qWait(120);
+
+	for (int round = 0; round < 3; ++round)
+	{
+		QMetaObject::invokeMethod(roll, "record", Qt::DirectConnection);
+		QTest::qWait(100);
+		QMetaObject::invokeMethod(roll, "stopRecording", Qt::DirectConnection);
+		QTest::qWait(50);
+		QMetaObject::invokeMethod(roll, "toggleStepRecording", Qt::DirectConnection);
+		QTest::qWait(40);
+		QMetaObject::invokeMethod(roll, "toggleStepRecording", Qt::DirectConnection);
+		QTest::qWait(40);
+	}
+	check(!roll->isRecording(), "recording stopped");
+}
+
+//! Write a minimal mono WAV and a one-region SFZ into a temp dir.
+QString sfizzFixture()
+{
+	static QTemporaryDir dir;
+	if (!dir.isValid()) { return {}; }
+
+	const QString samplePath = dir.filePath("tone.wav");
+	QFile sample(samplePath);
+	if (!sample.open(QIODevice::WriteOnly)) { return {}; }
+	QDataStream out(&sample);
+	out.setByteOrder(QDataStream::LittleEndian);
+	constexpr int frames = 4410; // 0.1 s at 44.1 kHz
+	out.writeRawData("RIFF", 4);
+	out << quint32(36 + frames * 2);
+	out.writeRawData("WAVEfmt ", 8);
+	out << quint32(16) << quint16(1) << quint16(1) << quint32(44100)
+		<< quint32(44100 * 2) << quint16(2) << quint16(16);
+	out.writeRawData("data", 4);
+	out << quint32(frames * 2);
+	for (int i = 0; i < frames; ++i)
+	{
+		out << qint16((i / 20) % 2 ? 6000 : -6000);
+	}
+	sample.close();
+
+	const QString sfzPath = dir.filePath("kit.sfz");
+	QFile sfz(sfzPath);
+	if (!sfz.open(QIODevice::WriteOnly | QIODevice::Text)) { return {}; }
+	sfz.write("<control>\nlabel_key60=Tone\n<region>\nsample=tone.wav\n"
+		"lokey=0\nhikey=127\npitch_keycenter=60\n");
+	sfz.close();
+	return sfzPath;
+}
+
+//! Load the new SFZ player on a track, open its editor and tear it down.
+void sfizzEditor()
+{
+	auto* gui = getGUI();
+	auto* song = Engine::getSong();
+	if (gui == nullptr || song == nullptr) { return; }
+	auto* track = Track::create(Track::Type::Instrument, song);
+	check(track != nullptr, "sfizz track created");
+	if (track == nullptr) { return; }
+	auto* instrumentTrack = dynamic_cast<InstrumentTrack*>(track);
+	check(instrumentTrack != nullptr, "instrument track");
+	if (instrumentTrack == nullptr) { return; }
+
+	Instrument* instrument = instrumentTrack->loadInstrument("sfizzplayer");
+	check(instrument != nullptr, "sfizz instrument loaded");
+	if (instrument == nullptr) { return; }
+
+	const QString sfzPath = sfizzFixture();
+	check(!sfzPath.isEmpty(), "sfizz fixture");
+	if (!sfzPath.isEmpty())
+	{
+		instrument->loadFile(sfzPath);
+		// Loading runs on a worker; poll for the region-derived key labels.
+		for (int i = 0; i < 30 && instrument->keyLabels().isEmpty(); ++i)
+		{
+			QTest::qWait(100);
+		}
+		check(instrument->keyLabels().value(60) == "Tone", "sfizz key labels");
+	}
+
+	// Instrument views need their track window as parent.
+	gui::TrackContainerView* container =
+		static_cast<gui::TrackContainerView*>(gui->songEditor()->m_editor);
+	gui::TrackView* trackView = nullptr;
+	for (gui::TrackView* candidate : container->trackViews())
+	{
+		if (candidate->getTrack() == track) { trackView = candidate; break; }
+	}
+	check(trackView != nullptr, "sfizz track view");
+	auto* instrumentView = dynamic_cast<gui::InstrumentTrackView*>(trackView);
+	check(instrumentView != nullptr, "instrument track view");
+	if (instrumentView != nullptr)
+	{
+		gui::InstrumentTrackWindow* window = instrumentView->getInstrumentTrackWindow();
+		check(window != nullptr, "instrument window");
+		if (window != nullptr)
+		{
+			window->show();
+			QTest::qWait(400);
+			window->resize(800, 620);
+			QTest::qWait(150);
+			window->hide();
+			QTest::qWait(100);
+		}
+	}
+
+	// deleteTrackView also deletes the track model.
+	if (trackView != nullptr) { container->deleteTrackView(trackView); }
+	QTest::qWait(50);
+}
+
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -358,6 +588,22 @@ int main(int argc, char** argv)
 	else if (scenario == "random_actions")
 	{
 		randomSafeActions();
+	}
+	else if (scenario == "subwindows")
+	{
+		subWindowStorm();
+	}
+	else if (scenario == "plugin_browser")
+	{
+		pluginBrowserStorm();
+	}
+	else if (scenario == "piano_roll_record")
+	{
+		pianoRollRecording();
+	}
+	else if (scenario == "sfizz_editor")
+	{
+		sfizzEditor();
 	}
 	else
 	{

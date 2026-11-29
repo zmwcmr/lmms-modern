@@ -32,6 +32,10 @@ DEFAULT_SCENARIOS = [
     "keyboard",
     "random_actions",
     "load_play_save",
+    "subwindows",
+    "plugin_browser",
+    "piano_roll_record",
+    "sfizz_editor",
 ]
 
 

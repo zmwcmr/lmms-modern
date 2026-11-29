@@ -23,6 +23,7 @@
 #include "Sfizz.h"
 
 #include <algorithm>
+#include <condition_variable>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -130,6 +131,45 @@ std::mutex & parseMutex()
 {
 	static std::mutex mutex;
 	return mutex;
+}
+
+//! Tracks detached parse threads so the process waits for them before Qt's
+//! globals are destroyed. Without this, quitting (or a short render) while a
+//! bank is still being parsed crashes inside QRegularExpression / QFile.
+struct ParseRegistry
+{
+	std::mutex mutex;
+	std::condition_variable cv;
+	int active = 0;
+
+	~ParseRegistry()
+	{
+		std::unique_lock<std::mutex> lock( mutex );
+		cv.wait( lock, [this] { return active == 0; } );
+	}
+};
+
+ParseRegistry & parseRegistry()
+{
+	static ParseRegistry registry;
+	return registry;
+}
+
+void parseRegistryBegin()
+{
+	auto & registry = parseRegistry();
+	std::lock_guard<std::mutex> lock( registry.mutex );
+	++registry.active;
+}
+
+void parseRegistryEnd()
+{
+	auto & registry = parseRegistry();
+	{
+		std::lock_guard<std::mutex> lock( registry.mutex );
+		--registry.active;
+		registry.cv.notify_all();
+	}
 }
 
 //! Shortest path the project can store for an SFZ file. Only the bases that
@@ -358,25 +398,12 @@ void SfizzInstrument::loadFile( const QString & _file )
 	emit statusChanged();
 
 	// Parsing a bank can take seconds (a full kit expands to thousands of
-	// regions). It runs on a private synth in the background so the track can
-	// be created and painted first; the audio thread keeps rendering the
-	// previous synth until the swap.
-	const std::shared_ptr<LoadGuard> guard = m_loadGuard;
-	std::thread( [this, guard, path, sampleRate, blockSize, voices, preloadKb,
-			defaultVolumeDb, gainDb, markModified, generation] {
-		// Parsing is CPU bound: let one instrument parse at a time so a
-		// second drag waits instead of competing for the cores.
-		std::unique_lock<std::mutex> parseLock( parseMutex() );
-		{
-			std::lock_guard<std::mutex> guardLock( guard->mutex );
-			if( !guard->alive
-					|| guard->generation.load( std::memory_order_relaxed )
-						!= generation )
-			{
-				return;
-			}
-		}
-
+	// regions), so it happens on a private synth which is swapped in when it
+	// is ready. The lambda only uses its captured values, never `this`.
+	auto parse = [path, sampleRate, blockSize, voices, preloadKb,
+			defaultVolumeDb, gainDb, markModified, generation]()
+			-> std::shared_ptr<LoadResult>
+	{
 		auto result = std::make_shared<LoadResult>();
 		result->file = path;
 		result->generation = generation;
@@ -458,18 +485,64 @@ void SfizzInstrument::loadFile( const QString & _file )
 				}
 			}
 		}
+		return result;
+	};
 
-		{
-			std::lock_guard<std::mutex> guardLock( guard->mutex );
-			if( !guard->alive )
+	// Offline renders and the unit-test engine need the samples before the
+	// first block reaches the audio thread. Parsing in the background would
+	// make the rendered audio depend on parse timing.
+	if( Engine::audioEngine()->renderOnly() )
+	{
+		applyLoadResult( parse() );
+		return;
+	}
+
+	// The track can be painted immediately; the audio thread keeps rendering
+	// the previous synth until the swap. The process waits for running parses
+	// before Qt's globals are destroyed (see ParseRegistry).
+	const std::shared_ptr<LoadGuard> guard = m_loadGuard;
+	parseRegistryBegin();
+	try
+	{
+		std::thread( [this, guard, parse, generation] {
+			struct ParseDone
 			{
-				return;
+				~ParseDone() { parseRegistryEnd(); }
+			} parseDone;
+			(void) parseDone;
+
+			// Parsing is CPU bound: let one instrument parse at a time so a
+			// second drag waits instead of competing for the cores.
+			std::unique_lock<std::mutex> parseLock( parseMutex() );
+			{
+				std::lock_guard<std::mutex> guardLock( guard->mutex );
+				if( !guard->alive
+						|| guard->generation.load( std::memory_order_relaxed )
+							!= generation )
+				{
+					return;
+				}
 			}
-			QMetaObject::invokeMethod( this,
-					[this, result] { applyLoadResult( result ); },
-					Qt::QueuedConnection );
-		}
-	} ).detach();
+
+			const std::shared_ptr<LoadResult> result = parse();
+
+			{
+				std::lock_guard<std::mutex> guardLock( guard->mutex );
+				if( !guard->alive )
+				{
+					return;
+				}
+				QMetaObject::invokeMethod( this,
+						[this, result] { applyLoadResult( result ); },
+						Qt::QueuedConnection );
+			}
+		} ).detach();
+	}
+	catch( ... )
+	{
+		parseRegistryEnd();
+		throw;
+	}
 }
 
 

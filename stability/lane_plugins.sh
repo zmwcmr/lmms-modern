@@ -30,6 +30,15 @@ while [ ! -f "$STOP" ]; do
     [ -f "$STOP" ] && break
   done
 
+  # New SFZ player: real samples, bad paths, include chains, extremes.
+  out="$LOG/sfizz-$s.log"
+  timeout 1200 "$PY" tests/stress/features/sfizz_stress.py --build build-release \
+      --cases 12 --timeout 120 --run-id "sfizz-$s" > "$out" 2>&1
+  rc=$?
+  [ $rc -ne 0 ] && { note_fail "sfizz $s rc=$rc ($out)"; grep -E " (fail|crash|timeout|sanitizer) " "$out" | head -10 >> "$FAIL"; }
+  lane_log "sfizz $s rc=$rc"
+  [ -f "$STOP" ] && break
+
   # Rotating LADSPA/LV2/VST3 effect probe (273 effects installed).
   out="$LOG/probe-effects-$s.log"
   offset=$(( (s / 100) % 273 ))

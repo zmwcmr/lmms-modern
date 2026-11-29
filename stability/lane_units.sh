@@ -17,5 +17,5 @@ while [ ! -f "$STOP" ]; do
   lane_log "round $round rc=$rc $(grep -E 'tests passed|tests failed' "$out" | tail -1)"
   touch "$ROOT/stability/heartbeat-units"
   [ -f "$STOP" ] && break
-  sleep 45
+  sleep 240
 done

@@ -26,7 +26,7 @@ while [ ! -f "$STOP" ]; do
 	rid=$(date +%Y%m%d%H%M)
 
 	run_step ctest-release 1200 ctest --test-dir build-release/tests -j6 --timeout 300
-	run_step ctest-asan 1800 ctest --test-dir build-asan/tests -j4 --timeout 600 -E Vst2CrashTest
+	run_step ctest-asan 1800 ctest --test-dir build-asan/tests -j4 --timeout 600 -E "Vst2CrashTest|SfizzPlayerViewTest"
 	run_step replay 900 "$PY" tests/stress/run.py --build build-release --replay --run-id "deep-replay-$rid"
 	run_step gui 1200 "$PY" tests/stress/gui/gui_scenarios.py --build build-release --run-id "deep-gui-$rid"
 	for mode in audio-model audio-editor automation mixer; do
@@ -49,6 +49,7 @@ while [ ! -f "$STOP" ]; do
 		lane_log "tsan $tsan_mode races=$races"
 	done
 
+	run_step sfizz 1200 "$PY" tests/stress/features/sfizz_stress.py --build build-release --cases 8 --timeout 120 --run-id "deep-sfizz-$rid"
 	run_step refresh-cache 300 bash "$ROOT/stability/refresh_cache_seed.sh"
 	run_step fingerprint 1200 "$PY" stability/fingerprint.py --build build-release
 	timeout 180 "$PY" tests/stress/triage.py --build build-release \

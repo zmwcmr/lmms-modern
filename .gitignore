@@ -28,3 +28,6 @@ compile_commands.json
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Local build logs
+/logs/

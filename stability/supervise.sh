@@ -7,7 +7,7 @@ mkdir -p "$LOG"
 PIDDIR="$ST/pids"
 mkdir -p "$PIDDIR"
 
-LANES="units stress fuzz gui soak plugins concurrency asan x11 deep"
+LANES="units render gui soak plugins asan x11 deep"
 
 start_lane() {
   local lane=$1

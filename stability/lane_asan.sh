@@ -16,9 +16,12 @@ export UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=0"
 round=0
 while [ ! -f "$STOP" ]; do
   round=$((round + 1))
+  # Vst2CrashTest needs its own host-process setup; SfizzPlayerViewTest
+  # intentionally leaves the upstream GUI singleton alive (LSan noise), so it
+  # is covered by the release ctest and the ASan GUI smoke instead.
   out="$LOG/asan-units-$round.log"
   QT_QPA_PLATFORM=offscreen timeout 3600 ctest --test-dir build-asan/tests -j4 \
-      --output-on-failure --timeout 600 -E Vst2CrashTest > "$out" 2>&1
+      --output-on-failure --timeout 600 -E "Vst2CrashTest|SfizzPlayerViewTest" > "$out" 2>&1
   rc=$?
   [ $rc -ne 0 ] && { note_fail "asan units round $round rc=$rc ($out)"; grep -E "Failed|ERROR: |SUMMARY: " "$out" | head -20 >> "$FAIL"; }
   lane_log "units round $round rc=$rc"
@@ -37,6 +40,13 @@ while [ ! -f "$STOP" ]; do
 
   # Memory-check LADSPA/VST3/LV2 effects (in-process LADSPA is the most
   # likely place for ownership bugs). Three effects per cycle, rotating.
+  out="$LOG/asan-sfizz-$s.log"
+  timeout 1800 "$PY" tests/stress/features/sfizz_stress.py --build build-asan \
+      --cases 4 --timeout 300 --run-id "asan-sfizz-$s" > "$out" 2>&1
+  rc=$?
+  [ $rc -ne 0 ] && { note_fail "asan sfizz $s rc=$rc ($out)"; grep -E " (fail|crash|timeout|sanitizer) " "$out" | head -10 >> "$FAIL"; }
+  lane_log "asan sfizz $s rc=$rc"
+
   out="$LOG/asan-effects-$s.log"
   offset=$(( (s / 100) % 273 ))
   timeout 1800 "$PY" tests/stress/plugins/probe_effects.py --build build-asan \
