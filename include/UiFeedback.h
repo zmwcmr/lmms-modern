@@ -38,7 +38,7 @@ class UiFeedback
 {
 public:
 	//! Briefly tints \a target to confirm a completed action.
-	static void flash(QWidget* target);
+	static void flash(QWidget* target, int durationMs = 0);
 	//! Tints \a target until cleared. The tint is steady when animations are disabled.
 	static void setPulsingHighlight(QWidget* target, bool highlighted);
 };

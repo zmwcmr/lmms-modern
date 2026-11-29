@@ -39,6 +39,7 @@
 
 #include "AutomatableModel.h"
 #include "DeprecationHelper.h"
+#include "Knob.h"
 #include "LmmsStyle.h"
 #include "LocaleHelper.h"
 #include "UiFeedback.h"
@@ -265,7 +266,7 @@ void InlineValueEditor::commit()
 		float value = m_fromDisplay ? m_fromDisplay(typed) : typed;
 		value = std::clamp(value, m_model->minValue<float>(), m_model->maxValue<float>());
 		m_model->setValue(value);
-		UiFeedback::flash(m_control);
+		UiFeedback::flash(m_control, qobject_cast<Knob*>(m_control.data()) ? 500 : 0);
 	}
 
 	deleteLater();

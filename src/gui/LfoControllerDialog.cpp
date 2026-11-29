@@ -32,6 +32,7 @@
 #include <string>
 
 #include "FileDialog.h"
+#include "ConfigManager.h"
 #include "embed.h"
 
 
@@ -81,7 +82,8 @@ LfoControllerDialog::LfoControllerDialog( Controller * _model, QWidget * _parent
 	const auto addWaveButton = [this, waveGrid](const char* icon, const QString& tooltip, int row, int column)
 	{
 		auto* button = new PixmapButton(this, nullptr);
-		button->setActiveGraphic(embed::getIconPixmap(std::string(icon) + "_active"));
+		const bool defaultTheme = ConfigManager::inst()->themeDir() == ConfigManager::inst()->defaultThemeDir();
+		button->setActiveGraphic(embed::getIconPixmap((defaultTheme ? "lfo_" : "") + std::string(icon) + "_active"));
 		button->setInactiveGraphic(embed::getIconPixmap(std::string(icon) + "_inactive"));
 		button->setToolTip(tooltip);
 		waveGrid->addWidget(button, row, column);
