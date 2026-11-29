@@ -818,10 +818,11 @@ QPushButton[lmmsSize="compact"] {
 	border-radius: 5px;
 }
 
-/* Dialog buttons follow the dialog role: same plate, text-sized, 5px radius.
-   They are matched by context because Qt creates most of them itself. */
-QDialog QPushButton {
-	padding: 2px 6px;
+/* Fallback plate for plain buttons that have no role yet (ui-spec §2.4).
+   Dialogs and hosted views use Qt-created buttons, so the type selector is the
+   only way to keep them in the same material. */
+QPushButton {
+	padding: 2px 4px;
 	border: 1px solid rgba(0, 0, 0, 64);
 	border-top-color: rgba(255, 255, 255, 31);
 	border-bottom-color: rgba(0, 0, 0, 115);
@@ -830,14 +831,24 @@ QDialog QPushButton {
 	color: #d1d8e4;
 }
 
-QDialog QPushButton:hover {
+QPushButton:hover {
 	background: rgba(255, 255, 255, 23);
 }
 
-QDialog QPushButton:pressed {
+QPushButton:pressed {
 	background: rgba(0, 0, 0, 36);
 	border-top-color: rgba(0, 0, 0, 90);
 	border-bottom-color: rgba(255, 255, 255, 18);
+}
+
+QPushButton:disabled {
+	color: rgba(209, 216, 228, 120);
+}
+
+/* Dialogs: same plate, a little more horizontal padding, and a quiet accent
+   outline for the default (Enter) button. */
+QDialog QPushButton {
+	padding: 2px 6px;
 }
 
 QDialog QPushButton:default {

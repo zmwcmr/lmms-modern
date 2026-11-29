@@ -509,6 +509,10 @@ void MainWindow::finalize()
 	for (auto* button : m_toolBar->findChildren<ToolButton*>(QString{}, Qt::FindDirectChildrenOnly))
 	{
 		if (!button->menu()) { button->setHoverTransitionEnabled(true); }
+		// ui-spec §2.4: the project toolbar holds action buttons; the metronome
+		// is the only persistent toggle there.
+		button->setProperty("lmmsRole", button->isCheckable() ? "toggle" : "action");
+		button->setProperty("lmmsSize", "regular");
 	}
 
 	// setup-dialog opened before?
