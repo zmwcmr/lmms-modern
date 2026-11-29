@@ -99,7 +99,7 @@
 | Arp | `arp_sort` | `arp_sort.svg` | `arp_sort.svg` | 旧版递增音符条 |
 | Arp | `arp_sync` | `arp_sync.svg` | `arp_sync.svg` | 旧版同步音符条 |
 | 窗口/动作 | `cancel` | `cancel.svg` | `cancel.svg` | 与关闭图标同款细圆角叉号，视觉重量与窗口按钮协调 |
-| 窗口/动作 | `discard` | `discard.svg` | `discard.svg` | 垃圾桶 |
+| 窗口/动作 | `discard` | `discard.svg` | `discard.svg` | 与其他窗口动作图标等大的垃圾桶 |
 | 窗口/动作 | `restore` | `restore.svg` | `restore.svg` | 同尺寸的叠放窗口 |
 | 窗口/动作 | `maximize` | `maximize.svg` | `maximize.svg` | 保留右上与左下三角，调整面积以协调窗口按钮量感 |
 | 窗口/动作 | `detach` | `detach.svg` | `detach.svg` | 缩小三角与底线，协调窗口按钮量感 |
@@ -171,7 +171,7 @@
 | 文件/窗口 | `project_saveas` | `project_saveas.svg` | `project_saveas.svg` | 软盘 |
 | 文件/窗口 | `exit` | `exit.svg` | `exit.svg` | 门框与外指箭头，用于退出 LMMS |
 | 播放/混音 | `keep_stop_position` | `keep_stop_position.svg` | `keep_stop_position.svg` | 播放头 + 停止块 |
-| 播放/混音 | `master_pitch` | `master_pitch.svg` | `master_pitch.svg` | 圆润音符 + 上下箭头，表示全局半音移调 |
+| 播放/混音 | `master_pitch` | `master_pitch.svg` | `master_pitch.svg` | 音符为主体，右侧细窄上下箭头，表示全局半音移调 |
 | 播放/混音 | `max_length` | `max_length.svg` | `max_length.svg` | 圆角长度条，右端标记 |
 | 播放/混音 | `min_length` | `min_length.svg` | `min_length.svg` | 同款圆角长度条，左端标记 |
 | 播放/混音 | `microtuner` | `microtuner.svg` | `microtuner.svg` | 简化为长柄音叉 |
