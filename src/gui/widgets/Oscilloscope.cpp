@@ -214,8 +214,6 @@ void Oscilloscope::paintEvent( QPaintEvent * )
 			QColor color = ch == 0 ? (leftChannelClips ? clippingColor() : leftChannelColor()) : // Check left channel
 				ch == 1 ? (rightChannelClips ? clippingColor() : rightChannelColor()) : // Check right channel
 				otherChannelsColor(); // Any other channel
-			p.setPen(QPen(color, width));
-
 			for (auto frame = std::size_t{0}; frame < frames; ++frame)
 			{
 				sample_t const clippedSample = AudioEngine::clip(m_buffer[frame][ch]);
@@ -223,6 +221,14 @@ void Oscilloscope::paintEvent( QPaintEvent * )
 					x_base + static_cast<qreal>(frame) * xd,
 					y_base + ( static_cast<qreal>(clippedSample) * half_h ) );
 			}
+			if (m_neonGlow && isEnabled())
+			{
+				auto glow = color;
+				glow.setAlphaF(color.alphaF() * 0.16);
+				p.setPen(QPen(glow, 3.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+				p.drawPolyline(m_points, frames);
+			}
+			p.setPen(QPen(color, width));
 			p.drawPolyline( m_points, frames );
 		}
 	}

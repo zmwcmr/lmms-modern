@@ -1,6 +1,7 @@
-<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="4" height="38" viewBox="0 0 4 38">
+  <!-- DSEG7 Classic Bold period, scaled to the existing dot cell. -->
   <rect width="4" height="38" fill="#000000"/>
-  <rect x="1" y="15" width="2" height="2" fill="#0bd556"/>
-  <rect x="1" y="34" width="2" height="2" fill="#078837"/>
+  <circle cx="2" cy="15.3" r="1.5" fill="#0bd556" opacity=".25"/>
+  <circle cx="2" cy="15.3" r=".83" fill="#0bd556"/>
+  <circle cx="2" cy="34.3" r=".83" fill="#078837"/>
 </svg>

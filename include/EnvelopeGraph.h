@@ -46,6 +46,7 @@ class EnvelopeGraph : public QWidget, public ModelView
 	Q_PROPERTY(QColor fullAmountColor MEMBER m_fullAmountColor)
 	Q_PROPERTY(QColor markerFillColor MEMBER m_markerFillColor)
 	Q_PROPERTY(QColor markerOutlineColor MEMBER m_markerOutlineColor)
+	Q_PROPERTY(bool neonGlow MEMBER m_neonGlow)
 
 public:
 	enum class ScalingMode
@@ -74,6 +75,7 @@ private:
 	EnvelopeAndLfoParameters* m_params = nullptr;
 
 	ScalingMode m_scaling = ScalingMode::Dynamic;
+	bool m_neonGlow = false;
 
 	QColor m_noAmountColor;
 	QColor m_fullAmountColor;

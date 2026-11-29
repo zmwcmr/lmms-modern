@@ -16,6 +16,7 @@
     <rect x="3" y="0" width="1" height="34" fill="url(#edge)"/>
     <rect x="7" y="0" width="1" height="34" fill="url(#edge)"/>
     <rect x="4" y="0" width="3" height="34" fill="url(#body)"/>
+    <rect x="4" y="0" width="1" height="32" fill="#ffffff" opacity=".06"/>
     <rect x="2" y="34" width="7" height="1" fill="#5b5d62"/>
     <rect x="2" y="35" width="7" height="1" fill="#4b4c4d"/>
   </g>

@@ -37,12 +37,12 @@
 
 已完成的主要 UI/UX 改造：
 
-- 三档字号：标题 13 / 正文 10 / 辅助 8，QSS 与应用字体同步缩放。
+- 三档字号：标题 12 / 正文 10 / 辅助 8，QSS 与应用字体同步缩放。
 - 轨道头宽高、混音器分隔条、效果器架滚动条、子窗口标题等核心布局具备弹性。
 - 文件浏览器与插件浏览器统一为标准的 `QTreeWidgetItem` 行，不再使用嵌入式 `PluginDescWidget`。
 - 侧栏列表使用内容式选中胶囊；分支/缩进区域保持透明；展开箭头有独立 hover；快速双击箭头可连续展开/收起。
 - 系统字体缩放上限 200%；关键 QtTest 覆盖字体、侧栏、子窗口、文件浏览器、乐器轨道等。
-- 图标语言 A（单色实心）已冻结；91 个图标（43 个基础/支持 + 24 个文件/设置/页签/状态 + 24 个编辑器/arp/窗口）已迁入 `default`；改造前的 `default` 已快照为 `data/themes/legacy`。
+- 图标语言 A（单色实心）已冻结；207 个图标（43 个基础/支持 + 24 个文件/设置/页签/状态 + 24 个编辑器/arp/窗口 + 33 个轨道添加/音符/文本/滚动 + 32 个状态/文件/播放/缩放/工具 + 24 个自动化/片段/步进/录音/工具 + 20 个波形按钮 + 7 个滤波器/端口）已迁入 `default`；改造前的 `default` 已快照为 `data/themes/legacy`。
 
 仍需重点处理的是**插件自绘面板**、**图标迁移**和少量**主题细节**，不是主窗口结构。
 
@@ -189,7 +189,7 @@
 
 验收：`FontScaleTest`、`CaptionWidgetsTest`、`UiFeedbackTest` 通过；本轮不改字号，100%–200% 无新增断层；`en.ts` 不在本分支产生整体 diff。
 
-### UI-5：主题、图标与无障碍（进行中）
+### UI-5：主题、图标与无障碍（图标迁移完成，主题/无障碍收尾）
 
 目标：把图标语言 A 落到 `default`，补齐主题和可访问性，不改变主窗口结构。
 
@@ -200,13 +200,20 @@
 - 第二批 22 个基础图标（已迁入 `default`）：`instrument_track`、`sample_track`、`pattern_track`、`automation_track`、`master_volume`、`reload`、`clock`、`tempo_sync`、`edit_draw`、`edit_erase`、`edit_select`、`edit_cut`、`edit_copy`、`edit_paste`、`quantize`、`project_new`、`project_export`、`project_import`、`star`、`home`、`plugins`、`help`。
 - 第三批 24 个（已迁入 `default`）：文件类型 `file`、`midi_file`、`preset_file`、`soundfont_file`、`vst_plugin_file`、`project_open_recent`、`folder_locked`；设置页 `setup_general`、`setup_audio`、`setup_midi`、`setup_directories`、`setup_performance`；乐器页签 `plugin_tab`、`env_lfo_tab`、`func_tab`、`fx_tab`、`midi_tab`、`tuning_tab`；混音/控制器 `mixer`、`new_channel`、`muted`、`controller`；状态 `info`、`error`。
 - 第四批 24 个（已迁入 `default`）：编辑器 `edit_knife`、`edit_merge`、`edit_move`、`edit_rename`、`edit_unlink`、`edit_tangent`、`edit_draw_small`、`flip_x`、`flip_y`、`gridmode`、`proportional_snap`、`cut_overlaps`；arp `arp_up`、`arp_down`、`arp_up_and_down`、`arp_free`、`arp_random`、`arp_sort`、`arp_sync`；窗口/动作 `cancel`、`discard`、`restore`、`maximize`、`detach`。
+- 第五批 33 个（已迁入 `default`）：轨道添加 `add_automation`、`add_folder`、`add_pattern_track`、`add_sample_track`；音符 `note`、`note_whole`、`note_half`、`note_quarter`、`note_eighth`、`note_sixteenth`、`note_thirtysecond`、`note_double_whole`、`note_none`、`note_triplethalf`、`note_tripletquarter`、`note_tripleteighth`、`note_tripletsixteenth`、`note_tripletthirtysecond`；文本格式 `text_block`、`text_bold`、`text_italic`、`text_under`、`text_left`、`text_center`、`text_right`；滚动/循环 `autoscroll_on`、`autoscroll_off`、`autoscroll_continuous_on`、`autoscroll_stepped_on`、`back_to_start`、`back_to_zero`、`loop_points_on`、`loop_points_off`。
+- 第六批 32 个（已迁入 `default`）：状态/帮助 `dont_know`、`hint`、`ignore`、`uhoh`、`whatsthis`；文件/窗口 `unknown_file`、`unavailable_sound`、`factory_files`、`folder_opened`、`fullscreen`、`project_new_from_template`、`project_notes`、`project_saveas`、`exit`；播放/混音 `keep_stop_position`、`master_pitch`、`max_length`、`min_length`、`microtuner`、`piano`；编辑器/缩放 `songeditor`、`song_editor_snap`、`song_editor_zoom`、`zoom_x`、`zoom_y`、`analysis`；动作/工具 `apply`、`apply-selected`、`colorize`、`chord`、`scale`、`computer`。
+- 第七批 24 个（已迁入 `default`）：自动化/幽灵音符 `automation`、`ghost_note`、`automation_ghost_note`、`clear_ghost_note`；自动化工具 `clear_notes_out_of_bounds`、`edit_draw_outvalue`、`progression_discrete`、`progression_cubic_hermite`；编辑器工具 `auto_resize`、`auto_resize_disable`、`fill`、`glue`、`tool`；小节/片段 `insert_bar`、`remove_bar`、`clone_pattern_track_clip`、`midi_cc_rack`、`pattern_track_btn`；步进/录音 `step_btn_add`、`step_btn_remove`、`step_btn_duplicate`、`record_accompany`、`record_step_off`、`record_step_on`。
+- 第八批 20 个（已迁入 `default`）：波形按钮 `sin_wave`、`triangle_wave`、`saw_wave`、`square_wave`、`moog_saw_wave`、`round_square_wave`、`random_wave`、`white_noise_wave`、`exp_wave`、`usr_wave` 的 `_active`/`_inactive`；激活态用粗线、未激活用细线，不加灰、不加底板。
+- 第九批 7 个（已迁入 `default`）：滤波器 `filter_lp`、`filter_hp`、`filter_bp`、`filter_notch`、`filter_ap`、`filter_2lp`；插件/端口 `ports`。
 - 首批验收：16/24/48、深/浅底非空；无灰、无渐变、无文字；除 `gear`（1.5..22.5）外，内容 bbox 在 2..22。
 - `speaker_slash` 作为 mute 的 checked 状态同步迁移，由代码设置并跟随 theme ink。
-- 工具：`buildtools/icon-template.svg`、`buildtools/icon-audit.py`（audit / lint / sheet，已完成）。
+- 工具：`buildtools/icon-template.svg`、`buildtools/icon-audit.py`（audit / lint / sheet / compare，已完成）。
 - 立即修：`sbarrow_left_d.svg`、`sbarrow_up_d.svg` 空文件；`sbarrow_*` 的 20%/0.01 透明度对比度（已完成）。
-- 运行时：tint + 尺寸 token + `IconTest`（已完成）；track-ops、LeftRightNav 和菜单勾选已改为 code/base style，剩余 QSS 图标（滚动条、插件 stepper、分支、slider/shadow）待处理。
-- 迁移顺序：18 个 pilot → 40 个基础图标（工具栏、侧栏、文件类型、编辑器工具）→ 其余 UI → 皮肤/插件 → `classic`。
-- 新旧图标对照见 [`icon-migration.md`](icon-migration.md)。
+- 运行时：tint + 尺寸 token + `IconTest`（已完成）；track-ops、LeftRightNav 和菜单勾选已改为 code/base style；QSS 静态图标（滚动条、combobox、插件 stepper、分支、send/receive 箭头、slider/shadow）保留为已知例外。
+- 迁移顺序：18 个 pilot → 40 个基础图标（工具栏、侧栏、文件类型、编辑器工具）→ 其余 UI；本轮 UI 图标迁移到此完成，共 207 个。皮肤/插件 logo 与 `classic` 不在本轮范围。
+- 非图标主题素材保持现状，不计入图标迁移：黑白键（`black_key*`/`white_key*`）、旋钮/推子（`knob*`/`fader_knob`/`*_slider`）、LED/LCD/CPU 表（`led_*`/`lcd_*`/`cpuload_*`）、图形/封面（`envelope_graph`、`lfo_graph`、`output_graph`、`lfo_controller_artwork`、`effect_plugin`、`pr_no_clip`、`splash`、`icon`、`icon_small`、`clip_rec`）、播放头（`playpos_marker`、`recording_playpos_marker`）、轨道把手（`track_op_grip*`）、步进按钮底板（`step_btn_off*`/`step_btn_on_*`/`step_btn_highlight`）、LFO 倍率文字（`lfo_x1*`/`lfo_x100*`/`lfo_d100*`）、发送指示（`mixer_send_*`）、选择光标（`cursor_select_*`）。
+- 按旧版图形语义重新审视并重绘部分图标；实际桌面与小尺寸视觉验收仍需进行。
+- 新旧图标对照见 [`icon-migration.md`](icon-migration.md)；覆盖 208 个图标，剩余 52 个被引用的主题素材均为上列非图标资源或 QSS 静态资源。
 
 主题与无障碍：
 
@@ -219,7 +226,7 @@
 - 已完成键盘焦点第一批：`EffectSelectDialog` 的 Tab 顺序改为搜索框 → 插件列表 → 分类按钮 → Rescan → OK/Cancel；列表和分类按钮恢复键盘焦点，列表补可访问名称/描述，Enter 直接确认；新增 `EffectSelectDialogTest` 覆盖 Tab/Shift+Tab 与可访问名称。
 - 可访问名称：`FloatModelEditorBase`、`Knob`、`AutomatableButton` 从模型名或标签生成 accessible name；`CaptionWidgetsTest` 覆盖按钮名称。
 
-验收：`default` 主题 100%–200%；91 个已迁移图标通过 audit；`IconTest` 通过；键盘可完成主要操作；动画可关闭且不阻塞操作。
+验收：`default` 主题 100%–200%；207 个已迁移图标通过 audit；`IconTest` 通过；键盘可完成主要操作；动画可关闭且不阻塞操作。
 
 ---
 
@@ -352,6 +359,12 @@ Delay 回归：布局化提交只声明了 `resizeEvent()`/`updateBackground()` 
 ## 6. 变更记录
 
 - 2026-11-28：清理重复图标：`recover` 改为盾牌+勾，`progression_linear` 改为直线节点，删除未引用的 `note_eight`。
+- 2026-11-28：UI 图标迁移完成，共 207 个；剩余主题素材均为非图标资源或 QSS 静态资源。
+- 2026-11-28：图标第九批 7 个滤波器/端口图标迁入 `default`；已迁移图标累计 207 个。
+- 2026-11-28：图标第八批 20 个波形按钮迁入 `default`；已迁移图标累计 200 个。
+- 2026-11-28：图标第七批 24 个自动化/片段/步进/录音/工具图标迁入 `default`；已迁移图标累计 180 个。
+- 2026-11-28：图标第六批 32 个状态/文件/播放/缩放/工具图标迁入 `default`；已迁移图标累计 156 个。
+- 2026-11-28：图标第五批 33 个轨道添加/音符/文本/滚动图标迁入 `default`；已迁移图标累计 124 个。
 - 2026-11-28：图标第四批 24 个编辑器/arp/窗口图标迁入 `default`；已迁移图标累计 91 个。
 - 2026-11-28：第三批 24 个文件/设置/页签/状态图标迁入 `default`；已迁移图标累计 67 个。
 - 2026-11-28：第二批 22 个基础图标迁入 `default`；基础图标累计 40 个。

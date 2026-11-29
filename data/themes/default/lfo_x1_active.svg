@@ -9,5 +9,5 @@
   </defs>
   <rect width="29" height="14" rx="1.6" fill="#000000"/>
   <rect x="1" y="1" width="27" height="12" rx="1.1" fill="url(#face)"/>
-  <text x="3" y="10.5" font-family="LMMS LFO Display" font-size="10" font-weight="bold" fill="#0bd556">×1</text>
+  <path aria-label="×1" d="M50 300V250H100V300ZM100 250V200H150V250ZM150 200V150H200V200ZM200 150V100H250V150ZM250 100V50H300V100ZM50 100V50H100V100ZM100 150V100H150V150ZM200 250V200H250V250ZM250 300V250H300V300ZM500 300V50H400V0H650V50H550V400H500V350H400V300Z" transform="translate(3.000 10.25) scale(0.016 -0.016)" fill="#0bd556" stroke="#0bd556" stroke-width="30" stroke-opacity="0.22" stroke-linejoin="round"/>
 </svg>

@@ -903,15 +903,14 @@ lmms--gui--PatternClipView {
 lmms--gui--SubWindow {
 	color: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #4b525c, stop:1 #31363d);
 	qproperty-activeColor: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #33383e, stop:1 #1a1c20);
-	qproperty-textShadowColor: rgb( 0, 0, 0 );
 	qproperty-borderColor: rgb( 0, 0, 0 );
 }
 
 /* Subwindow title text */
 lmms--gui--SubWindow > QLabel {
 	color: rgb( 255, 255, 255 );
-	font-size: 13px;
-	font-weight: 600;
+	font-size: 12px;
+	font-weight: normal;
 	font-style: normal;
 }
 

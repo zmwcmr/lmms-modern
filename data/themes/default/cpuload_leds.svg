@@ -8,6 +8,13 @@
       <stop offset="0.75" stop-color="#bb2f01"/>
       <stop offset="1" stop-color="#89001e"/>
     </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.30"/>
+      <stop offset="0.4" stop-color="#ffffff" stop-opacity="0.04"/>
+      <stop offset="0.62" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.22"/>
+    </linearGradient>
   </defs>
   <path d="M0 1h84.5a1.5 1.5 0 0 1 0 3H0z" fill="url(#level)"/>
+  <path d="M0 1h84.5a1.5 1.5 0 0 1 0 3H0z" fill="url(#glass)"/>
 </svg>

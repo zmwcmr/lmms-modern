@@ -25,6 +25,7 @@
 
 #include "EnvelopeGraph.h"
 
+#include <algorithm>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QMenu>
@@ -214,11 +215,16 @@ void EnvelopeGraph::paintEvent(QPaintEvent*)
 	// Determine the line width so that it scales with the widget
 	// Use the minimum value of the current width and height to compute it.
 	const qreal lineWidth = std::min(width(), height()) / 20.;
-	const QPen linePen{lineColor, lineWidth};
-	p.setPen(linePen);
-
 	QPolygonF linePoly;
 	linePoly << predelayPoint << attackPoint << holdPoint << decayPoint << releasePoint;
+	if (m_neonGlow && isEnabled() && absAmount > 0)
+	{
+		auto glow = lineColor;
+		glow.setAlphaF(std::clamp(absAmount, 0.0f, 1.0f) * 0.18);
+		p.setPen(QPen(glow, lineWidth + 3.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+		p.drawPolyline(linePoly);
+	}
+	p.setPen(QPen(lineColor, lineWidth));
 	p.drawPolyline(linePoly);
 
 	// Now draw all marker on top of the lines
