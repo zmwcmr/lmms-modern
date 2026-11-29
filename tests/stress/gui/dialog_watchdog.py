@@ -57,18 +57,39 @@ class DialogWatchdog(threading.Thread):
                 self.events.append(event)
                 try:
                     env = {**os.environ, "DISPLAY": self.display}
+                    # windowactivate needs an EWMH window manager; a bare
+                    # Xephyr server has none, so fall back to setting the
+                    # input focus directly and sending a real (XTEST) key.
                     subprocess.run(
-                        ["xdotool", "windowactivate", "--sync", window_id],
+                        ["xdotool", "windowfocus", "--sync", window_id],
                         check=False,
                         timeout=5,
                         env=env,
+                        stderr=subprocess.DEVNULL,
                     )
                     subprocess.run(
-                        ["xdotool", "key", "--window", window_id, "Escape"],
+                        ["xdotool", "key", "--clearmodifiers", "Escape"],
                         check=False,
                         timeout=5,
                         env=env,
+                        stderr=subprocess.DEVNULL,
                     )
+                    if any(window_id == current for current, _ in self._windows()):
+                        subprocess.run(
+                            ["xdotool", "key", "--window", window_id, "Escape"],
+                            check=False,
+                            timeout=5,
+                            env=env,
+                            stderr=subprocess.DEVNULL,
+                        )
+                    if any(window_id == current for current, _ in self._windows()):
+                        subprocess.run(
+                            ["xdotool", "windowclose", window_id],
+                            check=False,
+                            timeout=5,
+                            env=env,
+                            stderr=subprocess.DEVNULL,
+                        )
                     time.sleep(0.2)
                     event["dismissed"] = not any(
                         window_id == current for current, _title in self._windows()

@@ -22,6 +22,11 @@
  *
  */
 
+#include <cstdio>
+#include <atomic>
+#include <thread>
+#include <chrono>
+#include <cstdlib>
 #include "GuiApplication.h"
 
 #include "lmmsversion.h"
@@ -502,6 +507,19 @@ void GuiApplication::sigintOccurred()
 	}
 #endif
 	qDebug() << "Shutting down...";
+	// Safety net: the GLib dispatcher has been seen to lose the quit wakeup
+	// (exec() stays in ppoll after exit()), so guarantee termination even if
+	// the graceful path never returns.
+	static std::atomic<bool> s_forceExitStarted{false};
+	if (!s_forceExitStarted.exchange(true))
+	{
+		std::thread([] {
+			std::this_thread::sleep_for(std::chrono::seconds(5));
+			std::fprintf(stderr,
+				"SIGINT: event loop did not quit in 5s, forcing exit\n");
+			std::_Exit(3);
+		}).detach();
+	}
 	// cleanup, etc
 	qApp->exit(3);
 	// Occasionally the first exit wakeup is lost while the GLib dispatcher
