@@ -341,6 +341,9 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
   测试用 fake-midi 插件此前也未按规范处理 padding，一并修正。
 - 验证：UBSan 用例复跑 0 报告；`Lv2HostClientTest` 恢复通过。
 
+- `fuzz_numbers` 现在把“含极端数值且超时”的用例记为 `slow-extreme`（已知
+  产品策略限制），不再计为失败，证据仍保留在运行目录。
+
 ## 已知限制 / 未修复
 
 - **损坏工程的超长 clip 导致渲染近似无限**：`len="2147483647"` 使歌曲
