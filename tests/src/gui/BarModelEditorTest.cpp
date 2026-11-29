@@ -23,6 +23,7 @@ private slots:
 			+ QStringLiteral("/../../data/themes/default"))});
 		auto* config = lmms::ConfigManager::inst();
 		config->setWorkingDir(m_workspace.path());
+		config->loadConfigFile(m_workspace.filePath("lmmsrc.xml"));
 		config->setValue("app", "configured", "1");
 		config->setValue("audioengine", "audiodev", "Dummy (no sound output)");
 		config->setValue("audioengine", "mididev", "Dummy");

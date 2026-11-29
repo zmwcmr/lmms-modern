@@ -248,6 +248,7 @@ protected slots:
 
 
 signals:
+	void recordingChanged(bool recording);
 	void currentMidiClipChanged();
 	void ghostClipSet(bool);
 	void semiToneMarkerMenuScaleSetEnabled(bool);
@@ -610,6 +611,7 @@ private:
 
 	void stopStepRecording();
 	void updateStepRecordingIcon();
+	void updateRecordIndicators(const char* activeButton = nullptr);
 
 	PianoRoll* m_editor;
 

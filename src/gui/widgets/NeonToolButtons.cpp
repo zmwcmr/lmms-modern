@@ -159,14 +159,19 @@ private:
 	static bool isRecordButton(const QToolButton* button)
 	{
 		return button->objectName() == "recordButton"
-			|| button->objectName() == "recordAccompanyButton";
+			|| button->objectName() == "recordAccompanyButton"
+			|| button->objectName() == "stepRecordButton";
 	}
 
 	bool isLit() const
 	{
-		// Record buttons only light up while a recording is running; a plain
-		// press must not flash them red.
-		if (m_record) { return m_button->property("lmmsRecordingActive").toBool(); }
+		// Real-time record buttons follow the recording state. Step recording
+		// also lights on press, but uses the same red as its active state.
+		if (m_record)
+		{
+			return m_button->property("lmmsRecordingActive").toBool()
+				|| (m_button->objectName() == "stepRecordButton" && m_button->isDown());
+		}
 		// The loop button is a two-state cycler, so follow the timeline instead
 		// of the button's down state.
 		const auto loop = m_button->property("lmmsLoopActive");
