@@ -422,9 +422,9 @@ void PluginBrowser::addPlugins()
 		}
 	);
 
-	// Add a root node to the tree for native LMMS plugins
+	// Add a root node to the tree for native LMMS plugins. The tree starts
+	// collapsed; typing in the search field expands the matching roots.
 	const auto lmmsRoot = addRoot("LMMS");
-	lmmsRoot->setExpanded(true);
 
 	// Add all of the descriptors to the tree
 	for (const auto desc : descs)
