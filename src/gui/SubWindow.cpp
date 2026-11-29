@@ -244,6 +244,7 @@ void SubWindow::showEvent(QShowEvent* e)
 			Qt::UniqueConnection);
 		animateActivation(area->activeSubWindow() == this);
 	}
+	hideStockTitleButtons();
 }
 
 
@@ -459,8 +460,22 @@ void SubWindow::moveEvent( QMoveEvent * event )
 
 
 
+void SubWindow::hideStockTitleButtons()
+{
+	// QMdiSubWindow creates its own stock title buttons (qt_mdi_close_button and
+	// friends) with system icons. LMMS paints a custom title bar, so those must
+	// never show up - they used to appear as unstyled icons when maximized.
+	for (auto* button : findChildren<QAbstractButton*>())
+	{
+		if (button->objectName().startsWith(QLatin1String("qt_mdi_"))) { button->hide(); }
+	}
+}
+
+
 void SubWindow::adjustTitleBar()
 {
+	hideStockTitleButtons();
+
 	// Don't show the title or any button if the sub window is maximized. Otherwise they
 	// might show up behind the actual maximized content of the child widget.
 	if (isMaximized())

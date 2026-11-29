@@ -123,6 +123,9 @@ private:
 	//! Cross-fades the title bar between the inactive and active colours.
 	void animateActivation(bool active);
 
+	//! Hides QMdiSubWindow's own stock title buttons, which LMMS replaces.
+	void hideStockTitleButtons();
+
 	const QSize m_buttonSize;
 	const int m_titleBarHeight;
 	QPushButton * m_closeBtn;
