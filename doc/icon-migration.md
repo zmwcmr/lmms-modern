@@ -47,7 +47,7 @@
 | 轨道与编辑器 | `reload` | `reload.svg` | `reload.svg` | 环形箭头 |
 | 轨道与编辑器 | `edit_draw` | `edit_draw.svg` | `edit_draw.svg` | 旧版轮廓的铅笔 |
 | 轨道与编辑器 | `edit_erase` | `edit_erase.svg` | `edit_erase.svg` | 旧版双色分区的单色橡皮擦 |
-| 轨道与编辑器 | `edit_select` | `edit_select.svg` | `edit_select.svg` | 沿用旧版轮廓，统一单色 SVG |
+| 轨道与编辑器 | `edit_select` | `edit_select.svg` | `edit_select.svg` | 保留旧版虚线框，统一内边距与轻圆角 |
 | 轨道与编辑器 | `edit_cut` | `edit_cut.svg` | `edit_cut.svg` | 剪刀 |
 | 轨道与编辑器 | `edit_copy` | `edit_copy.svg` | `edit_copy.svg` | 双页 |
 | 轨道与编辑器 | `edit_paste` | `edit_paste.svg` | `edit_paste.svg` | 剪贴板 |
@@ -98,11 +98,11 @@
 | Arp | `arp_random` | `arp_random.svg` | `arp_random.svg` | 交叉箭头 |
 | Arp | `arp_sort` | `arp_sort.svg` | `arp_sort.svg` | 旧版递增音符条 |
 | Arp | `arp_sync` | `arp_sync.svg` | `arp_sync.svg` | 旧版同步音符条 |
-| 窗口/动作 | `cancel` | `cancel.svg` | `cancel.svg` | 与关闭图标同款叉号 |
+| 窗口/动作 | `cancel` | `cancel.svg` | `cancel.svg` | 与关闭图标同款细圆角叉号，视觉重量与窗口按钮协调 |
 | 窗口/动作 | `discard` | `discard.svg` | `discard.svg` | 垃圾桶 |
 | 窗口/动作 | `restore` | `restore.svg` | `restore.svg` | 同尺寸的叠放窗口 |
-| 窗口/动作 | `maximize` | `maximize.svg` | `maximize.svg` | 18px 绘制区域，保留右上与左下三角 |
-| 窗口/动作 | `detach` | `detach.svg` | `detach.svg` | 同尺寸的分离标记 |
+| 窗口/动作 | `maximize` | `maximize.svg` | `maximize.svg` | 保留右上与左下三角，调整面积以协调窗口按钮量感 |
+| 窗口/动作 | `detach` | `detach.svg` | `detach.svg` | 缩小三角与底线，协调窗口按钮量感 |
 | 自动滚动/循环 | `autoscroll_on` | `autoscroll_on.svg` | `autoscroll_on.svg` | 统一向右箭头 |
 | 自动滚动/循环 | `autoscroll_off` | `autoscroll_off.svg` | `autoscroll_off.svg` | 统一向右箭头 + 斜线 |
 | 自动滚动/循环 | `autoscroll_continuous_on` | `autoscroll_continuous_on.svg` | `autoscroll_continuous_on.svg` | 统一向右箭头 + 中间导轨 |

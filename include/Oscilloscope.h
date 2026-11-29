@@ -50,6 +50,7 @@ public:
 	Q_PROPERTY( QColor otherChannelsColor READ otherChannelsColor WRITE setOtherChannelsColor )
 	Q_PROPERTY( QColor clippingColor READ clippingColor WRITE setClippingColor )
 	Q_PROPERTY( QColor hintTextColor MEMBER m_hintTextColor )
+	Q_PROPERTY( bool neonGlow MEMBER m_neonGlow )
 
 	Oscilloscope( QWidget * _parent );
 	~Oscilloscope() override;
@@ -88,6 +89,7 @@ private:
 
 	SampleFrame* m_buffer;
 	bool m_active;
+	bool m_neonGlow = false;
 
 	QColor m_leftChannelColor;
 	QColor m_rightChannelColor;

@@ -46,6 +46,7 @@ class LfoGraph : public QWidget, public ModelView
 	Q_PROPERTY(QColor fullAmountColor MEMBER m_fullAmountColor)
 	Q_PROPERTY(QColor infoTextColor MEMBER m_infoTextColor)
 	Q_PROPERTY(QColor infoBackgroundColor MEMBER m_infoBackgroundColor)
+	Q_PROPERTY(bool neonGlow MEMBER m_neonGlow)
 
 public:
 	LfoGraph(QWidget* parent);
@@ -62,6 +63,7 @@ private:
 	QPixmap m_lfoGraph = embed::getIconPixmap("lfo_graph");
 
 	float m_randomGraph {0.};
+	bool m_neonGlow = false;
 	QColor m_noAmountColor;
 	QColor m_fullAmountColor;
 	QColor m_infoTextColor {201, 201, 225};

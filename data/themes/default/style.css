@@ -315,6 +315,7 @@ lmms--gui--Oscilloscope {
 	qproperty-otherChannelsColor: rgb(71, 235, 253);
 	qproperty-clippingColor: rgb(255, 64, 64);
 	qproperty-hintTextColor: #c0c0c0;
+	qproperty-neonGlow: true;
 }
 
 /* main toolbar cpu load widget - this can have transparent bg now */
@@ -1031,6 +1032,7 @@ lmms--gui--EnvelopeGraph {
 	qproperty-fullAmountColor: rgb(0, 255, 128);
 	qproperty-markerFillColor: rgb(153, 175, 255);
 	qproperty-markerOutlineColor: rgb(0, 0, 0);
+	qproperty-neonGlow: true;
 }
 
 /* LFO graph */
@@ -1039,6 +1041,7 @@ lmms--gui--LfoGraph {
 	qproperty-infoBackgroundColor: rgba(0, 0, 0, 192);
 	qproperty-noAmountColor: rgb(96, 91, 96);
 	qproperty-fullAmountColor: rgb(0, 255, 128);
+	qproperty-neonGlow: true;
 }
 
 /* Plugins */
