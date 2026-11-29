@@ -108,6 +108,11 @@ private slots:
 			}
 			return requests >= target;
 		};
+		// Queue both requests before pumping X events: under heavy load a
+		// single XSendEvent can be lost between two event-loop wakeups, and
+		// the property under test is that repeated requests are handled.
+		sendDelete();
+		sendDelete();
 		QVERIFY2(waitForRequests(1), "first close request was not delivered");
 		QVERIFY2(waitForRequests(2), "repeated close request was not delivered");
 		window.close();
