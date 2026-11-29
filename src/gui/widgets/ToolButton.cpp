@@ -50,6 +50,13 @@ ToolButton::ToolButton( const QPixmap & _pixmap, const QString & _tooltip,
 	setIcon( _pixmap );
 }
 
+QStyleOptionToolButton ToolButton::styleOption() const
+{
+	QStyleOptionToolButton option;
+	initStyleOption(&option);
+	return option;
+}
+
 void ToolButton::setHoverTransitionEnabled(bool enabled)
 {
 	if (enabled == bool(m_hoverAnimation)) { return; }

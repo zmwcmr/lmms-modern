@@ -41,6 +41,8 @@
 #include "ColorChooser.h"
 #include "ConfigManager.h"
 #include "EffectRackView.h"
+#include "NeonIconLight.h"
+#include "embed.h"
 #include "Fader.h"
 #include "FontHelper.h"
 #include "GuiApplication.h"
@@ -128,6 +130,18 @@ MixerChannelView::MixerChannelView(QWidget* parent, MixerView* mixerView, int ch
 	m_soloButton->setToolTip(tr("Solo this channel"));
 	m_soloButton->setCheckable(true);
 	m_soloButton->setModel(&mixerChannel->m_soloModel);
+
+	// Icons and their neon light are drawn in code so they follow the theme ink
+	// and animate like the track head buttons.
+	constexpr int channelButtonIconSize = 14;
+	m_muteButton->setIconSize(QSize(channelButtonIconSize, channelButtonIconSize));
+	m_soloButton->setIconSize(QSize(channelButtonIconSize, channelButtonIconSize));
+
+	auto* muteLight = new NeonIconLight(m_muteButton, channelButtonIconSize, QColor("#ff4b5d"));
+	muteLight->setGlyphs("speaker", "speaker_slash");
+
+	auto* soloLight = new NeonIconLight(m_soloButton, channelButtonIconSize, QColor("#50c9ff"));
+	soloLight->setGlyphs("headphones", "headphones");
 
 	auto soloMuteLayout = new QVBoxLayout();
 	soloMuteLayout->setContentsMargins(0, 2, 0, 2);

@@ -38,6 +38,7 @@
 #include "AutomationTrackView.h"
 #include "ColorChooser.h"
 #include "ConfigManager.h"
+#include "NeonIconLight.h"
 #include "embed.h"
 #include "Engine.h"
 #include "InstrumentTrackView.h"
@@ -96,28 +97,25 @@ TrackOperationsWidget::TrackOperationsWidget(TrackView* parent)
 	m_soloBtn->setToolTip(tr("Solo"));
 	m_soloBtn->setObjectName("btn-solo");
 
-	// Draw the operation icons in code so they follow the theme ink. The QSS
-	// image rules cannot resolve currentColor.
+	// Icons and their neon light are drawn in code so they follow the theme ink
+	// and animate like the toolbar icons.
 	constexpr int operationIconSize = 14;
-	const auto ink = embed::iconColor(embed::IconRole::Normal);
-	const auto disabledInk = embed::iconColor(embed::IconRole::Disabled);
-	m_trackOps->setIcon(QIcon(embed::getIconPixmap("gear", operationIconSize, operationIconSize, ink)));
 	m_trackOps->setIconSize(QSize(operationIconSize, operationIconSize));
-
-	QIcon muteIcon;
-	muteIcon.addPixmap(embed::getIconPixmap("speaker", operationIconSize, operationIconSize, ink),
-		QIcon::Normal, QIcon::Off);
-	muteIcon.addPixmap(embed::getIconPixmap("speaker_slash", operationIconSize, operationIconSize, ink),
-		QIcon::Normal, QIcon::On);
-	muteIcon.addPixmap(embed::getIconPixmap("speaker", operationIconSize, operationIconSize, disabledInk),
-		QIcon::Disabled, QIcon::Off);
-	muteIcon.addPixmap(embed::getIconPixmap("speaker_slash", operationIconSize, operationIconSize, disabledInk),
-		QIcon::Disabled, QIcon::On);
-	m_muteBtn->setIcon(muteIcon);
 	m_muteBtn->setIconSize(QSize(operationIconSize, operationIconSize));
-
-	m_soloBtn->setIcon(QIcon(embed::getIconPixmap("headphones", operationIconSize, operationIconSize, ink)));
 	m_soloBtn->setIconSize(QSize(operationIconSize, operationIconSize));
+
+	// The gear opens a menu instead of holding a checked state, so it lights up
+	// while the track menu is open.
+	auto* gearLight = new NeonIconLight(m_trackOps, operationIconSize, QColor("#18ed72"));
+	gearLight->setGlyph("gear");
+	connect(toMenu, &QMenu::aboutToShow, gearLight, [gearLight] { gearLight->setLit(true); });
+	connect(toMenu, &QMenu::aboutToHide, gearLight, [gearLight] { gearLight->setLit(false); });
+
+	auto* muteLight = new NeonIconLight(m_muteBtn, operationIconSize, QColor("#ff4b5d"));
+	muteLight->setGlyphs("speaker", "speaker_slash");
+
+	auto* soloLight = new NeonIconLight(m_soloBtn, operationIconSize, QColor("#50c9ff"));
+	soloLight->setGlyphs("headphones", "headphones");
 
 	operationsLayout->addWidget(m_trackOps);
 	operationsLayout->addWidget(m_muteBtn);

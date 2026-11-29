@@ -33,6 +33,7 @@
 #include "MainWindow.h"
 #include "Song.h"
 #include "embed.h"
+#include "NeonToolButtons.h"
 
 namespace lmms::gui
 {
@@ -70,6 +71,7 @@ DropToolBar * Editor::addDropToolBar(QWidget * parent, Qt::ToolBarArea whereToAd
 {
 	auto toolBar = new DropToolBar(parent);
 	addToolBar(whereToAdd, toolBar);
+	installNeonToolButtons(toolBar);
 	toolBar->setMovable(false);
 	toolBar->setFloatable(false);
 	toolBar->setContextMenuPolicy(Qt::PreventContextMenu);
