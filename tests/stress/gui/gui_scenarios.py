@@ -197,11 +197,13 @@ def run_scenario(
         env["QT_QPA_PLATFORM"] = "offscreen"
 
     # Window counting, screenshots and the X11 modal watchdog need an X
-    # server; they are skipped on Wayland/offscreen.
-    result.windows_before = window_checks.window_count(display or ":99")
-    result.clients_before = window_checks.client_count(display or ":99")
-    watchdog = DialogWatchdog(display or ":99")
+    # server; skip them on Wayland/offscreen. Probing ":99" here would count
+    # windows from the separate X11 lane and report a bogus window leak.
+    watchdog = None
     if display:
+        result.windows_before = window_checks.window_count(display)
+        result.clients_before = window_checks.client_count(display)
+        watchdog = DialogWatchdog(display)
         watchdog.start()
 
     cmd = [str(binary), "--scenario", scenario, "--output", str(output)]
@@ -225,7 +227,7 @@ def run_scenario(
             pass
         stdout, stderr = proc.communicate(timeout=10)
 
-    events = watchdog.stop() if display else []
+    events = watchdog.stop() if watchdog is not None else []
     if events:
         save_events(events, output.parent / "dialogs.json")
         result.modal_seen = any(
@@ -236,9 +238,9 @@ def run_scenario(
     result.wall_s = round(time.monotonic() - started, 3)
     result.stdout = stdout.decode("utf-8", errors="replace")[-8000:]
     result.stderr = stderr.decode("utf-8", errors="replace")[-16000:]
-    result.windows_after = window_checks.window_count(display or ":99")
-    result.clients_after = window_checks.client_count(display or ":99")
     if display:
+        result.windows_after = window_checks.window_count(display)
+        result.clients_after = window_checks.client_count(display)
         result.screenshot = window_checks.screenshot(
             output.parent / "screenshot.png", display
         )

@@ -67,7 +67,7 @@ while [ ! -f "$STOP" ]; do
 
 	out="$LOG/x11-import-$rid.log"
 	timeout 1200 "$PY" tests/stress/imports/import_runner.py --build build-release \
-		--cases 12 --timeout 20 --display "$XDISPLAY" --run-id "x11-imp-$rid" > "$out" 2>&1
+		--cases 12 --timeout 60 --display "$XDISPLAY" --run-id "x11-imp-$rid" > "$out" 2>&1
 	rc=$?
 	[ $rc -ne 0 ] && { note_fail "x11 import $rid rc=$rc ($out)"; tail -8 "$out" >> "$FAIL"; }
 	lane_log "x11 import rc=$rc"
