@@ -459,7 +459,8 @@ void Knob::drawKnob( QPainter * _p )
 
 	const int centerAngle = angleFromValue( model()->inverseScaledValue( model()->centerValue() ), model()->minValue(), model()->maxValue(), m_totalAngle );
 
-	const qreal arcLineWidth = 2;
+	const bool smallKnob = m_knobNum == KnobType::Small17;
+	const qreal arcLineWidth = smallKnob ? 1.4 : 2.0;
 	const qreal arcRectSize = knobSize.width() - arcLineWidth;
 	const QRectF arcRect( mid.x() - arcRectSize / 2.0, mid.y() - arcRectSize / 2.0,
 						  arcRectSize, arcRectSize );
@@ -471,25 +472,40 @@ void Knob::drawKnob( QPainter * _p )
 		&& ConfigManager::inst()->themeDir() == ConfigManager::inst()->defaultThemeDir()
 		&& currentLineColor.green() > currentLineColor.red() * 1.3
 		&& currentLineColor.green() > currentLineColor.blue() * 1.15;
+	const int arcStart = (90-centerAngle)*16;
+	const int arcSpan = -16*(m_angle-centerAngle);
+	if (neonPointer && arcSpan != 0)
+	{
+		auto glow = currentLineColor;
+		glow.setAlpha(smallKnob ? 22 : 28);
+		p.setPen(QPen(glow, smallKnob ? 3.5 : 5.0));
+		p.drawArc(arcRect, arcStart, arcSpan);
+		glow.setAlpha(smallKnob ? 40 : 50);
+		p.setPen(QPen(glow, smallKnob ? 2.5 : 3.5));
+		p.drawArc(arcRect, arcStart, arcSpan);
+	}
+	p.setPen(QPen(currentLineColor, arcLineWidth));
+	p.drawArc(arcRect, arcStart, arcSpan);
+
 	const auto drawPointer = [&](const QLineF& line) {
 		if (neonPointer)
 		{
 			auto glow = currentLineColor;
-			glow.setAlpha(32);
-			p.setPen(QPen(glow, 6, Qt::SolidLine, Qt::RoundCap));
+			glow.setAlpha(smallKnob ? 22 : 32);
+			p.setPen(QPen(glow, smallKnob ? 4.0 : 6.0, Qt::SolidLine, Qt::RoundCap));
 			p.drawLine(line);
-			glow.setAlpha(65);
-			p.setPen(QPen(glow, 4, Qt::SolidLine, Qt::RoundCap));
+			glow.setAlpha(smallKnob ? 45 : 65);
+			p.setPen(QPen(glow, smallKnob ? 2.7 : 4.0, Qt::SolidLine, Qt::RoundCap));
 			p.drawLine(line);
 		}
-		p.setPen(QPen(currentLineColor, 2, Qt::SolidLine, Qt::RoundCap));
+		p.setPen(QPen(currentLineColor, arcLineWidth, Qt::SolidLine, Qt::RoundCap));
 		p.drawLine(line);
 	};
 	switch( m_knobNum )
 	{
 		case KnobType::Small17:
 		{
-			drawPointer( calculateLine( mid, radius-2 ) );
+			drawPointer( calculateLine( mid, radius-3 ) );
 			break;
 		}
 		case KnobType::Bright26:
@@ -515,9 +531,6 @@ void Knob::drawKnob( QPainter * _p )
 		case KnobType::Styled:
 			break;
 	}
-
-	p.setPen(QPen(currentLineColor, 2));
-	p.drawArc( arcRect, (90-centerAngle)*16, -16*(m_angle-centerAngle) );
 
 	p.end();
 

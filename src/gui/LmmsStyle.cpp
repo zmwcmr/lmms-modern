@@ -23,15 +23,20 @@
  *
  */
 
+#include <algorithm>
 #include <array>
 
 #include <QAbstractButton>
 #include <QApplication>
+#include <QCheckBox>
 #include <QFile>
 #include <QFileInfo>
 #include <QPainter>
 #include <QPainterPath>  // IWYU pragma: keep
 #include <QPixmapCache>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QToolButton>
 #include <QFontMetrics>
 #include <QMdiSubWindow>
 #include <QRegularExpression>
@@ -265,6 +270,16 @@ void LmmsStyle::drawComplexControl( ComplexControl control,
 	// fix broken titlebar styling on win32
 	if( control == CC_TitleBar )
 	{
+#ifndef Q_OS_WIN
+		// LMMS paints its own sub-window title bar. The stock one (system menu
+		// icon on the left, title text and buttons) must never be painted: Qt
+		// asks for it when a sub-window is maximized, which dropped the plain
+		// app icon onto the child's menu bar.
+		Q_UNUSED(option);
+		Q_UNUSED(painter);
+		Q_UNUSED(widget);
+		return;
+#else
 		const auto titleBar = qstyleoption_cast<const QStyleOptionTitleBar*>(option);
 		if( titleBar )
 		{
@@ -280,12 +295,33 @@ void LmmsStyle::drawComplexControl( ComplexControl control,
 							painter, widget );
 			return;
 		}
+#endif
 	}
 	else if (control == CC_MdiControls)
 	{
-		QStyleOptionComplex so(*option);
-		so.palette.setColor(QPalette::Button, styleColor("_lmms_mdiButton", QColor(223, 228, 236)));
-		QProxyStyle::drawComplexControl(control, &so, painter, widget);
+		// Qt paints its own restore/close buttons for a maximized MDI window.
+		// Draw them with the theme's plate and icons so they match the sub-window
+		// buttons instead of the base style's stock glyphs on a light face.
+		const auto drawControl = [&](QStyle::SubControl subControl, const char* iconName) {
+			const QRect rect = subControlRect(control, option, subControl, widget);
+			if (!rect.isValid()) { return; }
+
+			QPainterPath path;
+			path.addRoundedRect(QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5), 5, 5);
+			const bool hovered = option->activeSubControls & subControl;
+			painter->fillPath(path, hovered ? QColor(255, 255, 255, 23) : QColor(255, 255, 255, 13));
+			painter->setPen(QColor(0, 0, 0, 64));
+			painter->drawPath(path);
+
+			const QPixmap pixmap = embed::getIconPixmap(iconName, 16, 16);
+			if (pixmap.isNull()) { return; }
+			const QSize logical = pixmap.size() / pixmap.devicePixelRatioF();
+			painter->drawPixmap(rect.center() - QPoint(logical.width() / 2, logical.height() / 2),
+				pixmap);
+		};
+		drawControl(SC_MdiCloseButton, "close");
+		drawControl(SC_MdiNormalButton, "restore");
+		drawControl(SC_MdiMinButton, "minimize");
 		return;
 	}
 /*	else if( control == CC_ScrollBar )
@@ -304,6 +340,46 @@ void LmmsStyle::drawPrimitive( PrimitiveElement element,
 		const QStyleOption *option, QPainter *painter,
 		const QWidget *widget) const
 {
+	if (element == QStyle::PE_FrameFocusRect && widget)
+	{
+		const bool isPushButton = qobject_cast<const QPushButton*>(widget)
+			|| qobject_cast<const QToolButton*>(widget);
+		const bool isCheckBox = qobject_cast<const QCheckBox*>(widget) != nullptr;
+		const bool isRadioButton = qobject_cast<const QRadioButton*>(widget) != nullptr;
+
+		if (!isPushButton && !isCheckBox && !isRadioButton)
+		{
+			QProxyStyle::drawPrimitive(element, option, painter, widget);
+			return;
+		}
+
+		// Qt asks for the focus rectangle at different places depending on the
+		// control (the button bevel, the button label, a check box label).
+		// Together with the stylesheet outline that painted two nested green
+		// rings. LMMS draws exactly one thin ring instead: around the whole
+		// button, around the check indicator and its label for check boxes.
+		QRect rect = widget->rect();
+		if (isCheckBox || isRadioButton)
+		{
+			// Keep the ring around the indicator and its label instead of the
+			// whole (often very wide) row the check box lives in.
+			const QSize hint = widget->sizeHint();
+			rect = QRect(rect.left(), rect.top() + (rect.height() - hint.height()) / 2,
+				std::min(rect.width(), hint.width()), hint.height());
+		}
+		if (rect.width() < 8 || rect.height() < 8) { return; }
+
+		const QColor focusColor = styleColor("_lmms_iconAccentColor", QColor(11, 213, 86));
+
+		painter->save();
+		painter->setRenderHint(QPainter::Antialiasing, true);
+		painter->setPen(QPen(focusColor, 1));
+		painter->setBrush(Qt::NoBrush);
+		painter->drawRoundedRect(QRectF(rect).adjusted(2, 2, -2, -2), 3, 3);
+		painter->restore();
+		return;
+	}
+
 	if( element == QStyle::PE_Frame ||
 			element == QStyle::PE_FrameLineEdit ||
 			element == QStyle::PE_PanelLineEdit )

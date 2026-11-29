@@ -40,6 +40,8 @@
 #include <QTimer>
 #include <QToolButton>
 
+#include <memory>
+
 #include <algorithm>
 
 #include "ActionGroup.h"
@@ -76,45 +78,6 @@ namespace
 constexpr int MIN_PIXELS_PER_BAR = 4;
 constexpr int MAX_PIXELS_PER_BAR = 400;
 constexpr int ZOOM_STEPS = 200;
-
-// QToolBar's built-in overflow button paints a style arrow, which is nearly
-// invisible with the LMMS theme. Draw a clear three-dot ellipsis instead while
-// keeping the button's normal click/menu behaviour.
-class ToolBarOverflowButtonFilter : public QObject
-{
-public:
-	explicit ToolBarOverflowButtonFilter(QToolButton* button)
-		: QObject(button), m_button(button) {}
-
-protected:
-	bool eventFilter(QObject* object, QEvent* event) override
-	{
-		if (object == m_button && event->type() == QEvent::Paint)
-		{
-			QPainter painter(m_button);
-			painter.setRenderHint(QPainter::Antialiasing, true);
-
-			QStyleOptionToolButton option;
-			option.initFrom(m_button);
-			if (m_button->isDown()) { option.state |= QStyle::State_Sunken; }
-			m_button->style()->drawPrimitive(QStyle::PE_PanelButtonTool, &option, &painter, m_button);
-
-			const qreal y = m_button->height() / 2.0 + (m_button->isDown() ? 1 : 0);
-			const qreal x = m_button->width() / 2.0;
-			painter.setPen(Qt::NoPen);
-			painter.setBrush(m_button->palette().color(QPalette::WindowText));
-			painter.drawEllipse(QPointF(x - 4.0, y), 1.5, 1.5);
-			painter.drawEllipse(QPointF(x, y), 1.5, 1.5);
-			painter.drawEllipse(QPointF(x + 4.0, y), 1.5, 1.5);
-			return true;
-		}
-
-		return QObject::eventFilter(object, event);
-	}
-
-private:
-	QToolButton* const m_button;
-};
 
 constexpr std::array SNAP_SIZES{8.f, 4.f, 2.f, 1.f, 1/2.f, 1/4.f, 1/8.f, 1/16.f};
 constexpr std::array PROPORTIONAL_SNAP_SIZES{64.f, 32.f, 16.f, 8.f, 4.f, 2.f, 1.f, 1/2.f, 1/4.f, 1/8.f, 1/16.f, 1/32.f, 1/64.f};
@@ -172,9 +135,11 @@ SongEditor::SongEditor( Song * song ) :
 	// when tracks realign, adjust height of position line
 	connect(this, &TrackContainerView::tracksRealigned, this, &SongEditor::updatePositionLine);
 
-	m_positionLine = new PositionLine(this, Song::PlayMode::Song);
+	m_positionLine = new PositionLine(this, Song::PlayMode::Song, *m_timeLine);
 	static_cast<QVBoxLayout *>( layout() )->insertWidget( 1, m_timeLine );
 
+	connect(m_song, &Song::recordingChanged, m_timeLine, &TimeLineWidget::setRecording);
+	connect(m_song, &Song::stopped, m_timeLine, [timeline = m_timeLine] { timeline->setRecording(false); });
 	connect( m_song, SIGNAL(playbackStateChanged()),
 			 m_positionLine, SLOT(update()));
 
@@ -1182,14 +1147,51 @@ SongEditorWindow::SongEditorWindow(Song* song) :
 	snapToolBar->addSeparator();
 	snapToolBar->addWidget( m_snapSizeLabel );
 
+	// The record buttons light up exactly while the timeline paints a recording
+	// position line, so their state follows Song::recordingChanged() instead of
+	// the last click. A white position line therefore never leaves a red button
+	// behind, and stopping from any path clears both.
+	const auto activeRecord = std::make_shared<QString>();
+	const auto updateRecordIndicators = [songToolBar, song, activeRecord](bool recording) {
+		if (!recording) { activeRecord->clear(); }
+		else if (activeRecord->isEmpty())
+		{
+			// Started from another path (shortcut or editor): pick the button
+			// that matches how the recording was started.
+			*activeRecord = song->isPlaying() ? QStringLiteral("recordAccompanyButton")
+											  : QStringLiteral("recordButton");
+		}
+		for (const auto name : {"recordButton", "recordAccompanyButton"})
+		{
+			if (auto* button = songToolBar->findChild<QToolButton*>(name))
+			{
+				button->setProperty("lmmsRecordingActive",
+					recording && *activeRecord == QLatin1String(name));
+				button->update();
+			}
+		}
+	};
+	const auto noteRecordSource = [song, activeRecord, updateRecordIndicators](const char* name) {
+		*activeRecord = QString::fromLatin1(name);
+		updateRecordIndicators(song->isRecording());
+	};
+	connect(m_recordAction, &QAction::triggered, this, [noteRecordSource] { noteRecordSource("recordButton"); });
+	connect(m_recordAccompanyAction, &QAction::triggered, this, [noteRecordSource] { noteRecordSource("recordAccompanyButton"); });
+	connect(song, &Song::recordingChanged, this, updateRecordIndicators);
+	updateRecordIndicators(song->isRecording());
+	const auto updatePlaybackIndicator = [songToolBar, song] {
+		if (auto* button = songToolBar->findChild<QToolButton*>("playButton"))
+		{
+			button->setProperty("lmmsPlaybackActive", song->isPlaying() && !song->isPaused());
+			button->update();
+		}
+	};
+	connect(song, &Song::playbackStateChanged, this, updatePlaybackIndicator);
+	updatePlaybackIndicator();
+
 	auto setupOverflowButton = [this](DropToolBar* const bar) {
 		if (QToolButton* const ext = bar->findChild<QToolButton*>("qt_toolbar_ext_button"))
 		{
-			if (!ext->property("lmmsOverflowFilter").toBool())
-			{
-				ext->installEventFilter(new ToolBarOverflowButtonFilter(ext));
-				ext->setProperty("lmmsOverflowFilter", true);
-			}
 			ext->setToolTip(tr("More tools"));
 		}
 	};
@@ -1263,8 +1265,6 @@ void SongEditorWindow::play()
 void SongEditorWindow::record()
 {
 	m_editor->m_song->record();
-	m_editor->m_timeLine->setRecording(true);
-	m_editor->m_positionLine->setRecording(true);
 }
 
 
@@ -1273,8 +1273,6 @@ void SongEditorWindow::record()
 void SongEditorWindow::recordAccompany()
 {
 	m_editor->m_song->playAndRecord();
-	m_editor->m_timeLine->setRecording(true);
-	m_editor->m_positionLine->setRecording(true);
 }
 
 
@@ -1285,7 +1283,6 @@ void SongEditorWindow::stop()
 	m_editor->m_song->stop();
 	getGUI()->pianoRoll()->stopRecording();
 	m_editor->m_timeLine->setRecording(false);
-	m_editor->m_positionLine->setRecording(false);
 }
 
 

@@ -62,7 +62,11 @@ public:
 		PathsSettings
 	};
 
-	SetupDialog(ConfigTab tab_to_open = ConfigTab::GeneralSettings);
+	//! @param parent The window this dialog belongs to. Modal dialogs
+	//! need their parent so window managers, including Wayland's, keep them
+	//! above it.
+	explicit SetupDialog(QWidget* parent = nullptr,
+		ConfigTab tab_to_open = ConfigTab::GeneralSettings);
 	~SetupDialog() override;
 
 

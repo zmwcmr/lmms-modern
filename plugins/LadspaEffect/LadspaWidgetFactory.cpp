@@ -58,8 +58,10 @@ QWidget * LadspaWidgetFactory::createWidget(LadspaControl * ladspaControl, QWidg
 		QHBoxLayout * layout = new QHBoxLayout(widgetWithLayout);
 		layout->setContentsMargins(0, 0, 0, 0);
 		LedCheckBox * toggle = new LedCheckBox(
-			name, parent, QString(), LedCheckBox::LedColor::Green, false);
+			QString(), parent, QString(), LedCheckBox::LedColor::Green, false);
 		toggle->setModel(ladspaControl->toggledModel());
+		toggle->setToolTip(name);
+		toggle->setAccessibleName(name);
 		layout->addWidget(toggle, 0, Qt::AlignLeft);
 
 		return widgetWithLayout;

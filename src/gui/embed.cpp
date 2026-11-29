@@ -204,6 +204,7 @@ auto getIconPixmap(std::string_view name, int width, int height, const QColor& t
 	return getIconPixmapImpl(name, width, height, nullptr, tint);
 }
 
+
 auto iconColor(IconRole role) -> QColor
 {
 	const char* key = nullptr;

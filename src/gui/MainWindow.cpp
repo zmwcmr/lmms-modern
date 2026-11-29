@@ -30,8 +30,11 @@
 #include <QDomElement>
 #include <QFileInfo>
 #include <QMdiArea>
+#include <QDebug>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMouseEvent>
+#include <QPainter>
 #include <QShortcut>
 #include <QSplitter>
 #include <QStatusBar>
@@ -100,6 +103,39 @@ QString statusTipFor(const QString& text)
 	if (tip.endsWith(QLatin1String("..."))) { tip.chop(3); }
 	return tip;
 }
+
+//! Dims the main window while an application-modal dialog is open. The modal
+//! dialog is a separate top-level window that window managers can still push
+//! behind the main window when it is clicked, which makes the blocked main
+//! window look usable. The shield makes the blocked state obvious and puts the
+//! dialog back in front when the user clicks the dimmed area.
+class ModalShield : public QWidget
+{
+public:
+	explicit ModalShield(QWidget* parent) : QWidget(parent)
+	{
+		setAttribute(Qt::WA_NoSystemBackground);
+		setFocusPolicy(Qt::NoFocus);
+		setAccessibleName(tr("Main window blocked by a dialog"));
+		hide();
+	}
+
+protected:
+	void paintEvent(QPaintEvent*) override
+	{
+		QPainter painter(this);
+		painter.fillRect(rect(), QColor(0, 0, 0, 120));
+	}
+
+	void mousePressEvent(QMouseEvent*) override
+	{
+		if (auto* modal = QApplication::activeModalWidget())
+		{
+			modal->raise();
+			modal->activateWindow();
+		}
+	}
+};
 
 } // namespace
 
@@ -271,6 +307,48 @@ MainWindow::MainWindow() :
 	}
 
 	installEventFilter(this);
+
+	if (qEnvironmentVariableIsSet("LMMS_UI_DUMP"))
+	{
+		// Diagnostic: list the widgets and subwindows in the top-right area so
+		// custom window chrome can be identified.
+		auto* dumpTimer = new QTimer(this);
+		connect(dumpTimer, &QTimer::timeout, this, [this] {
+			qWarning("[ui-dump] main window geometry %d,%d %dx%d maximized=%d",
+				x(), y(), width(), height(), isMaximized());
+			qWarning("[ui-dump] menu bar %d,%d %dx%d", menuBar()->mapToGlobal(QPoint(0,0)).x(),
+				menuBar()->mapToGlobal(QPoint(0,0)).y(), menuBar()->width(), menuBar()->height());
+			if (m_workspace)
+			{
+				const QPoint workspaceOrigin = m_workspace->mapToGlobal(QPoint(0,0));
+				qWarning("[ui-dump] workspace %d,%d %dx%d", workspaceOrigin.x(), workspaceOrigin.y(),
+					m_workspace->width(), m_workspace->height());
+				for (auto* sub : m_workspace->subWindowList())
+				{
+					const QPoint subOrigin = sub->mapToGlobal(QPoint(0,0));
+					qWarning("[ui-dump]   subwindow %d,%d %dx%d maximized=%d visible=%d",
+						subOrigin.x(), subOrigin.y(), sub->width(), sub->height(),
+						sub->isMaximized(), sub->isVisible());
+				}
+			}
+			qWarning("[ui-dump] widgets in the top-right area:");
+		qWarning("[ui-dump] buttons in the top-right area:");
+			for (auto* widget : QApplication::allWidgets())
+			{
+				if (!widget->isVisible()) { continue; }
+				const QPoint origin = widget->mapToGlobal(QPoint(0, 0));
+				if (origin.x() < 900 || origin.y() > 160) { continue; }
+				qWarning().nospace()
+					<< "  " << widget->metaObject()->className()
+					<< " name='" << widget->objectName() << "'"
+					<< " at " << origin.x() << "," << origin.y()
+					<< " size " << widget->width() << "x" << widget->height()
+					<< " parent " << (widget->parentWidget() ? widget->parentWidget()->metaObject()->className() : "null")
+					<< " window '" << (widget->window() ? widget->window()->windowTitle() : QString()) << "'";
+			}
+		});
+		dumpTimer->start(3000);
+	}
 }
 
 
@@ -509,27 +587,32 @@ void MainWindow::finalize()
 	for (auto* button : m_toolBar->findChildren<ToolButton*>(QString{}, Qt::FindDirectChildrenOnly))
 	{
 		if (!button->menu()) { button->setHoverTransitionEnabled(true); }
+		// ui-spec §2.4: the project toolbar holds action buttons; the metronome
+		// is the only persistent toggle there.
+		button->setProperty("lmmsRole", button->isCheckable() ? "toggle" : "action");
+		button->setProperty("lmmsSize", "regular");
 	}
 
-	// setup-dialog opened before?
-	if( !ConfigManager::inst()->value( "app", "configured" ).toInt() )
+	// The settings are available from the menu; a first start does not open
+	// them. Remember that the configuration has been seen so nothing offers it
+	// again later.
+	if (!ConfigManager::inst()->value("app", "configured").toInt())
 	{
-		ConfigManager::inst()->setValue( "app", "configured", "1" );
-		// no, so show it that user can setup everything
-		SetupDialog sd;
-		sd.exec();
+		ConfigManager::inst()->setValue("app", "configured", "1");
 	}
-	// look whether the audio engine failed to start the audio device selected by the
-	// user and is using AudioDummy as a fallback
-	// or the audio device is set to invalid one
-	else if( Engine::audioEngine()->audioDevStartFailed() || !AudioEngine::isAudioDevNameValid(
-		ConfigManager::inst()->value( "audioengine", "audiodev" ) ) )
+
+	// Look whether the audio engine failed to start the audio device selected by the
+	// user and is using AudioDummy as a fallback or the audio device is set to
+	// invalid one. An empty name means "use the default device", so it is fine.
+	const auto audioDev = ConfigManager::inst()->value("audioengine", "audiodev");
+	if (Engine::audioEngine()->audioDevStartFailed()
+		|| (!audioDev.isEmpty() && !AudioEngine::isAudioDevNameValid(audioDev)))
 	{
-		QMessageBox::critical(nullptr, "Audio device setup failed",
+		QMessageBox::critical(this, "Audio device setup failed",
 			tr("Failed to setup audio device for playback. Try adjusting your audio device settings (e.g. the sample rate), then restart LMMS."));
 
 		// if so, offer the audio settings section of the setup dialog
-		SetupDialog sd( SetupDialog::ConfigTab::AudioSettings );
+		SetupDialog sd(this, SetupDialog::ConfigTab::AudioSettings);
 		sd.exec();
 	}
 
@@ -738,7 +821,7 @@ void MainWindow::saveWidgetState(QWidget* w, QDomElement& de)
 	}
 
 	de.setAttribute("visible", bool{win->widget() && win->widget()->isVisible()});
-	de.setAttribute("maximized", win->isMaximized());
+	de.setAttribute("maximized", win->isMaximized() || win->isWorkspaceMaximized());
 
 	QRect normalGeometry = win->getTrueNormalGeometry();
 	de.setAttribute("x", normalGeometry.x());
@@ -773,10 +856,9 @@ void MainWindow::restoreWidgetState(QWidget* w, const QDomElement& de)
 	// Then resize it. `QWidget::setGeometry` adjusts the size if it is invalid / under the minimum size.
 	win->setGeometry(normalGeometry);
 
-	// Set the window to its correct "maximized?" state.
-	auto winState = win->windowState();
-	winState.setFlag(Qt::WindowMaximized, de.attribute("maximized").toInt());
-	win->setWindowState(winState);
+	// Set the window to its correct "maximized?" state. LMMS fills the
+	// workspace itself instead of using Qt's MDI maximize.
+	win->setWorkspaceMaximized(de.attribute("maximized").toInt());
 
 	if (const auto visible = de.attribute("visible"); !visible.isEmpty())
 	{
@@ -957,7 +1039,10 @@ void MainWindow::saveProjectAsDefaultTemplate()
 
 void MainWindow::showSettingsDialog()
 {
-	SetupDialog sd;
+	// The dialog is application modal. Giving it the main window as its
+	// parent makes it a transient window, which window managers (Wayland's
+	// included) keep above the window it blocks.
+	SetupDialog sd(this);
 	sd.exec();
 }
 
@@ -984,6 +1069,23 @@ void MainWindow::help()
 }
 
 
+
+
+void MainWindow::showModalShield()
+{
+	if (!isVisible()) { return; }
+
+	if (!m_modalShield) { m_modalShield = new ModalShield(this); }
+	m_modalShield->setGeometry(rect());
+	m_modalShield->raise();
+	m_modalShield->show();
+}
+
+
+void MainWindow::hideModalShield()
+{
+	if (m_modalShield) { m_modalShield->hide(); }
+}
 
 
 void MainWindow::toggleWindow( QWidget *window, bool forceShow )
@@ -1355,6 +1457,38 @@ void MainWindow::sessionCleanup()
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
+	// Dim the window while an application-modal dialog blocks it, and keep the
+	// shield sized with the window. Qt sends these events to every top-level
+	// window that a modal dialog blocks.
+	if (dynamic_cast<MainWindow*>(watched) != nullptr)
+	{
+		switch (event->type())
+		{
+		case QEvent::WindowBlocked:
+			showModalShield();
+			break;
+		case QEvent::WindowUnblocked:
+			hideModalShield();
+			break;
+		case QEvent::WindowActivate:
+			// Some window managers (the Wayland ones in particular) raise a
+			// blocked window when it is clicked. Asking for the modal dialog to
+			// be activated again brings it back in front; raise() alone is a
+			// no-op on Wayland.
+			if (auto* modal = QApplication::activeModalWidget(); modal && modal != this)
+			{
+				modal->raise();
+				modal->activateWindow();
+			}
+			break;
+		case QEvent::Resize:
+			if (m_modalShield && m_modalShield->isVisible()) { m_modalShield->setGeometry(rect()); }
+			break;
+		default:
+			break;
+		}
+	}
+
 	const auto isWinDeactivate = [](QEvent* event) -> bool
 	{
 		if (event->type() == QEvent::WindowDeactivate) { return true; }
@@ -1777,7 +1911,8 @@ void MainWindow::MovableQMdiArea::mouseMoveEvent(QMouseEvent* event)
 	{
 		// if widgets are maximized, then they shouldn't be moved
 		// moving a maximized window's normalGeometry is not implemented because of difficulties
-		if (curWindow->isMaximized() == false)
+		const auto* subWindow = qobject_cast<const SubWindow*>(curWindow);
+		if (!curWindow->isMaximized() && !(subWindow && subWindow->isWorkspaceMaximized()))
 		{
 			curWindow->move(curWindow->x() - scrollX, curWindow->y() - scrollY);
 		}

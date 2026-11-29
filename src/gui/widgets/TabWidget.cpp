@@ -288,6 +288,7 @@ void TabWidget::paintEvent(QPaintEvent* pe)
 
 	// Draw all tabs
 	p.setPen(tabText());
+	p.setRenderHint(QPainter::SmoothPixmapTransform, m_usePixmap);
 	for (widgetStack::iterator it = first ; it != last ; ++it)
 	{
 		auto & currentWidgetDesc = *it;
@@ -298,20 +299,26 @@ void TabWidget::paintEvent(QPaintEvent* pe)
 			// Fixes tab's width, because original size is only correct for text tabs
 			currentWidgetDesc.nwidth = tab_width;
 
-			// Get artwork
-			QPixmap artwork(embed::getIconPixmap(currentWidgetDesc.pixmap));
-			// QPixmap::width() is in device pixels for high-DPI artwork; the
-			// tab bar and highlight use logical pixels.
-			const QSize artworkSize = embed::logicalSize(artwork);
+			// The page starts at m_tabbarHeight - 1. Keep the artwork inside
+			// that area even when its intrinsic size exceeds the tab height.
+			const QSize tabSize(currentWidgetDesc.nwidth, m_tabbarHeight - 1);
+			const auto artwork = embed::getIconPixmap(currentWidgetDesc.pixmap);
+			auto artworkSize = embed::logicalSize(artwork);
+			if (artworkSize.width() > tabSize.width() || artworkSize.height() > tabSize.height())
+			{
+				artworkSize.scale(tabSize, Qt::KeepAspectRatio);
+			}
 
 			// Highlight active tab
 			if (it.key() == m_activeTab)
 			{
-				p.fillRect(tab_x_offset, 0, currentWidgetDesc.nwidth, m_tabbarHeight - 1, tabSelected());
+				p.fillRect(QRect(QPoint(tab_x_offset, 0), tabSize), tabSelected());
 			}
 
 			// Draw artwork
-			p.drawPixmap(tab_x_offset + (currentWidgetDesc.nwidth - artworkSize.width()) / 2, 1, artwork);
+			const auto artworkPosition = QPoint(tab_x_offset + (tabSize.width() - artworkSize.width()) / 2,
+				(tabSize.height() - artworkSize.height()) / 2);
+			p.drawPixmap(QRect(artworkPosition, artworkSize), artwork, artwork.rect());
 		}
 		else
 		{

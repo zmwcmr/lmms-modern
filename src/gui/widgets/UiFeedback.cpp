@@ -109,7 +109,7 @@ private:
 } // namespace
 
 
-void UiFeedback::flash(QWidget* target)
+void UiFeedback::flash(QWidget* target, int durationMs)
 {
 	if (!target || target->size().isEmpty()) { return; }
 
@@ -119,7 +119,9 @@ void UiFeedback::flash(QWidget* target)
 		return;
 	}
 
-	const int duration = LmmsStyle::uiAnimationDuration(target, 260);
+	const int duration = durationMs > 0
+		? (LmmsStyle::uiAnimationDuration(target, 1) > 0 ? durationMs : 0)
+		: LmmsStyle::uiAnimationDuration(target, 260);
 	if (duration <= 0) { return; }
 
 	auto* effect = new FeedbackTint(target, false);

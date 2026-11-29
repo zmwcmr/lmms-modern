@@ -126,10 +126,7 @@ public:
 	void loadGhostNotes( const QDomElement & de );
 	void loadMarkedSemiTones(const QDomElement & de);
 
-	inline void stopRecording()
-	{
-		m_recording = false;
-	}
+	void stopRecording();
 
 	inline bool isRecording() const
 	{
@@ -251,6 +248,7 @@ protected slots:
 
 
 signals:
+	void recordingChanged(bool recording);
 	void currentMidiClipChanged();
 	void ghostClipSet(bool);
 	void semiToneMarkerMenuScaleSetEnabled(bool);
@@ -613,6 +611,7 @@ private:
 
 	void stopStepRecording();
 	void updateStepRecordingIcon();
+	void updateRecordIndicators(const char* activeButton = nullptr);
 
 	PianoRoll* m_editor;
 

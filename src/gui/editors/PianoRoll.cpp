@@ -293,9 +293,10 @@ PianoRoll::PianoRoll() :
 	connect(m_timeLine->timeline(), &Timeline::positionChanged, this, &PianoRoll::updatePosition);
 
 	// white position line follows timeline marker
-	m_positionLine = new PositionLine(this, Song::PlayMode::MidiClip);
+	m_positionLine = new PositionLine(this, Song::PlayMode::MidiClip, *m_timeLine);
 
 	connect(Engine::getSong(), &Song::playbackStateChanged, m_positionLine, qOverload<>(&QWidget::update));
+	connect(Engine::getSong(), &Song::stopped, this, &PianoRoll::stopRecording);
 
 	//update timeline when in step-recording mode
 	connect( &m_stepRecorderWidget, SIGNAL( positionChanged( const lmms::TimePos& ) ),
@@ -4347,12 +4348,12 @@ void PianoRoll::record()
 	}
 
 	m_midiClip->addJournalCheckPoint();
-	m_recording = true;
 
 	Engine::getSong()->playMidiClip( m_midiClip, false );
 
+	m_recording = true;
 	m_timeLine->setRecording(true);
-	m_positionLine->setRecording(true);
+	emit recordingChanged(true);
 }
 
 
@@ -4370,7 +4371,6 @@ void PianoRoll::recordAccompany()
 	}
 
 	m_midiClip->addJournalCheckPoint();
-	m_recording = true;
 
 	if( m_midiClip->getTrack()->trackContainer() == Engine::getSong() )
 	{
@@ -4383,8 +4383,9 @@ void PianoRoll::recordAccompany()
 
 	auto* songEditor = GuiApplication::instance()->songEditor()->m_editor;
 
+	m_recording = true;
 	songEditor->timeLine()->setRecording(true);
-	songEditor->positionLine()->setRecording(true);
+	emit recordingChanged(true);
 }
 
 
@@ -4422,15 +4423,20 @@ bool PianoRoll::toggleStepRecording()
 void PianoRoll::stop()
 {
 	Engine::getSong()->stop();
-	m_recording = false;
+	stopRecording();
 	m_scrollBack = m_timeLine->autoScroll() != TimeLineWidget::AutoScrollState::Disabled;
 
 	auto* songEditor = GuiApplication::instance()->songEditor()->m_editor;
 
 	songEditor->timeLine()->setRecording(false);
-	songEditor->positionLine()->setRecording(false);
+}
+
+void PianoRoll::stopRecording()
+{
+	const bool wasRecording = m_recording;
+	m_recording = false;
 	m_timeLine->setRecording(false);
-	m_positionLine->setRecording(false);
+	if (wasRecording) { emit recordingChanged(false); }
 }
 
 
@@ -5182,6 +5188,9 @@ PianoRollWindow::PianoRollWindow() :
 	setRecordingToolTips(tr("Record notes from MIDI-device/channel-piano"),
 		tr("Record notes from MIDI-device/channel-piano while playing song or pattern track"),
 		tr("Record notes from MIDI-device/channel-piano, one step at the time"));
+	connect(m_editor, &PianoRoll::recordingChanged, this, [this](bool recording) {
+		if (!recording) { updateRecordIndicators(); }
+	});
 
 	DropToolBar *notesActionsToolBar = addDropToolBarToTop( tr( "Edit actions" ) );
 
@@ -5560,8 +5569,12 @@ void PianoRollWindow::stop()
 void PianoRollWindow::record()
 {
 	stopStepRecording(); //step recording mode is mutually exclusive with other record modes
+	// The editor ignores a new recording request while the current recording
+	// is paused. Keep the existing indicator in that case.
+	if (m_editor->isRecording() && !Engine::getSong()->isPlaying()) { return; }
 
 	m_editor->record();
+	updateRecordIndicators(m_editor->isRecording() ? "recordButton" : nullptr);
 }
 
 
@@ -5570,8 +5583,10 @@ void PianoRollWindow::record()
 void PianoRollWindow::recordAccompany()
 {
 	stopStepRecording(); //step recording mode is mutually exclusive with other record modes
+	if (m_editor->isRecording() && !Engine::getSong()->isPlaying()) { return; }
 
 	m_editor->recordAccompany();
+	updateRecordIndicators(m_editor->isRecording() ? "recordAccompanyButton" : nullptr);
 }
 
 
@@ -5894,6 +5909,11 @@ void PianoRollWindow::stopStepRecording()
 
 void PianoRollWindow::updateStepRecordingIcon()
 {
+	if (auto* button = qobject_cast<QToolButton*>(m_toolBar->widgetForAction(m_toggleStepRecordingAction)))
+	{
+		button->setProperty("lmmsRecordingActive", m_editor->isStepRecording());
+		button->update();
+	}
 	if(m_editor->isStepRecording())
 	{
 		m_toggleStepRecordingAction->setIcon(embed::getIconPixmap("record_step_on"));
@@ -5901,6 +5921,18 @@ void PianoRollWindow::updateStepRecordingIcon()
 	else
 	{
 		m_toggleStepRecordingAction->setIcon(embed::getIconPixmap("record_step_off"));
+	}
+}
+
+void PianoRollWindow::updateRecordIndicators(const char* activeButton)
+{
+	for (const auto name : {"recordButton", "recordAccompanyButton"})
+	{
+		if (auto* button = m_toolBar->findChild<QToolButton*>(name))
+		{
+			button->setProperty("lmmsRecordingActive", activeButton && qstrcmp(activeButton, name) == 0);
+			button->update();
+		}
 	}
 }
 

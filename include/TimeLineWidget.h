@@ -159,12 +159,13 @@ public:
 	}
 
 	bool isRecording() const { return m_isRecording; }
-	void setRecording(bool recording) { m_isRecording = recording; }
+	void setRecording(bool recording);
 
 	bool isPlayheadVisible() const { return m_isPlayheadVisible; }
 	void setPlayheadVisible(bool visible) { m_isPlayheadVisible = visible; }
 
 signals:
+	void recordingChanged(bool recording);
 	void regionSelectedFromPixels( int, int );
 	void selectionFinished();
 

@@ -30,20 +30,27 @@
 
 #include <algorithm>
 
+#include <QAction>
+#include <QContextMenuEvent>
 #include <QGuiApplication>
 #include <QLabel>
 #include <QLayout>
 #include <QMdiArea>
+#include <QMenu>
 #include <QMetaMethod>
 #include <QMoveEvent>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QStyleOption>
 #include <QStyleOptionTitleBar>
+#include <QTimer>
 #include <QVariantAnimation>
 #include <QWindow>
 
 #include "ConfigManager.h"
+#include "DeprecationHelper.h"
 #include "LmmsStyle.h"
 #include "embed.h"
 
@@ -90,15 +97,20 @@ SubWindow::SubWindow(QWidget* parent, Qt::WindowFlags windowFlags)
 		return button;
 	};
 	m_closeBtn = createButton("close", tr("Close"));
+	m_closeBtn->setObjectName("subWindowCloseButton");
+	m_closeBtn->installEventFilter(this);
 	connect(m_closeBtn, &QPushButton::clicked, this, &QWidget::close);
 
 	m_maximizeBtn = createButton("maximize", tr("Maximize"));
-	connect(m_maximizeBtn, &QPushButton::clicked, this, &QWidget::showMaximized);
+	m_maximizeBtn->installEventFilter(this);
+	connect(m_maximizeBtn, &QPushButton::clicked, this, [this] { setWorkspaceMaximized(true); });
 
 	m_restoreBtn = createButton("restore", tr("Restore"));
-	connect(m_restoreBtn, &QPushButton::clicked, this, &QWidget::showNormal);
+	m_restoreBtn->installEventFilter(this);
+	connect(m_restoreBtn, &QPushButton::clicked, this, [this] { setWorkspaceMaximized(false); });
 
 	m_detachBtn = createButton("detach", tr("Detach"));
+	m_detachBtn->installEventFilter(this);
 	connect(m_detachBtn, &QPushButton::clicked, this, &SubWindow::detach);
 
 	// QLabel for the window title
@@ -117,8 +129,9 @@ SubWindow::SubWindow(QWidget* parent, Qt::WindowFlags windowFlags)
 
 void SubWindow::paintEvent( QPaintEvent * )
 {
-	// Don't paint any of the other stuff if the sub window is maximized
-	// so that only its child content is painted.
+	// Don't paint any of the other stuff if the sub window is maximized by Qt
+	// so that only its child content is painted. The workspace-maximized state
+	// keeps LMMS' own title bar.
 	if (isMaximized()) { return; }
 
 	QPainter p( this );
@@ -135,6 +148,13 @@ void SubWindow::paintEvent( QPaintEvent * )
 		p.setOpacity(m_activation);
 		p.fillRect(rect, activeColor());
 		p.restore();
+	}
+
+	// Optional separator is controlled by the theme; older themes leave it transparent.
+	if (m_titleSeparatorColor.alpha() > 0)
+	{
+		p.setPen(m_titleSeparatorColor);
+		p.drawLine(0, m_titleBarHeight - 1, width() - 1, m_titleBarHeight - 1);
 	}
 
 	// window border
@@ -206,6 +226,16 @@ void SubWindow::changeEvent( QEvent *event )
 	if (event->type() == QEvent::WindowTitleChange || event->type() == QEvent::WindowStateChange)
 	{
 		adjustTitleBar();
+		if ((isMaximized() || isFullScreen()) && widget()) { widget()->setGeometry(rect()); }
+	}
+
+	// Nothing may leave this window in Qt's own MDI maximize state: that puts
+	// the system icon and the restore/close buttons into the menu bar. Convert
+	// it right away, no matter who asked for it (window manager, project file,
+	// double click on the title bar, Qt's own event filter on the child).
+	if (event->type() == QEvent::WindowStateChange && isMaximized() && !m_convertingQtMaximize)
+	{
+		QTimer::singleShot(0, this, &SubWindow::convertQtMaximize);
 	}
 }
 
@@ -226,6 +256,7 @@ void SubWindow::setVisible(bool visible)
 		// Nevertheless, the subwindow contents still need to be visible, which is addressed above.
 		QMdiSubWindow::setVisible(visible);
 	}
+	updateWorkspaceScrolling();
 }
 
 
@@ -244,6 +275,122 @@ void SubWindow::showEvent(QShowEvent* e)
 			Qt::UniqueConnection);
 		animateActivation(area->activeSubWindow() == this);
 	}
+	hideStockTitleButtons();
+}
+
+
+void SubWindow::mousePressEvent(QMouseEvent* event)
+{
+	// A maximized window is a fixed part of the workspace: without this the
+	// user could drag its title bar and reveal the windows behind it.
+	if (m_workspaceMaximized || isMaximized())
+	{
+		event->accept();
+		return;
+	}
+
+	QMdiSubWindow::mousePressEvent(event);
+}
+
+
+void SubWindow::mouseDoubleClickEvent(QMouseEvent* event)
+{
+	// Double clicking the title bar toggles between filling the workspace and
+	// the window's normal geometry, like Qt's own MDI maximize toggle. Qt only
+	// handles this after a move operation started on the press, and a maximized
+	// window doesn't start one, so both directions are handled here.
+	const bool onTitleBar = lmms::position(event).y() < m_titleBarHeight;
+	if (onTitleBar && event->button() == Qt::LeftButton)
+	{
+		if (m_workspaceMaximized)
+		{
+			setWorkspaceMaximized(false);
+			event->accept();
+			return;
+		}
+		if (isMaximized())
+		{
+			showNormal();
+			event->accept();
+			return;
+		}
+	}
+
+	QMdiSubWindow::mouseDoubleClickEvent(event);
+}
+
+
+void SubWindow::contextMenuEvent(QContextMenuEvent* event)
+{
+	// Only the title bar belongs to the window chrome; right clicks inside the
+	// content area are for the editor, not for us.
+	if (event->pos().y() >= m_titleBarHeight)
+	{
+		event->ignore();
+		return;
+	}
+
+	// LMMS' own window menu, replacing Qt's stock MDI system menu whose icons
+	// came from QStyle::standardIcon() and never matched the theme.
+	QMenu menu{this};
+
+	const bool expanded = m_workspaceMaximized;
+	QAction* expandAction = menu.addAction(embed::getIconPixmap(expanded ? "restore" : "maximize"),
+		expanded ? tr("Restore") : tr("Maximize"));
+	expandAction->setEnabled(expanded || (windowFlags() & Qt::WindowMaximizeButtonHint));
+
+	QAction* stayOnTopAction = menu.addAction(embed::getIconPixmap("stay_on_top"), tr("Stay on Top"));
+	stayOnTopAction->setCheckable(true);
+	stayOnTopAction->setChecked(staysOnTop());
+
+	menu.addSeparator();
+	if (isDetachable())
+	{
+		menu.addAction(embed::getIconPixmap("detach"), tr("Detach"), this, &SubWindow::detach);
+	}
+	QAction* closeAction = menu.addAction(embed::getIconPixmap("close"), tr("Close"), this, &SubWindow::close);
+	closeAction->setShortcuts(QKeySequence::Close);
+
+	QAction* selected = menu.exec(event->globalPos());
+	if (selected == expandAction) { setWorkspaceMaximized(!m_workspaceMaximized); }
+	else if (selected == stayOnTopAction) { setStaysOnTop(stayOnTopAction->isChecked()); }
+
+	event->accept();
+}
+
+
+bool SubWindow::staysOnTop() const
+{
+	return windowFlags().testFlag(Qt::WindowStaysOnTopHint);
+}
+
+
+void SubWindow::setStaysOnTop(bool on)
+{
+	if (on == staysOnTop()) { return; }
+
+	setWindowFlag(Qt::WindowStaysOnTopHint, on);
+
+	// Keep the stacking order coherent with the new hint, like Qt's own MDI
+	// "Stay on Top" action does.
+	if (on) { raise(); }
+	else { lower(); }
+}
+
+
+void SubWindow::snapToWorkspace()
+{
+	if (!m_workspaceMaximized || m_snappingToWorkspace) { return; }
+
+	auto* area = mdiArea();
+	if (!area) { return; }
+
+	const QRect workspace = area->viewport()->rect();
+	if (geometry() == workspace) { return; }
+
+	m_snappingToWorkspace = true;
+	setGeometry(workspace);
+	m_snappingToWorkspace = false;
 }
 
 
@@ -363,6 +510,21 @@ void SubWindow::attach()
 {
 	if (!isDetached()) { return; }
 
+	// The window manager may have maximized the detached top-level window, and
+	// QMdiSubWindow mirrors the child's window state onto this frame. Neither
+	// may come back into the workspace: LMMS only ever fills the workspace
+	// itself, so drop the Qt states instead of restoring an MDI maximize.
+	if (widget()->windowState() & (Qt::WindowMaximized | Qt::WindowFullScreen))
+	{
+		widget()->setWindowState(widget()->windowState() & ~(Qt::WindowMaximized | Qt::WindowFullScreen));
+	}
+	if (isMaximized())
+	{
+		m_convertingQtMaximize = true;
+		showNormal();
+		m_convertingQtMaximize = false;
+	}
+
 	const bool shown = widget()->isVisible();
 
 	auto frame = widget()->geometry();
@@ -401,6 +563,15 @@ void SubWindow::attach()
 	else
 	{
 		setGeometry(frame);
+	}
+
+	// A window that filled the workspace before it was detached keeps doing so
+	// after it is attached again.
+	if (m_workspaceMaximized && mdiArea())
+	{
+		mdiArea()->viewport()->installEventFilter(this);
+		setGeometry(mdiArea()->viewport()->rect());
+		updateWorkspaceScrolling();
 	}
 }
 
@@ -448,9 +619,16 @@ void SubWindow::updateTitleBar()
 void SubWindow::moveEvent( QMoveEvent * event )
 {
 	QMdiSubWindow::moveEvent( event );
+
+	if (m_workspaceMaximized)
+	{
+		snapToWorkspace();
+		return;
+	}
+
 	// if the window was moved and ISN'T minimized/maximized/fullscreen,
 	// then save the current position
-	if( !isMaximized() && !isMinimized() && !isFullScreen() )
+	if (!isExpanded() && !isMinimized())
 	{
 		m_trackedNormalGeom.moveTopLeft( event->pos() );
 	}
@@ -459,8 +637,113 @@ void SubWindow::moveEvent( QMoveEvent * event )
 
 
 
+void SubWindow::convertQtMaximize()
+{
+	if (!isMaximized()) { return; }
+
+	// Keep the geometry the window restores to: setWorkspaceMaximized() would
+	// otherwise store the geometry the window had while Qt had it maximized.
+	const QRect normalGeometry = m_trackedNormalGeom;
+	const bool wasWorkspaceMaximized = m_workspaceMaximized;
+
+	m_convertingQtMaximize = true;
+	showNormal();
+	m_convertingQtMaximize = false;
+
+	// While detached the frame is hidden; only record the intent. attach()
+	// fills the workspace as soon as the window comes back.
+	if (isDetached())
+	{
+		m_workspaceMaximized = true;
+		return;
+	}
+
+	m_workspaceMaximized = false;
+	setWorkspaceMaximized(true);
+
+	if (wasWorkspaceMaximized) { m_trackedNormalGeom = normalGeometry; }
+}
+
+
+void SubWindow::setWorkspaceMaximized(bool on)
+{
+	if (on == m_workspaceMaximized) { return; }
+
+	if (on) { m_trackedNormalGeom = geometry(); }
+	m_workspaceMaximized = on;
+
+	if (auto* area = mdiArea())
+	{
+		if (on)
+		{
+			area->viewport()->installEventFilter(this);
+			setGeometry(area->viewport()->rect());
+			area->setActiveSubWindow(this);
+		}
+		else
+		{
+			area->viewport()->removeEventFilter(this);
+			setGeometry(m_trackedNormalGeom);
+		}
+	}
+
+	updateWorkspaceScrolling();
+	adjustTitleBar();
+	update();
+}
+
+
+void SubWindow::updateWorkspaceScrolling()
+{
+	// Sub-windows that stick out of the workspace keep Qt's scroll bars alive.
+	// While a window fills the workspace nothing outside it may be reachable by
+	// scrolling, so the scroll bars go away, exactly like Qt's own MDI maximize.
+	// Other windows reappear when the window is restored.
+	auto* area = mdiArea();
+	if (!area) { return; }
+
+	bool blocked = false;
+	for (auto* sub : area->subWindowList())
+	{
+		const auto* window = qobject_cast<SubWindow*>(sub);
+		if (window && window->isWorkspaceMaximized() && window->isVisible())
+		{
+			blocked = true;
+			break;
+		}
+	}
+
+	if (blocked)
+	{
+		area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+		area->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+		area->horizontalScrollBar()->setRange(0, 0);
+		area->verticalScrollBar()->setRange(0, 0);
+	}
+	else
+	{
+		area->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+		area->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+	}
+}
+
+
+void SubWindow::hideStockTitleButtons()
+{
+	// QMdiSubWindow creates its own stock title buttons (qt_mdi_close_button and
+	// friends) with system icons. LMMS paints a custom title bar, so those must
+	// never show up - they used to appear as unstyled icons when maximized.
+	for (auto* button : findChildren<QAbstractButton*>())
+	{
+		if (button->objectName().startsWith(QLatin1String("qt_mdi_"))) { button->hide(); }
+	}
+}
+
+
 void SubWindow::adjustTitleBar()
 {
+	hideStockTitleButtons();
+
 	// Don't show the title or any button if the sub window is maximized. Otherwise they
 	// might show up behind the actual maximized content of the child widget.
 	if (isMaximized())
@@ -505,7 +788,7 @@ void SubWindow::adjustTitleBar()
 
 	// we're keeping the restore button around if we open projects
 	// from older versions that have saved minimized windows
-	if (isMinimized())
+	if (isMinimized() || m_workspaceMaximized)
 	{
 		placeButton(m_restoreBtn);
 	}
@@ -577,9 +860,21 @@ void SubWindow::resizeEvent( QResizeEvent * event )
 	QMdiSubWindow::resizeEvent( event );
 	adjustTitleBar();
 
+	// A workspace-maximized window always covers the whole workspace; it can
+	// not be resized away from it either.
+	if (m_workspaceMaximized) { snapToWorkspace(); }
+
+	// Qt keeps reserving the title-bar strip for a maximized sub-window and
+	// paints its own frame there. LMMS has no title bar in that state, so let
+	// the child fill the whole window instead of being pushed down by it.
+	if ((isMaximized() || isFullScreen()) && widget())
+	{
+		widget()->setGeometry(rect());
+	}
+
 	// if the window was resized and ISN'T minimized/maximized/fullscreen,
 	// then save the current size
-	if( !isMaximized() && !isMinimized() && !isFullScreen() )
+	if (!isExpanded() && !isMinimized())
 	{
 		m_trackedNormalGeom.setSize( event->size() );
 	}
@@ -590,6 +885,37 @@ void SubWindow::resizeEvent( QResizeEvent * event )
 
 bool SubWindow::eventFilter(QObject* obj, QEvent* event)
 {
+	if (m_workspaceMaximized && mdiArea() && obj == mdiArea()->viewport()
+		&& event->type() == QEvent::Resize)
+	{
+		setGeometry(mdiArea()->viewport()->rect());
+		return false;
+	}
+
+	// The title buttons are handled on press instead of on release. Activating
+	// the sub-window steals Qt's mouse grab before the press reaches the button,
+	// so the matching release never arrives and QPushButton::clicked would not
+	// fire. Acting on the press makes the first click always count, whether the
+	// window was active or not.
+	if (event->type() == QEvent::MouseButtonPress
+		&& static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton)
+	{
+		const bool isTitleButton = obj == m_closeBtn || obj == m_maximizeBtn
+			|| obj == m_restoreBtn || obj == m_detachBtn;
+		if (!isTitleButton) { return QMdiSubWindow::eventFilter(obj, event); }
+
+		if (auto* area = mdiArea()) { area->setActiveSubWindow(this); }
+		raise();
+
+		if (obj == m_closeBtn) { close(); }
+		else if (obj == m_maximizeBtn) { setWorkspaceMaximized(true); }
+		else if (obj == m_restoreBtn) { setWorkspaceMaximized(false); }
+		else { detach(); }
+
+		// Swallow the press so the button does not also fire on release.
+		return true;
+	}
+
 	if (obj != static_cast<QObject*>(widget()))
 	{
 		return QMdiSubWindow::eventFilter(obj, event);

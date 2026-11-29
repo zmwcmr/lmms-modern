@@ -33,6 +33,8 @@
 namespace lmms::gui
 {
 
+class TimeLineWidget;
+
 class PositionLine : public QWidget
 {
 	Q_OBJECT
@@ -40,11 +42,7 @@ class PositionLine : public QWidget
 	Q_PROPERTY(QColor lineColor MEMBER m_lineColor)
 	Q_PROPERTY(QColor recordingColor MEMBER m_recordingColor)
 public:
-	PositionLine(QWidget* parent, Song::PlayMode playMode);
-
-	bool isRecording() const { return m_isRecording; }
-
-	void setRecording(bool recording);
+	PositionLine(QWidget* parent, Song::PlayMode playMode, const TimeLineWidget& timeline);
 
 public slots:
 	void zoomChange(float zoom);
@@ -53,7 +51,7 @@ private:
 	void paintEvent(QPaintEvent* pe) override;
 
 	Song::PlayMode m_playMode;
-	bool m_isRecording = false;
+	const TimeLineWidget& m_timeline;
 
 	bool m_hasTailGradient;
 	QColor m_lineColor;

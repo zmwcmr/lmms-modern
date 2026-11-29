@@ -33,6 +33,8 @@
 #include "MainWindow.h"
 #include "Song.h"
 #include "embed.h"
+#include "NeonToolButtons.h"
+#include "SubWindow.h"
 
 namespace lmms::gui
 {
@@ -70,6 +72,7 @@ DropToolBar * Editor::addDropToolBar(QWidget * parent, Qt::ToolBarArea whereToAd
 {
 	auto toolBar = new DropToolBar(parent);
 	addToolBar(whereToAdd, toolBar);
+	installNeonToolButtons(toolBar);
 	toolBar->setMovable(false);
 	toolBar->setFloatable(false);
 	toolBar->setContextMenuPolicy(Qt::PreventContextMenu);
@@ -95,7 +98,12 @@ void Editor::togglePause()
 
 void Editor::toggleMaximize()
 {
-	isMaximized() ? showNormal() : showMaximized();
+	// Fill the MDI workspace instead of asking Qt for its own MDI maximize,
+	// which adds the stock title bar above the editor menu.
+	if (auto* subWindow = qobject_cast<SubWindow*>(parentWidget()))
+	{
+		subWindow->setWorkspaceMaximized(!subWindow->isWorkspaceMaximized());
+	}
 }
 
 Editor::Editor(bool record, bool stepRecord) :
@@ -111,7 +119,13 @@ Editor::Editor(bool record, bool stepRecord) :
 
 	auto addButton = [this](QAction* action, QString objectName) {
 		m_toolBar->addAction(action);
-		m_toolBar->widgetForAction(action)->setObjectName(objectName);
+		auto* button = m_toolBar->widgetForAction(action);
+		button->setObjectName(objectName);
+		// ui-spec §2.4: record buttons are transport, everything else here is
+		// a plain action button. The neon light installs the remaining defaults.
+		const bool transport = objectName == "recordButton" || objectName == "recordAccompanyButton";
+		button->setProperty("lmmsRole", transport ? "transport" : "action");
+		button->setProperty("lmmsSize", "regular");
 	};
 
 	// Set up play and record actions

@@ -83,6 +83,14 @@ TimeLineWidget::~TimeLineWidget()
 }
 
 
+void TimeLineWidget::setRecording(bool recording)
+{
+	if (m_isRecording == recording) { return; }
+	m_isRecording = recording;
+	update();
+	emit recordingChanged(recording);
+}
+
 
 void TimeLineWidget::setXOffset(const int x)
 {
@@ -93,6 +101,8 @@ void TimeLineWidget::setXOffset(const int x)
 void TimeLineWidget::addToolButtons( QToolBar * _tool_bar )
 {
 	auto autoScroll = new NStateButton(_tool_bar);
+	autoScroll->setProperty("lmmsRole", "mode");
+	autoScroll->setProperty("lmmsSize", "regular");
 	autoScroll->setGeneralToolTip(tr("Auto scrolling"));
 	autoScroll->addState(embed::getIconPixmap("autoscroll_stepped_on"), tr("Stepped auto scrolling"));
 	autoScroll->addState(embed::getIconPixmap("autoscroll_continuous_on"), tr("Continuous auto scrolling"));
@@ -102,15 +112,27 @@ void TimeLineWidget::addToolButtons( QToolBar * _tool_bar )
 					SLOT(toggleAutoScroll(int)));
 
 	auto loopPoints = new NStateButton(_tool_bar);
+	loopPoints->setProperty("lmmsRole", "toggle");
+	loopPoints->setProperty("lmmsSize", "regular");
 	loopPoints->setGeneralToolTip( tr( "Loop points" ) );
 	loopPoints->addState( embed::getIconPixmap( "loop_points_off" ) );
 	loopPoints->addState( embed::getIconPixmap( "loop_points_on" ) );
 	connect(loopPoints, &NStateButton::changedState, m_timeline, &Timeline::setLoopEnabled);
 	connect(m_timeline, &Timeline::loopEnabledChanged, loopPoints, &NStateButton::changeState);
 	connect(m_timeline, &Timeline::loopEnabledChanged, this, static_cast<void (QWidget::*)()>(&QWidget::update));
+	// The loop button is a two-state cycler rather than a checked toggle. Drive
+	// the neon light from the timeline so it stays lit exactly while looping.
+	const auto updateLoopLight = [button = loopPoints](bool enabled) {
+		button->setProperty("lmmsLoopActive", enabled);
+		button->update();
+	};
+	connect(m_timeline, &Timeline::loopEnabledChanged, this, updateLoopLight);
+	updateLoopLight(m_timeline->loopEnabled());
 	loopPoints->changeState(static_cast<int>(m_timeline->loopEnabled()));
 
 	auto behaviourAtStop = new NStateButton(_tool_bar);
+	behaviourAtStop->setProperty("lmmsRole", "mode");
+	behaviourAtStop->setProperty("lmmsSize", "regular");
 	behaviourAtStop->addState( embed::getIconPixmap( "back_to_zero" ),
 					tr( "After stopping go back to beginning" )
 									);

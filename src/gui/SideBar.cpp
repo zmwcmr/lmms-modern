@@ -31,6 +31,7 @@
 #include <QPaintEvent>
 #include <QPushButton>
 #include <QScreen>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QToolButton>
 #include <QWindow>
@@ -67,34 +68,79 @@ QBrush workspaceBackground(const QMdiArea* workspace)
 class WorkspacePreview : public QWidget
 {
 public:
-	WorkspacePreview(QWidget* parent, QPixmap snapshot, QBrush background)
+	WorkspacePreview(QWidget* parent, QPixmap snapshot, QBrush background, const QMdiArea* workspace)
 		: QWidget(parent), m_snapshot(std::move(snapshot)), m_background(std::move(background))
 	{
 		setAttribute(Qt::WA_OpaquePaintEvent);
 		setAttribute(Qt::WA_StaticContents);
 		setAttribute(Qt::WA_TransparentForMouseEvents);
+
+		// The scroll bars live in QAbstractScrollArea's internal containers, so
+		// map them into the workspace's coordinates.
+		const auto rectInWorkspace = [workspace](const QWidget* widget) {
+			return QRect(widget->mapTo(workspace, QPoint(0, 0)), widget->size());
+		};
+		m_contentRect = rectInWorkspace(workspace->viewport());
+		const auto* verticalBar = workspace->verticalScrollBar();
+		const auto* horizontalBar = workspace->horizontalScrollBar();
+		m_verticalBarRect = verticalBar->isVisible() ? rectInWorkspace(verticalBar) : QRect{};
+		m_horizontalBarRect = horizontalBar->isVisible() ? rectInWorkspace(horizontalBar) : QRect{};
+		m_snapshotSize = QSize(qRound(m_snapshot.width() / m_snapshot.devicePixelRatio()),
+			qRound(m_snapshot.height() / m_snapshot.devicePixelRatio()));
 	}
 
 protected:
 	void paintEvent(QPaintEvent* event) override
 	{
 		QPainter painter(this);
-		const QSize imageSize = m_snapshot.size() / m_snapshot.devicePixelRatio();
-		const QRect imageRect(QPoint{}, imageSize);
-		if (event->region().intersects(imageRect))
+		painter.fillRect(event->rect(), m_background);
+
+		const qreal ratio = m_snapshot.devicePixelRatio();
+		const auto sourceRect = [ratio](const QRect& rect) {
+			return QRect(qRound(rect.x() * ratio), qRound(rect.y() * ratio),
+				qRound(rect.width() * ratio), qRound(rect.height() * ratio));
+		};
+
+		// The page travels with the workspace's moving left edge.
+		if (!m_contentRect.isEmpty())
 		{
-			painter.drawPixmap(0, 0, m_snapshot);
+			painter.drawPixmap(m_contentRect, m_snapshot, sourceRect(m_contentRect));
 		}
-		const auto exposed = event->region().subtracted(imageRect);
-		for (const auto& rect : exposed)
+
+		// The scroll bars are pinned to the workspace's fixed right/bottom edge,
+		// so they must not travel with the snapshot.
+		const int barGap = m_verticalBarRect.isEmpty() ? 0
+			: m_snapshotSize.width() - (m_verticalBarRect.x() + m_verticalBarRect.width());
+		const int verticalBarLeft = m_verticalBarRect.isEmpty() ? width()
+			: width() - barGap - m_verticalBarRect.width();
+		if (!m_horizontalBarRect.isEmpty())
 		{
-			painter.fillRect(rect, m_background);
+			const int bottomGap = m_snapshotSize.height()
+				- (m_horizontalBarRect.y() + m_horizontalBarRect.height());
+			const int barWidth = verticalBarLeft - m_horizontalBarRect.x();
+			if (barWidth > 0)
+			{
+				painter.drawPixmap(QRect(m_horizontalBarRect.x(),
+					height() - bottomGap - m_horizontalBarRect.height(),
+					barWidth, m_horizontalBarRect.height()),
+					m_snapshot, sourceRect(m_horizontalBarRect));
+			}
+		}
+		if (!m_verticalBarRect.isEmpty())
+		{
+			painter.drawPixmap(QRect(verticalBarLeft, m_verticalBarRect.y(),
+				m_verticalBarRect.width(), m_verticalBarRect.height()),
+				m_snapshot, sourceRect(m_verticalBarRect));
 		}
 	}
 
 private:
 	QPixmap m_snapshot;
 	QBrush m_background;
+	QRect m_contentRect;
+	QRect m_verticalBarRect;
+	QRect m_horizontalBarRect;
+	QSize m_snapshotSize;
 };
 }
 
@@ -166,22 +212,21 @@ bool SideBarWorkspace::eventFilter(QObject* watched, QEvent* event)
 void SideBarWorkspace::freeze()
 {
 	if (m_layoutDeferred || !m_workspace->isVisible() || !m_workspace->updatesEnabled()) { return; }
-	if (m_preparedSnapshot.isNull())
+	if (m_preparedSnapshot.isNull()
+		|| m_preparedSnapshot.devicePixelRatio() != m_workspace->devicePixelRatioF())
 	{
 		discardPreparedPreview();
-		m_layoutDeferred = canClipWorkspace();
-		return;
-	}
-	if (m_preparedSnapshot.devicePixelRatio() != m_workspace->devicePixelRatioF())
-	{
-		discardPreparedPreview();
-		m_layoutDeferred = canClipWorkspace();
-		return;
+		if (!canClipWorkspace()) { return; }
+		// No preview was prepared while hovering, so take the snapshot now:
+		// freezing without one leaves the workspace anchored to the panel's
+		// moving edge, which drags its content and scroll bars along.
+		m_preparedSnapshot = m_workspace->grab();
+		if (m_preparedSnapshot.isNull()) { return; }
 	}
 	m_layoutDeferred = true;
 	auto snapshot = m_preparedSnapshot;
 	discardPreparedPreview();
-	m_preview = new WorkspacePreview(this, std::move(snapshot), workspaceBackground(m_workspace));
+	m_preview = new WorkspacePreview(this, std::move(snapshot), workspaceBackground(m_workspace), m_workspace);
 	m_preview->setGeometry(rect());
 	m_workspace->setUpdatesEnabled(false);
 	m_preview->show();
@@ -405,6 +450,10 @@ public:
 		m_orientation( _orientation ),
 		m_labelAnimation(clock)
 	{
+		// ui-spec §2.4: the sidebar pages are nav buttons; the selected page is
+		// shown like a tab (filled surface), not with the neon icon light.
+		setProperty("lmmsRole", "nav");
+		setProperty("lmmsSize", "nav");
 		connect(&m_labelAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
 			if (m_orientation == Qt::Vertical) { setMaximumHeight(value.toInt()); }
 			else { setMaximumWidth(value.toInt()); }

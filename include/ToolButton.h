@@ -27,6 +27,7 @@
 
 #include <memory>
 
+#include <QStyleOption>
 #include <QToolButton>
 #include <QVariantAnimation>
 #include <QWidgetAction>
@@ -49,6 +50,11 @@ public:
 	~ToolButton() override = default;
 
 	void setHoverTransitionEnabled(bool enabled);
+
+	//! @brief Return the style option this button would use to paint itself.
+	//! Painters that composite the icon must reuse it so geometry and icon
+	//! size stay identical to the button's own painting.
+	QStyleOptionToolButton styleOption() const;
 
 protected:
 	bool event(QEvent* event) override;
