@@ -44,6 +44,7 @@
 #include "Engine.h"
 #include "GuiApplication.h"
 #include "MainWindow.h"
+#include "NeonToolButtons.h"
 #include "Song.h"
 
 
@@ -113,6 +114,7 @@ void ProjectNotes::setText( const QString & _text )
 void ProjectNotes::setupActions()
 {
 	QToolBar * tb = addToolBar( tr( "Edit actions" ) );
+	QToolBar * editBar = tb;
 
 	auto a = new QAction(embed::getIconPixmap("edit_undo"), tr("&Undo"), this);
 	a->setShortcut( QKeySequence::Undo );
@@ -230,8 +232,8 @@ void ProjectNotes::setupActions()
 	grp->addAction( m_actionAlignJustify );
 
 
-	QPixmap pix( 16, 16 );
-	pix.fill( Qt::black );
+	QPixmap pix( icon::Medium, icon::Medium );
+	pix.fill( m_edit->textColor() );
 	m_actionTextColor = new QAction( pix, tr( "&Color..." ), this );
 	connect( m_actionTextColor, SIGNAL(triggered()), this,
 							SLOT(textColor()));
@@ -248,6 +250,29 @@ void ProjectNotes::setupActions()
 	tb->addAction( m_actionAlignJustify );
 
 	tb->addAction( m_actionTextColor );
+
+	// Use the same button surface as the editor toolbars: role-tagged plates
+	// with the neon icon light, and no floating or rearranging.
+	const auto tagRole = [](QToolBar* bar, QAction* action, const char* role)
+	{
+		if (auto* button = bar->widgetForAction(action)) { button->setProperty("lmmsRole", role); }
+	};
+	tagRole(tb, m_actionTextBold, "toggle");
+	tagRole(tb, m_actionTextItalic, "toggle");
+	tagRole(tb, m_actionTextUnderline, "toggle");
+	tagRole(tb, m_actionAlignLeft, "mode");
+	tagRole(tb, m_actionAlignCenter, "mode");
+	tagRole(tb, m_actionAlignRight, "mode");
+	tagRole(tb, m_actionAlignJustify, "mode");
+	tagRole(tb, m_actionTextColor, "action");
+
+	for (auto* bar : {editBar, tb})
+	{
+		bar->setMovable(false);
+		bar->setFloatable(false);
+		bar->setContextMenuPolicy(Qt::PreventContextMenu);
+		installNeonToolButtons(bar);
+	}
 }
 
 
@@ -309,8 +334,8 @@ void ProjectNotes::textColor()
 		return;
 	}
 	m_edit->setTextColor( col );
-	QPixmap pix( 16, 16 );
-	pix.fill( Qt::black );
+	QPixmap pix( icon::Medium, icon::Medium );
+	pix.fill( col );
 	m_actionTextColor->setIcon( pix );
 }
 
