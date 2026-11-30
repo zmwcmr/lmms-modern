@@ -30,8 +30,8 @@
 #include <QFontInfo>
 #include <QtGlobal>
 
-constexpr int BODY_FONT_SIZE = 10;
-constexpr int AUXILIARY_FONT_SIZE = 8;
+constexpr int BODY_FONT_SIZE = 11;
+constexpr int AUXILIARY_FONT_SIZE = 10;
 constexpr int TITLE_FONT_SIZE = 12;
 
 // Legacy names kept for call sites and out-of-tree plugins.

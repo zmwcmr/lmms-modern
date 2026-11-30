@@ -508,11 +508,11 @@ lmms--gui--TrackOperationsWidget QPushButton::menu-indicator {
 
 lmms--gui--InstrumentTrackWindow QLabel#trackSettingsLabel,
 lmms--gui--SampleTrackWindow QLabel#trackSettingsLabel {
-	font-size: 8px;
+	font-size: 10px;
 }
 
 lmms--gui--Sf2InstrumentView > QLabel {
-	font-size:8px;
+	font-size:10px;
 }
 
 /* main toolbar sliders (master vol, master pitch) */
@@ -632,7 +632,7 @@ QToolButton, QToolButton::menu-button {
 	border-bottom: 1px solid #1e2226;
 	border-radius: 2px;
 	background: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1 stop:0 #636c7a, stop:1 #343840);
-	font-size:10px;
+	font-size:11px;
 	color: #fff;
 }
 
@@ -815,7 +815,7 @@ lmms--gui--SideBar QToolButton[lmmsRole="nav"] {
 	background: transparent;
 	border: none;
 	border-radius: 6px;
-	font-size: 10px;
+	font-size: 11px;
 }
 
 lmms--gui--SideBar QToolButton[lmmsRole="nav"]:hover {
@@ -854,7 +854,7 @@ lmms--gui--PianoView {
 lmms--gui--MixerView QPushButton,
 lmms--gui--EffectRackView QPushButton,
 lmms--gui--ControllerRackView QPushButton {
-	font-size: 10px;
+	font-size: 11px;
 }
 
 lmms--gui--MixerChannelView {
@@ -874,7 +874,7 @@ lmms--gui--MixerChannelView QGraphicsView {
 
 lmms--gui--PeakIndicator {
 	background-color: #111811;
-	font-size: 8px;
+	font-size: 10px;
 }
 
 /* Meter colors and fader ticks */
@@ -888,7 +888,7 @@ lmms--gui--Fader {
 
 lmms--gui--TimeLineWidget {
 	/* font-size only supports px and pt. */
-	font-size: 8px;
+	font-size: 10px;
 	/* lengths also support em. This will make sure that the height
 	   will always change in the same proportion as the font size
 	   defined above.
@@ -943,7 +943,7 @@ lmms--gui--ClipView   {
 	qproperty-textShadowColor: rgba(0,0,0,200);
 	qproperty-gradient: false; /* boolean property, set true to have a gradient */
 	qproperty-markerColor: rgb(0, 0, 0);
-	font-size: 10px;
+	font-size: 11px;
 }
 
 /* MIDI (instrument) clip */
