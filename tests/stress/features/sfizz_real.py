@@ -405,6 +405,9 @@ def main(argv: list[str]) -> int:
                     # different renders legitimately differ.
                     determinism = "random-selection"
                 elif first != second:
+                    # run_render reuses out.wav; keep the first take so a
+                    # failure report retains both renders for diagnosis.
+                    (case_dir / "first.wav").write_bytes(first)
                     # Allow 1-2 LSB rounding from SIMD/denormal handling.
                     delta = 0
                     if len(first) == len(second):
