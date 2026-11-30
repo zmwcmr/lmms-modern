@@ -108,6 +108,12 @@ public:
 	const QStringList& missingSampleFiles() const { return m_missingSamples; }
 	//! `#include` files which do not exist (absolute paths)
 	const QStringList& missingIncludeFiles() const { return m_missingIncludes; }
+	//! Keyswitch key -> articulation name of the loaded file
+	const QHash<int, QString>& keyswitchLabels() const { return m_keyswitchLabels; }
+	//! Selected keyswitch key, or -1 to follow the file's `sw_default`
+	int articulation() const { return m_articulation; }
+	//! Selects an articulation; -1 restores the file default
+	void setArticulation(int key);
 	//! CC values changed from the SFZ defaults, for saving and the panel
 	QHash<int, int> controlValues() const;
 	//! Multi-line engine diagnostics (regions, memory, unknown opcodes)
@@ -148,6 +154,7 @@ private:
 	void applySampleRateAndBlockSize();
 	void applyPendingControls();
 	void applyPitchBend();
+	void applyArticulation();
 	void syncTransport();
 
 	struct NoteData
@@ -199,6 +206,12 @@ private:
 	//! `#include` statements of the file and the missing ones
 	int m_includeCount = 0;
 	QStringList m_missingIncludes;
+	//! Keyswitches of the loaded file, the selected one and the file default
+	QHash<int, QString> m_keyswitchLabels;
+	int m_articulation = -1;
+	int m_defaultKeyswitch = -1;
+	//! Set when the articulation has to be sent to a fresh synth
+	std::atomic<bool> m_articulationDirty { true };
 	//! Folder which is searched for missing samples, and how many were found
 	QString m_sampleRoot;
 	int m_locatedSamples = 0;

@@ -106,6 +106,9 @@ struct SfizzInstrument::LoadResult
 	//! `#include` statements of the file and the ones which do not exist
 	int includeCount = 0;
 	QStringList missingIncludes;
+	//! Keyswitches of the file and its `sw_default`
+	QHash<int, QString> keyswitchLabels;
+	int defaultKeyswitch = -1;
 };
 
 
@@ -457,6 +460,8 @@ void SfizzInstrument::loadFile( const QString & _file )
 			result->sampleCount = fileInfo.samples.total;
 			result->includeCount = fileInfo.includeCount;
 			result->missingIncludes = fileInfo.missingIncludes;
+			result->keyswitchLabels = fileInfo.keyswitches;
+			result->defaultKeyswitch = fileInfo.defaultKeyswitch;
 
 			// Samples which moved are looked up in the sample folder; the file
 			// is then loaded from text with absolute paths so that sfizz finds
@@ -638,6 +643,11 @@ void SfizzInstrument::applyLoadResult(
 		return;
 	}
 
+	// The switch state has to be in place before the first note reaches the
+	// new synth, so it is set here rather than from the audio thread.
+	m_keyswitchLabels = result->keyswitchLabels;
+	m_defaultKeyswitch = result->defaultKeyswitch;
+
 	{
 		QMutexLocker lock( &m_synthMutex );
 		sfizz_synth_t * previous = m_synth;
@@ -651,6 +661,9 @@ void SfizzInstrument::applyLoadResult(
 				&& result->blockSize <= MaxSfizzBlockSize
 				? result->blockSize : 0;
 		m_appliedGainDb = result->gainDb;
+		// A fresh synth has no switch state; apply the selected articulation
+		m_articulationDirty.store( true, std::memory_order_release );
+		applyArticulation();
 	}
 
 	m_unknownOpcodes = result->unknownOpcodes;
@@ -790,6 +803,10 @@ void SfizzInstrument::saveSettings( QDomDocument & _doc, QDomElement & _this )
 	{
 		_this.setAttribute( "samplesroot", storeSfzPath( m_sampleRoot ) );
 	}
+	if( m_articulation >= 0 )
+	{
+		_this.setAttribute( "keyswitch", m_articulation );
+	}
 
 	const QHash<int, int> values = controlValues();
 	if( !values.isEmpty() )
@@ -852,6 +869,9 @@ void SfizzInstrument::loadSettings( const QDomElement & _this )
 	const QString sampleRoot = _this.attribute( "samplesroot" );
 	m_sampleRoot = sampleRoot.isEmpty()
 			? QString() : PathUtil::toAbsolute( sampleRoot );
+
+	const QString keyswitch = _this.attribute( "keyswitch" );
+	m_articulation = keyswitch.isEmpty() ? -1 : keyswitch.toInt();
 
 	const QString file = _this.attribute( "sfz" );
 	if( !file.isEmpty() )
@@ -1072,6 +1092,18 @@ QString SfizzInstrument::engineInfo() const
 				.arg( m_locatedSamples );
 	}
 
+	if( !m_keyswitchLabels.isEmpty() )
+	{
+		const int selected = m_articulation >= 0
+				? m_articulation : m_defaultKeyswitch;
+		const QString name = m_keyswitchLabels.value( selected );
+		lines << tr( "Articulations: %1%2" )
+				.arg( m_keyswitchLabels.size() )
+				.arg( name.isEmpty()
+						? QString()
+						: tr( " (selected: %1)" ).arg( name ) );
+	}
+
 	if( m_includeCount > 0 )
 	{
 		lines << tr( "Includes: %1 (%2 missing)" )
@@ -1237,6 +1269,53 @@ void SfizzInstrument::applyPitchBend()
 
 
 
+void SfizzInstrument::applyArticulation()
+{
+	if( !m_articulationDirty.exchange( false, std::memory_order_acq_rel ) )
+	{
+		return;
+	}
+
+	// A keyswitch is an ordinary note: selecting it switches the regions that
+	// are listening to that key. -1 means "whatever the file prefers".
+	const int key = m_articulation >= 0 ? m_articulation : m_defaultKeyswitch;
+	if( key < 0 || key > 127 || m_synth == nullptr )
+	{
+		return;
+	}
+
+	sfizz_send_note_on( m_synth, 0, key, 127 );
+	sfizz_send_note_off( m_synth, 0, key, 0 );
+}
+
+
+
+
+void SfizzInstrument::setArticulation( int key )
+{
+	if( m_articulation == key )
+	{
+		return;
+	}
+
+	m_articulation = key;
+	m_articulationDirty.store( true, std::memory_order_release );
+
+	// Apply at once so it also works while playback is stopped
+	{
+		QMutexLocker lock( &m_synthMutex );
+		applyArticulation();
+	}
+
+	if( Engine::getSong() != nullptr )
+	{
+		Engine::getSong()->setModified();
+	}
+}
+
+
+
+
 void SfizzInstrument::syncTransport()
 {
 	Song * song = Engine::getSong();
@@ -1335,6 +1414,7 @@ void SfizzInstrument::play( SampleFrame * _working_buffer )
 
 		applyPendingControls();
 		applyPitchBend();
+		applyArticulation();
 		syncTransport();
 
 		// Never render more frames than sfizz has been told about

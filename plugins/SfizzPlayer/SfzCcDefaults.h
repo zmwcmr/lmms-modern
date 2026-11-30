@@ -68,6 +68,10 @@ public:
 		QHash<int, QString> keyLabels;
 		BendRange bendRange;
 		SampleScan samples;
+		//! Keyswitch keys of the file (`sw_last` / `sw_lokey`..`sw_hikey`)
+		QHash<int, QString> keyswitches;
+		//! `sw_default` of the file, or -1 when it has none
+		int defaultKeyswitch = -1;
 		//! `#include` statements found, and the files which do not exist
 		int includeCount = 0;
 		QStringList missingIncludes;

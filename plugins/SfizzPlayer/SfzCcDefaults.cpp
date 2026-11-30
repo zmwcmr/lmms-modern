@@ -125,6 +125,8 @@ struct Reader
 	QHash<QString, QString> macros;
 	QHash<int, int> values;
 	QHash<int, QString> keyLabels;
+	QHash<int, QString> keyswitches;
+	int defaultKeyswitch = -1;
 	//! `bend_up`/`bend_down` values of the file, with how often each appears
 	QHash<int, int> bendUpCounts;
 	QHash<int, int> bendDownCounts;
@@ -206,12 +208,14 @@ void commitKeyswitchLabel( Reader & reader )
 	if( reader.swLast >= 0 && reader.swLast < 128 )
 	{
 		reader.keyLabels.insert( reader.swLast, reader.swLabel );
+		reader.keyswitches.insert( reader.swLast, reader.swLabel );
 	}
 	if( reader.swLo >= 0 && reader.swHi >= reader.swLo )
 	{
 		for( int key = reader.swLo; key <= std::min( reader.swHi, 127 ); ++key )
 		{
 			reader.keyLabels.insert( key, reader.swLabel );
+			reader.keyswitches.insert( key, reader.swLabel );
 		}
 	}
 }
@@ -236,6 +240,8 @@ void readText( const QString & text, const QString & baseDir, Reader & reader, i
 			QStringLiteral( "^\\s*sw_lokey\\s*=\\s*(-?\\d+)" ) );
 	static const QRegularExpression swHiPattern(
 			QStringLiteral( "^\\s*sw_hikey\\s*=\\s*(-?\\d+)" ) );
+	static const QRegularExpression swDefaultPattern(
+			QStringLiteral( "^\\s*sw_default\\s*=\\s*(-?\\d+)" ) );
 	static const QRegularExpression bendUpPattern(
 			QStringLiteral( "^\\s*bend_up\\s*=\\s*(-?[0-9]+(?:\\.[0-9]+)?)" ) );
 	static const QRegularExpression bendDownPattern(
@@ -344,6 +350,12 @@ void readText( const QString & text, const QString & baseDir, Reader & reader, i
 		{
 			reader.swHi = match.captured( 1 ).toInt();
 			commitKeyswitchLabel( reader );
+			continue;
+		}
+
+		if( auto match = swDefaultPattern.match( expanded ); match.hasMatch() )
+		{
+			reader.defaultKeyswitch = match.captured( 1 ).toInt();
 			continue;
 		}
 
@@ -572,6 +584,8 @@ SfzCcDefaults::Info SfzCcDefaults::readInfo( const QString & sfzFile,
 
 	info.samples.total = reader.sampleCount;
 	info.samples.missing = reader.missingSamples;
+	info.keyswitches = reader.keyswitches;
+	info.defaultKeyswitch = reader.defaultKeyswitch;
 	info.includeCount = reader.includeCount;
 	info.missingIncludes = reader.missingIncludes;
 	return info;

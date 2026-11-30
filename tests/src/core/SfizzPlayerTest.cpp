@@ -311,6 +311,59 @@ private slots:
 		QCOMPARE(plain.missing.at(0), QString("/nonexistent/abs2.wav"));
 	}
 
+	//! Keyswitches and the file default are read for the articulation menu
+	void reportsKeyswitches()
+	{
+		QTemporaryDir dir;
+		QVERIFY(writeTestSample(dir.filePath("tone.wav")));
+		const QString path = dir.filePath("kit.sfz");
+		QVERIFY(writeTextFile(path,
+				"<global>\n"
+				"sw_lokey=36\n"
+				"sw_hikey=38\n"
+				"sw_default=36\n"
+				"sw_label=Twang\n"
+				"<master>\n"
+				"sw_last=37\n"
+				"sw_label=Staccato\n"
+				"<region> sample=tone.wav key=60\n"));
+
+		const auto info = SfzCcDefaults::readInfo(path);
+		QCOMPARE(info.defaultKeyswitch, 36);
+		QCOMPARE(info.keyswitches.value(36), QString("Twang"));
+		QCOMPARE(info.keyswitches.value(37), QString("Staccato"));
+		QCOMPARE(info.keyswitches.value(38), QString("Twang"));
+	}
+
+	//! The selected articulation is stored with the project
+	void keepsArticulation()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		const QString sfzPath = dir.filePath("tone.sfz");
+		QVERIFY(writeTextFile(sfzPath, "<region> sample=gone.wav key=60\n"));
+
+		InstrumentTrack track(Engine::getSong());
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		QDomElement instrumentElement = doc.createElement("instrument");
+		instrumentElement.setAttribute("name", "sfizzplayer");
+		QDomElement settings = doc.createElement("sfizzplayer");
+		settings.setAttribute("sfz", sfzPath);
+		settings.setAttribute("keyswitch", 38);
+		instrumentElement.appendChild(settings);
+		trackElement.appendChild(instrumentElement);
+		track.loadTrackSpecificSettings(trackElement);
+
+		QDomElement saved = doc.createElement("track");
+		track.saveTrackSpecificSettings(doc, saved, false);
+		const QDomElement savedSettings = saved
+			.firstChildElement("instrument")
+			.firstChildElement("sfizzplayer");
+		QVERIFY(!savedSettings.isNull());
+		QCOMPARE(savedSettings.attribute("keyswitch"), QString("38"));
+	}
+
 	//! Missing includes are reported, and still counted when readable
 	void reportsMissingIncludes()
 	{

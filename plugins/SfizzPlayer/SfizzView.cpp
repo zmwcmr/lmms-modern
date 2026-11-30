@@ -521,6 +521,33 @@ void SfizzView::contextMenuEvent( QContextMenuEvent * event )
 		} );
 	}
 
+	if( m_sfizz != nullptr && !m_sfizz->keyswitchLabels().isEmpty() )
+	{
+		const QHash<int, QString> keyswitches = m_sfizz->keyswitchLabels();
+		QMenu * articulationMenu = menu.addMenu( tr( "Articulation" ) );
+
+		QAction * fileDefault = articulationMenu->addAction( tr( "File default" ) );
+		fileDefault->setCheckable( true );
+		fileDefault->setChecked( m_sfizz->articulation() < 0 );
+		connect( fileDefault, &QAction::triggered, this, [this] {
+			if( m_sfizz != nullptr ) { m_sfizz->setArticulation( -1 ); }
+		} );
+
+		QList<int> keys = keyswitches.keys();
+		std::sort( keys.begin(), keys.end() );
+		for( int key : keys )
+		{
+			QAction * action = articulationMenu->addAction(
+					tr( "%1 (key %2)" ).arg( keyswitches.value( key ) ).arg( key ) );
+			action->setCheckable( true );
+			action->setChecked( m_sfizz->articulation() == key );
+			connect( action, &QAction::triggered, this, [this, key] {
+				if( m_sfizz != nullptr ) { m_sfizz->setArticulation( key ); }
+			} );
+		}
+		menu.addSeparator();
+	}
+
 	QAction * performance = menu.addAction( tr( "Performance..." ) );
 	connect( performance, &QAction::triggered,
 			this, &SfizzView::openPerformanceDialog );
