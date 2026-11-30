@@ -726,3 +726,10 @@ TSan 显示 `NotePlayHandle::isReleased/framesLeft` 在 render 与 worker 线程
   因此音频审计只能用 peak/非静音判定，不能比较波形——已记入 PLUGIN-AUDIT。
 - 诊断改进：`sfizz_real.py` 在确定性失败时保留第一遍渲染（`first.wav`），
   失败目录现在同时有两次输出，便于定位 release 段差异。
+
+## 2026-12-01 06:20 编辑器宿主崩溃恢复复核
+
+- GuiStress 打开 Surge XT 编辑器后 `SIGKILL` editor-host：约 2s 内 watchdog 重启新 host，
+  LMMS 继续运行，编辑器窗口仍是同一个 X11 窗口（2054x1280），没有重复窗口/窗口泄漏。
+- 插件自身的编辑器尺寸提示生效（`xdotool windowsize` 被拒绝），属插件行为，不是宿主 bug。
+- 04:00 之后无新增失败；asan 日志无 sanitizer 报告；磁盘与日志量正常。
