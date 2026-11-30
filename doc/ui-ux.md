@@ -92,7 +92,6 @@
 
 - 主工具栏滑块仍缺少中键归位和修饰键滚轮；统一前先评估行为变化。
 - 默认主题 `LmmsPalette::windowText` 仍是绿色 `#1de276`，但标签页已显式使用正文色；需在真实窗口核实所有状态。
-- `classic` 主题仍有 268 个 PNG，无 `@2x`，HiDPI 下会模糊；比 `default` 缺 29 个名字，会回退到 `default` 的 SVG，形成 PNG/SVG 混搭；22 个同名图标的标称尺寸与 `default` 不同。
 - 目前只有深色主题；需要浅色主题时，必须按 `ui-spec.md` §3.1/§3.2 重新设计明度和图标 tint。
 - 剩余 QSS 图标（滚动条、分支、slider/shadow）在浅色主题下仍需改成 style/delegate 绘制。
 - 按钮材质已统一到角色薄板；`#btn-*` 实例样式已清零（仅保留子窗口关闭按钮这一 chrome 例外）。
@@ -200,7 +199,7 @@
 
 图标迁移：
 
-- 按 [`ui-spec.md`](ui-spec.md) §3.2 迁移；`legacy` 冻结，`classic` 本轮不动。
+- 按 [`ui-spec.md`](ui-spec.md) §3.2 迁移；`legacy` 冻结。
 - 首批 18 个 pilot（已迁入 `default`）：`play`、`pause`、`stop`、`record`、`undo`、`redo`、`add`、`close`、`save`、`open`、`folder`、`project_file`、`sample_file`、`search`、`metronome`、`gear`、`mute`、`solo`。
 - 第二批 22 个基础图标（已迁入 `default`）：`instrument_track`、`sample_track`、`pattern_track`、`automation_track`、`master_volume`、`reload`、`clock`、`tempo_sync`、`edit_draw`、`edit_erase`、`edit_select`、`edit_cut`、`edit_copy`、`edit_paste`、`quantize`、`project_new`、`project_export`、`project_import`、`star`、`home`、`plugins`、`help`。
 - 第三批 24 个（已迁入 `default`）：文件类型 `file`、`midi_file`、`preset_file`、`soundfont_file`、`vst_plugin_file`、`project_open_recent`、`folder_locked`；设置页 `setup_general`、`setup_audio`、`setup_midi`、`setup_directories`、`setup_performance`；乐器页签 `plugin_tab`、`env_lfo_tab`、`func_tab`、`fx_tab`、`midi_tab`、`tuning_tab`；混音/控制器 `mixer`、`new_channel`、`muted`、`controller`；状态 `info`、`error`。
@@ -215,19 +214,18 @@
 - 工具：`buildtools/icon-template.svg`、`buildtools/icon-audit.py`（audit / lint / sheet / compare，已完成）。
 - 立即修：`sbarrow_left_d.svg`、`sbarrow_up_d.svg` 空文件；`sbarrow_*` 的 20%/0.01 透明度对比度（已完成）。
 - 运行时：tint + 尺寸 token + `IconTest`（已完成）；track-ops、LeftRightNav 和菜单勾选已改为 code/base style；QSS 静态图标（滚动条、combobox、插件 stepper、分支、send/receive 箭头、slider/shadow）保留为已知例外。
-- 迁移顺序：18 个 pilot → 40 个基础图标（工具栏、侧栏、文件类型、编辑器工具）→ 其余 UI；本轮 UI 图标迁移到此完成，共 207 个。皮肤/插件 logo 与 `classic` 不在本轮范围。
+- 迁移顺序：18 个 pilot → 40 个基础图标（工具栏、侧栏、文件类型、编辑器工具）→ 其余 UI；本轮 UI 图标迁移到此完成，共 207 个。皮肤/插件 logo 不在本轮范围。
 - 非图标主题素材保持现状，不计入图标迁移：黑白键（`black_key*`/`white_key*`）、旋钮/推子（`knob*`/`fader_knob`/`*_slider`）、LED/LCD/CPU 表（`led_*`/`lcd_*`/`cpuload_*`）、图形/封面（`envelope_graph`、`lfo_graph`、`output_graph`、`lfo_controller_artwork`、`effect_plugin`、`pr_no_clip`、`splash`、`icon`、`icon_small`、`clip_rec`）、播放头（`playpos_marker`、`recording_playpos_marker`）、轨道把手（`track_op_grip*`）、步进按钮底板（`step_btn_off*`/`step_btn_on_*`/`step_btn_highlight`）、LFO 倍率文字（`lfo_x1*`/`lfo_x100*`/`lfo_d100*`）、发送指示（`mixer_send_*`）、选择光标（`cursor_select_*`）。
 - 按旧版图形语义重新审视并重绘部分图标；实际桌面与小尺寸视觉验收仍需进行。
 - 新旧图标对照见 [`icon-migration.md`](icon-migration.md)；覆盖 208 个图标，剩余 52 个被引用的主题素材均为上列非图标资源或 QSS 静态资源。
 
 主题与无障碍：
 
-- 经典主题 PNG → SVG；默认主题已无 PNG。
+- `classic` 主题已删除（PNG、无 `@2x`、缺图标，已不再随包发布）；默认主题已无 PNG。
 - 按真实背景检查链接/正文/禁用/选中对比度，尤其是 About、Project Notes、侧栏。
-- 对比度抽查：default tooltip 14.2:1、菜单选中 10.5:1；classic 菜单选中 4.7:1、链接 7.7:1；两主题禁用菜单文字由 1.9/2.8:1 提到 3.2/3.5:1。
+- 对比度抽查：default tooltip 14.2:1、菜单选中 10.5:1；禁用菜单文字 3.2:1。
 - 补测 165 Hz/Wayland 下侧栏滑动和按钮反馈动画。
 - 检查键盘焦点、Tab 顺序、可访问名称；列表行的 tooltip 和省略文本要能访问完整内容。
-- 经典主题补齐按钮、树/列表/表格视图的键盘焦点轮廓（`#4afd85`，仅 outline，不改变布局）；默认主题已有对应规则。
 - 已完成键盘焦点第一批：`EffectSelectDialog` 的 Tab 顺序改为搜索框 → 插件列表 → 分类按钮 → Rescan → OK/Cancel；列表和分类按钮恢复键盘焦点，列表补可访问名称/描述，Enter 直接确认；新增 `EffectSelectDialogTest` 覆盖 Tab/Shift+Tab 与可访问名称。
 - 可访问名称：`FloatModelEditorBase`、`Knob`、`AutomatableButton` 从模型名或标签生成 accessible name；`CaptionWidgetsTest` 覆盖按钮名称。
 
@@ -383,6 +381,7 @@ Delay 回归：布局化提交只声明了 `resizeEvent()`/`updateBackground()` 
 
 ## 6. 变更记录
 
+- 2026-11-30：删除 `classic` 主题（269 个 PNG、无 `@2x`、比 `default` 缺 29 个名字）；主题选择器只剩 `default` 与 `legacy` 快照。
 - 2026-11-29：新增 `ui-spec.md` §2.4 按钮规范并登记 UI-6；neon 光效已覆盖全部编辑器工具条、轨道头与混音台。
 - 2026-11-28：清理重复图标：`recover` 改为盾牌+勾，`progression_linear` 改为直线节点，删除未引用的 `note_eight`。
 - 2026-11-28：UI 图标迁移完成，共 207 个；剩余主题素材均为非图标资源或 QSS 静态资源。

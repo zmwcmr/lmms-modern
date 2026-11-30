@@ -296,7 +296,7 @@ def audit(theme):
         print("    " + ", ".join(unused[:30]) + (" ..." if len(unused) > 30 else ""))
         print("    note: names built dynamically (note_*, lcd_*) may appear here.")
 
-    for other in ("default", "classic", "legacy"):
+    for other in ("default", "legacy"):
         if other == theme:
             continue
         other_names = theme_names(other)
