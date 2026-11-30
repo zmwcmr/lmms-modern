@@ -169,6 +169,10 @@ public slots:
 	void setTempo( lmms::bpm_t _bpm );
 	void updateSampleRate();
 	void openPreset();
+	//! Loads a `.fxp`/`.fxb` file into the plugin
+	void loadPresetFile(const QString& path);
+	//! Saves the current program as a `.fxp`/`.fxb` file
+	void savePresetFile(const QString& path);
 	void setProgram( int index );
 	void rotateProgram( int offset );
 	void loadProgramNames();
