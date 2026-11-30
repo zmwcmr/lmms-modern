@@ -180,3 +180,36 @@ LMMS 真正保存的顺序是 `<instrument><vst3instrument 设置.../><key/></in
 `audit_cache.project_xml()` 之前把 `<key>` 放在最前，导致 VST3/LV2 夹具的
 `program`/`componentstate` 等设置永远不会被加载（这也解释了早期 program 0–3
 全部“无效”）。已调整为插件专属节点在前、`<key>` 在后。
+
+## 8. SFZ 离线渲染偶发非确定性（2026-12-01 04:30）
+
+**现象**：plugins lane 的 `sfizz real` 在
+`UI/Ui_Standard_Bass_V2/Standard_Bass_V2_Slap` 上偶发
+`non-deterministic render (max delta 1665)`。手工重渲该用例：
+15 次中约 1–2 次与其余不同，差异集中在同一音的 release 段（约 0.5s，
+出现在 4.4–4.6s），diff RMS 与信号 RMS 同量级。
+
+**已排除**：
+- 非音色随机选择：该库没有 `lorand/hirand`，也没有 `*_random` 这类 opcode。
+- 非磁盘预加载：`preloadkb=0` 与 `preloadkb=4096` 都会偶发，且两者多数渲染
+  字节完全一致（同一哈希）。
+- 内建 audiofileprocessor 同模式渲染 10/10 完全一致，说明不是导出器本身。
+
+**TSan 证据**（informational，但线索一致）：
+- `sfz::Synth::renderBlock` 与另一 worker 线程上的 `playNote → hdNoteOff`
+  访问同一 Synth 内 `callbackBreakdown_`（QMutex 保护下 TSan 仍报，需甄别）；
+- 更关键的是 `NotePlayHandle::isReleased/framesLeft` 等状态在 render 线程与
+  worker 线程间存在数据竞争，而 LMMS 的 `InstrumentPlayHandle` 依赖这些状态
+  决定 note-off 的块内偏移。release 样本的 group choke 时机因此可能变化，
+  产生“同一音 release 段不同”的 0.5s 差异。
+
+**结论**：这是音符状态与音频渲染并行调度的架构级竞态，不是 sfizz 库或导出器
+的单点 bug。修复需要串行化同一 instrument 的 note 处理与渲染阶段（或重新设计
+play-handle 依赖图），属于大改动，按活动规则只记录、不在测试期间盲改。
+
+**测试侧改进**（低风险，已提交）：
+- `uses_random_selection()` 现在同时识别 `lorand/hirand` 与任意
+  `*_random=` opcode（`offset_random`、`delay_random`、`pitch_random` 等），
+  避免把合法的随机采样库误判为失败；已用 Big_Rusty_Drums `01-full`
+  验证会标记为 `random-selection`。
+- 非确定性失败信息现在附带首次差异时间点，便于判断是 release 段还是全程漂移。

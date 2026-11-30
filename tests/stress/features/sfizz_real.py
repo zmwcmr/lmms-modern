@@ -141,12 +141,16 @@ NOTES = {
 
 
 def uses_random_selection(path: Path) -> bool:
-    """True when the SFZ randomly picks between regions (drum round-robin).
+    """True when the SFZ deliberately randomizes which sample data plays.
 
-    Drum kits usually put the random layers in included mapping files.
+    Covers random region selection (lorand/hirand) and the per-voice
+    ``*_random`` opcodes (offset_random, delay_random, pitch_random,
+    amp_random, cutoff_random, ...). Drum kits usually put these in included
+    mapping files, so includes are followed.
     """
     text = _sfz_text_with_includes(path)
-    return "lorand=" in text or "hirand=" in text
+    return bool(re.search(r"\b(?:lorand|hirand)\s*=", text)
+                or re.search(r"\b\w+_random\s*=", text))
 
 
 def _sfz_text_with_includes(sfz: Path, depth: int = 0, seen: set | None = None) -> str:
@@ -412,8 +416,13 @@ def main(argv: list[str]) -> int:
                     # 1500-3700). Treat that as sampler rounding, not a
                     # failure; a large delta means a different voice/sample.
                     if delta > 1000:
+                        first = next(
+                            (i for i, (x, y) in enumerate(zip(a, b)) if x != y),
+                            None)
+                        where = (f", first difference at {first / 44100.0:.3f}s"
+                                 if first is not None else "")
                         status, problems = "fail", [
-                            f"non-deterministic render (max delta {delta})"]
+                            f"non-deterministic render (max delta {delta}{where})"]
                     determinism = f"max-delta={delta} (tail)"
 
         record = {

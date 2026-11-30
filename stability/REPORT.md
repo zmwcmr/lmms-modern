@@ -700,3 +700,15 @@ release ctest 62/62；build-asan/build-tsan 的 lmms 已同步重建；8 条 lan
   真实会话中 DISPLAY 指向 XWayland，因此不受影响。
 
 无新增 bug，本轮仅补测试覆盖并记录。
+
+## 2026-12-01 04:30 sfizz 偶发非确定性：定位为并行音符状态竞态
+
+plugins lane 报 `Standard_Bass_V2_Slap non-deterministic render (max delta 1665)`。
+复现：15 次渲染约 1–2 次不同，差异集中在同一音的 release 段（0.5s）。
+已排除音色随机 opcode、预加载差异、导出器本身（内建乐器 10/10 一致）。
+TSan 显示 `NotePlayHandle::isReleased/framesLeft` 在 render 与 worker 线程间
+竞争，release 样本的 group choke 时机因此可能不同。属音符状态与渲染调度的
+架构级竞态，修复面大，按要求只记录在 PLUGIN-AUDIT 第 8 节，不在测试期盲改。
+
+同时修了测试噪声：`uses_random_selection()` 现在也识别 `*_random=` opcode，
+并在失败信息里报告首次差异时间。已用 Big_Rusty_Drums `01-full` 验证。
