@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import os
 import shutil
 import signal
@@ -33,16 +34,105 @@ from runner import SANITIZER_MARKERS, default_env  # noqa: E402
 FAILURES_ROOT = STRESS_ROOT / "failures"
 HOME = Path.home()
 
-# (label, sfz path, instrument kind). Drums/percussion use a wider key set.
-CANDIDATES = [
-    ("muldjord-kit", HOME / "SFZ/MuldjordKit SFZ+WAV-20201018/MuldjordKit 20201018.sfz", "drums"),
-    ("world-percussion", HOME / "SFZ/WorldPercussion SFZ+WAV-20200905/WorldPercussion 20200905.sfz", "drums"),
-    ("jrhodes-mono", HOME / "SFZ/jRhodes3c/jRhodes3c-looped-flac-sfz/_jRhodes-mono-looped.sfz", "keys"),
-    ("jrhodes-stereo", HOME / "SFZ/jRhodes3c/jRhodes3c-looped-flac-sfz/_jRhodes-stereo-looped.sfz", "keys"),
-    ("green-guitar-keyswitch", HOME / "SFZ/Black-And-Green-Guitars/Programs/01-green_keyswitch.sfz", "keys"),
-    ("green-guitar-combo", HOME / "SFZ/Black-And-Green-Guitars/Programs/10-combo_twang.sfz", "keys"),
-    ("soft-string-spurs", HOME / "DS/885_v1_SoftStringSpurs_DanKeen_sfz/Soft String Spurs/Soft String Spurs.sfz", "keys"),
+# Roots scanned for real libraries. LMMS_SFZ_REAL_DIRS overrides this list.
+SFZ_ROOTS = [
+    HOME / "SFZ",
+    HOME / "DS",
 ]
+
+DRUM_HINTS = ("drum", "perc", "kit", "marimba", "tom", "snare", "hihat",
+              "cymbal", "timpani", "kick")
+SKIP_PARTS = ("modules", "includes", "maps", "mappings", "samples", "wav",
+              "flac", "release", "sustain", "stacc", "legato", "pizz")
+
+
+def _sfz_count(directory: Path, limit: int = 100000) -> int:
+    if not directory.is_dir():
+        return 0
+    total = 0
+    for _ in directory.rglob("*.sfz"):
+        total += 1
+        if total >= limit:
+            break
+    return total
+
+
+def _direct_count(directory: Path) -> int:
+    try:
+        return sum(1 for p in directory.iterdir() if p.suffix.lower() == ".sfz")
+    except OSError:
+        return 0
+
+
+def _split_library(directory: Path, root: Path, depth: int = 0) -> list[Path]:
+    """Return concrete library directories, descending through containers.
+
+    A folder with no (or one) direct program but several SFZ-bearing
+    subdirectories is a container (e.g. "UI/", "sso-4.0/"); a folder with many
+    direct programs is a library.
+    """
+    direct = _direct_count(directory)
+    subs = []
+    try:
+        for child in sorted(directory.iterdir()):
+            if child.is_dir() and _sfz_count(child, limit=20) >= 10:
+                subs.append(child)
+    except OSError:
+        subs = []
+    if depth < 3 and direct <= 1 and subs:
+        out: list[Path] = []
+        for child in subs:
+            out.extend(_split_library(child, root, depth + 1))
+        return out
+    return [directory]
+
+
+def discover() -> list[tuple[str, Path, str]]:
+    override = os.environ.get("LMMS_SFZ_REAL_DIRS")
+    roots = [Path(p).expanduser() for p in override.split(":") if p] if override else SFZ_ROOTS
+    found: list[tuple[str, Path, str]] = []
+    seen: set[Path] = set()
+    for root in roots:
+        if not root.is_dir():
+            continue
+        try:
+            children = sorted(child for child in root.iterdir() if child.is_dir())
+        except OSError:
+            continue
+        for child in children:
+            for library in _split_library(child, root):
+                if library in seen:
+                    continue
+                seen.add(library)
+                programs = _pick_programs(library)
+                if not programs:
+                    continue
+                label = str(library.relative_to(root))
+                kind = "drums" if any(h in label.lower() for h in DRUM_HINTS) else "keys"
+                for program in programs:
+                    suffix = "" if len(programs) == 1 else f":{program.stem}"
+                    found.append((f"{label}{suffix}", program, kind))
+    return found
+
+
+def _pick_programs(library: Path) -> list[Path]:
+    """Pick up to two representative SFZ files from one library."""
+    candidates = []
+    for sfz in library.rglob("*.sfz"):
+        parts = {p.lower() for p in sfz.parts}
+        if any(skip in parts for skip in SKIP_PARTS):
+            continue
+        rel = len(sfz.relative_to(library).parts)
+        score = rel * 100
+        name = sfz.stem.lower()
+        if any(word in name for word in ("kit", "full", "complete", "main")):
+            score -= 50
+        if name.startswith("_"):
+            score -= 10
+        candidates.append((score, sfz))
+    candidates.sort()
+    return [sfz for _, sfz in candidates[:2]]
+
 
 NOTES = {
     "keys": [36, 48, 55, 60, 64, 67, 72, 79],
@@ -59,11 +149,98 @@ def uses_random_selection(path: Path) -> bool:
     return "lorand=" in text or "hirand=" in text
 
 
-def project_xml(sfz_path: str) -> str:
-    notes = "\n".join(
-        f'          <note key="{key}" pos="{i * 24}" len="48" vol="100" pan="0"/>'
-        for i, key in enumerate(NOTES["keys"] + NOTES["drums"])
-    )
+def _sfz_text_with_includes(sfz: Path, depth: int = 0, seen: set | None = None) -> str:
+    if depth > 5:
+        return ""
+    seen = seen or set()
+    try:
+        resolved = sfz.resolve()
+    except OSError:
+        return ""
+    if resolved in seen:
+        return ""
+    seen.add(resolved)
+    try:
+        text = sfz.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return ""
+    out = [text]
+    for line in text.splitlines():
+        if line.strip().lower().startswith("#include"):
+            try:
+                target = line.split('"', 1)[1].rsplit('"', 1)[0]
+            except IndexError:
+                continue
+            out.append(_sfz_text_with_includes(sfz.parent / target, depth + 1, seen))
+    return "\n".join(out)
+
+
+def _note_value(token: str) -> int | None:
+    token = token.strip().lower()
+    if re.fullmatch(r"-?\d+", token):
+        return int(token)
+    m = re.fullmatch(r"([a-g])(#|b)?(-?\d+)", token)
+    if not m:
+        return None
+    base = {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11}[m.group(1)]
+    if m.group(2) == "#":
+        base += 1
+    elif m.group(2) == "b":
+        base -= 1
+    return base + 12 * (int(m.group(3)) + 1)
+
+
+def keyswitch_key(sfz: Path) -> int | None:
+    """The key that activates the default articulation (if any)."""
+    text = _sfz_text_with_includes(sfz)
+    for opcode in ("sw_default", "sw_last"):
+        for raw in re.findall(rf"(?im)^\s*{opcode}\s*=\s*([a-g#b0-9-]+)", text):
+            value = _note_value(raw)
+            if value is not None and 0 <= value <= 127:
+                return value
+    return None
+
+
+def mapped_notes(sfz: Path) -> list[int]:
+    """Pick notes from the regions' own key mappings."""
+    text = _sfz_text_with_includes(sfz)
+    keys: set[int] = set()
+    for raw in re.findall(r"(?im)^\s*(?:key|lokey|hikey)\s*=\s*([a-g#b0-9-]+)", text):
+        value = _note_value(raw)
+        if value is not None and 0 <= value <= 127:
+            keys.add(value)
+    if not keys:
+        return []
+    ordered = sorted(keys)
+    # Spread over the mapped range; dedupe octaves so we cover more samples.
+    picked: list[int] = []
+    for key in ordered:
+        if not picked or key - picked[-1] >= 2:
+            picked.append(key)
+    if len(picked) > 10:
+        step = (len(picked) - 1) / 9
+        picked = [picked[round(i * step)] for i in range(10)]
+    return picked
+
+
+def project_xml(sfz_path: str, notes_list: list[int] | None = None,
+        sw_key: int | None = None) -> str:
+    keys = notes_list or (NOTES["keys"] + NOTES["drums"])
+    events = []
+    offset = 0
+    if sw_key is not None:
+        # Activate the default keyswitch articulation before playing.
+        events.append(f'          <note key="{sw_key}" pos="0" len="1" vol="100" pan="0"/>')
+        offset = 24
+    # Sweep soft, medium and hard velocities so velocity-layered libraries
+    # (ghost notes, accents) sound as well.
+    step = 0
+    for key in keys:
+        for vol in (25, 70, 100):
+            events.append(
+                f'          <note key="{key}" pos="{offset + step * 24}" len="20" vol="{vol}" pan="0"/>')
+            step += 1
+    notes = "\n".join(events)
     escaped = sfz_path.replace("&", "&amp;").replace('"', "&quot;")
     return f"""<?xml version="1.0"?>
 <!DOCTYPE lmms-project>
@@ -72,13 +249,13 @@ def project_xml(sfz_path: str) -> str:
   <song>
     <trackcontainer type="song" visible="1" height="300" width="600" x="0" y="0">
       <track type="0" name="Sfizz" muted="0" solo="0">
-        <instrumenttrack pitch="0" mixch="1" basenote="60" usemasterpitch="0" pitchrange="1" vol="100" pan="0">
+        <instrumenttrack pitch="0" mixch="1" basenote="69" usemasterpitch="0" pitchrange="1" vol="100" pan="0">
           <instrument name="sfizzplayer">
             <sfizzplayer sfz="{escaped}" gain="0" voices="64"/>
           </instrument>
           <fxchain enabled="0" numofeffects="0"/>
         </instrumenttrack>
-        <pattern type="0" name="p" pos="0" len="480" muted="0" steps="16">
+        <pattern type="0" name="p" pos="0" len="{max(192, len(keys) * 72 + 72)}" muted="0" steps="16">
 {notes}
         </pattern>
       </track>
@@ -86,26 +263,6 @@ def project_xml(sfz_path: str) -> str:
   </song>
 </lmms-project>
 """
-
-
-def discover() -> list[tuple[str, Path, str]]:
-    override = os.environ.get("LMMS_SFZ_REAL_DIRS")
-    found: list[tuple[str, Path, str]] = []
-    if override:
-        for raw in override.split(":"):
-            if not raw:
-                continue
-            root = Path(raw).expanduser()
-            if not root.exists():
-                continue
-            files = sorted(root.rglob("*.sfz"))
-            for sfz in files[:4]:
-                found.append((f"{root.name}:{sfz.stem}", sfz, "keys"))
-        return found
-    for label, path, kind in CANDIDATES:
-        if path.is_file():
-            found.append((label, path, kind))
-    return found
 
 
 def wav_stats(path: Path) -> dict:
@@ -128,9 +285,10 @@ def wav_stats(path: Path) -> dict:
             "rms": round(rms, 2), "peak": peak}
 
 
-def run_render(binary: Path, case_dir: Path, limit: float, sfz: Path) -> dict:
+def run_render(binary: Path, case_dir: Path, limit: float, sfz: Path,
+        notes_list: list[int] | None = None, sw_key: int | None = None) -> dict:
     project = case_dir / "case.mmp"
-    project.write_text(project_xml(str(sfz)), encoding="utf-8")
+    project.write_text(project_xml(str(sfz), notes_list, sw_key), encoding="utf-8")
     wav = case_dir / "out.wav"
     env = default_env(case_dir)
     started = time.monotonic()
@@ -169,16 +327,34 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--timeout", type=float, default=300)
     parser.add_argument("--run-id", default="")
     parser.add_argument("--repeat-determinism", type=int, default=1)
+    parser.add_argument("--offset", type=int, default=0,
+                        help="rotate through the discovered libraries")
+    parser.add_argument("--filter", default="",
+                        help="comma separated substrings matched against labels")
+    parser.add_argument("--list", action="store_true",
+                        help="only list the discovered libraries")
     args = parser.parse_args(argv)
 
     binary = Path(args.build).resolve() / "lmms"
+    all_libraries = discover()
+    if args.list:
+        for label, path, kind in all_libraries:
+            print(f"{kind:6s} {label}  <- {path}")
+        print(f"{len(all_libraries)} libraries")
+        return 0
+    if not all_libraries:
+        print(json.dumps({"skipped": "no real SFZ libraries found", "cases": 0}))
+        return 0
     if not binary.is_file():
         print(f"missing binary: {binary}", file=sys.stderr)
         return 2
-    libraries = discover()[: args.cases]
-    if not libraries:
-        print(json.dumps({"skipped": "no real SFZ libraries found", "cases": 0}))
-        return 0
+    if args.filter:
+        needles = [n.strip().lower() for n in args.filter.split(",") if n.strip()]
+        all_libraries = [lib for lib in all_libraries
+                         if any(n in lib[0].lower() for n in needles)]
+    start = args.offset % len(all_libraries) if all_libraries else 0
+    rotated = all_libraries[start:] + all_libraries[:start]
+    libraries = rotated[: args.cases]
 
     run_id = args.run_id or time.strftime("sfzreal-%Y%m%d-%H%M%S")
     run_dir = Path("/tmp/opencode/lmms-stress/runs") / run_id
@@ -188,8 +364,11 @@ def main(argv: list[str]) -> int:
 
     failures = 0
     for label, sfz, kind in libraries:
-        case_dir = Path(tempfile.mkdtemp(prefix=f"real-{label}-", dir=run_dir))
-        result = run_render(binary, case_dir, args.timeout, sfz)
+        slug = re.sub(r"[^A-Za-z0-9_.-]+", "-", label)[:60]
+        case_dir = Path(tempfile.mkdtemp(prefix=f"real-{slug}-", dir=run_dir))
+        note_list = mapped_notes(sfz)
+        sw_key = keyswitch_key(sfz)
+        result = run_render(binary, case_dir, args.timeout, sfz, note_list, sw_key)
         problems: list[str] = []
         status = "pass"
         if result["timed_out"]:
@@ -203,14 +382,16 @@ def main(argv: list[str]) -> int:
 
         stats = wav_stats(result["wav"]) if result["wav"].exists() else {}
         if status == "pass":
-            # Real kits may miss individual keys; require at least some audio.
+            # Specialised articulation patches (FX, ghost notes, keyswitch
+            # layers) may legitimately stay silent for generic notes.
             if stats.get("peak", 0) < 200:
-                status, problems = "fail", [f"silent output (peak={stats.get('peak')})"]
+                status = "silent"
+                problems = [f"no audio for generic notes (peak={stats.get('peak')})"]
 
         determinism = ""
         if status == "pass" and args.repeat_determinism:
             first = result["wav"].read_bytes()
-            again = run_render(binary, case_dir, args.timeout, sfz)
+            again = run_render(binary, case_dir, args.timeout, sfz, note_list, sw_key)
             if again["timed_out"] or again["fatal"] or again["hits"]:
                 status, problems = "fail", ["second render crashed/timed out"]
             else:
@@ -246,8 +427,11 @@ def main(argv: list[str]) -> int:
             "stats": stats,
             "determinism": determinism,
             "size_mb": round(sfz.stat().st_size / 1e6, 2),
+            "notes": note_list or (NOTES["keys"] + NOTES["drums"]),
         }
-        if status != "pass":
+        if status == "silent":
+            print(f"{label:24s} silent {problems} (not counted as failure)", flush=True)
+        elif status != "pass":
             dest = FAILURES_ROOT / run_id / case_dir.name
             dest.parent.mkdir(parents=True, exist_ok=True)
             if dest.exists():
@@ -257,7 +441,7 @@ def main(argv: list[str]) -> int:
             record["failure_dir"] = str(dest)
             failures += 1
             print(f"{label:24s} {status} {problems} -> {dest}", flush=True)
-        else:
+        elif status == "pass":
             print(f"{label:24s} pass peak={stats.get('peak')} rms={stats.get('rms')} "
                   f"{result['wall_s']}s {determinism}", flush=True)
         metrics.write(json.dumps(record) + "\n")
