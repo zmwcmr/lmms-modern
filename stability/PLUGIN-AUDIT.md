@@ -123,3 +123,15 @@ GuiStress `plugin_ui` 新增可选环境变量 `LMMS_PLUGIN_UI_CYCLES=N`：在�
 实测（:0，XWayland，3 轮）：Surge XT、OB-Xf、Dussek、DecentSampler 均 rc=0；
 2 轮：Podolski、TyrellN6、Odin2、Weidinger 均 rc=0。无崩溃、无 editor host 残留。
 LV2/VeSTige 没有 “Plugin GUI” 面板，该探针不适用。
+
+### 截图能力的边界（重要）
+
+本会话是 Wayland/GNOME，插件编辑器跑在 XWayland 上。实测：
+- `xwd -id <editor>`、`xwd -root`、`ffmpeg -f x11grab` 对 Numa Player 的编辑器
+  都只能得到纯黑图（root 抓帧 2048×1280 仅 8.5 KB）；`xdotool search --name`
+  也找不到该 editor 顶层窗口（只有 LMMS 自己的窗口）。
+- 这符合“GL/EGL 表面不经 X 合成器回读”的行为，因此
+  `plugin_gui_audit.py` 对使用 GL 渲染的插件（Numa、MT-PowerDrumKit 等）
+  给出的 “black/uniform” 结论**不能证明 UI 真的黑屏**，需要 GNOME 合成器
+  截图或纯 Xvfb + llvmpipe 才能确认。
+- 纯软件渲染（`LIBGL_ALWAYS_SOFTWARE=1`）不变，因为内容仍在 EGL 表面。

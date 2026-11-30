@@ -629,3 +629,11 @@ x11 全部 rc=0。期间 gui lane 在重建 lmms 的瞬间出现一次
 独立 editor-host 的销毁重建路径，只影响显式设置该变量的测试。
 实测 8 个 VST3 合成器（Surge XT、OB-Xf、Dussek、DecentSampler、Podolski、
 TyrellN6、Odin2、Weidinger）全部 rc=0，无崩溃、无残留 host 进程。
+
+## 2026-12-01 00:45 截图边界确认
+
+验证了 Numa Player 编辑器：`xwd` 单窗口、`xwd -root`、`ffmpeg x11grab` 均只能
+得到黑图，`xdotool search --name Numa` 找不到该顶层窗口。说明 XWayland 下
+GL/EGL 表面无法经 X 回读，`plugin_gui_audit.py` 的 black/uniform 判定对
+GL 插件不可靠（已写入 `PLUGIN-AUDIT.md`）。这解释了此前 Numa
+“89.5% black”、MT-PowerDrumKit “uniform” 的疑点，暂不改宿主代码。
