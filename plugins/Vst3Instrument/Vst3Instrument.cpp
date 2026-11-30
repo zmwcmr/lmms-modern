@@ -176,7 +176,8 @@ void Vst3Instrument::requestShowEditor()
 
 void Vst3Instrument::showEditor(QWidget* parent)
 {
-	if (!hasEditor())
+	// Opening without a usable backend would leave an empty window behind
+	if (m_host == nullptr || !Vst3EditorWindow::isSupported(m_host.get()))
 	{
 		return;
 	}
@@ -216,6 +217,14 @@ bool Vst3Instrument::isEditorVisible() const
 bool Vst3Instrument::hasEditor() const
 {
 	return m_host != nullptr && m_host->hasEditor();
+}
+
+
+
+
+bool Vst3Instrument::canShowEditor() const
+{
+	return m_host != nullptr && Vst3EditorWindow::isSupported(m_host.get());
 }
 
 

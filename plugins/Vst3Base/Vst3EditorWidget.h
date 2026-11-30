@@ -36,8 +36,9 @@ class Vst3HostBase;
 
 /**
  * Creates a native X11 child window and lets the plugin's IPlugView attach
- * to it. Only available on the xcb Qt platform; Wayland would need a separate
- * XWayland window and is handled by the caller as unsupported for now.
+ * to it. Only available on the xcb Qt platform; a Wayland session uses the
+ * floating XWayland window (Vst3X11Editor) or the out-of-process editor
+ * instead, which Vst3EditorWindow picks before falling back here.
  */
 class VST3BASE_EXPORT Vst3EditorWidget : public QWidget
 {

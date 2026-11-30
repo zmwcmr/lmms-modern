@@ -55,7 +55,8 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 		return m_instrument != nullptr ? m_instrument->file() : QString();
 	};
 	actions.hasEditor = [this] {
-		return m_instrument != nullptr && m_instrument->hasEditor();
+		// Only offer the editor when one of the backends can host it
+		return m_instrument != nullptr && m_instrument->canShowEditor();
 	};
 	actions.showEditor = [this] {
 		if (m_instrument != nullptr) { m_instrument->showEditor(this); }
