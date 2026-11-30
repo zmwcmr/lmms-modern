@@ -572,3 +572,33 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
 - 恢复方式：删除 `stability/STOP`，重新 `nohup bash stability/supervise.sh &`，
   并恢复巡检自动化。
 
+
+## 2026-12-01 00:20 环境失效导致的假失败（已修）
+
+**现象**：00:00–00:15 期间 units 每轮固定失败 `X11EditorWindowTest`（3 例）与
+`Lv2HostClientTest::uiCrashIsContained`；x11 lane 全部场景 `signal 6`，12/12 失败。
+
+**根因**：会话的 Xwayland auth cookie 轮换（`.mutter-Xwaylandauth.HKFCZ3` →
+`F483Y3`），supervisor 环境里仍是旧 `XAUTHORITY`。于是：
+- `X11EditorWindow::isAvailable()` 只判断 `DISPLAY` 非空，测试继续执行，
+  `XOpenDisplay()` 失败后 `open()` 返回 false；
+- LV2 崩溃 UI 子进程无法连 X，`uiCrashIsContained` 等不到子进程退出；
+- x11 lane 的 Xephyr 打不开宿主 display，`start_xephyr` 却仍记为已启动，
+  12 个场景全部在没有 display 的情况下 abort。
+
+**修复**（低风险，仅测试基础设施 + 一个可用性探测）：
+1. `stability/lib.sh` 新增 `ensure_display()`：先用 `xdpyinfo` 验证 DISPLAY；
+   失败则依次尝试 `$XDG_RUNTIME_DIR`、`/run/user/$UID`、`$HOME` 下的
+   `.mutter-Xwaylandauth.*` / `.Xauthority`；仍不可用则 unset DISPLAY，
+   让 X11-only 测试干净跳过而不是崩溃/失败。
+2. `lane_units.sh`、`lane_asan.sh` 的 ctest 用
+   `env -u DISPLAY -u WAYLAND_DISPLAY`，保持这两条 lane 纯无头。
+3. `lane_x11.sh`：启动前验证宿主 display 可用；Xephyr 启动后再用
+   `xdpyinfo` 确认，失败则记录原因并跳过本轮（不再产生 12 条假失败）。
+4. `X11EditorWindow::isAvailable()` 现在真正尝试 `XOpenDisplay()` 并在
+   成功时关闭，与“是否可用”的语义一致。
+
+**回归**：release ctest 62/62 通过；重启发病 lane 后 units 62/62、asan 60/60、
+x11 全部 rc=0。期间 gui lane 在重建 lmms 的瞬间出现一次
+`PermissionError: .../lmms`（链接过程中二进制短暂不可执行），属重建竞态，
+不作为 bug。

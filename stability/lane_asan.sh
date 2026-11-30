@@ -20,7 +20,8 @@ while [ ! -f "$STOP" ]; do
   # intentionally leaves the upstream GUI singleton alive (LSan noise), so it
   # is covered by the release ctest and the ASan GUI smoke instead.
   out="$LOG/asan-units-$round.log"
-  QT_QPA_PLATFORM=offscreen timeout 3600 ctest --test-dir build-asan/tests -j4 \
+  env -u DISPLAY -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen timeout 3600 \
+      ctest --test-dir build-asan/tests -j4 \
       --output-on-failure --timeout 600 -E "Vst2CrashTest|SfizzPlayerViewTest" > "$out" 2>&1
   rc=$?
   [ $rc -ne 0 ] && { note_fail "asan units round $round rc=$rc ($out)"; grep -E "Failed|ERROR: |SUMMARY: " "$out" | head -20 >> "$FAIL"; }

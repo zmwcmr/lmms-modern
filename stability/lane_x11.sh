@@ -15,6 +15,10 @@ start_xephyr() {
 		lane_log "Xephyr not installed; skipping X11 lane"
 		return 1
 	fi
+	if [ -z "$HOSTDISPLAY" ] || ! DISPLAY="$HOSTDISPLAY" xdpyinfo >/dev/null 2>&1; then
+		lane_log "host display $HOSTDISPLAY is not accessible; skipping this round"
+		return 1
+	fi
 	DISPLAY="$HOSTDISPLAY" Xephyr "$XDISPLAY" -screen 1280x800 -ac -br -noreset \
 		-no-host-grab -title lmms-xephyr > "$LOG/xephyr-server.log" 2>&1 &
 	echo $! > "$ROOT/stability/pids/xephyr.pid"
@@ -22,6 +26,11 @@ start_xephyr() {
 		DISPLAY="$XDISPLAY" xdpyinfo >/dev/null 2>&1 && break
 		sleep 0.25
 	done
+	if ! DISPLAY="$XDISPLAY" xdpyinfo >/dev/null 2>&1; then
+		lane_log "xephyr failed on $XDISPLAY: $(tail -1 "$LOG/xephyr-server.log")"
+		stop_xephyr
+		return 1
+	fi
 	# Keep the host window out of the user's way.
 	DISPLAY="$HOSTDISPLAY" xdotool search --name lmms-xephyr windowunmap 2>/dev/null
 	lane_log "xephyr started on $XDISPLAY"
