@@ -71,10 +71,13 @@ void fadeIn(QWidget* widget)
 	animation->setEndValue(1.0);
 	animation->setEasingCurve(QEasingCurve::OutCubic);
 	QObject::connect(animation, &QPropertyAnimation::finished, widget, [widget, effect] {
-		// Removing the effect inside the animation's finished signal would
-		// delete the animation while it is still emitting. Defer it by one
-		// event-loop pass and guard against an early teardown.
+		// Paint the fully opaque frame before the effect goes away so the last
+		// visible frame matches the final state, then drop the effect on the
+		// next event-loop pass (removing it inside the signal would delete the
+		// animation while it is still emitting).
 		QPointer<QGraphicsOpacityEffect> guard{effect};
+		guard->setOpacity(1.0);
+		widget->repaint();
 		QTimer::singleShot(0, widget, [widget, guard] {
 			if (guard && widget->graphicsEffect() == guard) { widget->setGraphicsEffect(nullptr); }
 		});
