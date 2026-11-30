@@ -381,9 +381,12 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--hold", type=int, default=12)
     parser.add_argument("--run-id", default="")
+    parser.add_argument("--gui-stress", default=None)
+    parser.add_argument("--plugin-dir", default=None)
     args = parser.parse_args(argv)
 
-    binary = Path(args.build).resolve() / "tests/stress/GuiStress"
+    binary = (Path(args.gui_stress) if args.gui_stress
+              else Path(args.build).resolve() / "tests/stress/GuiStress")
     if not binary.is_file():
         print(f"missing {binary}", file=sys.stderr)
         return 2
@@ -397,7 +400,8 @@ def main(argv: list[str]) -> int:
         "XAUTHORITY": authority,
         "QT_QPA_PLATFORM": "xcb",
         "LMMS_STRESS_HOME": "/tmp/opencode/gui-audit-home",
-        "LMMS_PLUGIN_DIR": str(REPO_ROOT / "build-release/plugins"),
+        "LMMS_PLUGIN_DIR": str(Path(args.plugin_dir) if args.plugin_dir
+                               else REPO_ROOT / "build-release/plugins"),
     }
     (Path("/tmp/opencode/gui-audit-home/lmms")).mkdir(parents=True, exist_ok=True)
 
