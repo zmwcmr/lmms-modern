@@ -417,6 +417,13 @@ void SfizzView::adaptWindowSize()
 
 void SfizzView::fileChanged()
 {
+	// A different file brings different labels and CC models, so the open
+	// parameter window would keep showing the previous instrument
+	if( m_parametersDialog != nullptr )
+	{
+		m_parametersDialog->close();
+	}
+
 	rememberRecentFile();
 	// A new file may come with a different view, which can have another size
 	rebuild();

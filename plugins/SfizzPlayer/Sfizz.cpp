@@ -762,6 +762,17 @@ void SfizzInstrument::applyLoadResult(
 						.arg( result->regions );
 	}
 
+	// Dropping an SFZ onto the song editor creates an unnamed track; the file
+	// name is a much better label than the plugin name
+	if( result->markModified )
+	{
+		if( auto * track = instrumentTrack(); track != nullptr
+				&& track->name().isEmpty() )
+		{
+			track->setName( info.completeBaseName() );
+		}
+	}
+
 	if( result->markModified && Engine::getSong() != nullptr )
 	{
 		Engine::getSong()->setModified();
