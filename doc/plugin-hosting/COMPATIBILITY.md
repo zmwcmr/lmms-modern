@@ -35,10 +35,10 @@
 | 能力 | VST2 | VST3 | LV2 | 目标阶段 |
 |---|---|---|---|---|
 | 速度（tempo） | 有 | 有 | 有 | — |
-| 拍号 | 部分 | **有**（取自歌曲） | **有**（time:Position） | A2 |
-| 走带位置（音乐时间/小节） | 部分 | **有**（四分音符 + 小节位置） | **有**（frame/beat/bar） | A2 |
+| 拍号 | **有** | **有**（取自歌曲） | **有**（time:Position） | — |
+| 走带位置（音乐时间/小节） | **有**（ppq/小节/帧） | **有**（四分音符 + 小节位置） | **有**（frame/beat/bar） | — |
 | 循环区间 | 缺失 | 缺失（LMMS 无循环播放 API） | 缺失 | A1 剩余 |
-| 离线/导出状态告知 | 缺失 | **有**（process mode 切换） | 缺失 | A2/G1 |
+| 离线/导出状态告知 | **有**（process level 4） | **有**（process mode 切换） | 缺失 | G1 |
 | SysEx | 丢弃 | 丢弃 | 丢弃 | A4 |
 | 参数回传（插件 UI → 模型） | 有 | **有**（编辑器 + DSP） | 有（UI 事件） | — |
 | 参数手势/触摸录制 | 部分 | **有**（撤销检查点） | 部分 | — |
@@ -72,11 +72,12 @@ process context（`project_time_quarters`、`bar_position_quarters`、
 仍缺：循环区间（LMMS 没有循环播放 API，只有导出循环），以及
 VST2/LV2 的同类信息（A2/A3）。
 
-### 3.2 VST2 时间信息
+### 3.2 VST2 时间信息（已实现）
 
-`plugins/VstBase/RemoteVstPlugin.cpp` 的 `audioMasterGetTime` 仍带
-"complete audioMasterGetTime-handling (bars etc.)" 的注释，只实现了
-部分字段。
+`song` 每个块把绝对帧位置与离线标志写进共享的 `VstSyncData`；
+`audioMasterGetTime` 返回帧位置、ppq、tempo、拍号、小节起点、循环与
+播放状态，`audioMasterGetCurrentProcessLevel` 在导出时返回 4
+（offline）。
 
 ### 3.3 LV2 传输位置（已实现，进程内）
 

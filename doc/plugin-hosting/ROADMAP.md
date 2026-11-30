@@ -53,10 +53,11 @@ note expression、可复现扫描。
   - 参数变化在 `process()` 之前按采样偏移送达（已具备）。
   - **剩余**：循环区间需要 LMMS 先有循环播放 API（目前只有导出循环），
     暂缓。
-- **A2 VST2 `audioMasterGetTime` 补全**
+- **A2 VST2 `audioMasterGetTime` 补全**（已完成 2026-12-01）
   - `samplePos`、`ppqPos`、`tempo`、`timeSigNumerator/Denominator`、
     `barStartPos`、`cycleStart/End`、`transportPlaying`。
-  - 与远程进程同步：时间信息随每个处理块下发（扩展现有 IPC）。
+  - 时间信息通过共享的 `VstSyncData` 随每个块下发；离线时
+    `audioMasterGetCurrentProcessLevel` 返回 4。
 - **A3 LV2 `time:Position`**（已完成 2026-12-01，进程内）
   - 每个块构造 `time:Position` atom（frame、bar、barBeat、beat、
     beatUnit、beatsPerBar、beatsPerMinute、speed）并送入声明支持的
