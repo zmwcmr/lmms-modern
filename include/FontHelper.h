@@ -30,7 +30,7 @@
 #include <QFontInfo>
 #include <QtGlobal>
 
-constexpr int BODY_FONT_SIZE = 11;
+constexpr int BODY_FONT_SIZE = 12;
 constexpr int AUXILIARY_FONT_SIZE = 10;
 constexpr int TITLE_FONT_SIZE = 12;
 
@@ -123,14 +123,14 @@ inline int designFontSize(TextRole role)
 	}
 }
 
-//! Returns \a font at the scaled pixel size for \a role. Titles are semibold;
-//! body and auxiliary text keep the caller's weight.
+//! Returns \a font at the scaled pixel size for \a role. Titles are bold; body
+//! and auxiliary text keep the caller's weight.
 inline QFont fontForRole(QFont font, TextRole role)
 {
 	font.setPixelSize(scaledFontSize(designFontSize(role)));
 	if (role == TextRole::Title)
 	{
-		font.setWeight(QFont::DemiBold);
+		font.setWeight(QFont::Bold);
 	}
 	return font;
 }

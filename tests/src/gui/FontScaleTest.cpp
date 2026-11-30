@@ -30,7 +30,7 @@ private slots:
 
 		const auto title = titleFont(font);
 		QCOMPARE(title.pixelSize(), TITLE_FONT_SIZE);
-		QCOMPARE(title.weight(), int(QFont::DemiBold));
+		QCOMPARE(title.weight(), int(QFont::Bold));
 
 		const auto body = bodyFont(font);
 		QCOMPARE(body.pixelSize(), BODY_FONT_SIZE);
