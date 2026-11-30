@@ -2065,7 +2065,6 @@ int RemoteVstPlugin::updateInOutCount()
 
 
 /* TODO:
- * - complete audioMasterGetTime-handling (bars etc.)
  * - audioMasterGetVendorVersion: return LMMS-version (config.h!)
  * - audioMasterOpenFileSelector: forward the request to the host so it can
  *   show a QFileDialog and fill in VstFileSelect
@@ -2145,7 +2144,9 @@ intptr_t RemoteVstPlugin::hostCallback( AEffect * _effect, int32_t _opcode,
 			assert(syncData != nullptr);
 
 			memset( &_timeInfo, 0, sizeof( _timeInfo ) );
-			_timeInfo.samplePos = __plugin->m_currentSamplePos;
+			// Song position, so seeking and looping are visible
+			_timeInfo.samplePos = static_cast<double>(
+				std::llround( syncData->samplePos ) );
 			_timeInfo.sampleRate = syncData->sampleRate;
 			_timeInfo.flags = 0;
 			_timeInfo.tempo = syncData->bpm;
@@ -2367,6 +2368,13 @@ intptr_t RemoteVstPlugin::hostCallback( AEffect * _effect, int32_t _opcode,
 			//    thread
 			// other: not defined, but probably pre-empting user
 			//        thread.
+			if (auto* syncData = __plugin->getVstSyncData();
+				syncData != nullptr && syncData->isOffline)
+			{
+				// Offline rendering runs on the audio thread but plugins
+				// should know it is not realtime
+				return 4;
+			}
 #ifdef NATIVE_LINUX_VST
 			return pthread_equal(pthread_self(), __processingThreadId) ? 2 : 1;
 #else
