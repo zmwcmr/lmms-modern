@@ -95,6 +95,45 @@ QColor styleColor(const char* key, const QColor& fallback)
 	return color.isValid() ? color : fallback;
 }
 
+//! Paints the lit check indicator: a bright core plus a glow ring inside
+//! \p slot. Shared by check boxes, radio buttons and checkable menu items so
+//! they always look identical.
+void drawLitIndicator(QPainter* painter, const QRectF& slot, bool radio, bool enabled,
+	const QColor& accent)
+{
+	if (slot.width() < 8 || slot.height() < 8) { return; }
+
+	const QColor core = enabled ? accent : QColor(52, 74, 62);
+	const QRectF coreRect = slot.adjusted(3, 3, -3, -3);
+
+	const auto face = [&](const QRectF& r, qreal radius) {
+		if (radio) { painter->drawEllipse(r); }
+		else { painter->drawRoundedRect(r, radius, radius); }
+	};
+
+	painter->save();
+	painter->setRenderHint(QPainter::Antialiasing, true);
+	painter->setPen(Qt::NoPen);
+
+	QColor glow = core;
+	glow.setAlpha(enabled ? 40 : 22);
+	painter->setBrush(glow);
+	face(slot, 4);
+
+	glow.setAlpha(enabled ? 95 : 45);
+	painter->setBrush(glow);
+	face(slot.adjusted(1.5, 1.5, -1.5, -1.5), 3.5);
+
+	QRadialGradient gradient(coreRect.center(), coreRect.width() / 2.0);
+	gradient.setColorAt(0.0, enabled ? core.lighter(150) : core.lighter(115));
+	gradient.setColorAt(1.0, core);
+	painter->setPen(QPen(enabled ? core.lighter(130) : QColor(0, 0, 0, 60), 1));
+	painter->setBrush(gradient);
+	face(coreRect.adjusted(0.5, 0.5, -0.5, -0.5), 3);
+
+	painter->restore();
+}
+
 void resetStyleColors()
 {
 	for (const auto* key : {"_lmms_activeTitleText", "_lmms_inactiveTitleText", "_lmms_titleText",
@@ -343,25 +382,13 @@ void LmmsStyle::drawPrimitive( PrimitiveElement element,
 {
 	if (element == QStyle::PE_IndicatorMenuCheckMark)
 	{
-		// Checkable menu items use the same lit block as a checked box.
+		// Checkable menu items use the same lit block as a checked box; an
+		// unchecked checkable item draws nothing.
 		if (!(option->state & QStyle::State_On)) { return; }
-
-		const QRectF rect = QRectF(option->rect).adjusted(3, 3, -3, -3);
-		if (rect.width() < 4 || rect.height() < 4) { return; }
 
 		const QColor accent = styleColor("_lmms_iconAccentColor", QColor(11, 213, 86));
 		const bool enabled = (option->state & QStyle::State_Enabled) != 0;
-		const QColor core = enabled ? accent : QColor(52, 74, 62);
-
-		painter->save();
-		painter->setRenderHint(QPainter::Antialiasing, true);
-		QRadialGradient gradient(rect.center(), rect.width() / 2.0);
-		gradient.setColorAt(0.0, enabled ? core.lighter(150) : core.lighter(115));
-		gradient.setColorAt(1.0, core);
-		painter->setPen(QPen(enabled ? core.lighter(130) : QColor(0, 0, 0, 60), 1));
-		painter->setBrush(gradient);
-		painter->drawRoundedRect(rect, 3, 3);
-		painter->restore();
+		drawLitIndicator(painter, QRectF(option->rect), false, enabled, accent);
 		return;
 	}
 
@@ -391,41 +418,21 @@ void LmmsStyle::drawPrimitive( PrimitiveElement element,
 			else { painter->drawRoundedRect(r, radiusToUse, radiusToUse); }
 		};
 
-		painter->save();
-		painter->setRenderHint(QPainter::Antialiasing, true);
-		painter->setPen(Qt::NoPen);
-
 		if (on || partial)
 		{
-			// Lit state: the bright core keeps the size of the empty frame, the
-			// glow makes the whole light one ring larger, like a lit indicator.
-			const QColor core = enabled ? accent : QColor(52, 74, 62);
-
-			QColor glow = core;
-			glow.setAlpha(enabled ? 40 : 22);
-			painter->setBrush(glow);
-			drawFace(rect, 4);
-
-			glow.setAlpha(enabled ? 95 : 45);
-			painter->setBrush(glow);
-			drawFace(rect.adjusted(1.5, 1.5, -1.5, -1.5), 3.5);
-
-			QRadialGradient gradient(coreRect.center(), coreRect.width() / 2.0);
-			gradient.setColorAt(0.0, enabled ? core.lighter(150) : core.lighter(115));
-			gradient.setColorAt(1.0, core);
-			painter->setPen(QPen(enabled ? core.lighter(130) : QColor(0, 0, 0, 60), 1));
-			painter->setBrush(gradient);
-			drawFace(coreRect.adjusted(0.5, 0.5, -0.5, -0.5), 3);
+			drawLitIndicator(painter, rect, radio, enabled, accent);
+			return;
 		}
-		else
-		{
-			QColor face = QColor(31, 39, 46).lighter(hovered && enabled ? 118 : 100);
-			QColor border = ink;
-			border.setAlpha(!enabled ? 45 : (hovered ? 140 : 95));
-			painter->setPen(QPen(border, 1));
-			painter->setBrush(enabled ? face : QColor(26, 31, 35));
-			drawFace(coreRect.adjusted(0.5, 0.5, -0.5, -0.5), 3);
-		}
+
+		QColor face = QColor(31, 39, 46).lighter(hovered && enabled ? 118 : 100);
+		QColor border = ink;
+		border.setAlpha(!enabled ? 45 : (hovered ? 140 : 95));
+
+		painter->save();
+		painter->setRenderHint(QPainter::Antialiasing, true);
+		painter->setPen(QPen(border, 1));
+		painter->setBrush(enabled ? face : QColor(26, 31, 35));
+		drawFace(coreRect.adjusted(0.5, 0.5, -0.5, -0.5), 3);
 		painter->restore();
 		return;
 	}
