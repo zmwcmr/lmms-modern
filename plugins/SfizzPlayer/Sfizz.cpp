@@ -33,6 +33,7 @@
 #include <QDomElement>
 #include <QFileInfo>
 #include <QMetaObject>
+#include <QRegularExpression>
 #include <QString>
 
 #include <sfizz.h>
@@ -109,6 +110,8 @@ struct SfizzInstrument::LoadResult
 	//! Keyswitches of the file and its `sw_default`
 	QHash<int, QString> keyswitchLabels;
 	int defaultKeyswitch = -1;
+	//! `set_cc` defaults of the file
+	QHash<int, int> ccDefaults;
 };
 
 
@@ -254,6 +257,18 @@ SfizzInstrument::SfizzInstrument( InstrumentTrack * _instrument_track ) :
 	m_lastPlaybackState( -1 )
 {
 	m_status = tr( "No SFZ file loaded" );
+
+	// Every CC gets a model so the panel knobs can be automated, recorded and
+	// restored with the project like any other instrument parameter.
+	for( int cc = 0; cc < 128; ++cc )
+	{
+		auto model = std::make_unique<FloatModel>( 0.f, 0.f, 127.f, 1.f, this,
+				tr( "CC %1" ).arg( cc ) );
+		model->setObjectName( QStringLiteral( "cc%1" ).arg( cc ) );
+		connect( model.get(), &AutomatableModel::dataChanged, this,
+				[this, cc] { pushControlModel( cc ); } );
+		m_ccModels[cc] = std::move( model );
+	}
 
 	// Adopt the engine defaults; the performance dialog can change them
 	if( m_synth != nullptr )
@@ -462,6 +477,7 @@ void SfizzInstrument::loadFile( const QString & _file )
 			result->missingIncludes = fileInfo.missingIncludes;
 			result->keyswitchLabels = fileInfo.keyswitches;
 			result->defaultKeyswitch = fileInfo.defaultKeyswitch;
+			result->ccDefaults = fileInfo.ccValues;
 
 			// Samples which moved are looked up in the sample folder; the file
 			// is then loaded from text with absolute paths so that sfizz finds
@@ -683,6 +699,20 @@ void SfizzInstrument::applyLoadResult(
 	m_freewheeling = false;
 	m_qualityDirty.store( true, std::memory_order_release );
 
+	// The engine applies the file's `set_cc` defaults, so the models start
+	// there as well unless the project already set them.
+	for( auto it = result->ccDefaults.constBegin();
+			it != result->ccDefaults.constEnd(); ++it )
+	{
+		FloatModel * model = m_ccModels[it.key()].get();
+		if( model == nullptr ) { continue; }
+
+		if( !m_controlFromProject[it.key()] && !model->isAutomated() )
+		{
+			model->setInitValue( it.value() );
+		}
+	}
+
 	// The new synth only knows the file's `set_cc` defaults, so replay the
 	// values the user or a controller changed since the last load.
 	for( int half = 0; half < 2; ++half )
@@ -808,20 +838,16 @@ void SfizzInstrument::saveSettings( QDomDocument & _doc, QDomElement & _this )
 		_this.setAttribute( "keyswitch", m_articulation );
 	}
 
-	const QHash<int, int> values = controlValues();
-	if( !values.isEmpty() )
+	// Only CCs which differ from the file's defaults (or are automated) need
+	// to be stored; the model writes its id as well when it is automated.
+	for( int cc = 0; cc < 128; ++cc )
 	{
-		QDomElement ccElement = _doc.createElement( "ccValues" );
-		QList<int> ccs = values.keys();
-		std::sort( ccs.begin(), ccs.end() );
-		for( int cc : ccs )
+		FloatModel * model = m_ccModels[cc].get();
+		if( model != nullptr && ( model->isAutomated()
+				|| m_controlFromProject[cc] || qRound( model->value() ) != 0 ) )
 		{
-			QDomElement entry = _doc.createElement( "cc" );
-			entry.setAttribute( "number", cc );
-			entry.setAttribute( "value", values.value( cc ) );
-			ccElement.appendChild( entry );
+			model->saveSettings( _doc, _this, QString( "cc%1" ).arg( cc ) );
 		}
-		_this.appendChild( ccElement );
 	}
 
 	m_gainModel.saveSettings( _doc, _this, "gain" );
@@ -852,6 +878,32 @@ void SfizzInstrument::loadSettings( const QDomElement & _this )
 			.toInt(), std::memory_order_relaxed );
 	m_qualityDirty.store( true, std::memory_order_release );
 
+	// `ccNN` carries the automation-capable value of each CC. It is read
+	// before the legacy list so that the newer value wins.
+	{
+		static const QRegularExpression ccName( QStringLiteral( "^cc(\\d+)$" ) );
+		auto restore = [this, &_this]( const QString & name )
+		{
+			const auto match = ccName.match( name );
+			if( !match.hasMatch() ) { return; }
+			const int cc = match.captured( 1 ).toInt();
+			if( cc < 0 || cc > 127 ) { return; }
+			controlModel( cc )->loadSettings( _this, name );
+			m_controlFromProject[cc] = true;
+		};
+
+		const QDomNamedNodeMap attributes = _this.attributes();
+		for( int i = 0; i < attributes.size(); ++i )
+		{
+			restore( attributes.item( i ).nodeName() );
+		}
+		for( QDomElement entry = _this.firstChildElement(); !entry.isNull();
+				entry = entry.nextSiblingElement() )
+		{
+			restore( entry.nodeName() );
+		}
+	}
+
 	// Restore the CC state first: the values are latched for the engine and
 	// the panel reads them when it is built for the loaded file.
 	for( QDomElement entry = _this.firstChildElement( "ccValues" )
@@ -862,6 +914,7 @@ void SfizzInstrument::loadSettings( const QDomElement & _this )
 		const int value = entry.attribute( "value" ).toInt();
 		if( cc >= 0 && cc < 128 )
 		{
+			m_controlFromProject[cc] = true;
 			setControlValue( cc, value );
 		}
 	}
@@ -1175,11 +1228,43 @@ void SfizzInstrument::setControlValue( int cc, int value )
 		return;
 	}
 
-	m_controlValues[cc].store( std::clamp( value, 0, 127 ),
-			std::memory_order_relaxed );
+	const int clamped = std::clamp( value, 0, 127 );
+	m_controlValues[cc].store( clamped, std::memory_order_relaxed );
+
+	if( FloatModel * model = m_ccModels[cc].get();
+			model != nullptr && qRound( model->value() ) != clamped )
+	{
+		// Automation and controllers run on the audio thread; setting the
+		// model here is what makes the knobs follow them.
+		model->setValue( clamped );
+	}
 	const quint64 mask = quint64( 1 ) << ( cc % 64 );
 	m_controlTouched[cc / 64].fetch_or( mask, std::memory_order_relaxed );
 	m_controlDirty[cc / 64].fetch_or( mask, std::memory_order_release );
+}
+
+
+
+
+FloatModel * SfizzInstrument::controlModel( int cc )
+{
+	if( cc < 0 || cc > 127 )
+	{
+		return nullptr;
+	}
+	return m_ccModels[cc].get();
+}
+
+
+
+
+void SfizzInstrument::pushControlModel( int cc )
+{
+	const FloatModel * model = m_ccModels[cc].get();
+	if( model != nullptr )
+	{
+		setControlValue( cc, qRound( model->value() ) );
+	}
 }
 
 

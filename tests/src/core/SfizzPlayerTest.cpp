@@ -37,6 +37,7 @@
 #include <type_traits>
 #include <utility>
 
+#include "AutomatableModel.h"
 #include "Engine.h"
 #include "Instrument.h"
 #include "InstrumentTrack.h"
@@ -45,6 +46,7 @@
 #include "Plugin.h"
 #include "PathUtil.h"
 #include "PluginFactory.h"
+#include "ProjectJournal.h"
 
 #include "Sfizz.h"
 #include "SfzCcDefaults.h"
@@ -194,16 +196,9 @@ private slots:
 			.firstChildElement("sfizzplayer");
 		QVERIFY(!settings.isNull());
 
-		QHash<int, int> saved;
-		for (QDomElement entry = settings.firstChildElement("ccValues")
-				.firstChildElement("cc");
-			!entry.isNull(); entry = entry.nextSiblingElement("cc"))
-		{
-			saved.insert(entry.attribute("number").toInt(),
-					entry.attribute("value").toInt());
-		}
-		QCOMPARE(saved.value(70, -1), 99);
-		QCOMPARE(saved.value(11, -1), 42);
+		// every CC is an automatable model, stored as its own attribute
+		QCOMPARE(settings.attribute("cc70").toInt(), 99);
+		QCOMPARE(settings.attribute("cc11").toInt(), 42);
 	}
 
 	//! `key_label` names reach the piano views through the track's model
@@ -333,6 +328,125 @@ private slots:
 		QCOMPARE(info.keyswitches.value(36), QString("Twang"));
 		QCOMPARE(info.keyswitches.value(37), QString("Staccato"));
 		QCOMPARE(info.keyswitches.value(38), QString("Twang"));
+	}
+
+	//! Every MIDI CC has a model, so the parameter knobs can be automated
+	void exposesControlModels()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		QVERIFY(writeTestSample(dir.filePath("tone.wav")));
+		const QString sfzPath = dir.filePath("tone.sfz");
+		QVERIFY(writeTextFile(sfzPath,
+				"<control>\n"
+				"set_cc27=31\n"
+				"<region> sample=tone.wav key=60\n"));
+
+		InstrumentTrack track(Engine::getSong());
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		QDomElement instrumentElement = doc.createElement("instrument");
+		instrumentElement.setAttribute("name", "sfizzplayer");
+		QDomElement settings = doc.createElement("sfizzplayer");
+		settings.setAttribute("sfz", sfzPath);
+		instrumentElement.appendChild(settings);
+		trackElement.appendChild(instrumentElement);
+		track.loadTrackSpecificSettings(trackElement);
+
+		Instrument* const sfizz = track.instrument();
+		QVERIFY(sfizz != nullptr);
+		auto* const model = sfizz->findChild<FloatModel*>("cc27");
+		QVERIFY(model != nullptr);
+
+		// the file's `set_cc` default reaches the model
+		QTRY_COMPARE(qRound(model->value()), 31);
+
+		// a MIDI CC change updates the model, which is what automation sees
+		QVERIFY(sfizz->handleMidiEvent(
+				MidiEvent(MidiControlChange, 0, 27, 99)));
+		QCOMPARE(qRound(model->value()), 99);
+
+		// and the value is stored with the project
+		QDomElement saved = doc.createElement("track");
+		track.saveTrackSpecificSettings(doc, saved, false);
+		const QDomElement savedSettings = saved
+			.firstChildElement("instrument")
+			.firstChildElement("sfizzplayer");
+		QCOMPARE(savedSettings.attribute("cc27"), QString("99"));
+	}
+
+	//! Automated CC models keep their id, so clips find them after loading
+	void restoresAutomatedControlIds()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		QVERIFY(writeTestSample(dir.filePath("tone.wav")));
+		const QString sfzPath = dir.filePath("tone.sfz");
+		QVERIFY(writeTextFile(sfzPath,
+				"<region> sample=tone.wav key=60\n"));
+
+		const auto id = ProjectJournal::idToSave(
+				Engine::projectJournal()->generateId());
+
+		InstrumentTrack track(Engine::getSong());
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		QDomElement instrumentElement = doc.createElement("instrument");
+		instrumentElement.setAttribute("name", "sfizzplayer");
+		QDomElement settings = doc.createElement("sfizzplayer");
+		settings.setAttribute("sfz", sfzPath);
+		// an automated model is an element with an id, not an attribute
+		QDomElement cc = doc.createElement("cc7");
+		cc.setAttribute("id", static_cast<int>(id));
+		cc.setAttribute("value", 42);
+		settings.appendChild(cc);
+		instrumentElement.appendChild(settings);
+		trackElement.appendChild(instrumentElement);
+		track.loadTrackSpecificSettings(trackElement);
+
+		auto* const model = track.instrument()->findChild<FloatModel*>("cc7");
+		QVERIFY(model != nullptr);
+		QCOMPARE(qRound(model->value()), 42);
+		QCOMPARE(static_cast<qint64>(model->id()), static_cast<qint64>(id));
+	}
+
+	//! A CC stored in the project wins over the file's default
+	void keepsControlModelValues()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		QVERIFY(writeTestSample(dir.filePath("tone.wav")));
+		const QString sfzPath = dir.filePath("tone.sfz");
+		QVERIFY(writeTextFile(sfzPath,
+				"<control>\n"
+				"set_cc27=31\n"
+				"<region> sample=tone.wav key=60\n"));
+
+		InstrumentTrack track(Engine::getSong());
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		QDomElement instrumentElement = doc.createElement("instrument");
+		instrumentElement.setAttribute("name", "sfizzplayer");
+		QDomElement settings = doc.createElement("sfizzplayer");
+		settings.setAttribute("sfz", sfzPath);
+		settings.setAttribute("cc27", 70);
+		instrumentElement.appendChild(settings);
+		trackElement.appendChild(instrumentElement);
+		track.loadTrackSpecificSettings(trackElement);
+
+		auto* const model = track.instrument()->findChild<FloatModel*>("cc27");
+		QVERIFY(model != nullptr);
+		QCOMPARE(qRound(model->value()), 70);
+		// the file default must not overwrite the project value after loading
+		QTest::qWait(200);
+		QCOMPARE(qRound(model->value()), 70);
+
+		QDomElement saved = doc.createElement("track");
+		track.saveTrackSpecificSettings(doc, saved, false);
+		const QDomElement savedSettings = saved
+			.firstChildElement("instrument")
+			.firstChildElement("sfizzplayer");
+		QCOMPARE(savedSettings.attribute("cc27"), QString("70"));
 	}
 
 	//! The selected articulation is stored with the project

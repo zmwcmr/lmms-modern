@@ -52,6 +52,8 @@ public:
 	const lmms::SfzUi & ui() const { return m_ui; }
 
 	int valueFor( int cc ) const { return m_values.value( cc, 0 ); }
+	//! Moves a control, e.g. when the matching model changes
+	void setValue( int cc, int value );
 
 signals:
 	void ccChanged( int cc, int value );
@@ -66,7 +68,6 @@ protected:
 
 private:
 	const lmms::SfzUi::Element * elementAt( const QPoint & pos ) const;
-	void setValue( int cc, int value );
 	int frameIndex( const lmms::SfzUi::Element & element ) const;
 	void drawKnob( QPainter & painter, const lmms::SfzUi::Element & element );
 	void drawSlider( QPainter & painter, const lmms::SfzUi::Element & element );

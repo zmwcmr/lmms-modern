@@ -28,6 +28,7 @@
 #include "InstrumentView.h"
 
 class QComboBox;
+class QDialog;
 class QLabel;
 class QPushButton;
 class QTimer;
@@ -73,11 +74,14 @@ private:
 	void rememberRecentFile();
 	void buildFallbackPanel();
 	bool buildInstrumentUi();
+	//! Opens the automatable knobs for the labelled CCs
+	void openParametersDialog();
 	void adaptWindowSize();
 
 	SfizzInstrument * m_sfizz = nullptr;
 
 	QTimer * m_reloadTimer = nullptr;
+	QPointer<QDialog> m_parametersDialog;
 	QLabel * m_fileLabel = nullptr;
 	QLabel * m_statusLabel = nullptr;
 	QLabel * m_bendLabel = nullptr;

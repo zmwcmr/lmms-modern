@@ -34,10 +34,12 @@
 #include <QFileInfo>
 #include <QFont>
 #include <QFontMetrics>
+#include <QGridLayout>
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPalette>
+#include <QPointer>
 #include <QPushButton>
 #include <QTimer>
 
@@ -248,6 +250,21 @@ bool SfizzView::buildInstrumentUi()
 	connect( m_uiView, &SfzUiView::ccChanged,
 				m_sfizz, &SfizzInstrument::setControlValue );
 
+	// The drawn knobs follow automation and MIDI controllers as well
+	for( int cc = 0; cc < 128; ++cc )
+	{
+		if( FloatModel * model = m_sfizz->controlModel( cc ) )
+		{
+			connect( model, &AutomatableModel::dataChanged, m_uiView,
+					[m_sfizz = m_sfizz, view = m_uiView, cc] {
+						if( FloatModel * current = m_sfizz->controlModel( cc ) )
+						{
+							view->setValue( cc, qRound( current->value() ) );
+						}
+					} );
+		}
+	}
+
 	if( m_sfizz->statusIsError() )
 	{
 		m_uiView->setOverlay( m_sfizz->statusText(), true );
@@ -318,6 +335,70 @@ void SfizzView::buildFallbackPanel()
 
 	updateFileLabel();
 	updateStatusLabel();
+}
+
+
+
+
+void SfizzView::openParametersDialog()
+{
+	if( m_sfizz == nullptr )
+	{
+		return;
+	}
+
+	const QHash<int, QString> labels = m_sfizz->controlLabels();
+	if( labels.isEmpty() )
+	{
+		QMessageBox::information( this, tr( "SFZ parameters" ),
+				tr( "The loaded SFZ file does not label any MIDI CC." ) );
+		return;
+	}
+
+	if( m_parametersDialog != nullptr )
+	{
+		m_parametersDialog->close();
+	}
+
+	auto * dialog = new QDialog( this );
+	dialog->setAttribute( Qt::WA_DeleteOnClose );
+	dialog->setWindowTitle( tr( "SFZ parameters" ) );
+
+	auto * grid = new QGridLayout( dialog );
+	grid->setContentsMargins( 8, 8, 8, 8 );
+	grid->setHorizontalSpacing( 6 );
+	grid->setVerticalSpacing( 2 );
+
+	QList<int> ccs = labels.keys();
+	std::sort( ccs.begin(), ccs.end() );
+
+	constexpr int columns = 4;
+	for( int index = 0; index < ccs.size(); ++index )
+	{
+		const int cc = ccs.at( index );
+		const int column = index % columns;
+		const int row = index / columns;
+
+		Knob * knob = new Knob( KnobType::Bright26, dialog );
+		knob->setModel( m_sfizz->controlModel( cc ) );
+		knob->setToolTip( tr( "MIDI CC %1: %2" ).arg( cc )
+				.arg( labels.value( cc ) ) );
+		grid->addWidget( knob, row * 2, column, Qt::AlignHCenter );
+
+		auto * name = new QLabel( labels.value( cc ), dialog );
+		name->setAlignment( Qt::AlignHCenter | Qt::AlignTop );
+		name->setToolTip( tr( "MIDI CC %1" ).arg( cc ) );
+		QFont font = name->font();
+		if( font.pointSizeF() > 0 )
+		{
+			font.setPointSizeF( font.pointSizeF() * 0.8 );
+		}
+		name->setFont( font );
+		grid->addWidget( name, row * 2 + 1, column );
+	}
+
+	m_parametersDialog = dialog;
+	dialog->show();
 }
 
 
@@ -547,6 +628,11 @@ void SfizzView::contextMenuEvent( QContextMenuEvent * event )
 		}
 		menu.addSeparator();
 	}
+
+	QAction * parameters = menu.addAction( tr( "Parameters..." ) );
+	connect( parameters, &QAction::triggered, this, [this] {
+		QTimer::singleShot( 0, this, [this] { openParametersDialog(); } );
+	} );
 
 	QAction * performance = menu.addAction( tr( "Performance..." ) );
 	connect( performance, &QAction::triggered,

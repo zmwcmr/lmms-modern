@@ -91,6 +91,8 @@ public:
 	//! Queues a MIDI CC change coming from the instrument view. The value is
 	//! handed to the engine from the audio thread before the next render.
 	void setControlValue( int cc, int value );
+	//! Automatable model of a MIDI CC (0-127), used by the parameter knobs
+	FloatModel* controlModel( int cc );
 	//! `label_ccNN` texts of the loaded SFZ file, used for tooltips
 	QHash<int, QString> controlLabels() const { return m_ccLabels; }
 	//! Pitch bend range declared by the loaded file, in cents
@@ -153,6 +155,7 @@ private:
 	void ensureBuffers(f_cnt_t frames);
 	void applySampleRateAndBlockSize();
 	void applyPendingControls();
+	void pushControlModel(int cc);
 	void applyPitchBend();
 	void applyArticulation();
 	void syncTransport();
@@ -240,6 +243,10 @@ private:
 	int m_lastBeatUnit;
 	int m_lastPlaybackState;
 
+	//! One model per MIDI CC so any of them can be automated
+	std::array<std::unique_ptr<FloatModel>, 128> m_ccModels;
+	//! CCs whose value came from the project (do not reset to file defaults)
+	std::array<bool, 128> m_controlFromProject {};
 	//! Latest UI value per MIDI CC plus a dirty mask handed to the audio thread
 	std::array<std::atomic<int>, 128> m_controlValues;
 	std::atomic<quint64> m_controlDirty[2];
