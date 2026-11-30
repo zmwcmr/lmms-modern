@@ -82,6 +82,8 @@ private:
 	Knob * m_voicesKnob = nullptr;
 	SfzUiView * m_uiView = nullptr;
 	QComboBox * m_programCombo = nullptr;
+	//! Missing sample count already announced in the ARIA panel overlay
+	int m_missingNotified = -1;
 };
 
 } // namespace gui

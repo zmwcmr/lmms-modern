@@ -50,6 +50,31 @@ public:
 		int downCents = 200;
 	};
 
+	//! Sample files referenced by an SFZ file
+	struct SampleScan
+	{
+		//! Distinct sample references found
+		int total = 0;
+		//! Absolute paths which do not exist (deduplicated, file order)
+		QStringList missing;
+	};
+
+	//! Everything the plugin needs from one pass over the file
+	struct Info
+	{
+		//! MIDI CC number to its `set_ccNN` default value (0-127)
+		QHash<int, int> ccValues;
+		//! Key names: `label_keyNN` and keyswitch labels
+		QHash<int, QString> keyLabels;
+		BendRange bendRange;
+		SampleScan samples;
+	};
+
+	//! Reads the whole file once; the getters below are convenience wrappers.
+	//! `checkSamples` additionally looks up every `sample=` file on disk,
+	//! which is skipped for the panel because it does file system traffic.
+	static Info readInfo(const QString& sfzFile, bool checkSamples = false);
+
 	//! Returns a map of MIDI CC number to its default value (0-127)
 	static QHash<int, int> read(const QString& sfzFile);
 
@@ -57,6 +82,11 @@ public:
 	//! from the file but does not expose it, so it is read here to translate
 	//! the track's pitch bend into the file's scale.
 	static BendRange readBendRange(const QString& sfzFile);
+
+	//! Collects the `sample=` files of an SFZ file and reports the ones which
+	//! are not on disk. sfizz silently drops missing samples, so this is the
+	//! only way to tell the user why an instrument plays only partially.
+	static SampleScan scanSamples(const QString& sfzFile);
 
 	//! Returns the key names of an SFZ file: `label_keyNN` and the keyswitch
 	//! labels (`sw_label` with `sw_last`/`sw_lokey`..`sw_hikey`). sfizz only

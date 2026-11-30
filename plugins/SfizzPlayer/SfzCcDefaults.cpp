@@ -28,6 +28,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QSet>
 #include <QStringList>
 
 namespace lmms
@@ -132,7 +133,51 @@ struct Reader
 	int swLo = -1;
 	int swHi = -1;
 	QStringList filesInProgress;
+	//! Directory of the top level file; sfizz resolves samples against it
+	QString rootDir;
+	//! `default_path` prefix, verbatim (sfizz concatenates it to the name)
+	QString defaultPath;
+	QSet<QString> checkedSamples;
+	QStringList missingSamples;
+	int sampleCount = 0;
+	//! Whether `sample=` files are looked up on disk
+	bool checkSamples = false;
 };
+
+//! Records a `sample=` reference, and reports it when the file is missing.
+//! Mirrors sfizz: paths are relative to the top level SFZ, `sample=*sine`
+//! style names are built in, and a `../` prefix is retried from the root.
+void checkSample( Reader & reader, QString name )
+{
+	if( !reader.checkSamples || name.isEmpty()
+			|| name.startsWith( QLatin1Char( '*' ) ) ) { return; }
+
+	name.replace( QLatin1Char( '\\' ), QLatin1Char( '/' ) );
+
+	// sfizz concatenates `default_path` without adding a separator
+	QString combined = reader.defaultPath + name;
+	if( combined.isEmpty() ) { return; }
+
+	const QDir root( reader.rootDir );
+	const QString absolute = QDir::cleanPath( root.filePath( combined ) );
+	if( reader.checkedSamples.contains( absolute ) ) { return; }
+	reader.checkedSamples.insert( absolute );
+	++reader.sampleCount;
+
+	if( QFileInfo::exists( absolute ) ) { return; }
+
+	// Some libraries write paths relative to a sub folder; sfizz retries them
+	// without the leading `..` components
+	QString trimmed = combined;
+	while( trimmed.startsWith( QLatin1String( "../" ) ) )
+	{
+		trimmed.remove( 0, 3 );
+		if( QFileInfo::exists(
+				QDir::cleanPath( root.filePath( trimmed ) ) ) ) { return; }
+	}
+
+	reader.missingSamples.append( absolute );
+}
 
 //! Returns the value which appears most often, or `fallback` when none did
 int mostCommon( const QHash<int, int> & counts, int fallback )
@@ -191,6 +236,10 @@ void readText( const QString & text, const QString & baseDir, Reader & reader, i
 			QStringLiteral( "^\\s*bend_up\\s*=\\s*(-?[0-9]+(?:\\.[0-9]+)?)" ) );
 	static const QRegularExpression bendDownPattern(
 			QStringLiteral( "^\\s*bend_down\\s*=\\s*(-?[0-9]+(?:\\.[0-9]+)?)" ) );
+	static const QRegularExpression defaultPathPattern(
+			QStringLiteral( "^\\s*default_path\\s*=\\s*(.+)$" ) );
+	static const QRegularExpression samplePattern(
+			QStringLiteral( "\\bsample\\s*=\\s*(?:\"([^\"]*)\"|([^\\s]+))" ) );
 
 	const auto lines = stripComments( text ).split( QLatin1Char( '\n' ) );
 	for( const QString & rawLine : lines )
@@ -223,6 +272,37 @@ void readText( const QString & text, const QString & baseDir, Reader & reader, i
 			reader.swLast = -1;
 			reader.swLo = -1;
 			reader.swHi = -1;
+			// sfizz forgets the default path when a new control header starts
+			if( expanded.startsWith( QLatin1String( "<control" ) ) )
+			{
+				reader.defaultPath.clear();
+			}
+			// A region header may carry opcodes on the same line
+			if( auto match = samplePattern.match( expanded ); match.hasMatch() )
+			{
+				checkSample( reader, match.captured( 1 ).isEmpty()
+						? match.captured( 2 ) : match.captured( 1 ) );
+			}
+			continue;
+		}
+
+		if( auto match = defaultPathPattern.match( expanded ); match.hasMatch() )
+		{
+			QString path = match.captured( 1 ).trimmed();
+			if( path.startsWith( QLatin1Char( '"' ) )
+					&& path.endsWith( QLatin1Char( '"' ) ) && path.size() >= 2 )
+			{
+				path = path.mid( 1, path.size() - 2 );
+			}
+			path.replace( QLatin1Char( '\\' ), QLatin1Char( '/' ) );
+			reader.defaultPath = path;
+			continue;
+		}
+
+		if( auto match = samplePattern.match( expanded ); match.hasMatch() )
+		{
+			checkSample( reader, match.captured( 1 ).isEmpty()
+					? match.captured( 2 ) : match.captured( 1 ) );
 			continue;
 		}
 
@@ -310,11 +390,37 @@ void readFile( const QString & path, Reader & reader, int depth )
 } // namespace
 
 
-QHash<int, int> SfzCcDefaults::read( const QString & sfzFile )
+SfzCcDefaults::Info SfzCcDefaults::readInfo( const QString & sfzFile,
+		bool checkSamples )
 {
 	Reader reader;
+	reader.checkSamples = checkSamples;
+	reader.rootDir = QFileInfo( sfzFile ).absolutePath();
 	readFile( sfzFile, reader, 0 );
-	return reader.values;
+
+	Info info;
+	info.ccValues = reader.values;
+	info.keyLabels = reader.keyLabels;
+
+	info.bendRange.upCents = mostCommon( reader.bendUpCounts,
+			info.bendRange.upCents );
+	info.bendRange.downCents = mostCommon( reader.bendDownCounts,
+			info.bendRange.downCents );
+	// `bend_down` is normally written as a positive number of cents
+	info.bendRange.upCents = qBound( 0, info.bendRange.upCents, 12000 );
+	info.bendRange.downCents = qBound( 0, qAbs( info.bendRange.downCents ), 12000 );
+
+	info.samples.total = reader.sampleCount;
+	info.samples.missing = reader.missingSamples;
+	return info;
+}
+
+
+
+
+QHash<int, int> SfzCcDefaults::read( const QString & sfzFile )
+{
+	return readInfo( sfzFile ).ccValues;
 }
 
 
@@ -322,9 +428,7 @@ QHash<int, int> SfzCcDefaults::read( const QString & sfzFile )
 
 QHash<int, QString> SfzCcDefaults::readKeyLabels( const QString & sfzFile )
 {
-	Reader reader;
-	readFile( sfzFile, reader, 0 );
-	return reader.keyLabels;
+	return readInfo( sfzFile ).keyLabels;
 }
 
 
@@ -332,17 +436,15 @@ QHash<int, QString> SfzCcDefaults::readKeyLabels( const QString & sfzFile )
 
 SfzCcDefaults::BendRange SfzCcDefaults::readBendRange( const QString & sfzFile )
 {
-	Reader reader;
-	readFile( sfzFile, reader, 0 );
+	return readInfo( sfzFile ).bendRange;
+}
 
-	BendRange range;
-	range.upCents = mostCommon( reader.bendUpCounts, range.upCents );
-	range.downCents = mostCommon( reader.bendDownCounts, range.downCents );
 
-	// `bend_down` is normally written as a positive number of cents
-	range.upCents = qBound( 0, range.upCents, 12000 );
-	range.downCents = qBound( 0, qAbs( range.downCents ), 12000 );
-	return range;
+
+
+SfzCcDefaults::SampleScan SfzCcDefaults::scanSamples( const QString & sfzFile )
+{
+	return readInfo( sfzFile, true ).samples;
 }
 
 } // namespace lmms

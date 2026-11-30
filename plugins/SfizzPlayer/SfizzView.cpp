@@ -109,6 +109,7 @@ void SfizzView::clearPanel()
 	m_voicesKnob = nullptr;
 	m_uiView = nullptr;
 	m_programCombo = nullptr;
+	m_missingNotified = -1;
 }
 
 
@@ -129,6 +130,9 @@ void SfizzView::rebuild()
 	}
 
 	adaptWindowSize();
+	// The panel may be built after the file finished loading, so the current
+	// status (and the missing sample notice) has to be shown once here.
+	updateStatusLabel();
 }
 
 
@@ -294,9 +298,6 @@ void SfizzView::buildFallbackPanel()
 	m_bendLabel->setFont( bendFont );
 	m_bendLabel->setToolTip( tr( "Largest pitch bend the loaded file "
 			"can produce; the project pitch range is scaled to it" ) );
-	QPalette bendPalette = m_bendLabel->palette();
-	bendPalette.setColor( QPalette::WindowText, QColor( 124, 136, 148 ) );
-	m_bendLabel->setPalette( bendPalette );
 
 	setFixedSize( FallbackWidth, FallbackHeight );
 
@@ -535,9 +536,30 @@ void SfizzView::updateStatusLabel()
 		{
 			m_uiView->setOverlay( m_sfizz->statusText(), true );
 		}
-		else
+		else if( m_sfizz->missingSampleFiles().isEmpty() )
 		{
 			m_uiView->setOverlay( QString() );
+		}
+		else
+		{
+			// A partially broken library loads "fine", so say once that some
+			// notes will stay silent; the full list is in the engine info.
+			const int missing = m_sfizz->missingSampleFiles().size();
+			if( m_missingNotified != missing )
+			{
+				m_missingNotified = missing;
+				SfzUiView * const view = m_uiView;
+				view->setOverlay( tr( "%1 sample files are missing\n"
+						"(see Engine info)" ).arg( missing ), false );
+				QTimer::singleShot( 6000, this, [this, view, missing] {
+					if( m_uiView == view && m_sfizz != nullptr
+							&& !m_sfizz->statusIsError()
+							&& m_sfizz->missingSampleFiles().size() == missing )
+					{
+						view->setOverlay( QString() );
+					}
+				} );
+			}
 		}
 		return;
 	}
@@ -548,27 +570,37 @@ void SfizzView::updateStatusLabel()
 	}
 
 	const QString status = m_sfizz->statusText();
-	m_statusLabel->setText( QFontMetrics( m_statusLabel->font() ).elidedText(
-				status, Qt::ElideRight, m_statusLabel->width() ) );
-	m_statusLabel->setToolTip( status );
+	const QString elided = QFontMetrics( m_statusLabel->font() ).elidedText(
+				status, Qt::ElideRight, m_statusLabel->width() );
 
-	QPalette pal = m_statusLabel->palette();
-	pal.setColor( QPalette::WindowText,
-			m_sfizz->statusIsError()
-				? QColor( 226, 116, 116 )
-				: QColor( 164, 178, 190 ) );
-	m_statusLabel->setPalette( pal );
+	const QStringList & missing = m_sfizz->missingSampleFiles();
+	QString tip = status;
+	if( !missing.isEmpty() )
+	{
+		tip += QLatin1Char( '\n' );
+		tip += missing.mid( 0, 8 ).join( QLatin1Char( '\n' ) );
+	}
+	m_statusLabel->setToolTip( tip );
+
+	// LMMS installs a global stylesheet, so palettes do not colour QLabels
+	const char * colour = m_sfizz->statusIsError() ? "#e27474"
+			: ( missing.isEmpty() ? "#a4b2be" : "#e8ba6e" );
+	m_statusLabel->setText( QStringLiteral( "<span style=\"color:%1\">%2</span>" )
+			.arg( QLatin1String( colour ), elided.toHtmlEscaped() ) );
 
 	if( m_bendLabel != nullptr )
 	{
 		const int up = m_sfizz->bendUpCents();
 		const int down = m_sfizz->bendDownCents();
-		m_bendLabel->setText( m_sfizz->sfzFile().isEmpty()
+		const QString text = m_sfizz->sfzFile().isEmpty()
 				? QString()
 				: ( up == down
 					? tr( "Pitch bend: \u00b1%1 cents" ).arg( up )
 					: tr( "Pitch bend: -%1 / +%2 cents" )
-							.arg( down ).arg( up ) ) );
+							.arg( down ).arg( up ) );
+		m_bendLabel->setText( text.isEmpty() ? text
+				: QStringLiteral( "<span style=\"color:#7c8894\">%1</span>" )
+						.arg( text.toHtmlEscaped() ) );
 	}
 }
 

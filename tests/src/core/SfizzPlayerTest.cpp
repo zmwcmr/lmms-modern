@@ -273,6 +273,43 @@ private slots:
 		QVERIFY(sfizz->isBendable());
 	}
 
+	//! sfizz drops missing samples silently; the scanner reports them
+	void reportsMissingSamples()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		const QString samplePath = dir.filePath("tone.wav");
+		QVERIFY(writeTestSample(samplePath));
+
+		const QString sfzPath = dir.filePath("kit.sfz");
+		QVERIFY(writeTextFile(sfzPath,
+				"<control>\n"
+				"default_path=Samples/\n"
+				"<region> sample=tone.wav key=60\n"
+				"<region> sample=gone.wav key=61\n"
+				"<region> sample=*sine key=62\n"
+				"<region> sample=/nonexistent/abs.wav key=63\n"));
+
+		const auto scan = SfzCcDefaults::scanSamples(sfzPath);
+		// the built in sample does not count, the other three references do
+		QCOMPARE(scan.total, 3);
+		QCOMPARE(scan.missing.size(), 3);
+		QVERIFY(scan.missing.at(0).endsWith("Samples/tone.wav"));
+		QVERIFY(scan.missing.at(1).endsWith("Samples/gone.wav"));
+		// sfizz concatenates `default_path` even in front of absolute names
+		QVERIFY(scan.missing.at(2).endsWith("Samples/nonexistent/abs.wav"));
+
+		// Without a default path names resolve against the SFZ directory
+		const QString plainPath = dir.filePath("plain.sfz");
+		QVERIFY(writeTextFile(plainPath,
+				"<region> sample=tone.wav key=60\n"
+				"<region> sample=/nonexistent/abs2.wav key=61\n"));
+		const auto plain = SfzCcDefaults::scanSamples(plainPath);
+		QCOMPARE(plain.total, 2);
+		QCOMPARE(plain.missing.size(), 1);
+		QCOMPARE(plain.missing.at(0), QString("/nonexistent/abs2.wav"));
+	}
+
 	//! Engine tuning round-trips through the project
 	void keepsPerformanceSettings()
 	{

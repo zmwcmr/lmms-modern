@@ -26,6 +26,7 @@
 #include <QHash>
 #include <QMutex>
 #include <QString>
+#include <QStringList>
 #include <array>
 #include <atomic>
 #include <memory>
@@ -91,6 +92,10 @@ public:
 	{
 		return m_bendDownCents.load( std::memory_order_relaxed );
 	}
+	//! Distinct `sample=` references of the loaded file
+	int sampleCount() const { return m_sampleCount; }
+	//! Samples of the loaded file which are not on disk (absolute paths)
+	const QStringList& missingSampleFiles() const { return m_missingSamples; }
 	//! CC values changed from the SFZ defaults, for saving and the panel
 	QHash<int, int> controlValues() const;
 	//! Multi-line engine diagnostics (regions, memory, unknown opcodes)
@@ -176,6 +181,9 @@ private:
 	QString m_unknownOpcodes;
 	//! `key_label` names of the loaded file
 	QHash<int, QString> m_keyLabels;
+	//! `sample=` references of the loaded file and the missing ones
+	int m_sampleCount = 0;
+	QStringList m_missingSamples;
 
 	//! Latest MIDI performance state, handed to sfizz from the audio thread
 	std::atomic<int> m_channelPressure;

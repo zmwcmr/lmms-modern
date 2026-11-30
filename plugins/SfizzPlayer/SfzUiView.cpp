@@ -211,8 +211,11 @@ void SfzUiView::paintEvent( QPaintEvent * )
 		painter.fillRect( rect(), QColor( 0, 0, 0, 180 ) );
 		painter.setFont( scaledFont( font(), QStringLiteral( "Big" ) ) );
 		painter.setPen( m_overlayError ? QColor( 235, 110, 110 ) : QColor( 225, 230, 236 ) );
-		painter.drawText( rect().adjusted( 12, 12, -12, -12 ),
-				Qt::AlignCenter | Qt::TextWordWrap, m_overlay );
+		// The ARIA panel is often wider than the instrument window, which
+		// clips it; keep the message at the top left so it stays visible.
+		const int wrapWidth = qMin( width() - 24, 360 );
+		painter.drawText( QRect( 12, 12, wrapWidth, height() - 24 ),
+				Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, m_overlay );
 	}
 }
 

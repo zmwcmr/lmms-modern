@@ -98,6 +98,9 @@ struct SfizzInstrument::LoadResult
 	//! Pitch bend range of the file, in cents
 	int bendUpCents = 200;
 	int bendDownCents = 200;
+	//! `sample=` references found, and the files which do not exist
+	int sampleCount = 0;
+	QStringList missingSamples;
 };
 
 
@@ -470,15 +473,16 @@ void SfizzInstrument::loadFile( const QString & _file )
 				}
 				result->regions = sfizz_get_num_regions( synth );
 
-				// `label_key` opcodes and keyswitch labels name the keys. The
-				// sfizz getters return pointers into a temporary copy, so the
-				// file is scanned instead (SfzCcDefaults follows includes).
-				result->keyLabels = SfzCcDefaults::readKeyLabels( path );
-
-				// The file's own bend range decides how far the wheel bends
-				const auto bendRange = SfzCcDefaults::readBendRange( path );
-				result->bendUpCents = bendRange.upCents;
-				result->bendDownCents = bendRange.downCents;
+				// `label_key` opcodes and keyswitch labels name the keys, the
+				// file's bend range limits the wheel, and its `sample=` files
+				// may be missing (sfizz drops them silently). One pass over
+				// the file collects all of it.
+				const auto fileInfo = SfzCcDefaults::readInfo( path, true );
+				result->keyLabels = fileInfo.keyLabels;
+				result->bendUpCents = fileInfo.bendRange.upCents;
+				result->bendDownCents = fileInfo.bendRange.downCents;
+				result->sampleCount = fileInfo.samples.total;
+				result->missingSamples = fileInfo.samples.missing;
 
 				// `label_ccNN` entries of the SFZ become the panel tooltips
 				const unsigned int labelCount =
@@ -628,12 +632,20 @@ void SfizzInstrument::applyLoadResult(
 	}
 
 	m_ccLabels = result->ccLabels;
+	m_sampleCount = result->sampleCount;
+	m_missingSamples = result->missingSamples;
 	m_statusError = !result->loaded || result->regions == 0;
 	if( m_statusError )
 	{
 		m_status = result->loaded
 			? tr( "\"%1\" has no playable regions" ).arg( info.fileName() )
 			: tr( "Could not load \"%1\"" ).arg( info.fileName() );
+	}
+	else if( !m_missingSamples.isEmpty() )
+	{
+		m_status = tr( "Loaded \"%1\", %2 samples missing" )
+						.arg( info.fileName() )
+						.arg( m_missingSamples.size() );
 	}
 	else
 	{
@@ -921,6 +933,24 @@ QString SfizzInstrument::engineInfo() const
 		lines << tr( "Pitch bend range: -%1 / +%2 cents" )
 				.arg( m_bendDownCents.load( std::memory_order_relaxed ) )
 				.arg( m_bendUpCents.load( std::memory_order_relaxed ) );
+	}
+
+	if( m_sampleCount > 0 )
+	{
+		lines << tr( "Samples: %1 (%2 missing)" )
+				.arg( m_sampleCount )
+				.arg( m_missingSamples.size() );
+		// sfizz drops missing samples silently, so list the first few here
+		const int shown = qMin( 8, m_missingSamples.size() );
+		for( int i = 0; i < shown; ++i )
+		{
+			lines << QStringLiteral( "  " ) + m_missingSamples.at( i );
+		}
+		if( m_missingSamples.size() > shown )
+		{
+			lines << tr( "  ... %1 more" )
+					.arg( m_missingSamples.size() - shown );
+		}
 	}
 
 	return lines.join( QLatin1Char( '\n' ) );
