@@ -218,12 +218,18 @@ QMenu::icon {
 	margin: 3px;
 }
 
-/* Checkable menu items reserve the same 16 px slot as the check boxes; the
-   lit block itself is painted by LmmsStyle (PE_IndicatorMenuCheckMark), so no
-   border or background is set here. */
+/* Checkable menu items use the same 16 px slot as the check boxes; the plate
+   and the lit block are the shared theme assets so both states exist and line
+   up with the menu icons. */
 QMenu::indicator {
 	width: 16;
 	height: 16;
+	margin-left: 2px;
+	image: url("resources:menu_check_off.svg");
+}
+
+QMenu::indicator:checked {
+	image: url("resources:menu_check_on.svg");
 }
 
 lmms--gui--PositionLine {

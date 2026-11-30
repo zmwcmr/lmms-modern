@@ -380,18 +380,6 @@ void LmmsStyle::drawPrimitive( PrimitiveElement element,
 		const QStyleOption *option, QPainter *painter,
 		const QWidget *widget) const
 {
-	if (element == QStyle::PE_IndicatorMenuCheckMark)
-	{
-		// Checkable menu items use the same lit block as a checked box; an
-		// unchecked checkable item draws nothing.
-		if (!(option->state & QStyle::State_On)) { return; }
-
-		const QColor accent = styleColor("_lmms_iconAccentColor", QColor(11, 213, 86));
-		const bool enabled = (option->state & QStyle::State_Enabled) != 0;
-		drawLitIndicator(painter, QRectF(option->rect), false, enabled, accent);
-		return;
-	}
-
 	if (element == QStyle::PE_IndicatorRadioButton || element == QStyle::PE_IndicatorCheckBox)
 	{
 		// Themed check/radio indicators. A checked control reads as "lit" like
@@ -409,7 +397,6 @@ void LmmsStyle::drawPrimitive( PrimitiveElement element,
 		const QRectF coreRect = rect.adjusted(glowRing, glowRing, -glowRing, -glowRing);
 		if (coreRect.width() < 6 || coreRect.height() < 6) { return; }
 
-		const QColor ink = styleColor("_lmms_iconColor", QColor(209, 216, 228));
 		const QColor accent = styleColor("_lmms_iconAccentColor", QColor(11, 213, 86));
 
 		const auto drawFace = [&](const QRectF& r, qreal radius) {
@@ -424,15 +411,16 @@ void LmmsStyle::drawPrimitive( PrimitiveElement element,
 			return;
 		}
 
+		// Unchecked: the same small dark plate as the plugin LEDs.
 		QColor face = QColor(31, 39, 46).lighter(hovered && enabled ? 118 : 100);
-		QColor border = ink;
-		border.setAlpha(!enabled ? 45 : (hovered ? 140 : 95));
+		QColor border(93, 102, 111);
+		border.setAlpha(!enabled ? 90 : (hovered ? 255 : 230));
 
 		painter->save();
 		painter->setRenderHint(QPainter::Antialiasing, true);
 		painter->setPen(QPen(border, 1));
 		painter->setBrush(enabled ? face : QColor(26, 31, 35));
-		drawFace(coreRect.adjusted(0.5, 0.5, -0.5, -0.5), 3);
+		drawFace(coreRect.adjusted(0.5, 0.5, -0.5, -0.5), 2);
 		painter->restore();
 		return;
 	}

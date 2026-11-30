@@ -93,10 +93,10 @@
 - 主工具栏滑块仍缺少中键归位和修饰键滚轮；统一前先评估行为变化。
 - 默认主题 `LmmsPalette::windowText` 仍是绿色 `#1de276`，但标签页已显式使用正文色；需在真实窗口核实所有状态。
 - 目前只有深色主题；需要浅色主题时，必须按 `ui-spec.md` §3.1/§3.2 重新设计明度和图标 tint。
-- 剩余 QSS 图标（滚动条、分支、slider/shadow）在浅色主题下仍需改成 style/delegate 绘制。
+- 剩余 QSS 图标（滚动条、分支、slider/shadow，以及菜单的 `menu_check_*` 指示器）在浅色主题下仍需改成 style/delegate 绘制。
 - 按钮材质已统一到角色薄板；`#btn-*` 实例样式已清零（仅保留子窗口关闭按钮这一 chrome 例外）。
 - 2026-11-30 按钮巡查补齐：`InstrumentMidiIOView` 的 MIDI 收/发按钮改为 `menu` 角色；`SideBarWidget` 关闭按钮、`PluginBrowser` 的 Rescan、`MicrotunerConfig` 的文本按钮补上 `action` 角色；侧栏 `nav` 图标从 16px 改为 24px；`SetupDialog` 的目录选择按钮图标 16px 改为 14px；`#subWindowCloseButton` 作为窗口 chrome 登记为例外。
-- 2026-11-30 后续：菜单勾选项改用同一套发光块（`PE_IndicatorMenuCheckMark`，未选中不画）；勾选框 indicator 收窄到 16px 槽，与插件 LED（16×14）和菜单（16×16）同尺寸。截图：`ui-ux-shots/menu-check-indicators.png`、`checkbox-16px.png`、`checkbox-led-compare.png`。
+- 2026-11-30 后续：菜单勾选项改用 16px 指示器资源（`menu_check_on/off.svg`）：未勾选显示暗灰框、勾选显示发光块，并与菜单图标列对齐；勾选框未勾选态统一为同一暗灰框，选中仍是发光块。截图：`ui-ux-shots/menu-check-indicators.png`、`checkbox-16px.png`、`checkbox-led-compare.png`。
 - 2026-11-30 后续：`QCheckBox` / `QRadioButton` 的 indicator 改由 `LmmsStyle` 绘制（indicator 预留 20px：空态是 14px 描边框；选中时亮芯仍为 14px、外圈发光，整体比空框大一圈且不含对勾，和混音台效果器启用灯一致；两态占位相同，勾选不会移动文字）；`SubWindow` 标题栏按钮改为 compact 档（20px 盒 / 14px 图标）。截图见 `ui-ux-shots/checkbox-indicator.png`、`titlebar-buttons.png`。
 - `default` 已全部 SVG 化，但多数图标只是旧位图的矢量化：44 种标称尺寸、44 个 linearGradient 元素、9 个含文字、22 个自带底板，仍待按 `ui-spec.md` §3.2 迁移。
 - `clock`/`tempo_sync` 仍共用时钟 glyph，作为 tempo 的时间语义 alias 保留；`note_eight` 已删除，`recover`、`progression_linear` 已区分。
