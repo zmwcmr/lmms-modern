@@ -216,6 +216,10 @@ public:
 	 */
 	AutomatableModel *modelAtPort(const QString &uri); // unused currently
 	std::size_t controlCount() const { return ModelGroup::size(); }
+
+	//! Informs the plugin of a new sample rate through the options interface.
+	//! Returns false when the plugin cannot change it, so the caller reloads.
+	bool setSampleRateOption(float sampleRate);
 	bool hasNoteInput() const;
 	//! Processing latency reported by the plugin, in samples
 	f_cnt_t latency() const { return m_latency.load(std::memory_order_relaxed); }

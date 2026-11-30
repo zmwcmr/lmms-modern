@@ -133,10 +133,13 @@ void Lv2Instrument::clearRunningNotes()
 
 void Lv2Instrument::onSampleRateChanged()
 {
-	// TODO: once lv2 options are implemented,
-	//       plugins that support it might allow changing their samplerate
-	//       through it instead of reloading
-	reload();
+	// A plugin which exposes the options interface accepts the new rate in
+	// place; the others assume a fixed rate and have to be re-created. The
+	// reload keeps the plugin state, so it is only a short interruption.
+	if (!setSampleRateOption(Engine::audioEngine()->outputSampleRate()))
+	{
+		reload();
+	}
 }
 
 

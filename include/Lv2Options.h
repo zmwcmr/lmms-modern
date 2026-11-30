@@ -78,6 +78,9 @@ public:
 	}
 	//! Fill m_options and m_optionPointers with all options
 	void createOptionVectors();
+
+	//! Update a float option in place; the option vectors point at it
+	bool setFloatOption(Lv2UridCache::Id key, float value);
 	//! Return the feature
 	const LV2_Options_Option* feature() const
 	{

@@ -1671,6 +1671,44 @@ bool Lv2Proc::hasNoteInput() const
 
 
 
+bool Lv2Proc::setSampleRateOption(float sampleRate)
+{
+	// Instance access is serialized with rendering and state restore
+	std::lock_guard<std::recursive_mutex> lock(m_stateMutex);
+	if (m_instance == nullptr)
+	{
+		return false;
+	}
+
+	auto* options = static_cast<const LV2_Options_Interface*>(
+		lilv_instance_get_extension_data(m_instance, LV2_OPTIONS__interface));
+	if (options == nullptr || options->set == nullptr)
+	{
+		return false;
+	}
+
+	const Lv2UridCache& cache = Engine::getLv2Manager()->uridCache();
+	using Id = Lv2UridCache::Id;
+	float value = sampleRate;
+	const LV2_Options_Option entries[] = {
+		{ LV2_OPTIONS_INSTANCE, 0, cache[Id::param_sampleRate],
+			sizeof(float), cache[Id::atom_Float], &value },
+		LV2_Options_Option{}
+	};
+
+	if (options->set(lilv_instance_get_handle(m_instance), entries)
+		!= LV2_OPTIONS_SUCCESS)
+	{
+		return false;
+	}
+
+	m_options.setFloatOption(Id::param_sampleRate, sampleRate);
+	return true;
+}
+
+
+
+
 void Lv2Proc::initMOptions()
 {
 	/*
