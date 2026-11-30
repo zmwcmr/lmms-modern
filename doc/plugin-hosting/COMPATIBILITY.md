@@ -35,8 +35,8 @@
 | 能力 | VST2 | VST3 | LV2 | 目标阶段 |
 |---|---|---|---|---|
 | 速度（tempo） | 有 | 有 | 有 | — |
-| 拍号 | 部分 | **有**（取自歌曲） | 缺失（无 time:Position） | A2/A3 |
-| 走带位置（音乐时间/小节） | 部分 | **有**（四分音符 + 小节位置） | **缺失** | A2/A3 |
+| 拍号 | 部分 | **有**（取自歌曲） | **有**（time:Position） | A2 |
+| 走带位置（音乐时间/小节） | 部分 | **有**（四分音符 + 小节位置） | **有**（frame/beat/bar） | A2 |
 | 循环区间 | 缺失 | 缺失（LMMS 无循环播放 API） | 缺失 | A1 剩余 |
 | 离线/导出状态告知 | 缺失 | **有**（process mode 切换） | 缺失 | A2/G1 |
 | SysEx | 丢弃 | 丢弃 | 丢弃 | A4 |
@@ -78,10 +78,16 @@ VST2/LV2 的同类信息（A2/A3）。
 "complete audioMasterGetTime-handling (bars etc.)" 的注释，只实现了
 部分字段。
 
-### 3.3 LV2 传输位置
+### 3.3 LV2 传输位置（已实现，进程内）
 
-`src/core/lv2/` 中没有 `time:Position` 的构造与下发；LV2 音序器/同步
-类插件拿不到走带位置。
+声明 `atom:supports time:Position` 的 atom 端口会被记录（
+`Lv2Ports::AtomSeq::FlagType::Position`），每个块开头写入一个
+`time:Position` 对象（frame、bar、barBeat、beat、beatUnit、
+beatsPerBar、beatsPerMinute、speed），在栈上的固定缓冲区里构造，音频
+线程无分配。
+
+限制：隔离宿主（`LMMS_LV2_REMOTE=1`，默认关闭）还没有转发这个对象，
+走 IPC 时需要扩展事件协议（类型字段 + URID 一致性）。
 
 ### 3.4 SysEx
 

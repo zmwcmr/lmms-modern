@@ -57,9 +57,12 @@ note expression、可复现扫描。
   - `samplePos`、`ppqPos`、`tempo`、`timeSigNumerator/Denominator`、
     `barStartPos`、`cycleStart/End`、`transportPlaying`。
   - 与远程进程同步：时间信息随每个处理块下发（扩展现有 IPC）。
-- **A3 LV2 `time:Position`**
-  - 每个块构造 `time:Position` atom（frame、speed、beat、bar、tempo、
-    meter、cycle）并送入带 `time:Position` 的输入端口。
+- **A3 LV2 `time:Position`**（已完成 2026-12-01，进程内）
+  - 每个块构造 `time:Position` atom（frame、bar、barBeat、beat、
+    beatUnit、beatsPerBar、beatsPerMinute、speed）并送入声明支持的
+    输入端口。
+  - **剩余**：隔离宿主（`LMMS_LV2_REMOTE=1`）的事件协议还没有类型
+    字段，暂不转发。
 - **A4 SysEx 转发**
   - 当前 `HostedInstrument::handleMidiEvent` 丢弃 `MidiSysEx`
     （`src/core/HostedInstrument.cpp`）。为 `MidiEvent` 增加长度访问，
