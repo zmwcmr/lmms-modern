@@ -103,6 +103,9 @@ struct SfizzInstrument::LoadResult
 	QStringList missingSamples;
 	//! Missing samples which were found in the sample folder instead
 	int locatedSamples = 0;
+	//! `#include` statements of the file and the ones which do not exist
+	int includeCount = 0;
+	QStringList missingIncludes;
 };
 
 
@@ -452,6 +455,8 @@ void SfizzInstrument::loadFile( const QString & _file )
 			result->bendUpCents = fileInfo.bendRange.upCents;
 			result->bendDownCents = fileInfo.bendRange.downCents;
 			result->sampleCount = fileInfo.samples.total;
+			result->includeCount = fileInfo.includeCount;
+			result->missingIncludes = fileInfo.missingIncludes;
 
 			// Samples which moved are looked up in the sample folder; the file
 			// is then loaded from text with absolute paths so that sfizz finds
@@ -679,6 +684,8 @@ void SfizzInstrument::applyLoadResult(
 	m_sampleCount = result->sampleCount;
 	m_missingSamples = result->missingSamples;
 	m_locatedSamples = result->locatedSamples;
+	m_includeCount = result->includeCount;
+	m_missingIncludes = result->missingIncludes;
 	m_statusError = !result->loaded || result->regions == 0;
 	if( m_statusError )
 	{
@@ -686,11 +693,24 @@ void SfizzInstrument::applyLoadResult(
 			? tr( "\"%1\" has no playable regions" ).arg( info.fileName() )
 			: tr( "Could not load \"%1\"" ).arg( info.fileName() );
 	}
+	else if( !m_missingSamples.isEmpty() && !m_missingIncludes.isEmpty() )
+	{
+		m_status = tr( "Loaded \"%1\", %2 samples and %3 includes missing" )
+						.arg( info.fileName() )
+						.arg( m_missingSamples.size() )
+						.arg( m_missingIncludes.size() );
+	}
 	else if( !m_missingSamples.isEmpty() )
 	{
 		m_status = tr( "Loaded \"%1\", %2 samples missing" )
 						.arg( info.fileName() )
 						.arg( m_missingSamples.size() );
+	}
+	else if( !m_missingIncludes.isEmpty() )
+	{
+		m_status = tr( "Loaded \"%1\", %2 includes missing" )
+						.arg( info.fileName() )
+						.arg( m_missingIncludes.size() );
 	}
 	else
 	{
@@ -1050,6 +1070,22 @@ QString SfizzInstrument::engineInfo() const
 	{
 		lines << tr( "Samples found in that folder: %1" )
 				.arg( m_locatedSamples );
+	}
+
+	if( m_includeCount > 0 )
+	{
+		lines << tr( "Includes: %1 (%2 missing)" )
+				.arg( m_includeCount )
+				.arg( m_missingIncludes.size() );
+		for( int i = 0; i < qMin( 4, m_missingIncludes.size() ); ++i )
+		{
+			lines << QStringLiteral( "  " ) + m_missingIncludes.at( i );
+		}
+		if( m_missingIncludes.size() > 4 )
+		{
+			lines << tr( "  ... %1 more" )
+					.arg( m_missingIncludes.size() - 4 );
+		}
 	}
 
 	if( m_sampleCount > 0 )

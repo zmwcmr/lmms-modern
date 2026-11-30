@@ -587,6 +587,30 @@ void SfizzView::updateFileLabel()
 
 
 
+QString SfizzView::missingNotice() const
+{
+	if( m_sfizz == nullptr ) { return QString(); }
+
+	const int samples = m_sfizz->missingSampleFiles().size();
+	const int includes = m_sfizz->missingIncludeFiles().size();
+	QStringList parts;
+	if( samples > 0 )
+	{
+		parts << tr( "%1 sample file(s)" ).arg( samples );
+	}
+	if( includes > 0 )
+	{
+		parts << tr( "%1 include file(s)" ).arg( includes );
+	}
+	if( parts.isEmpty() ) { return QString(); }
+
+	return tr( "%1 missing\n(see Engine info)" )
+			.arg( parts.join( tr( " and " ) ) );
+}
+
+
+
+
 void SfizzView::updateStatusLabel()
 {
 	if( m_sfizz == nullptr )
@@ -600,7 +624,8 @@ void SfizzView::updateStatusLabel()
 		{
 			m_uiView->setOverlay( m_sfizz->statusText(), true );
 		}
-		else if( m_sfizz->missingSampleFiles().isEmpty() )
+		else if( m_sfizz->missingSampleFiles().isEmpty()
+				&& m_sfizz->missingIncludeFiles().isEmpty() )
 		{
 			m_uiView->setOverlay( QString() );
 		}
@@ -608,17 +633,16 @@ void SfizzView::updateStatusLabel()
 		{
 			// A partially broken library loads "fine", so say once that some
 			// notes will stay silent; the full list is in the engine info.
-			const int missing = m_sfizz->missingSampleFiles().size();
-			if( m_missingNotified != missing )
+			const QString notice = missingNotice();
+			if( m_missingNotified != notice )
 			{
-				m_missingNotified = missing;
+				m_missingNotified = notice;
 				SfzUiView * const view = m_uiView;
-				view->setOverlay( tr( "%1 sample files are missing\n"
-						"(see Engine info)" ).arg( missing ), false );
-				QTimer::singleShot( 6000, this, [this, view, missing] {
+				view->setOverlay( notice, false );
+				QTimer::singleShot( 6000, this, [this, view, notice] {
 					if( m_uiView == view && m_sfizz != nullptr
 							&& !m_sfizz->statusIsError()
-							&& m_sfizz->missingSampleFiles().size() == missing )
+							&& missingNotice() == notice )
 					{
 						view->setOverlay( QString() );
 					}
@@ -637,7 +661,8 @@ void SfizzView::updateStatusLabel()
 	const QString elided = QFontMetrics( m_statusLabel->font() ).elidedText(
 				status, Qt::ElideRight, m_statusLabel->width() );
 
-	const QStringList & missing = m_sfizz->missingSampleFiles();
+	const QStringList missing = m_sfizz->missingSampleFiles()
+			+ m_sfizz->missingIncludeFiles();
 	QString tip = status;
 	if( !missing.isEmpty() )
 	{

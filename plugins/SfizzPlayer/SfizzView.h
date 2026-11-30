@@ -60,6 +60,7 @@ private slots:
 	void locateSamples();
 	void updateFileLabel();
 	void updateStatusLabel();
+	QString missingNotice() const;
 	void fileChanged();
 
 private:
@@ -85,8 +86,8 @@ private:
 	Knob * m_voicesKnob = nullptr;
 	SfzUiView * m_uiView = nullptr;
 	QComboBox * m_programCombo = nullptr;
-	//! Missing sample count already announced in the ARIA panel overlay
-	int m_missingNotified = -1;
+	//! Missing file notice already announced in the ARIA panel overlay
+	QString m_missingNotified;
 };
 
 } // namespace gui

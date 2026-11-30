@@ -141,6 +141,9 @@ struct Reader
 	QSet<QString> checkedSamples;
 	QStringList missingSamples;
 	int sampleCount = 0;
+	//! `#include` statements and the ones which could not be read
+	int includeCount = 0;
+	QStringList missingIncludes;
 	//! Whether `sample=` files are looked up on disk
 	bool checkSamples = false;
 };
@@ -256,6 +259,7 @@ void readText( const QString & text, const QString & baseDir, Reader & reader, i
 
 		if( auto match = includePattern.match( line ); match.hasMatch() )
 		{
+			++reader.includeCount;
 			if( depth >= MaxIncludeDepth ) { continue; }
 
 			const QString included = QDir( baseDir ).filePath(
@@ -370,7 +374,19 @@ void readText( const QString & text, const QString & baseDir, Reader & reader, i
 void readFile( const QString & path, Reader & reader, int depth )
 {
 	const QFileInfo info( path );
-	if( !info.exists() || !info.isFile() ) { return; }
+	if( !info.exists() || !info.isFile() )
+	{
+		if( depth > 0 )
+		{
+			// sfizz only prints this on stderr; the player reports it instead
+			const QString absolute = QDir::cleanPath( QFileInfo( path ).absoluteFilePath() );
+			if( !reader.missingIncludes.contains( absolute ) )
+			{
+				reader.missingIncludes.append( absolute );
+			}
+		}
+		return;
+	}
 
 	const QString canonical = info.canonicalFilePath();
 	if( canonical.isEmpty() ) { return; }
@@ -556,6 +572,8 @@ SfzCcDefaults::Info SfzCcDefaults::readInfo( const QString & sfzFile,
 
 	info.samples.total = reader.sampleCount;
 	info.samples.missing = reader.missingSamples;
+	info.includeCount = reader.includeCount;
+	info.missingIncludes = reader.missingIncludes;
 	return info;
 }
 

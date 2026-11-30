@@ -68,6 +68,9 @@ public:
 		QHash<int, QString> keyLabels;
 		BendRange bendRange;
 		SampleScan samples;
+		//! `#include` statements found, and the files which do not exist
+		int includeCount = 0;
+		QStringList missingIncludes;
 	};
 
 	//! Reads the whole file once; the getters below are convenience wrappers.

@@ -311,6 +311,31 @@ private slots:
 		QCOMPARE(plain.missing.at(0), QString("/nonexistent/abs2.wav"));
 	}
 
+	//! Missing includes are reported, and still counted when readable
+	void reportsMissingIncludes()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		QVERIFY(writeTestSample(dir.filePath("tone.wav")));
+
+		const QString topPath = dir.filePath("top.sfz");
+		QVERIFY(writeTextFile(topPath,
+				"<control>\n"
+				"#include \"ok.sfz\"\n"
+				"#include \"missing.sfz\"\n"
+				"<region> sample=tone.wav key=60\n"));
+		QVERIFY(writeTextFile(dir.filePath("ok.sfz"),
+				"<region> sample=tone.wav key=61\n"));
+
+		const auto info = SfzCcDefaults::readInfo(topPath, true);
+		QCOMPARE(info.includeCount, 2);
+		QCOMPARE(info.missingIncludes.size(), 1);
+		QVERIFY(info.missingIncludes.at(0).endsWith("missing.sfz"));
+		// the readable include contributes its region, the sample is shared
+		QCOMPARE(info.samples.total, 1);
+		QCOMPARE(info.samples.missing.size(), 0);
+	}
+
 	//! Samples which moved are found by name, preferring the closest tail
 	void locatesMovedSamples()
 	{

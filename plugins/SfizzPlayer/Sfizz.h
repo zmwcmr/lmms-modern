@@ -106,6 +106,8 @@ public:
 	int sampleCount() const { return m_sampleCount; }
 	//! Samples of the loaded file which are not on disk (absolute paths)
 	const QStringList& missingSampleFiles() const { return m_missingSamples; }
+	//! `#include` files which do not exist (absolute paths)
+	const QStringList& missingIncludeFiles() const { return m_missingIncludes; }
 	//! CC values changed from the SFZ defaults, for saving and the panel
 	QHash<int, int> controlValues() const;
 	//! Multi-line engine diagnostics (regions, memory, unknown opcodes)
@@ -194,6 +196,9 @@ private:
 	//! `sample=` references of the loaded file and the missing ones
 	int m_sampleCount = 0;
 	QStringList m_missingSamples;
+	//! `#include` statements of the file and the missing ones
+	int m_includeCount = 0;
+	QStringList m_missingIncludes;
 	//! Folder which is searched for missing samples, and how many were found
 	QString m_sampleRoot;
 	int m_locatedSamples = 0;
