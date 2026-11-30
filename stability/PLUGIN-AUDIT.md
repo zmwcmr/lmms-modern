@@ -113,3 +113,13 @@ python3 tests/stress/plugins/plugin_gui_audit.py --build build-release \
 1. **无显示环境的 VST2**：Dexed/Obxd 等插件在 `effOpen` 阶段自行连接 X（消息由插件内含的 JUCE 打印），宿主无法阻止；需要 Xvfb 或真实显示。建议无头渲染前启动 Xvfb。
 2. **Dussek / Weidinger VST3 无音频**：已排除采样率（44.1/48k）、渲染长度（40s+）、program 选择（0–3）、GUI/状态加载；UI 正常、事件路径与 OB-Xf 相同。需要进一步在 VST3 宿主内记录 `process()` 输出与输入事件，或对比官方 SDK validator。
 3. **Numa Player 黑屏 / MT-PowerDrumKit 空白编辑器**：软件 OpenGL 无变化；xwd 不能抓取 GL 表面，需用合成器截图确认，再判断是插件渲染还是 X11 嵌入问题。
+
+### 2026-12-01：编辑器反复开关探针
+
+GuiStress `plugin_ui` 新增可选环境变量 `LMMS_PLUGIN_UI_CYCLES=N`：在打开编辑器后
+反复执行“关闭编辑器 → 重新打开 → 隐藏/显示宿主窗口” N 次（`plugin_gui_audit.py`
+对应新增 `--cycles`）。用于覆盖 X11 嵌入与独立 editor-host 的销毁/重建路径。
+
+实测（:0，XWayland，3 轮）：Surge XT、OB-Xf、Dussek、DecentSampler 均 rc=0；
+2 轮：Podolski、TyrellN6、Odin2、Weidinger 均 rc=0。无崩溃、无 editor host 残留。
+LV2/VeSTige 没有 “Plugin GUI” 面板，该探针不适用。

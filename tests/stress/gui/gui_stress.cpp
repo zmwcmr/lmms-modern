@@ -506,10 +506,12 @@ void pluginUi(const QString& project)
 	// External plugin editors are separate top-level windows; open one the
 	// same way the host panel's "Plugin GUI" toggle does.
 	bool guiButtonFound = false;
+	gui::LedCheckBox* guiButton = nullptr;
 	for (auto* led : window->findChildren<gui::LedCheckBox*>())
 	{
 		if (!led->text().contains(QStringLiteral("Plugin GUI"))) { continue; }
 		guiButtonFound = true;
+		guiButton = led;
 		std::printf("gui_button_enabled=%d\n", led->isEnabled() ? 1 : 0);
 		if (led->isEnabled())
 		{
@@ -547,7 +549,26 @@ void pluginUi(const QString& project)
 		}
 	}
 	std::fflush(nullptr);
-	std::fflush(nullptr);
+
+	// Optional open/close cycles: repeated editor teardown is where the X11
+	// embedding and the out-of-process editor host tend to fail.
+	const int cycles = qEnvironmentVariableIntValue("LMMS_PLUGIN_UI_CYCLES");
+	if (cycles > 0 && guiButton != nullptr && guiButton->isEnabled())
+	{
+		for (int cycle = 0; cycle < cycles; ++cycle)
+		{
+			guiButton->setChecked(false);
+			QTest::qWait(250);
+			guiButton->setChecked(true);
+			QTest::qWait(400);
+			window->hide();
+			QTest::qWait(100);
+			window->show();
+			QTest::qWait(100);
+		}
+		std::printf("editor_cycles=%d\n", cycles);
+		std::fflush(nullptr);
+	}
 
 	int hold = qEnvironmentVariableIntValue("LMMS_PLUGIN_UI_SECONDS");
 	if (hold <= 0) { hold = 15; }

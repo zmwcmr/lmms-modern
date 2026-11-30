@@ -621,3 +621,11 @@ x11 全部 rc=0。期间 gui lane 在重建 lmms 的瞬间出现一次
 改为真正 `XOpenDisplay()` 探测（成功即关闭）；stale cookie 时
 `preferredPresentation()` 返回 `Unavailable`，编辑器提示区分为
 “DISPLAY 未设置 / 已设置但连不上 X server”，而不是宣称能开窗口后失败。
+
+## 2026-12-01 00:35 插件编辑器反复开关探针
+
+给 GuiStress `plugin_ui` 增加 `LMMS_PLUGIN_UI_CYCLES`（audit 脚本对应
+`--cycles`）：打开编辑器后反复关闭/重开并隐藏/显示宿主窗口。覆盖 X11 嵌入与
+独立 editor-host 的销毁重建路径，只影响显式设置该变量的测试。
+实测 8 个 VST3 合成器（Surge XT、OB-Xf、Dussek、DecentSampler、Podolski、
+TyrellN6、Odin2、Weidinger）全部 rc=0，无崩溃、无残留 host 进程。
