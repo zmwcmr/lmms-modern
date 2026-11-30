@@ -492,7 +492,9 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
   路径与实际目录不符（存在 `Samples/` 兄弟目录但 SFZ 未正确引用），
   Ghost 需要特定 CC/极低力度。它们被标为 `silent`（保留证据，不计失败）。
 - `plugins` lane 每轮轮转 12 个程序、`deep` 每 3 小时轮转 20 个，
-  可在数小时内覆盖全部 83 个。
+  可在数小时内覆盖全部 83 个。SMDrums 的 `lorand/hirand` 在 include 的
+  mapping 文件里，随机检测已改为跟随 include，避免把随机轮询误报为
+  非确定性失败。
 
 ## 已知限制 / 未修复
 

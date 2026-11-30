@@ -141,11 +141,11 @@ NOTES = {
 
 
 def uses_random_selection(path: Path) -> bool:
-    """True when the SFZ randomly picks between regions (drum round-robin)."""
-    try:
-        text = path.read_text(encoding="utf-8", errors="ignore")
-    except OSError:
-        return False
+    """True when the SFZ randomly picks between regions (drum round-robin).
+
+    Drum kits usually put the random layers in included mapping files.
+    """
+    text = _sfz_text_with_includes(path)
     return "lorand=" in text or "hirand=" in text
 
 
