@@ -41,6 +41,8 @@
 | 13.5pt | 18px | 15px | 12px |
 | 18pt | 24px | 20px | 16px |
 
+应用字体必须在 `QApplication::setStyle()` 之后设置：`setStyle()` 会按平台主题重新注册「按控件类」的字体（`QLabel`、`QMenu`、`QPushButton`、`QCheckBox`、`QListView` 等），先设字体再设样式会被这些类覆盖回桌面字号。
+
 ### 1.2 层级使用规则
 
 - **窗口标题、侧栏页面标题、对话框主标题**：标题 12 + DemiBold。
