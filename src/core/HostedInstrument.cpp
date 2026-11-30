@@ -33,6 +33,7 @@
 #include "Engine.h"
 #include "InstrumentTrack.h"
 #include "MidiEvent.h"
+#include "PluginTransport.h"
 #include "Song.h"
 
 namespace lmms
@@ -107,20 +108,11 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 	m_outputLeft.resize(static_cast<std::size_t>(frames));
 	m_outputRight.resize(static_cast<std::size_t>(frames));
 
-	if (auto* song = Engine::getSong())
+	const PluginTransportInfo info = currentTransportInfo();
+	if (!m_transportKnown || !sameTransport(info, m_lastTransport))
 	{
-		const double tempo = song->getTempo();
-		const bool playing = song->isPlaying();
-		if (!m_transportKnown || tempo != m_lastTempo)
-		{
-			m_host->setTempo(tempo);
-			m_lastTempo = tempo;
-		}
-		if (!m_transportKnown || playing != m_lastPlaying)
-		{
-			m_host->setPlaying(playing);
-			m_lastPlaying = playing;
-		}
+		m_host->setTransport(info);
+		m_lastTransport = info;
 		m_transportKnown = true;
 	}
 

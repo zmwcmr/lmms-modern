@@ -378,6 +378,17 @@ void Vst3PluginHost::setPlaying(bool playing)
 
 
 
+void Vst3PluginHost::setTransport(const PluginTransportInfo & info)
+{
+	if (m_host != nullptr)
+	{
+		m_host->setTransport(info);
+	}
+}
+
+
+
+
 int Vst3PluginHost::programCount() const
 {
 	return m_host != nullptr ? m_host->programCount() : 0;

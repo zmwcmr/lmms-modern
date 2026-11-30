@@ -589,6 +589,24 @@ void Vst3RemoteHostClient::setPlaying(bool playing)
 	m_playing = playing;
 }
 
+
+
+
+void Vst3RemoteHostClient::setTransport(const PluginTransportInfo & info)
+{
+	std::lock_guard<std::mutex> lock(m_queueMutex);
+	m_tempo = info.tempo > 0.0 ? info.tempo : 120.0;
+	m_playing = info.playing;
+	m_projectTimeQuarters = info.projectTimeQuarters;
+	m_barPositionQuarters = info.barPositionQuarters;
+	m_timeSigNumerator = std::clamp(info.timeSigNumerator, 1, 32);
+	m_timeSigDenominator = std::clamp(info.timeSigDenominator, 1, 32);
+	m_cycleActive = info.cycleActive;
+	m_cycleStartQuarters = info.cycleStartQuarters;
+	m_cycleEndQuarters = info.cycleEndQuarters;
+	m_offline = info.offline;
+}
+
 bool Vst3RemoteHostClient::transferBlock(int frames)
 {
 	if (!m_running || m_audio == nullptr || m_request == nullptr
@@ -602,6 +620,14 @@ bool Vst3RemoteHostClient::transferBlock(int frames)
 		m_audio->nframes = frames;
 		m_audio->tempo = m_tempo;
 		m_audio->playing = m_playing ? 1 : 0;
+		m_audio->projectTimeQuarters = m_projectTimeQuarters;
+		m_audio->barPositionQuarters = m_barPositionQuarters;
+		m_audio->timeSigNumerator = m_timeSigNumerator;
+		m_audio->timeSigDenominator = m_timeSigDenominator;
+		m_audio->cycleActive = m_cycleActive ? 1 : 0;
+		m_audio->cycleStartQuarters = m_cycleStartQuarters;
+		m_audio->cycleEndQuarters = m_cycleEndQuarters;
+		m_audio->offline = m_offline ? 1 : 0;
 		const int midiCount = std::min(static_cast<int>(m_pendingMidi.size()),
 			vst3::maxMidiEvents);
 		m_audio->midiCount = midiCount;

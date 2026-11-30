@@ -33,6 +33,7 @@
 #include <QByteArray>
 #include <QString>
 
+#include "PluginTransportInfo.h"
 #include "vst3base_export.h"
 
 namespace lmms
@@ -154,6 +155,12 @@ public:
 
 	virtual void setTempo(double bpm) = 0;
 	virtual void setPlaying(bool playing) = 0;
+	//! Full transport state; the default keeps tempo/playing only adapters
+	virtual void setTransport(const PluginTransportInfo& info)
+	{
+		setTempo(info.tempo);
+		setPlaying(info.playing);
+	}
 
 	virtual void process(const float* leftIn,
 		const float* rightIn,
@@ -244,6 +251,7 @@ public:
 
 	void setTempo(double bpm) override;
 	void setPlaying(bool playing) override;
+	void setTransport(const PluginTransportInfo& info) override;
 
 	//! Process one stereo block. Input pointers may be null for instruments.
 	void process(const float* leftIn,

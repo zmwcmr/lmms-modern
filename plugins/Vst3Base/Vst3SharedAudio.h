@@ -71,6 +71,14 @@ struct SharedAudio
 	int32_t stop = 0;
 	double tempo = 120.0;
 	int32_t playing = 0;
+	double projectTimeQuarters = 0.0;
+	double barPositionQuarters = 0.0;
+	int32_t timeSigNumerator = 4;
+	int32_t timeSigDenominator = 4;
+	int32_t cycleActive = 0;
+	double cycleStartQuarters = 0.0;
+	double cycleEndQuarters = 0.0;
+	int32_t offline = 0;
 
 	int32_t midiCount = 0;
 	SharedMidiEvent midi[maxMidiEvents] = {};

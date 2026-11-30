@@ -24,6 +24,8 @@
 
 #include "HostedEffect.h"
 
+#include "PluginTransport.h"
+
 #include <algorithm>
 
 #include <QDomElement>
@@ -135,6 +137,15 @@ Effect::ProcessStatus HostedEffect::processImpl(
 		|| !m_host->isLoaded())
 	{
 		return ProcessStatus::Continue;
+	}
+
+	// Effects can be tempo-synced too (delays, LFO effects)
+	const PluginTransportInfo transport = currentTransportInfo();
+	if (!m_transportKnown || !sameTransport(transport, m_lastTransport))
+	{
+		m_host->setTransport(transport);
+		m_lastTransport = transport;
+		m_transportKnown = true;
 	}
 
 	const auto count = static_cast<std::size_t>(frames);

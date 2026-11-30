@@ -106,6 +106,7 @@ public:
 	void queueMidi(const MidiEvent& event) override;
 	void setTempo(double bpm) override;
 	void setPlaying(bool playing) override;
+	void setTransport(const PluginTransportInfo& info) override;
 	void process(const float* leftIn,
 		const float* rightIn,
 		float* leftOut,
@@ -196,6 +197,14 @@ private:
 	std::vector<PendingParameter> m_pendingParameters;
 	double m_tempo = 120.0;
 	bool m_playing = false;
+	double m_projectTimeQuarters = 0.0;
+	double m_barPositionQuarters = 0.0;
+	int m_timeSigNumerator = 4;
+	int m_timeSigDenominator = 4;
+	bool m_cycleActive = false;
+	double m_cycleStartQuarters = 0.0;
+	double m_cycleEndQuarters = 0.0;
+	bool m_offline = false;
 };
 
 } // namespace lmms

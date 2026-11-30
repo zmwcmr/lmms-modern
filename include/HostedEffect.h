@@ -109,6 +109,8 @@ private:
 	std::vector<float> m_outputRight;
 	std::vector<float> m_output2Left;
 	std::vector<float> m_output2Right;
+	PluginTransportInfo m_lastTransport;
+	bool m_transportKnown = false;
 };
 
 } // namespace lmms
