@@ -123,14 +123,14 @@ inline int designFontSize(TextRole role)
 	}
 }
 
-//! Returns \a font at the scaled pixel size for \a role. Titles are bold; body
-//! and auxiliary text keep the caller's weight.
+//! Returns \a font at the scaled pixel size for \a role. Titles are demibold;
+//! body and auxiliary text keep the caller's weight.
 inline QFont fontForRole(QFont font, TextRole role)
 {
 	font.setPixelSize(scaledFontSize(designFontSize(role)));
 	if (role == TextRole::Title)
 	{
-		font.setWeight(QFont::Bold);
+		font.setWeight(QFont::DemiBold);
 	}
 	return font;
 }
@@ -139,12 +139,12 @@ inline QFont titleFont(QFont font) { return fontForRole(font, TextRole::Title); 
 inline QFont bodyFont(QFont font) { return fontForRole(font, TextRole::Body); }
 inline QFont auxiliaryFont(QFont font) { return fontForRole(font, TextRole::Auxiliary); }
 
-//! Group box titles use the body size with semibold weight, so tabs and
-//! section headers differ by weight rather than by an extra font size.
+//! Group box titles use the body size with medium weight, so tabs and section
+//! headers differ by weight rather than by an extra font size.
 inline QFont groupTitleFont(QFont font)
 {
 	auto result = fontForRole(font, TextRole::Body);
-	result.setWeight(QFont::DemiBold);
+	result.setWeight(QFont::Medium);
 	return result;
 }
 

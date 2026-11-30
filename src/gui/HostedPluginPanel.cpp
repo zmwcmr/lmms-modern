@@ -55,7 +55,7 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	auto* infoRow = new QHBoxLayout();
 	m_title = new QLabel(this);
 	QFont titleFont = m_title->font();
-	titleFont.setBold(true);
+	titleFont.setWeight(QFont::Medium);
 	m_title->setFont(titleFont);
 	infoRow->addWidget(m_title, 1);
 	m_vendor = new QLabel(this);

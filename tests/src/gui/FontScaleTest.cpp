@@ -30,7 +30,7 @@ private slots:
 
 		const auto title = titleFont(font);
 		QCOMPARE(title.pixelSize(), TITLE_FONT_SIZE);
-		QCOMPARE(title.weight(), int(QFont::Bold));
+		QCOMPARE(title.weight(), int(QFont::DemiBold));
 
 		const auto body = bodyFont(font);
 		QCOMPARE(body.pixelSize(), BODY_FONT_SIZE);
@@ -40,7 +40,7 @@ private slots:
 
 		const auto group = groupTitleFont(font);
 		QCOMPARE(group.pixelSize(), BODY_FONT_SIZE);
-		QCOMPARE(group.weight(), int(QFont::DemiBold));
+		QCOMPARE(group.weight(), int(QFont::Medium));
 
 		font.setPointSizeF(18.0);
 		QApplication::setFont(font);

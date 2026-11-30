@@ -120,7 +120,7 @@ inline void labelWidget(QWidget * w, const QString & txt)
 {
 	auto title = new QLabel(txt, w);
 	QFont f = title->font();
-	f.setWeight(QFont::DemiBold);
+	f.setWeight(QFont::Medium);
 	title->setFont(f);
 
 	QBoxLayout * boxLayout = dynamic_cast<QBoxLayout *>(w->layout());

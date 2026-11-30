@@ -71,9 +71,9 @@ QSplitter::handle:horizontal:hover {
 	background: #5d6b77;
 }
 
-/* Group boxes use the body size with semibold weight, like custom GroupBox titles. */
+/* Group boxes use the body size with medium weight, like custom GroupBox titles. */
 QGroupBox::title {
-	font-weight: 600;
+	font-weight: 500;
 }
 
 lmms--gui--FileBrowser QCheckBox
@@ -801,7 +801,7 @@ lmms--gui--TrackLabelButton:hover:checked {
 lmms--gui--TrackLabelButton:checked:pressed {
 	border: 1px solid #2f353b;
 	background: #0e1012;
-	font-weight: 600;
+	font-weight: 500;
 }
 
 /* sidebar, sidebar buttons */
@@ -987,11 +987,11 @@ lmms--gui--SubWindow {
 	qproperty-titleSeparatorColor: #20262b;
 }
 
-/* Subwindow title text: the title tier is Bold (ui-spec §1.1). */
+/* Subwindow title text: the title tier is DemiBold (ui-spec §1.1). */
 lmms--gui--SubWindow > QLabel {
 	color: #d1d8e4;
 	font-size: 12px;
-	font-weight: 700;
+	font-weight: 600;
 	font-style: normal;
 }
 

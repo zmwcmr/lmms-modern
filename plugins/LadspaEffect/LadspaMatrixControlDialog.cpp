@@ -32,6 +32,7 @@
 #include <QVBoxLayout>
 
 
+#include "FontHelper.h"
 #include "LadspaBase.h"
 #include "LadspaControl.h"
 #include "LadspaControls.h"
@@ -70,6 +71,14 @@ protected:
 private:
 	QString m_name;
 };
+
+//! Column header: body size at the group-title weight.
+QLabel* makeHeaderLabel(const QString& text, QWidget* parent)
+{
+	auto* label = new QLabel(text, parent);
+	label->setFont(groupTitleFont(label->font()));
+	return label;
+}
 }
 
 LadspaMatrixControlDialog::LadspaMatrixControlDialog(LadspaControls * ladspaControls) :
@@ -135,7 +144,7 @@ void LadspaMatrixControlDialog::arrangeControls(QWidget * parent, QGridLayout* g
 	bool const linkColumnNeeded = needsLinkColumn();
 	if (linkColumnNeeded)
 	{
-		gridLayout->addWidget(new QLabel("<b>" + tr("Link") + "</b>", parent), headerRow, linkColumn, Qt::AlignHCenter);
+		gridLayout->addWidget(makeHeaderLabel(tr("Link"), parent), headerRow, linkColumn, Qt::AlignHCenter);
 
 		// If there's a link column then it should not stretch
 		gridLayout->setColumnStretch(linkColumn, 0);
@@ -161,7 +170,7 @@ void LadspaMatrixControlDialog::arrangeControls(QWidget * parent, QGridLayout* g
 		gridLayout->setColumnStretch(currentChannelColumn, 1);
 
 		// First add the channel header with the channel number
-		gridLayout->addWidget(new QLabel("<b>" + tr("Channel %1").arg(QString::number(i + 1)) + "</b>", parent), headerRow, currentChannelColumn, Qt::AlignHCenter);
+		gridLayout->addWidget(makeHeaderLabel(tr("Channel %1").arg(QString::number(i + 1)), parent), headerRow, currentChannelColumn, Qt::AlignHCenter);
 
 		int currentRow = 1;
 

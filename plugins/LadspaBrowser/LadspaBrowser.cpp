@@ -163,10 +163,9 @@ QWidget * LadspaBrowserView::createTab( QWidget * _parent, const QString & _txt,
 	layout->setSpacing( 0 );
 	layout->setContentsMargins(0, 0, 0, 0);
 
-	const QString type = "<b>" + tr( "Type:" ) + "</b> ";
-	auto title = new QLabel(type + _txt, tab);
+	auto title = new QLabel(tr("Type: %1").arg(_txt), tab);
 	QFont f = title->font();
-	f.setWeight(QFont::DemiBold);
+	f.setWeight(QFont::Medium);
 
 	layout->addSpacing( 5 );
 	layout->addWidget( title );
