@@ -31,6 +31,7 @@
 
 #include "AudioEngine.h"
 #include "ConfigManager.h"
+#include "EditorPlatform.h"
 #include "Engine.h"
 #include "FileDialog.h"
 #include "HostedPluginPanel.h"
@@ -63,6 +64,16 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.hasEditor = [this] {
 		auto* p = plugin();
 		return p != nullptr && p->hasEditorSupport();
+	};
+	actions.editorHint = [] {
+		// The child process needs an X11/XWayland window for the editor;
+		// otherwise a missing editor simply means the plugin has none
+		if (EditorPlatform::preferredPresentation()
+				!= EditorPresentation::Unavailable)
+		{
+			return QString();
+		}
+		return EditorPlatform::unavailableReason();
 	};
 	actions.showEditor = [this] {
 		if (m_instrument != nullptr) { m_instrument->showEditor(); }

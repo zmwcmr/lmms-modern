@@ -56,6 +56,8 @@ struct HostedPluginActions
 	std::function<QString()> vendor;
 	std::function<QString()> location;
 	std::function<bool()> hasEditor;
+	//! Explanation when an editor exists but cannot be presented here
+	std::function<QString()> editorHint;
 	std::function<void()> showEditor;
 	std::function<void()> hideEditor;
 	std::function<bool()> isEditorVisible;

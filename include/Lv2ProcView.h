@@ -102,6 +102,10 @@ private:
 
 	//! Whether a supported native UI exists for this plugin
 	bool hasPluginUi() const;
+	//! Why the UI cannot be shown, empty when it can
+	QString uiUnavailableHint() const;
+	//! Whether the plugin ships any UI at all, usable here or not
+	bool pluginHasUis() const;
 	void createUi();
 	void createRemoteUi();
 	void connectRemoteClient();
