@@ -79,11 +79,10 @@ SysEx 的插件收到消息。
 
 对齐 Ardour 的插件参数自动化与 Carla 的参数面板。
 
-- **B1 VST3 参数回传与手势**
-  - `performEdit` → `HostedPluginModels` 模型（当前只更新 host 缓存）。
-  - `beginEdit`/`endEdit` 接入 `addJournalCheckPoint()`，使插件界面里的
-    操作可被自动化录制并进入撤销栈。
-  - 远程 DSP host 增加参数变化消息，回传 GUI。
+- **B1 VST3 参数回传与手势**（已完成 2026-12-01）
+  - `performEdit` → 参数模型；非自动化/非控制器绑定的模型直接更新。
+  - `beginEdit`/`endEdit` 添加撤销检查点（in-process 与远程编辑器均支持）。
+  - 远程 DSP host 通过共享音频块回传参数变化。
 - **B2 参数显示值**
   - VST3 `getParamStringByValue`、VST2 `getParameterDisplay`、
     LV2 `units:unit`/`lv2:portProperty`；`stepCount` 映射为枚举名。

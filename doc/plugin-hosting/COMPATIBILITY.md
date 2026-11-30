@@ -40,8 +40,8 @@
 | 循环区间 | 缺失 | 缺失（LMMS 无循环播放 API） | 缺失 | A1 剩余 |
 | 离线/导出状态告知 | 缺失 | **有**（process mode 切换） | 缺失 | A2/G1 |
 | SysEx | 丢弃 | 丢弃 | 丢弃 | A4 |
-| 参数回传（插件 UI → 模型） | 有 | **缺失** | 有（UI 事件） | B1 |
-| 参数手势/触摸录制 | 部分 | **空实现** | 部分 | B1 |
+| 参数回传（插件 UI → 模型） | 有 | **有**（编辑器 + DSP） | 有（UI 事件） | — |
+| 参数手势/触摸录制 | 部分 | **有**（撤销检查点） | 部分 | — |
 | 参数显示值（枚举/单位） | 部分 | 部分 | 部分 | B2 |
 | 参数分组/单元树 | — | 部分（unit 列表） | — | B3 |
 | 多输出 | 无 | 宿主层有，未接线 | 部分 | C1/C2/C3 |
@@ -98,12 +98,16 @@ case MidiSysEx:
     // The generic event has no length accessor for SysEx yet.
 ```
 
-### 3.5 VST3 参数回传
+### 3.5 VST3 参数回传（已实现）
 
-`plugins/Vst3Base/Vst3Host.cpp` 中 `beginEdit`/`endEdit` 是空函数，
-`performEdit` 只更新 host 缓存并调用 `parameterChangeCallback`；而
-`Vst3Instrument` 没有设置该回调，所以插件界面里的改动不会进入 LMMS
-的模型/自动化。
+`Vst3HostBase` 提供参数变化与手势回调。`Vst3Host` 把它们接到
+`IComponentHandler::performEdit` 与 `beginEdit`/`endEdit`；远程 DSP
+宿主把变化写进共享音频块，客户端每块结束取出；远程编辑器通过协议转发
+begin/end。`Vst3Instrument` 绑定到 `Vst3ParameterModels`：
+
+- 非自动化/非控制器绑定的模型直接更新
+- 写入不产生逐步骤 journal 条目
+- 手势开始添加一次撤销检查点
 
 ### 3.6 隔离默认值
 
