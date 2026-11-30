@@ -668,3 +668,6 @@ grand_a 等 30+ 个音色，且 `dussek render` CLI 0.21s 内就能用同一音�
 夹具的 `program`/`componentstate` 从未被加载（早期 program 0–3 测试因此无效）。
 
 回归：release ctest 62/62；build-asan/build-tsan 的 lmms 已增量重建。
+
+复核：修复后用 `audit_cache.py --build build-release --name Dussek/Weidinger`
+重跑音频审计，两个插件都从 `fail/silent` 变为 `pass`（peak>0）。
