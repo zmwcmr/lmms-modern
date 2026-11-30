@@ -30,6 +30,7 @@
 #include <lv2/buf-size/buf-size.h>
 #include <lv2/midi/midi.h>
 #include <lv2/parameters/parameters.h>
+#include <lv2/time/time.h>
 #include <QtGlobal>
 
 #include "Lv2UridMap.h"
@@ -59,14 +60,26 @@ Lv2UridCache::Lv2UridCache(UridMap &mapper)
 		m_cache[static_cast<std::size_t>(id)] = mapper.map(uridStr);
 	};
 
+	init(Id::atom_Double, LV2_ATOM__Double);
 	init(Id::atom_Float, LV2_ATOM__Float);
 	init(Id::atom_Int, LV2_ATOM__Int);
+	init(Id::atom_Long, LV2_ATOM__Long);
+	init(Id::atom_Object, LV2_ATOM__Object);
 	init(Id::bufsz_minBlockLength, LV2_BUF_SIZE__minBlockLength);
 	init(Id::bufsz_maxBlockLength, LV2_BUF_SIZE__maxBlockLength);
 	init(Id::bufsz_nominalBlockLength, LV2_BUF_SIZE__nominalBlockLength);
 	init(Id::bufsz_sequenceSize, LV2_BUF_SIZE__sequenceSize);
 	init(Id::midi_MidiEvent, LV2_MIDI__MidiEvent);
 	init(Id::param_sampleRate, LV2_PARAMETERS__sampleRate);
+	init(Id::time_Position, LV2_TIME__Position);
+	init(Id::time_bar, LV2_TIME__bar);
+	init(Id::time_barBeat, LV2_TIME__barBeat);
+	init(Id::time_beat, LV2_TIME__beat);
+	init(Id::time_beatUnit, LV2_TIME__beatUnit);
+	init(Id::time_beatsPerBar, LV2_TIME__beatsPerBar);
+	init(Id::time_beatsPerMinute, LV2_TIME__beatsPerMinute);
+	init(Id::time_frame, LV2_TIME__frame);
+	init(Id::time_speed, LV2_TIME__speed);
 
 	for(uint32_t urid : m_cache) { Q_ASSERT(urid != noIdYet); }
 }

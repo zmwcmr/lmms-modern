@@ -290,6 +290,8 @@ private:
 	// quick reference to specific, unique ports
 	StereoPortRef m_inPorts, m_outPorts;
 	Lv2Ports::AtomSeq *m_midiIn = nullptr, *m_midiOut = nullptr;
+	//! Input port which accepts `time:Position` objects
+	Lv2Ports::AtomSeq *m_timeIn = nullptr;
 
 	// MIDI
 	// many things here may be moved into the `Instrument` class

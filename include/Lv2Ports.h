@@ -223,7 +223,9 @@ struct AtomSeq : public VisitablePort<AtomSeq, PortBase>
 	enum class FlagType
 	{
 		None = 0,
-		Midi = 1
+		Midi = 1,
+		//! Port accepts `time:Position` objects
+		Position = 2
 	};
 	Flags<FlagType> flags = FlagType::None;
 

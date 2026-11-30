@@ -2346,6 +2346,12 @@ void Vst3Host::setTransport(const PluginTransportInfo & info)
 	m_impl->timeSigNumerator = std::clamp(info.timeSigNumerator, 1, 32);
 	m_impl->timeSigDenominator = std::clamp(info.timeSigDenominator, 1, 32);
 	m_impl->projectTimeQuarters = info.projectTimeQuarters;
+	// Keep the sample counter in sync with the transport so seeking and
+	// looping are visible to the plugin as well
+	if (info.projectTimeSamples >= 0)
+	{
+		m_impl->projectTime = info.projectTimeSamples;
+	}
 	m_impl->barPositionQuarters = info.barPositionQuarters;
 	m_impl->cycleActive = info.cycleActive;
 	m_impl->cycleStartQuarters = info.cycleStartQuarters;

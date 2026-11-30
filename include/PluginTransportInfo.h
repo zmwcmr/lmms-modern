@@ -23,6 +23,8 @@
 #ifndef LMMS_PLUGIN_TRANSPORT_INFO_H
 #define LMMS_PLUGIN_TRANSPORT_INFO_H
 
+#include <QtGlobal>
+
 namespace lmms
 {
 
@@ -39,6 +41,8 @@ struct PluginTransportInfo
 	int timeSigNumerator = 4;
 	int timeSigDenominator = 4;
 	double projectTimeQuarters = 0.0;
+	//! Same position in audio frames, for formats that want samples
+	qint64 projectTimeSamples = 0;
 	double barPositionQuarters = 0.0;
 	bool playing = false;
 	bool cycleActive = false;

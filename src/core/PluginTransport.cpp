@@ -22,6 +22,8 @@
 
 #include "PluginTransport.h"
 
+#include <cmath>
+
 #include "Engine.h"
 #include "Song.h"
 #include "TimePos.h"
@@ -54,6 +56,8 @@ PluginTransportInfo currentTransportInfo()
 	constexpr double ticksPerQuarter = DefaultTicksPerBar / 4.0;
 	const TimePos& pos = song->getPlayPos(song->playMode());
 	info.projectTimeQuarters = pos.getTicks() / ticksPerQuarter;
+	info.projectTimeSamples = static_cast<qint64>(
+		std::llround(pos.getTicks() * Engine::framesPerTick()));
 	info.barPositionQuarters =
 		pos.getBar() * TimePos::ticksPerBar(sig) / ticksPerQuarter;
 
@@ -69,6 +73,7 @@ bool sameTransport(const PluginTransportInfo& a, const PluginTransportInfo& b)
 		&& a.timeSigNumerator == b.timeSigNumerator
 		&& a.timeSigDenominator == b.timeSigDenominator
 		&& a.projectTimeQuarters == b.projectTimeQuarters
+		&& a.projectTimeSamples == b.projectTimeSamples
 		&& a.barPositionQuarters == b.barPositionQuarters
 		&& a.playing == b.playing
 		&& a.cycleActive == b.cycleActive
