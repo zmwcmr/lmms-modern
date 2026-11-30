@@ -41,8 +41,8 @@ while [ ! -f "$STOP" ]; do
 
   # Real SFZ libraries (large kits, FLAC samples, includes) when present.
   out="$LOG/sfizz-real-$s.log"
-  timeout 1800 "$PY" tests/stress/features/sfizz_real.py --build build-release \
-      --cases 8 --timeout 300 --run-id "sfizz-real-$s" > "$out" 2>&1
+  timeout 2400 "$PY" tests/stress/features/sfizz_real.py --build build-release \
+      --cases 12 --offset "$s" --timeout 300 --run-id "sfizz-real-$s" > "$out" 2>&1
   rc=$?
   [ $rc -ne 0 ] && { note_fail "sfizz real $s rc=$rc ($out)"; grep -E " (fail|crash|timeout|sanitizer) " "$out" | head -10 >> "$FAIL"; }
   lane_log "sfizz real $s rc=$rc"

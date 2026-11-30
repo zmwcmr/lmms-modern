@@ -49,7 +49,7 @@ while [ ! -f "$STOP" ]; do
 
   out="$LOG/asan-sfizz-real-$s.log"
   timeout 2400 "$PY" tests/stress/features/sfizz_real.py --build build-asan \
-      --cases 3 --timeout 900 --repeat-determinism 0 \
+      --cases 3 --offset "$s" --timeout 900 --repeat-determinism 0 \
       --run-id "asan-sfizz-real-$s" > "$out" 2>&1
   rc=$?
   [ $rc -ne 0 ] && { note_fail "asan sfizz real $s rc=$rc ($out)"; grep -E " (fail|crash|timeout|sanitizer) " "$out" | head -10 >> "$FAIL"; }
