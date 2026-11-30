@@ -202,9 +202,12 @@ void HostedPluginPanel::updateInfo()
 	const bool editorVisible = hasEditor && m_actions.isEditorVisible
 		&& m_actions.isEditorVisible();
 	m_guiButton->setEnabled(hasEditor);
+	const QString editorHint = m_actions.editorHint
+		? m_actions.editorHint().trimmed() : QString();
 	m_guiButton->setToolTip(hasEditor
 		? tr("Open or close the plugin's own window.")
-		: tr("This plugin has no editor."));
+		: (editorHint.isEmpty() ? tr("This plugin has no editor.")
+								: editorHint));
 	{
 		QSignalBlocker blocker(m_guiButton);
 		m_guiButton->setChecked(editorVisible);

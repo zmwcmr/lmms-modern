@@ -31,6 +31,7 @@
 #include <QVBoxLayout>
 
 #include "AudioEngine.h"
+#include "EditorPlatform.h"
 #include "Engine.h"
 #include "AutomatableModel.h"
 #include "ConfigManager.h"
@@ -64,6 +65,15 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.hasEditor = [this] {
 		// Only offer the editor when one of the backends can host it
 		return m_instrument != nullptr && m_instrument->canShowEditor();
+	};
+	actions.editorHint = [this] {
+		// The plugin has an editor, but no backend can present it (e.g. a
+		// Wayland session without XWayland or the out-of-process editor)
+		if (m_instrument == nullptr || !m_instrument->hasEditor())
+		{
+			return QString();
+		}
+		return EditorPlatform::unavailableReason();
 	};
 	actions.showEditor = [this] {
 		if (m_instrument != nullptr) { m_instrument->showEditor(this); }

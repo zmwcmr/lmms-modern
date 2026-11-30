@@ -239,6 +239,17 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 		m_toggleUIButton->setToolTip(QObject::tr("Open or close the plugin's own interface"));
 		btnBox->addWidget(m_toggleUIButton, 0);
 	}
+	else if (pluginHasUis() && Lv2Manager::wantUi())
+	{
+		// The plugin has an interface which cannot be presented here (e.g.
+		// Wayland without XWayland); explain instead of hiding the button
+		m_toggleUIButton = new QPushButton(QObject::tr("Show GUI"),
+			meAsWidget);
+		m_toggleUIButton->setObjectName("btn");
+		m_toggleUIButton->setEnabled(false);
+		m_toggleUIButton->setToolTip(uiUnavailableHint());
+		btnBox->addWidget(m_toggleUIButton, 0);
+	}
 
 	meAsWidget->setAcceptDrops(true);
 
@@ -510,6 +521,51 @@ bool Lv2ProcView::hasPluginUi() const
 	}
 #endif // LMMS_HAVE_SUIL
 	return false;
+}
+
+
+
+
+bool Lv2ProcView::pluginHasUis() const
+{
+	if (!m_proc)
+	{
+		return false;
+	}
+	LilvUIs* uis = m_proc->getUis();
+	return uis != nullptr && lilv_uis_size(uis) > 0;
+}
+
+
+
+
+QString Lv2ProcView::uiUnavailableHint() const
+{
+#ifdef LMMS_HAVE_SUIL
+	if (!m_proc)
+	{
+		return QObject::tr("No plugin selected.");
+	}
+	if (!Lv2Manager::wantUi())
+	{
+		return QObject::tr("Plugin interfaces are disabled in the settings.");
+	}
+	if (Lv2Manager::pluginUiIsUnstable(m_proc->pluginUri())
+		&& !qEnvironmentVariableIsSet("LMMS_ENABLE_UNSTABLE_LV2_UI"))
+	{
+		return QObject::tr("The interface of this plugin is known to be "
+			"unstable, so LMMS does not open it. Set "
+			"LMMS_ENABLE_UNSTABLE_LV2_UI=1 to try it anyway.");
+	}
+	if (EditorPlatform::preferredPresentation() != EditorPresentation::X11Window)
+	{
+		return EditorPlatform::unavailableReason();
+	}
+	return QObject::tr("This plugin has no interface that LMMS can display.");
+#else
+	return QObject::tr("LMMS was built without suil, so plugin "
+		"interfaces are not available.");
+#endif
 }
 
 
@@ -1321,8 +1377,12 @@ void Lv2ProcView::updateToggleButton()
 			"Use Reload Plugin to recreate the isolated host"));
 		return;
 	}
-	m_toggleUIButton->setEnabled(true);
+	const bool available = hasPluginUi();
+	m_toggleUIButton->setEnabled(available);
 	m_toggleUIButton->setText(QObject::tr("Show GUI"));
+	m_toggleUIButton->setToolTip(available
+		? QObject::tr("Open or close the plugin's own interface")
+		: uiUnavailableHint());
 	QSignalBlocker blocker(m_toggleUIButton);
 	m_toggleUIButton->setChecked(m_uiVisible);
 }
