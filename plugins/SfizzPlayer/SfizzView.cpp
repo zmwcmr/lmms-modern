@@ -67,6 +67,17 @@ constexpr int FallbackHeight = 250;
 SfizzView::SfizzView( Instrument * _instrument, QWidget * _parent ) :
 	InstrumentView( _instrument, _parent )
 {
+	// sfizz remembers the modification time of the SFZ file and its includes,
+	// so an edited instrument can follow the file on disk.
+	m_reloadTimer = new QTimer( this );
+	m_reloadTimer->setInterval( 2000 );
+	connect( m_reloadTimer, &QTimer::timeout, this, [this] {
+		if( m_sfizz != nullptr && m_sfizz->needsReload() )
+		{
+			m_sfizz->reloadFile();
+		}
+	} );
+	m_reloadTimer->start();
 }
 
 
@@ -98,7 +109,11 @@ void SfizzView::clearPanel()
 	const auto children = findChildren<QWidget *>( QString(), Qt::FindDirectChildrenOnly );
 	for( QWidget * child : children )
 	{
-		delete child;
+		// The panel is rebuilt from signals, and a context menu is a child of
+		// this widget, so deleting immediately could free the widget which is
+		// still handling the event.
+		child->hide();
+		child->deleteLater();
 	}
 
 	m_fileLabel = nullptr;
@@ -419,6 +434,29 @@ void SfizzView::openPerformanceDialog()
 
 
 
+void SfizzView::locateSamples()
+{
+	if( m_sfizz == nullptr )
+	{
+		return;
+	}
+
+	const QString start = m_sfizz->sampleRoot().isEmpty()
+			? QFileInfo( m_sfizz->sfzFile() ).absolutePath()
+			: m_sfizz->sampleRoot();
+	const QString dir = FileDialog::getExistingDirectory( this,
+			tr( "Folder to search for the missing samples" ), start );
+	if( dir.isEmpty() )
+	{
+		return;
+	}
+
+	m_sfizz->setSampleRoot( dir );
+}
+
+
+
+
 void SfizzView::openSfzFile()
 {
 	if( m_sfizz == nullptr )
@@ -456,6 +494,32 @@ void SfizzView::contextMenuEvent( QContextMenuEvent * event )
 	QMenu menu( this );
 	QAction * open = menu.addAction( tr( "Open SFZ file..." ) );
 	connect( open, &QAction::triggered, this, &SfizzView::openSfzFile );
+
+	// Loading rebuilds this panel, so the menu has to be gone first: it is a
+	// child of the view and would be deleted while it is still executing.
+	QAction * reload = menu.addAction( tr( "Reload" ) );
+	connect( reload, &QAction::triggered, this, [this] {
+		QTimer::singleShot( 0, this, [this] {
+			if( m_sfizz != nullptr ) { m_sfizz->reloadFile(); }
+		} );
+	} );
+
+	if( m_sfizz != nullptr && !m_sfizz->missingSampleFiles().isEmpty() )
+	{
+		QAction * locate = menu.addAction( tr( "Locate missing samples..." ) );
+		connect( locate, &QAction::triggered, this, [this] {
+			QTimer::singleShot( 0, this, [this] { locateSamples(); } );
+		} );
+	}
+	if( m_sfizz != nullptr && !m_sfizz->sampleRoot().isEmpty() )
+	{
+		QAction * forget = menu.addAction( tr( "Clear sample folder" ) );
+		connect( forget, &QAction::triggered, this, [this] {
+			QTimer::singleShot( 0, this, [this] {
+				if( m_sfizz != nullptr ) { m_sfizz->setSampleRoot( QString() ); }
+			} );
+		} );
+	}
 
 	QAction * performance = menu.addAction( tr( "Performance..." ) );
 	connect( performance, &QAction::triggered,

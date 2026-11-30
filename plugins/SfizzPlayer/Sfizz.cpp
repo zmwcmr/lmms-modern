@@ -101,6 +101,8 @@ struct SfizzInstrument::LoadResult
 	//! `sample=` references found, and the files which do not exist
 	int sampleCount = 0;
 	QStringList missingSamples;
+	//! Missing samples which were found in the sample folder instead
+	int locatedSamples = 0;
 };
 
 
@@ -402,6 +404,7 @@ void SfizzInstrument::loadFile( const QString & _file )
 			1, std::memory_order_relaxed ) + 1;
 
 	m_sfzFile = path;
+	m_loading.store( true, std::memory_order_release );
 	m_status = tr( "Loading \"%1\"..." ).arg( info.fileName() );
 	m_statusError = false;
 	emit sfzFileChanged();
@@ -410,7 +413,9 @@ void SfizzInstrument::loadFile( const QString & _file )
 	// Parsing a bank can take seconds (a full kit expands to thousands of
 	// regions), so it happens on a private synth which is swapped in when it
 	// is ready. The lambda only uses its captured values, never `this`.
-	auto parse = [path, sampleRate, blockSize, voices, preloadKb,
+	const QString sampleRoot = m_sampleRoot;
+
+	auto parse = [path, sampleRoot, sampleRate, blockSize, voices, preloadKb,
 			defaultVolumeDb, gainDb, markModified, generation]()
 			-> std::shared_ptr<LoadResult>
 	{
@@ -438,13 +443,61 @@ void SfizzInstrument::loadFile( const QString & _file )
 			const QByteArray nativePath =
 					QDir::toNativeSeparators( path ).toUtf8();
 
+			// `label_key` opcodes and keyswitch labels name the keys, the
+			// file's bend range limits the wheel, and its `sample=` files may
+			// be missing (sfizz drops them silently). One pass over the file
+			// collects all of it before the engine sees the audio.
+			const auto fileInfo = SfzCcDefaults::readInfo( path, true );
+			result->keyLabels = fileInfo.keyLabels;
+			result->bendUpCents = fileInfo.bendRange.upCents;
+			result->bendDownCents = fileInfo.bendRange.downCents;
+			result->sampleCount = fileInfo.samples.total;
+
+			// Samples which moved are looked up in the sample folder; the file
+			// is then loaded from text with absolute paths so that sfizz finds
+			// them (its C API has no search path).
+			QHash<QString, QString> remap;
+			if( !fileInfo.samples.missing.isEmpty() && !sampleRoot.isEmpty() )
+			{
+				const auto index = SfzCcDefaults::indexSampleFiles( sampleRoot );
+				remap = SfzCcDefaults::locateSamples(
+						fileInfo.samples.missing, index );
+			}
+			result->locatedSamples = remap.size();
+			result->missingSamples = fileInfo.samples.missing;
+			for( auto it = remap.constBegin(); it != remap.constEnd(); ++it )
+			{
+				result->missingSamples.removeAll( it.key() );
+			}
+
 			// Sforzando banks may supply $variables to their SFZ files. sfizz
 			// has no API for that, so the definitions are prepended to the
 			// file text and the result is loaded from a string.
 			const QHash<QString, QString> defines = SfzUi::bankDefines( path );
 			QFile sfzFile( path );
-			if( defines.isEmpty()
-					|| !sfzFile.open( QIODevice::ReadOnly | QIODevice::Text ) )
+			const bool readable = sfzFile.open(
+					QIODevice::ReadOnly | QIODevice::Text );
+
+			if( !remap.isEmpty() )
+			{
+				bool flattened = false;
+				const QString text = SfzCcDefaults::flattenForRemap( path,
+						defines, remap, &flattened );
+				if( flattened )
+				{
+					result->loaded = sfizz_load_string( synth,
+							nativePath.constData(), text.toUtf8().constData() );
+				}
+				else
+				{
+					// Loading the original file kept all samples as they are
+					result->loaded = sfizz_load_file( synth,
+							nativePath.constData() );
+					result->locatedSamples = 0;
+					result->missingSamples = fileInfo.samples.missing;
+				}
+			}
+			else if( defines.isEmpty() || !readable )
 			{
 				result->loaded = sfizz_load_file( synth,
 						nativePath.constData() );
@@ -472,17 +525,6 @@ void SfizzInstrument::loadFile( const QString & _file )
 					sfizz_free_memory( unknown );
 				}
 				result->regions = sfizz_get_num_regions( synth );
-
-				// `label_key` opcodes and keyswitch labels name the keys, the
-				// file's bend range limits the wheel, and its `sample=` files
-				// may be missing (sfizz drops them silently). One pass over
-				// the file collects all of it.
-				const auto fileInfo = SfzCcDefaults::readInfo( path, true );
-				result->keyLabels = fileInfo.keyLabels;
-				result->bendUpCents = fileInfo.bendRange.upCents;
-				result->bendDownCents = fileInfo.bendRange.downCents;
-				result->sampleCount = fileInfo.samples.total;
-				result->missingSamples = fileInfo.samples.missing;
 
 				// `label_ccNN` entries of the SFZ become the panel tooltips
 				const unsigned int labelCount =
@@ -579,6 +621,7 @@ void SfizzInstrument::applyLoadResult(
 
 	if( result->synth == nullptr )
 	{
+		m_loading.store( false, std::memory_order_release );
 		m_statusError = true;
 		m_status = tr( "Could not load \"%1\"" ).arg( info.fileName() );
 		if( result->markModified && Engine::getSong() != nullptr )
@@ -631,9 +674,11 @@ void SfizzInstrument::applyLoadResult(
 				std::memory_order_release );
 	}
 
+	m_loading.store( false, std::memory_order_release );
 	m_ccLabels = result->ccLabels;
 	m_sampleCount = result->sampleCount;
 	m_missingSamples = result->missingSamples;
+	m_locatedSamples = result->locatedSamples;
 	m_statusError = !result->loaded || result->regions == 0;
 	if( m_statusError )
 	{
@@ -666,6 +711,52 @@ void SfizzInstrument::applyLoadResult(
 
 
 
+void SfizzInstrument::reloadFile()
+{
+	if( !m_sfzFile.isEmpty() )
+	{
+		loadFile( m_sfzFile );
+	}
+}
+
+
+
+
+bool SfizzInstrument::needsReload() const
+{
+	if( m_sfzFile.isEmpty() || m_loading.load( std::memory_order_acquire ) )
+	{
+		return false;
+	}
+
+	// sfizz remembers the modification time of the file and its includes
+	QMutexLocker lock( &m_synthMutex );
+	return m_synth != nullptr && sfizz_should_reload_file( m_synth );
+}
+
+
+
+
+void SfizzInstrument::setSampleRoot( const QString & dir )
+{
+	if( m_sampleRoot == dir )
+	{
+		return;
+	}
+
+	m_sampleRoot = dir;
+	if( Engine::getSong() != nullptr )
+	{
+		Engine::getSong()->setModified();
+	}
+
+	// The samples are only looked up while loading, so re-read the file
+	reloadFile();
+}
+
+
+
+
 void SfizzInstrument::saveSettings( QDomDocument & _doc, QDomElement & _this )
 {
 	if( !m_sfzFile.isEmpty() )
@@ -673,6 +764,11 @@ void SfizzInstrument::saveSettings( QDomDocument & _doc, QDomElement & _this )
 		// Keep projects movable: store the path relative to the project or to
 		// the sample directories when possible, else absolute.
 		_this.setAttribute( "sfz", storeSfzPath( m_sfzFile ) );
+	}
+
+	if( !m_sampleRoot.isEmpty() )
+	{
+		_this.setAttribute( "samplesroot", storeSfzPath( m_sampleRoot ) );
 	}
 
 	const QHash<int, int> values = controlValues();
@@ -732,6 +828,10 @@ void SfizzInstrument::loadSettings( const QDomElement & _this )
 			setControlValue( cc, value );
 		}
 	}
+
+	const QString sampleRoot = _this.attribute( "samplesroot" );
+	m_sampleRoot = sampleRoot.isEmpty()
+			? QString() : PathUtil::toAbsolute( sampleRoot );
 
 	const QString file = _this.attribute( "sfz" );
 	if( !file.isEmpty() )
@@ -920,6 +1020,13 @@ QString SfizzInstrument::engineInfo() const
 			const double mib =
 					sfizz_get_num_bytes( m_synth ) / ( 1024.0 * 1024.0 );
 			lines << tr( "Memory: %1 MiB" ).arg( mib, 0, 'f', 1 );
+			lines << tr( "Masters: %1, groups: %2, curves: %3" )
+					.arg( sfizz_get_num_masters( m_synth ) )
+					.arg( sfizz_get_num_groups( m_synth ) )
+					.arg( sfizz_get_num_curves( m_synth ) );
+			lines << tr( "Voices: %1 active of %2" )
+					.arg( sfizz_get_num_active_voices( m_synth ) )
+					.arg( sfizz_get_num_voices( m_synth ) );
 		}
 	}
 
@@ -933,6 +1040,16 @@ QString SfizzInstrument::engineInfo() const
 		lines << tr( "Pitch bend range: -%1 / +%2 cents" )
 				.arg( m_bendDownCents.load( std::memory_order_relaxed ) )
 				.arg( m_bendUpCents.load( std::memory_order_relaxed ) );
+	}
+
+	if( !m_sampleRoot.isEmpty() )
+	{
+		lines << tr( "Sample folder: %1" ).arg( m_sampleRoot );
+	}
+	if( m_locatedSamples > 0 )
+	{
+		lines << tr( "Samples found in that folder: %1" )
+				.arg( m_locatedSamples );
 	}
 
 	if( m_sampleCount > 0 )
@@ -1121,7 +1238,14 @@ void SfizzInstrument::syncTransport()
 	if( freewheeling != m_freewheeling )
 	{
 		m_freewheeling = freewheeling;
-		if( freewheeling ) { sfizz_enable_freewheeling( m_synth ); }
+		if( freewheeling )
+		{
+			// An export is not time critical, so render with the best
+			// resampling quality the engine has
+			sfizz_set_sample_quality( m_synth, SFIZZ_PROCESS_FREEWHEELING, 10 );
+			sfizz_set_oscillator_quality( m_synth, SFIZZ_PROCESS_FREEWHEELING, 3 );
+			sfizz_enable_freewheeling( m_synth );
+		}
 		else { sfizz_disable_freewheeling( m_synth ); }
 	}
 }

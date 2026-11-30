@@ -73,6 +73,16 @@ public:
 
 	//! Path of the currently loaded (or last attempted) SFZ file
 	const QString& sfzFile() const { return m_sfzFile; }
+	//! Re-reads the loaded file (after fixing files on disk)
+	void reloadFile();
+	//! True when the SFZ file or one of its includes changed on disk
+	bool needsReload() const;
+	//! Folder searched for samples which the SFZ cannot find; empty disables
+	//! the search. Changing it reloads the file.
+	void setSampleRoot(const QString& dir);
+	const QString& sampleRoot() const { return m_sampleRoot; }
+	//! Samples which were found in the sample folder instead of their path
+	int locatedSampleCount() const { return m_locatedSamples; }
 	//! Human readable load state, shown by the view
 	const QString& statusText() const { return m_status; }
 	//! Whether statusText() describes a loading failure
@@ -184,6 +194,11 @@ private:
 	//! `sample=` references of the loaded file and the missing ones
 	int m_sampleCount = 0;
 	QStringList m_missingSamples;
+	//! Folder which is searched for missing samples, and how many were found
+	QString m_sampleRoot;
+	int m_locatedSamples = 0;
+	//! True while a background parse is in flight
+	std::atomic<bool> m_loading { false };
 
 	//! Latest MIDI performance state, handed to sfizz from the audio thread
 	std::atomic<int> m_channelPressure;

@@ -43,6 +43,7 @@
 #include "MidiEvent.h"
 #include "Piano.h"
 #include "Plugin.h"
+#include "PathUtil.h"
 #include "PluginFactory.h"
 
 #include "Sfizz.h"
@@ -308,6 +309,106 @@ private slots:
 		QCOMPARE(plain.total, 2);
 		QCOMPARE(plain.missing.size(), 1);
 		QCOMPARE(plain.missing.at(0), QString("/nonexistent/abs2.wav"));
+	}
+
+	//! Samples which moved are found by name, preferring the closest tail
+	void locatesMovedSamples()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		QVERIFY(writeTestSample(dir.filePath("tone.wav")));
+
+		QDir root(dir.filePath("library"));
+		QVERIFY(root.mkpath("a"));
+		QVERIFY(root.mkpath("deep/stems"));
+		QVERIFY(QFile::copy(dir.filePath("tone.wav"),
+				root.filePath("a/tone.wav")));
+		QVERIFY(QFile::copy(dir.filePath("tone.wav"),
+				root.filePath("deep/stems/tone.wav")));
+
+		const auto index = SfzCcDefaults::indexSampleFiles(dir.filePath("library"));
+		QVERIFY(index.contains("tone.wav"));
+
+		const QString missing = dir.filePath("old/deep/stems/tone.wav");
+		const QString gone = dir.filePath("old/deep/stems/gone.wav");
+		const auto matches = SfzCcDefaults::locateSamples({missing, gone}, index);
+
+		// the candidate sharing the longest tail wins
+		QCOMPARE(matches.value(missing), root.filePath("deep/stems/tone.wav"));
+		QVERIFY(!matches.contains(gone));
+	}
+
+	//! Loading a relocated library inlines includes and fixes sample paths
+	void flattensIncludesForRelocatedSamples()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		QVERIFY(QDir(dir.path()).mkpath("sub"));
+		QVERIFY(QDir(dir.path()).mkpath("found"));
+
+		const QString topPath = dir.filePath("top.sfz");
+		QVERIFY(writeTextFile(topPath,
+				"<control>\n"
+				"default_path=Samples/\n"
+				"#include \"sub/inner.sfz\"\n"
+				"<region> sample=a.wav key=60\n"));
+		QVERIFY(writeTextFile(dir.filePath("sub/inner.sfz"),
+				"<region> sample=b.wav key=61\n"));
+
+		const QString foundA = dir.filePath("found/a.wav");
+		const QString foundB = dir.filePath("found/b.wav");
+		QHash<QString, QString> remap{
+			{ dir.filePath("Samples/a.wav"), foundA },
+			{ dir.filePath("Samples/b.wav"), foundB }
+		};
+
+		bool ok = false;
+		const QString text = SfzCcDefaults::flattenForRemap(topPath, {}, remap, &ok);
+		QVERIFY(ok);
+		QVERIFY(text.contains("sample=" + foundA));
+		QVERIFY(text.contains("sample=" + foundB));
+		// the include is inlined and relative paths became absolute
+		QVERIFY(!text.contains("#include"));
+		QVERIFY(!text.contains("default_path"));
+
+		// A broken include must make the caller fall back to a normal load
+		QVERIFY(writeTextFile(dir.filePath("broken.sfz"),
+				"#include \"does-not-exist.sfz\"\n"
+				"<region> sample=a.wav key=60\n"));
+		ok = true;
+		QVERIFY(SfzCcDefaults::flattenForRemap(dir.filePath("broken.sfz"),
+				{}, {}, &ok).isEmpty());
+		QVERIFY(!ok);
+	}
+
+	//! The sample folder is stored with the project
+	void keepsSampleFolder()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		const QString sfzPath = dir.filePath("tone.sfz");
+		QVERIFY(writeTextFile(sfzPath, "<region> sample=gone.wav key=60\n"));
+
+		InstrumentTrack track(Engine::getSong());
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		QDomElement instrumentElement = doc.createElement("instrument");
+		instrumentElement.setAttribute("name", "sfizzplayer");
+		QDomElement settings = doc.createElement("sfizzplayer");
+		settings.setAttribute("sfz", sfzPath);
+		settings.setAttribute("samplesroot", dir.path());
+		instrumentElement.appendChild(settings);
+		trackElement.appendChild(instrumentElement);
+		track.loadTrackSpecificSettings(trackElement);
+
+		QDomElement saved = doc.createElement("track");
+		track.saveTrackSpecificSettings(doc, saved, false);
+		const QDomElement savedSettings = saved
+			.firstChildElement("instrument")
+			.firstChildElement("sfizzplayer");
+		QVERIFY(!savedSettings.isNull());
+		QCOMPARE(PathUtil::toAbsolute(savedSettings.attribute("samplesroot")),
+				dir.path());
 	}
 
 	//! Engine tuning round-trips through the project

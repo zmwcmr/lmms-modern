@@ -25,6 +25,7 @@
 #include <algorithm>
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -387,6 +388,149 @@ void readFile( const QString & path, Reader & reader, int depth )
 	reader.filesInProgress.removeLast();
 }
 
+
+//! Writes an SFZ file with its includes inlined and all sample paths absolute
+struct Flattener
+{
+	QString root;
+	QHash<QString, QString> macros;
+	const QHash<QString, QString> & remap;
+	QStringList stack;
+	QStringList out;
+	QString defaultPath;
+	bool ok = true;
+
+	explicit Flattener( const QHash<QString, QString> & remapped )
+		: remap( remapped )
+	{
+	}
+
+	void read( const QString & path, int depth )
+	{
+		if( !ok ) { return; }
+
+		const QFileInfo info( path );
+		if( !info.exists() || !info.isFile() )
+		{
+			ok = false;
+			return;
+		}
+		const QString canonical = info.canonicalFilePath();
+		if( canonical.isEmpty() || stack.contains( canonical ) ) { return; }
+
+		QFile file( path );
+		if( !file.open( QIODevice::ReadOnly | QIODevice::Text ) )
+		{
+			ok = false;
+			return;
+		}
+
+		stack.append( canonical );
+		readText( QString::fromUtf8( file.readAll() ), info.absolutePath(),
+				depth );
+		stack.removeLast();
+	}
+
+	QString resolve( const QString & name ) const
+	{
+		QString path = name;
+		path.replace( QLatin1Char( '\\' ), QLatin1Char( '/' ) );
+		return QDir::cleanPath( QDir( root ).filePath( defaultPath + path ) );
+	}
+
+	void readText( const QString & raw, const QString & baseDir, int depth )
+	{
+		static const QRegularExpression definePattern(
+				QStringLiteral( "^\\s*#define\\s+\\$?([A-Za-z_][A-Za-z0-9_]*)\\s+(.+)$" ) );
+		static const QRegularExpression includePattern(
+				QStringLiteral( "^\\s*#include\\s+\"([^\"]+)\"" ) );
+		static const QRegularExpression defaultPathPattern(
+				QStringLiteral( "^\\s*default_path\\s*=\\s*(.+)$" ) );
+		static const QRegularExpression samplePattern(
+				QStringLiteral( "\\bsample\\s*=\\s*(?:\"([^\"]*)\"|([^\\s]+))" ) );
+
+		const QStringList lines = stripComments( raw ).split( QLatin1Char( '\n' ) );
+		for( const QString & rawLine : lines )
+		{
+			if( !ok ) { return; }
+			const QString line = rawLine.trimmed();
+
+			if( line.isEmpty() )
+			{
+				out.append( QString() );
+				continue;
+			}
+
+			if( auto match = definePattern.match( line ); match.hasMatch() )
+			{
+				macros.insert( match.captured( 1 ), match.captured( 2 ).trimmed() );
+				out.append( line );
+				continue;
+			}
+
+			if( auto match = includePattern.match( line ); match.hasMatch() )
+			{
+				if( depth >= MaxIncludeDepth )
+				{
+					out.append( line );
+					continue;
+				}
+				const QString included = QDir( baseDir ).filePath(
+						QDir::fromNativeSeparators( match.captured( 1 ) ) );
+				read( included, depth + 1 );
+				continue;
+			}
+
+			// `default_path` is dropped: sample paths become absolute instead
+			if( auto match = defaultPathPattern.match( line ); match.hasMatch() )
+			{
+				QString path = expandMacros( match.captured( 1 ).trimmed(),
+						macros ).trimmed();
+				if( path.startsWith( QLatin1Char( '"' ) )
+						&& path.endsWith( QLatin1Char( '"' ) ) && path.size() >= 2 )
+				{
+					path = path.mid( 1, path.size() - 2 );
+				}
+				path.replace( QLatin1Char( '\\' ), QLatin1Char( '/' ) );
+				defaultPath = path;
+				continue;
+			}
+
+			if( line.startsWith( QLatin1Char( '<' ) )
+					&& line.startsWith( QLatin1String( "<control" ) ) )
+			{
+				defaultPath.clear();
+			}
+
+			const QString expanded = expandMacros( line, macros );
+			auto match = samplePattern.match( expanded );
+			if( !match.hasMatch() )
+			{
+				out.append( expanded );
+				continue;
+			}
+
+			const QString name = match.captured( 1 ).isEmpty()
+					? match.captured( 2 ) : match.captured( 1 );
+			if( name.startsWith( QLatin1Char( '*' ) ) )
+			{
+				out.append( expanded );
+				continue;
+			}
+
+			const QString original = resolve( name );
+			const auto replacement = remap.constFind( original );
+			const QString target = replacement == remap.constEnd()
+					? original : replacement.value();
+
+			QString rewritten = expanded;
+			rewritten.replace( match.capturedStart(), match.capturedLength(),
+					QStringLiteral( "sample=" ) + target );
+			out.append( rewritten );
+		}
+	}
+};
+
 } // namespace
 
 
@@ -442,9 +586,113 @@ SfzCcDefaults::BendRange SfzCcDefaults::readBendRange( const QString & sfzFile )
 
 
 
+
 SfzCcDefaults::SampleScan SfzCcDefaults::scanSamples( const QString & sfzFile )
 {
 	return readInfo( sfzFile, true ).samples;
+}
+
+
+
+
+QHash<QString, QStringList> SfzCcDefaults::indexSampleFiles( const QString & root )
+{
+	QHash<QString, QStringList> index;
+	if( root.isEmpty() ) { return index; }
+
+	// Any file may be a sample (formats vary), so the whole tree is indexed
+	// once per load; the walk stops on absurdly large folders.
+	int seen = 0;
+	QDirIterator it( root, QDir::Files, QDirIterator::Subdirectories );
+	while( it.hasNext() && seen < 500000 )
+	{
+		const QString file = it.next();
+		++seen;
+		index[QFileInfo( file ).fileName().toLower()].append( file );
+	}
+	return index;
+}
+
+
+
+
+namespace
+{
+
+//! Number of trailing path components the two paths share
+int tailScore( const QString & candidate, const QString & missing )
+{
+	const QStringList a = candidate.split( QLatin1Char( '/' ) );
+	const QStringList b = missing.split( QLatin1Char( '/' ) );
+	int score = 0;
+	for( int i = 1; i <= qMin( a.size(), b.size() ); ++i )
+	{
+		if( a.at( a.size() - i ).compare( b.at( b.size() - i ),
+					Qt::CaseSensitive ) != 0 )
+		{
+			break;
+		}
+		++score;
+	}
+	return score;
+}
+
+} // namespace
+
+
+QHash<QString, QString> SfzCcDefaults::locateSamples(
+		const QStringList & missing,
+		const QHash<QString, QStringList> & index )
+{
+	QHash<QString, QString> matches;
+	for( const QString & path : missing )
+	{
+		const QFileInfo info( path );
+		const auto candidates = index.constFind( info.fileName().toLower() );
+		if( candidates == index.constEnd() ) { continue; }
+
+		QString best;
+		int bestScore = -1;
+		for( const QString & candidate : candidates.value() )
+		{
+			const int score = tailScore( candidate, path );
+			if( score > bestScore )
+			{
+				bestScore = score;
+				best = candidate;
+			}
+		}
+		if( !best.isEmpty() ) { matches.insert( path, best ); }
+	}
+	return matches;
+}
+
+
+
+
+QString SfzCcDefaults::flattenForRemap( const QString & sfzFile,
+		const QHash<QString, QString> & defines,
+		const QHash<QString, QString> & remap, bool * ok )
+{
+	if( ok != nullptr ) { *ok = false; }
+
+	Flattener flattener( remap );
+	flattener.root = QFileInfo( sfzFile ).absolutePath();
+	for( auto it = defines.constBegin(); it != defines.constEnd(); ++it )
+	{
+		flattener.out.append( QStringLiteral( "#define %1 %2" )
+				.arg( it.key(), it.value() ) );
+	}
+	flattener.read( sfzFile, 1 );
+
+	if( !flattener.ok )
+	{
+		if( ok != nullptr ) { *ok = false; }
+		return QString();
+	}
+
+	if( ok != nullptr ) { *ok = true; }
+	return flattener.out.join( QLatin1Char( '\n' ) );
 }
 
 } // namespace lmms

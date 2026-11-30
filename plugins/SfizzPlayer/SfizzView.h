@@ -30,6 +30,7 @@
 class QComboBox;
 class QLabel;
 class QPushButton;
+class QTimer;
 
 namespace lmms
 {
@@ -56,6 +57,7 @@ public:
 
 private slots:
 	void openSfzFile();
+	void locateSamples();
 	void updateFileLabel();
 	void updateStatusLabel();
 	void fileChanged();
@@ -74,6 +76,7 @@ private:
 
 	SfizzInstrument * m_sfizz = nullptr;
 
+	QTimer * m_reloadTimer = nullptr;
 	QLabel * m_fileLabel = nullptr;
 	QLabel * m_statusLabel = nullptr;
 	QLabel * m_bendLabel = nullptr;

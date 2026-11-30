@@ -88,6 +88,23 @@ public:
 	//! only way to tell the user why an instrument plays only partially.
 	static SampleScan scanSamples(const QString& sfzFile);
 
+	//! Index of every file below `root`, keyed by lower case file name. Used
+	//! to find samples which moved to another folder.
+	static QHash<QString, QStringList> indexSampleFiles(const QString& root);
+
+	//! Pairs missing sample paths with the best match of an index; the lookup
+	//! prefers candidates which share the longest trailing path.
+	static QHash<QString, QString> locateSamples(const QStringList& missing,
+			const QHash<QString, QStringList>& index);
+
+	//! Reads the file with its `#include`s inlined and every `sample=` path
+	//! made absolute, replacing the ones which `remap` knows. Returns an empty
+	//! string and clears `*ok` when an include cannot be read, so the caller
+	//! can fall back to loading the file normally.
+	static QString flattenForRemap(const QString& sfzFile,
+			const QHash<QString, QString>& defines,
+			const QHash<QString, QString>& remap, bool* ok);
+
 	//! Returns the key names of an SFZ file: `label_keyNN` and the keyswitch
 	//! labels (`sw_label` with `sw_last`/`sw_lokey`..`sw_hikey`). sfizz only
 	//! exposes the former through its C API, so the latter is read here.
