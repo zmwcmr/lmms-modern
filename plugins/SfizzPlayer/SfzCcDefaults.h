@@ -41,8 +41,22 @@ namespace lmms
 class SfzCcDefaults
 {
 public:
+	//! Pitch bend range declared by an SFZ file, in cents
+	struct BendRange
+	{
+		//! Range of the wheel above the center (sfizz defaults to 200)
+		int upCents = 200;
+		//! Range of the wheel below the center
+		int downCents = 200;
+	};
+
 	//! Returns a map of MIDI CC number to its default value (0-127)
 	static QHash<int, int> read(const QString& sfzFile);
+
+	//! Returns the `bend_up`/`bend_down` range of an SFZ file. sfizz reads it
+	//! from the file but does not expose it, so it is read here to translate
+	//! the track's pitch bend into the file's scale.
+	static BendRange readBendRange(const QString& sfzFile);
 
 	//! Returns the key names of an SFZ file: `label_keyNN` and the keyswitch
 	//! labels (`sw_label` with `sw_last`/`sw_lokey`..`sw_hikey`). sfizz only

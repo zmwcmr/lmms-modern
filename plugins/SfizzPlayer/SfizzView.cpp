@@ -103,6 +103,7 @@ void SfizzView::clearPanel()
 
 	m_fileLabel = nullptr;
 	m_statusLabel = nullptr;
+	m_bendLabel = nullptr;
 	m_openButton = nullptr;
 	m_gainKnob = nullptr;
 	m_voicesKnob = nullptr;
@@ -282,12 +283,20 @@ void SfizzView::buildFallbackPanel()
 	m_voicesKnob->setToolTip( tr( "Maximum number of simultaneously playing voices" ) );
 	m_voicesKnob->setModel( &m_sfizz->voicesModel() );
 
-	auto * hint = new QLabel( tr( "Pitch bend range comes from the SFZ file" ), this );
-	hint->setGeometry( 14, 208, 222, 16 );
-	hint->setAlignment( Qt::AlignHCenter | Qt::AlignVCenter );
-	QPalette hintPalette = hint->palette();
-	hintPalette.setColor( QPalette::WindowText, QColor( 124, 136, 148 ) );
-	hint->setPalette( hintPalette );
+	m_bendLabel = new QLabel( this );
+	m_bendLabel->setGeometry( 14, 208, 222, 16 );
+	m_bendLabel->setAlignment( Qt::AlignHCenter | Qt::AlignVCenter );
+	QFont bendFont = m_bendLabel->font();
+	if( bendFont.pointSizeF() > 0 )
+	{
+		bendFont.setPointSizeF( bendFont.pointSizeF() * 0.85 );
+	}
+	m_bendLabel->setFont( bendFont );
+	m_bendLabel->setToolTip( tr( "Largest pitch bend the loaded file "
+			"can produce; the project pitch range is scaled to it" ) );
+	QPalette bendPalette = m_bendLabel->palette();
+	bendPalette.setColor( QPalette::WindowText, QColor( 124, 136, 148 ) );
+	m_bendLabel->setPalette( bendPalette );
 
 	setFixedSize( FallbackWidth, FallbackHeight );
 
@@ -549,6 +558,18 @@ void SfizzView::updateStatusLabel()
 				? QColor( 226, 116, 116 )
 				: QColor( 164, 178, 190 ) );
 	m_statusLabel->setPalette( pal );
+
+	if( m_bendLabel != nullptr )
+	{
+		const int up = m_sfizz->bendUpCents();
+		const int down = m_sfizz->bendDownCents();
+		m_bendLabel->setText( m_sfizz->sfzFile().isEmpty()
+				? QString()
+				: ( up == down
+					? tr( "Pitch bend: \u00b1%1 cents" ).arg( up )
+					: tr( "Pitch bend: -%1 / +%2 cents" )
+							.arg( down ).arg( up ) ) );
+	}
 }
 
 } // namespace lmms::gui

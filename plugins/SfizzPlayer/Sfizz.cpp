@@ -23,6 +23,7 @@
 #include "Sfizz.h"
 
 #include <algorithm>
+#include <cmath>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -94,6 +95,9 @@ struct SfizzInstrument::LoadResult
 	QString unknownOpcodes;
 	QHash<int, QString> ccLabels;
 	QHash<int, QString> keyLabels;
+	//! Pitch bend range of the file, in cents
+	int bendUpCents = 200;
+	int bendDownCents = 200;
 };
 
 
@@ -207,7 +211,7 @@ QString storeSfzPath( const QString & path )
 
 SfizzInstrument::SfizzInstrument( InstrumentTrack * _instrument_track ) :
 	Instrument( _instrument_track, &sfizzplayer_plugin_descriptor, nullptr,
-				Flag::IsSingleStreamed | Flag::IsNotBendable ),
+				Flag::IsSingleStreamed ),
 	m_synth( sfizz_create_synth() ),
 	m_synthBlockSize( 0 ),
 	m_status(),
@@ -223,13 +227,16 @@ SfizzInstrument::SfizzInstrument( InstrumentTrack * _instrument_track ) :
 	m_sampleQuality( 0 ),
 	m_oscQuality( 0 ),
 	m_qualityDirty( false ),
-	m_pitchBend( PitchBendCenter ),
 	m_channelPressure( 0 ),
 	m_program( 0 ),
-	m_pitchBendDirty( false ),
 	m_channelPressureDirty( false ),
 	m_programDirty( false ),
 	m_allSoundOff( false ),
+	m_bendUpCents( 200 ),
+	m_bendDownCents( 200 ),
+	m_pitchBendDirty( false ),
+	m_lastMidiPitch( -1 ),
+	m_lastPitchRange( -1 ),
 	m_lastBpm( -1.0f ),
 	m_lastBeatsPerBar( -1 ),
 	m_lastBeatUnit( -1 ),
@@ -468,6 +475,11 @@ void SfizzInstrument::loadFile( const QString & _file )
 				// file is scanned instead (SfzCcDefaults follows includes).
 				result->keyLabels = SfzCcDefaults::readKeyLabels( path );
 
+				// The file's own bend range decides how far the wheel bends
+				const auto bendRange = SfzCcDefaults::readBendRange( path );
+				result->bendUpCents = bendRange.upCents;
+				result->bendDownCents = bendRange.downCents;
+
 				// `label_ccNN` entries of the SFZ become the panel tooltips
 				const unsigned int labelCount =
 						sfizz_get_num_cc_labels( synth );
@@ -591,6 +603,11 @@ void SfizzInstrument::applyLoadResult(
 
 	m_unknownOpcodes = result->unknownOpcodes;
 	m_keyLabels = result->keyLabels;
+	// The new synth starts at the file's bend range; the audio thread has to
+	// re-send the wheel so the current pitch applies to it.
+	m_bendUpCents.store( result->bendUpCents, std::memory_order_relaxed );
+	m_bendDownCents.store( result->bendDownCents, std::memory_order_relaxed );
+	m_pitchBendDirty.store( true, std::memory_order_release );
 	if( auto * track = instrumentTrack() )
 	{
 		// The piano roll and the instrument keyboard read the track's model
@@ -822,8 +839,8 @@ bool SfizzInstrument::handleMidiEvent( const MidiEvent & event,
 			return true;
 
 		case MidiPitchBend:
-			m_pitchBend.store( event.pitchBend(), std::memory_order_relaxed );
-			m_pitchBendDirty.store( true, std::memory_order_release );
+			// The wheel is read from the track's models in applyPitchBend(),
+			// which also notices pitch range changes and engine reloads.
 			return true;
 
 		case MidiChannelPressure:
@@ -899,6 +916,13 @@ QString SfizzInstrument::engineInfo() const
 		lines << tr( "Unknown opcodes: %1" ).arg( m_unknownOpcodes );
 	}
 
+	if( !m_sfzFile.isEmpty() )
+	{
+		lines << tr( "Pitch bend range: -%1 / +%2 cents" )
+				.arg( m_bendDownCents.load( std::memory_order_relaxed ) )
+				.arg( m_bendUpCents.load( std::memory_order_relaxed ) );
+	}
+
 	return lines.join( QLatin1Char( '\n' ) );
 }
 
@@ -971,12 +995,6 @@ void SfizzInstrument::applyPendingControls()
 	}
 
 	// Performance events arriving from MIDI input or a MIDI file
-	if( m_pitchBendDirty.exchange( false, std::memory_order_acq_rel ) )
-	{
-		sfizz_send_pitch_wheel( m_synth, 0,
-				m_pitchBend.load( std::memory_order_relaxed )
-				- PitchBendCenter );
-	}
 	if( m_channelPressureDirty.exchange( false, std::memory_order_acq_rel ) )
 	{
 		sfizz_send_channel_aftertouch( m_synth, 0,
@@ -991,6 +1009,46 @@ void SfizzInstrument::applyPendingControls()
 	{
 		sfizz_all_sound_off( m_synth );
 	}
+}
+
+
+
+
+void SfizzInstrument::applyPitchBend()
+{
+	const int midiPitch = instrumentTrack()->midiPitch();
+	const int rangeSemitones = instrumentTrack()->midiPitchRange();
+	const bool resend = m_pitchBendDirty.exchange( false,
+			std::memory_order_acq_rel );
+
+	if( !resend && midiPitch == m_lastMidiPitch
+			&& rangeSemitones == m_lastPitchRange )
+	{
+		return;
+	}
+	m_lastMidiPitch = midiPitch;
+	m_lastPitchRange = rangeSemitones;
+
+	// `midiPitch()` is the LMMS wheel position (0..16383, center 8192) spanned
+	// by the track's pitch range, while an SFZ file declares its own range with
+	// `bend_up`/`bend_down`. Rescaling the wheel makes the track's pitch knob
+	// and range spin box mean the same as for the other instruments.
+	const int offset = midiPitch - PitchBendCenter;
+	const int maxOffset = MidiMaxPitchBend - PitchBendCenter;
+	const int fileCents = offset > 0
+			? m_bendUpCents.load( std::memory_order_relaxed )
+			: m_bendDownCents.load( std::memory_order_relaxed );
+
+	int wheel = 0;
+	if( offset != 0 && fileCents > 0 && maxOffset > 0 )
+	{
+		const double targetCents = static_cast<double>( offset )
+				* ( rangeSemitones * 100 ) / maxOffset;
+		wheel = static_cast<int>( std::lround(
+				targetCents * maxOffset / fileCents ) );
+		wheel = std::clamp( wheel, -maxOffset, maxOffset );
+	}
+	sfizz_send_pitch_wheel( m_synth, 0, wheel );
 }
 
 
@@ -1086,6 +1144,7 @@ void SfizzInstrument::play( SampleFrame * _working_buffer )
 		}
 
 		applyPendingControls();
+		applyPitchBend();
 		syncTransport();
 
 		// Never render more frames than sfizz has been told about

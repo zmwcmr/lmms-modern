@@ -239,6 +239,40 @@ private slots:
 		QTRY_COMPARE(track.pianoModel()->keyLabels().value(38), QString("Snare"));
 	}
 
+	//! The file's bend range is read so the track's wheel can be rescaled
+	void readsBendRange()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		const QString samplePath = dir.filePath("tone.wav");
+		QVERIFY(writeTestSample(samplePath));
+
+		// SFZ default is 200 cents in both directions
+		const QString plainPath = dir.filePath("plain.sfz");
+		QVERIFY(writeTextFile(plainPath,
+				"<region> sample=tone.wav key=60\n"));
+		const auto plain = SfzCcDefaults::readBendRange(plainPath);
+		QCOMPARE(plain.upCents, 200);
+		QCOMPARE(plain.downCents, 200);
+
+		const QString bendyPath = dir.filePath("bendy.sfz");
+		QVERIFY(writeTextFile(bendyPath,
+				"<global>\n"
+				"bend_up=1200\n"
+				"bend_down=700\n"
+				"<region> sample=tone.wav key=60\n"));
+		const auto bendy = SfzCcDefaults::readBendRange(bendyPath);
+		QCOMPARE(bendy.upCents, 1200);
+		QCOMPARE(bendy.downCents, 700);
+
+		// The instrument has to be bendable now, otherwise the track's pitch
+		// knob and range spin box stay hidden
+		InstrumentTrack track(Engine::getSong());
+		Instrument* const sfizz = track.loadInstrument("sfizzplayer");
+		QVERIFY(sfizz != nullptr);
+		QVERIFY(sfizz->isBendable());
+	}
+
 	//! Engine tuning round-trips through the project
 	void keepsPerformanceSettings()
 	{

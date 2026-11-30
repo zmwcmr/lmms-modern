@@ -76,6 +76,7 @@ private:
 
 	QLabel * m_fileLabel = nullptr;
 	QLabel * m_statusLabel = nullptr;
+	QLabel * m_bendLabel = nullptr;
 	QPushButton * m_openButton = nullptr;
 	Knob * m_gainKnob = nullptr;
 	Knob * m_voicesKnob = nullptr;

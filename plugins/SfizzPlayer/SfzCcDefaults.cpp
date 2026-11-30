@@ -123,6 +123,9 @@ struct Reader
 	QHash<QString, QString> macros;
 	QHash<int, int> values;
 	QHash<int, QString> keyLabels;
+	//! `bend_up`/`bend_down` values of the file, with how often each appears
+	QHash<int, int> bendUpCounts;
+	QHash<int, int> bendDownCounts;
 	//! Keyswitch state of the block being read
 	QString swLabel;
 	int swLast = -1;
@@ -130,6 +133,22 @@ struct Reader
 	int swHi = -1;
 	QStringList filesInProgress;
 };
+
+//! Returns the value which appears most often, or `fallback` when none did
+int mostCommon( const QHash<int, int> & counts, int fallback )
+{
+	int best = fallback;
+	int bestCount = 0;
+	for( auto it = counts.constBegin(); it != counts.constEnd(); ++it )
+	{
+		if( it.value() > bestCount )
+		{
+			best = it.key();
+			bestCount = it.value();
+		}
+	}
+	return best;
+}
 
 //! Records the pending keyswitch label for the pending key or key range
 void commitKeyswitchLabel( Reader & reader )
@@ -168,6 +187,10 @@ void readText( const QString & text, const QString & baseDir, Reader & reader, i
 			QStringLiteral( "^\\s*sw_lokey\\s*=\\s*(-?\\d+)" ) );
 	static const QRegularExpression swHiPattern(
 			QStringLiteral( "^\\s*sw_hikey\\s*=\\s*(-?\\d+)" ) );
+	static const QRegularExpression bendUpPattern(
+			QStringLiteral( "^\\s*bend_up\\s*=\\s*(-?[0-9]+(?:\\.[0-9]+)?)" ) );
+	static const QRegularExpression bendDownPattern(
+			QStringLiteral( "^\\s*bend_down\\s*=\\s*(-?[0-9]+(?:\\.[0-9]+)?)" ) );
 
 	const auto lines = stripComments( text ).split( QLatin1Char( '\n' ) );
 	for( const QString & rawLine : lines )
@@ -239,6 +262,19 @@ void readText( const QString & text, const QString & baseDir, Reader & reader, i
 			continue;
 		}
 
+		if( auto match = bendUpPattern.match( expanded ); match.hasMatch() )
+		{
+			const int cents = qRound( match.captured( 1 ).toDouble() );
+			reader.bendUpCounts[cents] += 1;
+			continue;
+		}
+		if( auto match = bendDownPattern.match( expanded ); match.hasMatch() )
+		{
+			const int cents = qRound( match.captured( 1 ).toDouble() );
+			reader.bendDownCounts[cents] += 1;
+			continue;
+		}
+
 		if( auto match = setCcPattern.match( expanded ); match.hasMatch() )
 		{
 			const int cc = match.captured( 1 ).toInt();
@@ -289,6 +325,24 @@ QHash<int, QString> SfzCcDefaults::readKeyLabels( const QString & sfzFile )
 	Reader reader;
 	readFile( sfzFile, reader, 0 );
 	return reader.keyLabels;
+}
+
+
+
+
+SfzCcDefaults::BendRange SfzCcDefaults::readBendRange( const QString & sfzFile )
+{
+	Reader reader;
+	readFile( sfzFile, reader, 0 );
+
+	BendRange range;
+	range.upCents = mostCommon( reader.bendUpCounts, range.upCents );
+	range.downCents = mostCommon( reader.bendDownCounts, range.downCents );
+
+	// `bend_down` is normally written as a positive number of cents
+	range.upCents = qBound( 0, range.upCents, 12000 );
+	range.downCents = qBound( 0, qAbs( range.downCents ), 12000 );
+	return range;
 }
 
 } // namespace lmms

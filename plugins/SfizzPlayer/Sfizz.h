@@ -82,6 +82,15 @@ public:
 	void setControlValue( int cc, int value );
 	//! `label_ccNN` texts of the loaded SFZ file, used for tooltips
 	QHash<int, QString> controlLabels() const { return m_ccLabels; }
+	//! Pitch bend range declared by the loaded file, in cents
+	int bendUpCents() const
+	{
+		return m_bendUpCents.load( std::memory_order_relaxed );
+	}
+	int bendDownCents() const
+	{
+		return m_bendDownCents.load( std::memory_order_relaxed );
+	}
 	//! CC values changed from the SFZ defaults, for saving and the panel
 	QHash<int, int> controlValues() const;
 	//! Multi-line engine diagnostics (regions, memory, unknown opcodes)
@@ -121,6 +130,7 @@ private:
 	void ensureBuffers(f_cnt_t frames);
 	void applySampleRateAndBlockSize();
 	void applyPendingControls();
+	void applyPitchBend();
 	void syncTransport();
 
 	struct NoteData
@@ -168,13 +178,20 @@ private:
 	QHash<int, QString> m_keyLabels;
 
 	//! Latest MIDI performance state, handed to sfizz from the audio thread
-	std::atomic<int> m_pitchBend;
 	std::atomic<int> m_channelPressure;
 	std::atomic<int> m_program;
-	std::atomic<bool> m_pitchBendDirty;
 	std::atomic<bool> m_channelPressureDirty;
 	std::atomic<bool> m_programDirty;
 	std::atomic<bool> m_allSoundOff;
+
+	//! Pitch bend range declared by the loaded file, in cents
+	std::atomic<int> m_bendUpCents;
+	std::atomic<int> m_bendDownCents;
+	//! Set when the wheel has to be re-sent (new synth, new bend range)
+	std::atomic<bool> m_pitchBendDirty;
+	//! Last pitch bend handed to sfizz (audio thread only)
+	int m_lastMidiPitch;
+	int m_lastPitchRange;
 
 	//! Last transport state sent to sfizz (audio thread only)
 	float m_lastBpm;
