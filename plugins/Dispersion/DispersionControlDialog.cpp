@@ -26,6 +26,7 @@
 #include "DispersionControlDialog.h"
 
 #include <QHBoxLayout>
+#include <QVariant>
 
 #include "AutomatableButton.h"
 #include "DispersionControls.h"
@@ -71,7 +72,7 @@ DispersionControlDialog::DispersionControlDialog(DispersionControls* controls) :
 	dcButton->setText(tr("DC"));
 	dcButton->setModel(&controls->m_dcModel);
 	dcButton->setToolTip(tr("Remove DC offset"));
-	dcButton->setObjectName("btn");
+	dcButton->setProperty("lmmsRole", QVariant(QStringLiteral("toggle")));
 	layout->addWidget(dcButton);
 }
 
