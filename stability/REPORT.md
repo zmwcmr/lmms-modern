@@ -680,3 +680,23 @@ grand_a 等 30+ 个音色，且 `dussek render` CLI 0.21s 内就能用同一音�
 工程暂不等待（EffectChain 的 effect 列表是私有成员，不为此改动核心 API）。
 同时验证：内建工程即使设置 `LMMS_EXPORT_WARMUP_MS=5000` 也不会等待。
 release ctest 62/62；build-asan/build-tsan 的 lmms 已同步重建；8 条 lane 已重启。
+
+## 2026-12-01 03:20 原生 Wayland 手动补测
+
+`gui_scenarios.py --wayland` 依赖 `mutter --headless`，但本机只有
+`mutter-restart-helper`，没有 `mutter` 可执行文件，因此自动私有 Wayland lane
+不可用（已记录）。
+
+改用真实 GNOME Wayland 会话手动运行 GuiStress（`QT_QPA_PLATFORM=wayland`，
+`WAYLAND_DISPLAY=wayland-0`，保留 DISPLAY/XAUTHORITY 代表真实环境）：
+- `startup_quit`、`editors`、`subwindows`、`mixer_effects`、`plugin_browser`、
+  `resize`、`undo_redo` 全部 rc=0、failures=0。
+- VST3（OB-Xf）：`Plugin GUI` 按钮可用，XWayland 窗口正常出现
+  （`xwininfo` 见 `OB-Xf` 1044x918 + 800x600 子窗口，父窗口为 mutter-x11-frames），
+  关闭后 GuiStress 正常退出、无残留 editor-host。
+- LV2（Surge XT）：`lv2 host: UI created (window=..., size=2054x1280)`，
+  rc=0，说明 Wayland 下 LV2 X11 UI 路径可用。
+- 若在 Wayland 下 unset DISPLAY，`Plugin GUI` 按钮会禁用（符合设计），
+  真实会话中 DISPLAY 指向 XWayland，因此不受影响。
+
+无新增 bug，本轮仅补测试覆盖并记录。
