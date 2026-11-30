@@ -177,6 +177,30 @@ foreach(LMMS_TEST_SRC IN LISTS LMMS_TESTS)
 	target_compile_definitions(${LMMS_TEST_NAME} PRIVATE LMMS_TESTING)
 endforeach()
 
+if(WANT_VST3)
+	# The preset container is pure Qt and does not need the VST3 host
+	add_executable(Vst3PresetTest
+		src/core/Vst3PresetTest.cpp
+		"${CMAKE_SOURCE_DIR}/plugins/Vst3Base/Vst3Preset.cpp"
+	)
+	target_include_directories(Vst3PresetTest PRIVATE
+		$<TARGET_PROPERTY:lmmsobjs,INCLUDE_DIRECTORIES>
+		"${CMAKE_SOURCE_DIR}/plugins/Vst3Base"
+		"${CMAKE_BINARY_DIR}/plugins/Vst3Base/vst3base"
+	)
+	target_static_libraries(Vst3PresetTest PRIVATE lmmsobjs)
+	target_link_libraries(Vst3PresetTest PRIVATE
+		${QT_LIBRARIES}
+		${QT_QTTEST_LIBRARY}
+	)
+	target_compile_features(Vst3PresetTest PRIVATE cxx_std_20)
+	target_compile_definitions(Vst3PresetTest PRIVATE
+		LMMS_TESTING
+		VST3BASE_STATIC_DEFINE
+	)
+	add_test(NAME Vst3PresetTest COMMAND Vst3PresetTest)
+endif()
+
 if(WANT_SFZ)
 	# The SFZ player is a regular plugin module: the test drives it through the
 	# generic Plugin / Instrument interfaces only.
@@ -349,6 +373,7 @@ if(LMMS_BUILD_LINUX AND WANT_VST3 AND TARGET fake-vst3)
 		"${CMAKE_SOURCE_DIR}/plugins/Vst3Base/Vst3PluginHost.cpp"
 		"${CMAKE_SOURCE_DIR}/plugins/Vst3Base/Vst3Host.cpp"
 		"${CMAKE_SOURCE_DIR}/plugins/Vst3Base/Vst3Module.cpp"
+		"${CMAKE_SOURCE_DIR}/plugins/Vst3Base/Vst3Preset.cpp"
 	)
 	target_include_directories(Vst3PluginHostTest PRIVATE
 		$<TARGET_PROPERTY:lmmsobjs,INCLUDE_DIRECTORIES>

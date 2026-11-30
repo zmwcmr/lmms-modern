@@ -25,9 +25,16 @@
 #include "Vst3InstrumentView.h"
 
 #include <QComboBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QMessageBox>
 #include <QVBoxLayout>
 
+#include "AudioEngine.h"
+#include "Engine.h"
 #include "AutomatableModel.h"
+#include "ConfigManager.h"
+#include "FileDialog.h"
 #include "HostedPluginPanel.h"
 #include "Vst3Host.h"
 #include "Vst3Instrument.h"
@@ -97,6 +104,14 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 		if (m_instrument != nullptr) { m_instrument->setProgram(index); }
 	};
 	actions.canOpenPlugin = [] { return false; };
+	actions.canOpenPreset = [this] {
+		return m_instrument != nullptr && m_instrument->canUsePresetFiles();
+	};
+	actions.canSavePreset = [this] {
+		return m_instrument != nullptr && m_instrument->canUsePresetFiles();
+	};
+	actions.openPreset = [this](QWidget* parent) { openPresetFile(parent); };
+	actions.savePreset = [this](QWidget* parent) { savePresetFile(parent); };
 	actions.hasHelp = [] { return false; };
 
 	m_panel = new HostedPluginPanel(actions, [this] {
@@ -122,6 +137,98 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 	layout->addWidget(m_panel);
 	layout->addStretch();
 	m_panel->refresh();
+}
+
+
+
+
+void Vst3InstrumentView::openPresetFile(QWidget* parent)
+{
+	if (m_instrument == nullptr)
+	{
+		return;
+	}
+
+	QString directory = ConfigManager::inst()->vstDir();
+	if (!m_instrument->file().isEmpty())
+	{
+		directory = QFileInfo(m_instrument->file()).absolutePath();
+	}
+
+	const QString file = FileDialog::getOpenFileName(
+			parent != nullptr ? parent : this, tr("Open VST3 preset"),
+			directory, tr("VST3 presets (*.vstpreset);;All files (*)"));
+	if (file.isEmpty())
+	{
+		return;
+	}
+
+	QString error;
+	{
+		auto* engine = Engine::audioEngine();
+		if (engine != nullptr) { engine->requestChangeInModel(); }
+		const bool loaded = m_instrument->loadPresetFile(file, &error);
+		if (engine != nullptr) { engine->doneChangeInModel(); }
+
+		if (!loaded)
+		{
+			QMessageBox::warning(this, tr("VST3 preset"),
+					error.isEmpty()
+						? tr("The preset could not be loaded.")
+						: error);
+		}
+	}
+
+	if (m_panel != nullptr) { m_panel->refresh(); }
+}
+
+
+
+
+void Vst3InstrumentView::savePresetFile(QWidget* parent)
+{
+	if (m_instrument == nullptr)
+	{
+		return;
+	}
+
+	QString directory = ConfigManager::inst()->vstDir();
+	QString name = m_instrument->displayName();
+	if (!m_instrument->file().isEmpty())
+	{
+		directory = QFileInfo(m_instrument->file()).absolutePath();
+		if (name.isEmpty())
+		{
+			name = QFileInfo(m_instrument->file()).completeBaseName();
+		}
+	}
+	if (!name.isEmpty())
+	{
+		directory += QLatin1Char('/') + name + QStringLiteral(".vstpreset");
+	}
+
+	const QString file = QFileDialog::getSaveFileName(
+			parent != nullptr ? parent : this, tr("Save VST3 preset"),
+			directory, tr("VST3 presets (*.vstpreset)"));
+	if (file.isEmpty())
+	{
+		return;
+	}
+
+	QString target = file;
+	if (!target.endsWith(QStringLiteral(".vstpreset"), Qt::CaseInsensitive))
+	{
+		target += QStringLiteral(".vstpreset");
+	}
+
+	QString error;
+	if (!m_instrument->savePresetFile(target, &error))
+	{
+		QMessageBox::warning(this, tr("VST3 preset"),
+				error.isEmpty()
+					? tr("The preset could not be saved.")
+					: error);
+	}
 }
 
 

@@ -13,6 +13,7 @@ BUILD_PLUGIN(vst3base
 	../Vst3Host.cpp ../Vst3Host.h
 	../Vst3PluginHost.cpp ../Vst3PluginHost.h
 	../Vst3ParameterModels.cpp ../Vst3ParameterModels.h
+	../Vst3Preset.cpp ../Vst3Preset.h
 	../Vst3EditorWidget.cpp ../Vst3EditorWidget.h
 	../Vst3EditorWindow.cpp ../Vst3EditorWindow.h
 	../Vst3X11Editor.cpp ../Vst3X11Editor.h
