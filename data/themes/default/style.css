@@ -218,22 +218,12 @@ QMenu::icon {
 	margin: 3px;
 }
 
+/* Checkable menu items reserve the same 16 px slot as the check boxes; the
+   lit block itself is painted by LmmsStyle (PE_IndicatorMenuCheckMark), so no
+   border or background is set here. */
 QMenu::indicator {
 	width: 16;
 	height: 16;
-	opacity: 0;
-	border: 1px solid #101213;
-	border-radius: 2px;
-	background-color: #101213;
-}
-
-QMenu::indicator:checked {
-	opacity: 1;
-}
-
-QMenu::indicator:selected {
-	border: 1px solid #101213;
-	background-color: #101213;
 }
 
 lmms--gui--PositionLine {
