@@ -162,6 +162,13 @@ public:
 		setPlaying(info.playing);
 	}
 
+	//! Parameter changes which come from the plugin (editor or DSP)
+	using ParameterChangeCallback = std::function<void(uint32_t, double)>;
+	//! Gesture start/end reported by the plugin, for undo grouping
+	using ParameterGestureCallback = std::function<void(uint32_t, bool)>;
+	virtual void setParameterChangeCallback(ParameterChangeCallback) {}
+	virtual void setParameterGestureCallback(ParameterGestureCallback) {}
+
 	virtual void process(const float* leftIn,
 		const float* rightIn,
 		float* leftOut,
@@ -226,7 +233,8 @@ public:
 	QString classId() const override;
 
 	//! Called when the plugin itself changes a parameter (e.g. from its UI).
-	void setParameterChangeCallback(std::function<void(uint32_t, double)> callback);
+	void setParameterChangeCallback(ParameterChangeCallback callback) override;
+	void setParameterGestureCallback(ParameterGestureCallback callback) override;
 
 	const std::vector<Parameter>& parameters() const override;
 	std::vector<BusInfo> inputBuses() const override;

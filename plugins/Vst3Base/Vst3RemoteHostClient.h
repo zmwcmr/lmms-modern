@@ -107,6 +107,8 @@ public:
 	void setTempo(double bpm) override;
 	void setPlaying(bool playing) override;
 	void setTransport(const PluginTransportInfo& info) override;
+	void setParameterChangeCallback(ParameterChangeCallback callback) override;
+	void setParameterGestureCallback(ParameterGestureCallback callback) override;
 	void process(const float* leftIn,
 		const float* rightIn,
 		float* leftOut,
@@ -197,6 +199,8 @@ private:
 	std::vector<PendingParameter> m_pendingParameters;
 	double m_tempo = 120.0;
 	bool m_playing = false;
+	ParameterChangeCallback m_parameterChangeCallback;
+	ParameterGestureCallback m_parameterGestureCallback;
 	double m_projectTimeQuarters = 0.0;
 	double m_barPositionQuarters = 0.0;
 	int m_timeSigNumerator = 4;

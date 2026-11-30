@@ -252,6 +252,15 @@ int main(int argc, char* argv[])
 	readyMessage.insert(QStringLiteral("currentProgram"), host.currentProgram());
 	readyMessage.insert(QStringLiteral("units"), units);
 	readyMessage.insert(QStringLiteral("currentUnit"), host.currentUnit());
+	host.setParameterChangeCallback([audio](uint32_t id, double value) {
+		if (audio->parameterFeedbackCount < lmms::vst3::maxParameterFeedback)
+		{
+			auto& entry = audio->parameterFeedback[audio->parameterFeedbackCount++];
+			entry.id = id;
+			entry.value = value;
+		}
+	});
+
 	sendMessage(socket, readyMessage);
 
 	signal(SIGTERM, stopHandler);
@@ -283,6 +292,7 @@ int main(int argc, char* argv[])
 			}
 			int frames = audio->nframes;
 			frames = std::clamp(frames, 1, lmms::vst3::maxBlockSize);
+			audio->parameterFeedbackCount = 0;
 			lmms::PluginTransportInfo transport;
 			transport.tempo = audio->tempo > 0.0 ? audio->tempo : 120.0;
 			transport.playing = audio->playing != 0;

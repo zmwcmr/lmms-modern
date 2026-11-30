@@ -154,6 +154,14 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 	static_cast<Vst3PluginHost*>(HostedInstrument::host())->adopt(m_host.get());
 	m_parameterModels.initialize(this, m_host.get());
 
+	// Values and gestures the plugin reports itself (editor or DSP process)
+	m_host->setParameterChangeCallback([this](uint32_t id, double value) {
+		m_parameterModels.applyParameterValue(id, value);
+	});
+	m_host->setParameterGestureCallback([this](uint32_t id, bool begin) {
+		m_parameterModels.applyParameterGesture(id, begin);
+	});
+
 	setDisplayName(m_host->name());
 	m_file = file;
 	m_classId = classId;
@@ -191,8 +199,13 @@ void Vst3Instrument::showEditor(QWidget* parent)
 		return;
 	}
 	m_editorWindow = Vst3EditorWindow::open(m_host.get(), parent,
-		displayName(), [this](uint32_t id, double value) {
+		displayName(),
+		[this](uint32_t id, double value) {
 			setParameterValue(id, value);
+			m_parameterModels.applyParameterValue(id, value);
+		},
+		[this](uint32_t id, bool begin) {
+			m_parameterModels.applyParameterGesture(id, begin);
 		});
 }
 

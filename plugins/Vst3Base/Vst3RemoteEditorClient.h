@@ -69,6 +69,7 @@ public:
 	std::function<void()> editorClosed;
 	std::function<void(const QString&)> editorError;
 	std::function<void(uint32_t, double)> parameterChanged;
+	std::function<void(uint32_t, bool)> parameterGesture;
 
 private:
 	void sendMessage(const QJsonObject& message);

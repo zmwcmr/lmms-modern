@@ -158,6 +158,13 @@ int main(int argc, char* argv[])
 		message.insert(QStringLiteral("value"), value);
 		sendMessage(socket, message);
 	});
+	host.setParameterGestureCallback([&socket](uint32_t id, bool begin) {
+		QJsonObject message;
+		message.insert(QStringLiteral("type"), QStringLiteral("parameterGesture"));
+		message.insert(QStringLiteral("id"), static_cast<double>(id));
+		message.insert(QStringLiteral("begin"), begin);
+		sendMessage(socket, message);
+	});
 	host.setEditorResizeCallback([&socket](int width, int height) {
 		QJsonObject message;
 		message.insert(QStringLiteral("type"), QStringLiteral("resize"));

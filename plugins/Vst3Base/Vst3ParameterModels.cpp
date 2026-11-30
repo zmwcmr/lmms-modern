@@ -145,6 +145,73 @@ void Vst3ParameterModels::queueChanges(int frames)
 	}
 }
 
+std::size_t Vst3ParameterModels::indexOfParameter(uint32_t id) const
+{
+	for (std::size_t index = 0; index < m_parameters.size(); ++index)
+	{
+		if (m_parameters[index].id == id)
+		{
+			return index;
+		}
+	}
+	return m_parameters.size();
+}
+
+
+
+
+void Vst3ParameterModels::applyParameterValue(uint32_t id, double value)
+{
+	const std::size_t index = indexOfParameter(id);
+	if (index >= m_models.size())
+	{
+		return;
+	}
+
+	FloatModel* const model = m_models[index];
+	if (model->isAutomatedOrControlled())
+	{
+		return;
+	}
+
+	const float fitted = std::clamp(static_cast<float>(value), 0.0f, 1.0f);
+	if (static_cast<float>(model->value()) == fitted)
+	{
+		return;
+	}
+
+	// Not a model edit: skip per-step journal entries, the gesture start
+	// adds a single checkpoint instead.
+	model->setValue(fitted, true);
+	m_lastValues[index] = fitted;
+}
+
+
+
+
+void Vst3ParameterModels::applyParameterGesture(uint32_t id, bool begin)
+{
+	if (!begin)
+	{
+		return;
+	}
+
+	const std::size_t index = indexOfParameter(id);
+	if (index >= m_models.size())
+	{
+		return;
+	}
+
+	FloatModel* const model = m_models[index];
+	if (!model->isAutomatedOrControlled())
+	{
+		model->addJournalCheckPoint();
+	}
+}
+
+
+
+
 void Vst3ParameterModels::refreshFromHost()
 {
 	if (m_host == nullptr)

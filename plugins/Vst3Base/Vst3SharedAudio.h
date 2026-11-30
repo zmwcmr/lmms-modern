@@ -35,6 +35,8 @@ inline constexpr uint32_t sharedVersion = 2;
 inline constexpr int maxBlockSize = 4096;
 inline constexpr int maxMidiEvents = 128;
 inline constexpr int maxParameterEvents = 64;
+//! Parameter changes reported back by the plugin per block
+inline constexpr int maxParameterFeedback = 32;
 inline constexpr int maxBuses = 4;
 inline constexpr int maxBusChannels = 2;
 
@@ -52,6 +54,12 @@ struct SharedParameterEvent
 {
 	uint32_t id = 0;
 	int32_t sampleOffset = 0;
+	double value = 0.0;
+};
+
+struct SharedParameterFeedback
+{
+	uint32_t id = 0;
 	double value = 0.0;
 };
 
@@ -84,6 +92,9 @@ struct SharedAudio
 	SharedMidiEvent midi[maxMidiEvents] = {};
 	int32_t parameterCount = 0;
 	SharedParameterEvent parameters[maxParameterEvents] = {};
+	//! Values the plugin changed itself during the last block
+	int32_t parameterFeedbackCount = 0;
+	SharedParameterFeedback parameterFeedback[maxParameterFeedback] = {};
 
 	int32_t inputBusCount = 0;
 	int32_t outputBusCount = 0;

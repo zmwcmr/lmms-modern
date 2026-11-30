@@ -357,6 +357,16 @@ void Vst3RemoteEditorClient::handleMessage(const QJsonObject& message)
 			parameterChanged(id, value);
 		}
 	}
+	else if (type == QLatin1String("parameterGesture"))
+	{
+		const auto id = static_cast<uint32_t>(
+			message.value(QStringLiteral("id")).toDouble());
+		const bool begin = message.value(QStringLiteral("begin")).toBool();
+		if (parameterGesture)
+		{
+			parameterGesture(id, begin);
+		}
+	}
 	else if (type == QLatin1String("error"))
 	{
 		if (editorError)

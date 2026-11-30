@@ -592,6 +592,26 @@ void Vst3RemoteHostClient::setPlaying(bool playing)
 
 
 
+void Vst3RemoteHostClient::setParameterChangeCallback(
+	ParameterChangeCallback callback)
+{
+	std::lock_guard<std::mutex> lock(m_queueMutex);
+	m_parameterChangeCallback = std::move(callback);
+}
+
+
+
+
+void Vst3RemoteHostClient::setParameterGestureCallback(
+	ParameterGestureCallback callback)
+{
+	std::lock_guard<std::mutex> lock(m_queueMutex);
+	m_parameterGestureCallback = std::move(callback);
+}
+
+
+
+
 void Vst3RemoteHostClient::setTransport(const PluginTransportInfo & info)
 {
 	std::lock_guard<std::mutex> lock(m_queueMutex);
@@ -668,6 +688,26 @@ bool Vst3RemoteHostClient::transferBlock(int frames)
 		{
 			m_running = false;
 			return false;
+		}
+	}
+
+	// Parameter changes the plugin made itself, for the models and undo
+	std::vector<vst3::SharedParameterFeedback> feedback;
+	ParameterChangeCallback changeCallback;
+	{
+		std::lock_guard<std::mutex> lock(m_queueMutex);
+		changeCallback = m_parameterChangeCallback;
+		const int count = std::clamp<int>(m_audio->parameterFeedbackCount, 0,
+			vst3::maxParameterFeedback);
+		feedback.assign(m_audio->parameterFeedback,
+			m_audio->parameterFeedback + count);
+		m_audio->parameterFeedbackCount = 0;
+	}
+	for (const auto& entry : feedback)
+	{
+		if (changeCallback)
+		{
+			changeCallback(entry.id, entry.value);
 		}
 	}
 	return true;
