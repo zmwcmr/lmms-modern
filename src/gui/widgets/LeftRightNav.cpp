@@ -43,15 +43,15 @@ LeftRightNav::LeftRightNav(QWidget *parent)
 	m_layout.setContentsMargins(0, 0, 0, 0);
 	m_layout.setSpacing(2);
 
-	m_leftBtn.setObjectName("btn-stepper-left");
-	m_rightBtn.setObjectName("btn-stepper-right");
-
-	// LeftRightNav is themed in code; plugin stepper buttons with the same
-	// object names keep their QSS images.
-	constexpr int navIconSize = 10;
+	// The arrows are regular compact buttons: the role defines the plate and
+	// the size, the glyph follows the theme ink.
+	for (auto* button : {&m_leftBtn, &m_rightBtn})
+	{
+		button->setProperty("lmmsRole", "action");
+		button->setProperty("lmmsSize", "compact");
+	}
+	constexpr int navIconSize = 14;
 	const auto ink = embed::iconColor(embed::IconRole::Normal);
-	m_leftBtn.setProperty("lmmsThemedIcon", QVariant(true));
-	m_rightBtn.setProperty("lmmsThemedIcon", QVariant(true));
 	m_leftBtn.setIcon(QIcon(embed::getIconPixmap("arrow-left", navIconSize, navIconSize, ink)));
 	m_rightBtn.setIcon(QIcon(embed::getIconPixmap("arrow-right", navIconSize, navIconSize, ink)));
 	m_leftBtn.setIconSize(QSize(navIconSize, navIconSize));

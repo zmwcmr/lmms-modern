@@ -186,7 +186,7 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 	auto btnBox = new QHBoxLayout();
 	m_reloadPluginButton = new QPushButton(QObject::tr("Reload Plugin"),
 		meAsWidget);
-	m_reloadPluginButton->setObjectName("btn");
+	m_reloadPluginButton->setProperty("lmmsRole", "action");
 	m_reloadPluginButton->setToolTip(QObject::tr(
 		"Recreate the plugin instance and its native UI"));
 	btnBox->addWidget(m_reloadPluginButton, 0);
@@ -233,7 +233,7 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 	{
 		m_toggleUIButton = new QPushButton(QObject::tr("Show GUI"),
 			meAsWidget);
-		m_toggleUIButton->setObjectName("btn");
+		m_toggleUIButton->setProperty("lmmsRole", "toggle");
 		m_toggleUIButton->setCheckable(true);
 		m_toggleUIButton->setChecked(false);
 		m_toggleUIButton->setToolTip(QObject::tr("Open or close the plugin's own interface"));
@@ -245,7 +245,7 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 		// Wayland without XWayland); explain instead of hiding the button
 		m_toggleUIButton = new QPushButton(QObject::tr("Show GUI"),
 			meAsWidget);
-		m_toggleUIButton->setObjectName("btn");
+		m_toggleUIButton->setProperty("lmmsRole", "toggle");
 		m_toggleUIButton->setEnabled(false);
 		m_toggleUIButton->setToolTip(uiUnavailableHint());
 		btnBox->addWidget(m_toggleUIButton, 0);
@@ -266,7 +266,7 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 		infoLabel->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Expanding);
 
 		m_helpButton = new QPushButton(QObject::tr("Help"));
-		m_helpButton->setObjectName("btn");
+		m_helpButton->setProperty("lmmsRole", "toggle");
 		m_helpButton->setCheckable(true);
 		btnBox->addWidget(m_helpButton);
 

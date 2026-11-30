@@ -465,24 +465,6 @@ lmms--gui--TrackView {
 }
 
 
-QPushButton#btn {
-	color: #d1d8e4;
-	padding: 2 4;
-	border: 1 solid #000;
-	border-radius: 3;
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 255, 255, 20%), stop:0.1 rgba(255, 255, 255, 4%), stop:0.9 rgba(0, 0, 0, 4%), stop:1 rgba(0, 0, 0, 40%));
-}
-
-QPushButton#btn:hover {
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 255, 255, 25%), stop:0.1 rgba(255, 255, 255, 7%), stop:0.9 rgba(255, 255, 255, 4%), stop:1 rgba(0, 0, 0, 35%));
-}
-
-QPushButton#btn:pressed,
-QPushButton#btn:checked {
-	color: #02ee89;
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(0, 0, 0, 25%), stop:0.1 transparent, stop:0.9 rgba(0, 0, 0, 15%), stop:1 rgba(0, 0, 0, 35%));
-}
-
 /* autoscroll, loop, stop behaviour toggle buttons */
 
 /* track background config */
@@ -515,71 +497,13 @@ QPushButton[lmmsSize="compact"] {
 	max-width: 14;
 }
 
-QPushButton#btn-mute-inv,
-QPushButton#btn-mute-inv:checked {
-	padding: 2;
-	min-height: 14;
-	max-height: 14;
-	min-width: 14;
-	max-width: 14;
-}
-
-/* 16px = 1px border + 2px padding + 10px icon + 2px padding + 1px border */
-QPushButton#btn-stepper-down,
-QPushButton#btn-stepper-left,
-QPushButton#btn-stepper-right {
-	padding: 2;
-	min-height: 10;
-	max-height: 10;
-	min-width: 10;
-	max-width: 10;
-}
-
-QPushButton#btn-mute-inv:checked {
-	border: 1 solid #080b12;
-	border-top: 1 solid #0e1218;
-	border-bottom: 1 solid #03060b;
-	border-radius: 2;
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 255, 255, 20%), stop:0.1 rgba(255, 255, 255, 2%), stop:0.9 rgba(0, 0, 0, 2%), stop:1 rgba(0, 0, 0, 40%));
-}
-
-QPushButton#btn-stepper-down::menu-indicator,
-QPushButton#btn-stepper-left::menu-indicator,
-QPushButton#btn-stepper-right::menu-indicator,
 lmms--gui--TrackOperationsWidget QPushButton::menu-indicator {
 	image: none;
 }
 
-QPushButton#btn-stepper-left[lmmsThemedIcon="true"],
-QPushButton#btn-stepper-right[lmmsThemedIcon="true"] {
-	image: none;
-}
-
-QPushButton#btn-stepper-left {
-	image: url("resources:arrow-left.svg");
-}
-
-QPushButton#btn-stepper-right {
-	image: url("resources:arrow-right.svg");
-}
-
-QPushButton#btn-stepper-down {
-	image: url("resources:arrow-down.svg");
-}
 
 
 
-
-
-QPushButton#btn-mute-inv {
-	image: url("resources:speaker.svg");
-}
-
-QPushButton#btn-mute-inv:checked {
-	image: url("resources:speaker_slash.svg");
-	border: 1 solid #890120;
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #e2515b, stop:0.1 #d40237, stop:0.9 #d40237, stop:1 #900122);
-}
 
 /* Mute and solo change only their icon when checked; the button chrome
    stays in its idle state so the icon carries the lit/unlit signal. */
@@ -773,40 +697,6 @@ QToolButton::menu-button {
 	border-bottom-left-radius: 0;
 }
 
-/* Steppers keep their own block until they join the role system. */
-QPushButton#btn-stepper-down,
-QPushButton#btn-stepper-left,
-QPushButton#btn-stepper-right {
-	border: 1px solid #101416;
-	border-top-color: #596169;
-	border-bottom-color: #0b0d0f;
-	border-radius: 3px;
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-		stop:0 #555e62, stop:0.035 #3c4448, stop:0.16 #343b3f,
-		stop:0.48 #282e31, stop:0.88 #191e21, stop:1 #22282b);
-}
-
-QPushButton#btn-stepper-down:hover,
-QPushButton#btn-stepper-left:hover,
-QPushButton#btn-stepper-right:hover {
-	border-top-color: #7a858a;
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-		stop:0 #727c80, stop:0.035 #505a5e, stop:0.16 #454e52,
-		stop:0.48 #343c40, stop:0.88 #22292c, stop:1 #2b3336);
-}
-
-QPushButton#btn-stepper-down:pressed,
-QPushButton#btn-stepper-left:pressed,
-QPushButton#btn-stepper-right:pressed {
-	border: 1px solid #151a1c;
-	border-top-color: #080a0b;
-	border-bottom-color: #4b5458;
-	background-image: none;
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-		stop:0 #101416, stop:0.08 #181d1f, stop:0.55 #202629,
-		stop:0.94 #293135, stop:1 #353e42);
-}
-
 /* Role-based button surface (ui-spec §2.4). One translucent plate for every
    migrated button: it reads as a slightly raised sheet on any background and
    only the icon carries the state. Sizes come from lmmsSize. */
@@ -831,6 +721,12 @@ QPushButton[lmmsRole]:pressed {
 	background: rgba(0, 0, 0, 36);
 	border-top-color: rgba(0, 0, 0, 90);
 	border-bottom-color: rgba(255, 255, 255, 18);
+}
+
+/* A checked text button has no icon to light, so the label carries the state. */
+QPushButton[lmmsRole="toggle"]:checked,
+QPushButton[lmmsRole="menu"]:checked {
+	color: #18ed72;
 }
 
 QToolButton[lmmsSize="compact"],

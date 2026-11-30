@@ -94,8 +94,8 @@
 - 默认主题 `LmmsPalette::windowText` 仍是绿色 `#1de276`，但标签页已显式使用正文色；需在真实窗口核实所有状态。
 - `classic` 主题仍有 268 个 PNG，无 `@2x`，HiDPI 下会模糊；比 `default` 缺 29 个名字，会回退到 `default` 的 SVG，形成 PNG/SVG 混搭；22 个同名图标的标称尺寸与 `default` 不同。
 - 目前只有深色主题；需要浅色主题时，必须按 `ui-spec.md` §3.1/§3.2 重新设计明度和图标 tint。
-- 剩余 QSS 图标（滚动条、插件 stepper、分支、slider/shadow）在浅色主题下仍需改成 style/delegate 绘制。
-- 按钮仍有 4 套材质、3 种圆角和大量 `#btn-*` 实例样式；在 UI-6 完成前，按钮外观不算统一。
+- 剩余 QSS 图标（滚动条、分支、slider/shadow）在浅色主题下仍需改成 style/delegate 绘制。
+- 按钮材质已统一到角色薄板；`#btn-*` 实例样式已清零（仅保留子窗口关闭按钮这一 chrome 例外）。
 - 2026-11-30 按钮巡查补齐：`InstrumentMidiIOView` 的 MIDI 收/发按钮改为 `menu` 角色；`SideBarWidget` 关闭按钮、`PluginBrowser` 的 Rescan、`MicrotunerConfig` 的文本按钮补上 `action` 角色；侧栏 `nav` 图标从 16px 改为 24px；`SetupDialog` 的目录选择按钮图标 16px 改为 14px；`#subWindowCloseButton` 作为窗口 chrome 登记为例外。
 - 2026-11-30 后续：`QCheckBox` / `QRadioButton` 的 indicator 改由 `LmmsStyle` 绘制（indicator 预留 20px：空态是 14px 描边框；选中时亮芯仍为 14px、外圈发光，整体比空框大一圈且不含对勾，和混音台效果器启用灯一致；两态占位相同，勾选不会移动文字）；`SubWindow` 标题栏按钮改为 compact 档（20px 盒 / 14px 图标）。截图见 `ui-ux-shots/checkbox-indicator.png`、`titlebar-buttons.png`。
 - `default` 已全部 SVG 化，但多数图标只是旧位图的矢量化：44 种标称尺寸、44 个 linearGradient 元素、9 个含文字、22 个自带底板，仍待按 `ui-spec.md` §3.2 迁移。
@@ -373,11 +373,11 @@ Delay 回归：布局化提交只声明了 `resizeEvent()`/`updateBackground()` 
 - [x] 用"薄板"材质与 6/5px 圆角替换编辑器工具条、轨道头与混音台的材质；工具栏背景同时压平。试样见 `ui-ux-shots/button-role-probe.png`。
 - [x] 侧栏 6 个页面按钮改为 `nav` 角色：去掉旧渐变，选中态用填充加深（同标签页语言）。
 - [x] 对话框文字按钮改用薄板 + 5px 圆角（`QDialog QPushButton` 上下文选择器，Qt 自建按钮无法逐个打标）。
-- [ ] 剩下未迁移：插件 stepper（QSS `image:` 图标）。
-- [ ] 侧栏 `nav` 按钮、对话框 `dialog` 按钮接入角色。
-- [ ] 插件面板 stepper 从 QSS `image:` 迁到代码图标。
+- [x] 插件 stepper（`LeftRightNav`）改为 `action` + `compact` 角色与代码图标，不再使用 QSS `image:`。
+- [x] 侧栏 `nav` 按钮接入角色；对话框按钮按规范使用 `QDialog QPushButton` 上下文选择器。
+- [x] 插件面板 stepper 从 QSS `image:` 迁到代码图标。
 - [x] `buildtools/button-audit.py` 检查实例 ID 规则与角色/尺寸取值，例外集中在脚本里；当前 default 主题 0 违规。
-- [ ] 出"角色 × 状态 × 尺寸"矩阵截图，存入 `doc/ui-ux-shots/`。
+- [x] 出"角色 × 状态 × 尺寸"矩阵截图：`ui-ux-shots/button-matrix-{dark,track,mixer}.png`。
 
 ---
 
