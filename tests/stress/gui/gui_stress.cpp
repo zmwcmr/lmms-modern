@@ -28,6 +28,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QTreeWidget>
+#include <QWindow>
 
 #include <QtTest>
 
@@ -41,6 +42,9 @@
 #include "InstrumentTrack.h"
 #include "InstrumentTrackView.h"
 #include "InstrumentTrackWindow.h"
+#include "InstrumentView.h"
+#include "LedCheckBox.h"
+#include "TabWidget.h"
 #include "MainWindow.h"
 #include "Mixer.h"
 #include "MixerView.h"
@@ -406,6 +410,162 @@ void pianoRollRecording()
 	check(!roll->isRecording(), "recording stopped");
 }
 
+//! Load a project, open the first instrument's editor and keep it open so an
+//! external driver can screenshot and click the real plugin window.
+void pluginUi(const QString& project)
+{
+	if (project.isEmpty() || !QFileInfo::exists(project))
+	{
+		std::fprintf(stderr, "plugin_ui: missing project\n");
+		return;
+	}
+	auto* gui = getGUI();
+	auto* song = Engine::getSong();
+	if (gui == nullptr || song == nullptr) { return; }
+	song->loadProject(project);
+	QTest::qWait(600);
+
+	InstrumentTrack* instrumentTrack = nullptr;
+	for (auto* track : song->tracks())
+	{
+		instrumentTrack = dynamic_cast<InstrumentTrack*>(track);
+		if (instrumentTrack != nullptr) { break; }
+	}
+	check(instrumentTrack != nullptr, "instrument track in project");
+	if (instrumentTrack == nullptr) { return; }
+
+	auto* container =
+		static_cast<gui::TrackContainerView*>(gui->songEditor()->m_editor);
+	gui::TrackView* trackView = nullptr;
+	for (gui::TrackView* candidate : container->trackViews())
+	{
+		if (candidate->getTrack() == instrumentTrack) { trackView = candidate; break; }
+	}
+	if (trackView == nullptr)
+	{
+		trackView = container->createTrackView(instrumentTrack);
+	}
+	auto* instrumentView = dynamic_cast<gui::InstrumentTrackView*>(trackView);
+	check(instrumentView != nullptr, "instrument track view");
+	if (instrumentView == nullptr) { return; }
+
+	gui::InstrumentTrackWindow* window = instrumentView->getInstrumentTrackWindow();
+	check(window != nullptr, "instrument window");
+	if (window == nullptr) { return; }
+	window->show();
+	window->raise();
+	window->activateWindow();
+	QTest::qWait(500);
+	std::printf("window_id=%llu\n",
+			static_cast<unsigned long long>(window->winId()));
+	std::printf("window_title=%s\n",
+			window->windowTitle().toUtf8().constData());
+	if (auto* instrument = instrumentTrack->instrument())
+	{
+		std::printf("instrument=%s display=%s\n",
+				instrument->nodeName().toUtf8().constData(),
+				instrument->displayName().toUtf8().constData());
+	}
+	for (auto* button : window->findChildren<QPushButton*>())
+	{
+		if (!button->text().isEmpty())
+		{
+			std::printf("button=%s\n", button->text().toUtf8().constData());
+		}
+	}
+	// Give the plugin time to create its editor before recording the canvas.
+	QTest::qWait(800);
+	// The embedded plugin canvas, in top-level window coordinates. The outer
+	// window is LMMS chrome, so screenshots must crop this rectangle.
+	QWidget* canvas = nullptr;
+	if (auto* tabs = window->findChild<gui::TabWidget*>())
+	{
+		// LMMS' TabWidget stacks pages as direct children; the visible page is
+		// the plugin canvas.
+		for (QWidget* child : tabs->findChildren<QWidget*>(
+				QString(), Qt::FindDirectChildrenOnly))
+		{
+			if (!child->isVisible() || child->width() < 80 || child->height() < 80)
+			{
+				continue;
+			}
+			if (canvas == nullptr
+					|| child->width() * child->height()
+						> canvas->width() * canvas->height())
+			{
+				canvas = child;
+			}
+		}
+	}
+	if (canvas == nullptr) { canvas = window->findChild<gui::InstrumentView*>(); }
+	if (canvas == nullptr) { canvas = window->findChild<gui::PluginView*>(); }
+	if (canvas != nullptr)
+	{
+		const QPoint origin = canvas->mapTo(window, QPoint(0, 0));
+		std::printf("plugin_rect=%d,%d,%d,%d\n", origin.x(), origin.y(),
+				canvas->width(), canvas->height());
+		std::printf("plugin_class=%s\n", canvas->metaObject()->className());
+	}
+	else
+	{
+		std::printf("plugin_class=none\n");
+	}
+	// External plugin editors are separate top-level windows; open one the
+	// same way the host panel's "Plugin GUI" toggle does.
+	bool guiButtonFound = false;
+	for (auto* led : window->findChildren<gui::LedCheckBox*>())
+	{
+		std::printf("led=%s enabled=%d\n",
+				led->text().toUtf8().constData(), led->isEnabled() ? 1 : 0);
+	}
+	for (auto* led : window->findChildren<gui::LedCheckBox*>())
+	{
+		if (!led->text().contains(QStringLiteral("Plugin GUI"))) { continue; }
+		guiButtonFound = true;
+		std::printf("gui_button_enabled=%d\n", led->isEnabled() ? 1 : 0);
+		if (led->isEnabled())
+		{
+			led->setChecked(true);
+		}
+		break;
+	}
+	if (!guiButtonFound)
+	{
+		if (auto* instrument = instrumentTrack->instrument())
+		{
+			instrument->requestShowEditor();
+		}
+	}
+	QTest::qWait(1500);
+	if (auto* instrument = instrumentTrack->instrument())
+	{
+		for (QWidget* widget : QApplication::topLevelWidgets())
+		{
+			if (widget == window || !widget->isVisible()) { continue; }
+			if (widget->width() < 120 || widget->height() < 80) { continue; }
+			std::printf("editor=%llu,%d,%d,%s\n",
+					static_cast<unsigned long long>(widget->winId()),
+					widget->width(), widget->height(),
+					widget->windowTitle().toUtf8().constData());
+		}
+		for (QWindow* qwindow : QGuiApplication::allWindows())
+		{
+			if (!qwindow->isVisible()) { continue; }
+			if (qwindow->width() < 120 || qwindow->height() < 80) { continue; }
+			std::printf("qwindow=%llu,%d,%d,%s\n",
+					static_cast<unsigned long long>(qwindow->winId()),
+					qwindow->width(), qwindow->height(),
+					qwindow->title().toUtf8().constData());
+		}
+	}
+	std::fflush(nullptr);
+	std::fflush(nullptr);
+
+	int hold = qEnvironmentVariableIntValue("LMMS_PLUGIN_UI_SECONDS");
+	if (hold <= 0) { hold = 15; }
+	QTest::qWait(hold * 1000);
+}
+
 //! Write a minimal mono WAV and a one-region SFZ into a temp dir.
 QString sfizzFixture()
 {
@@ -604,6 +764,10 @@ int main(int argc, char** argv)
 	else if (scenario == "sfizz_editor")
 	{
 		sfizzEditor();
+	}
+	else if (scenario == "plugin_ui")
+	{
+		pluginUi(project);
 	}
 	else
 	{
