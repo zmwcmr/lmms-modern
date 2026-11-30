@@ -95,6 +95,7 @@
 - 目前只有深色主题；需要浅色主题时，必须按 `ui-spec.md` §3.1/§3.2 重新设计明度和图标 tint。
 - 剩余 QSS 图标（滚动条、分支、slider/shadow，以及菜单的 `menu_check_*` 指示器）在浅色主题下仍需改成 style/delegate 绘制。
 - 按钮材质已统一到角色薄板；`#btn-*` 实例样式已清零（仅保留子窗口关闭按钮这一 chrome 例外）。
+- 2026-11-30 后续：应用字体在启动时设为正文档（桌面字体只用来计算缩放系数），因此菜单、按钮、普通标签等未单独设字体的控件不再回退到桌面字号；`FontScaleTest` 改为显式调用 `setBaseFont()` 模拟桌面字体。子窗口标题恢复 DemiBold（§1.1 标题档）。截图：`ui-ux-shots/font-body-default.png`、`window-title-bold.png`。
 - 2026-11-30 后续：InstrumentTrackWindow 和 SampleTrackWindow 的 mute/solo 原先没有图标、也没走角色尺寸；现在和轨道头/混音台一致（`toggle` + `compact`、14px、`NeonIconLight`）。截图：`ui-ux-shots/mute-solo-buttons.png`。
 - 2026-11-30 按钮巡查补齐：`InstrumentMidiIOView` 的 MIDI 收/发按钮改为 `menu` 角色；`SideBarWidget` 关闭按钮、`PluginBrowser` 的 Rescan、`MicrotunerConfig` 的文本按钮补上 `action` 角色；侧栏 `nav` 图标从 16px 改为 24px；`SetupDialog` 的目录选择按钮图标 16px 改为 14px；`#subWindowCloseButton` 作为窗口 chrome 登记为例外。
 - 2026-11-30 后续：菜单勾选项改用 16px 指示器资源（`menu_check_on/off.svg`）：未勾选显示暗灰框、勾选显示发光块，并与菜单图标列对齐；勾选框未勾选态统一为同一暗灰框，选中仍是发光块。截图：`ui-ux-shots/menu-check-indicators.png`、`checkbox-16px.png`、`checkbox-led-compare.png`。

@@ -22,6 +22,7 @@ private slots:
 		auto font = originalFont;
 		font.setPointSizeF(9.0);
 		QApplication::setFont(font);
+		setBaseFont(font);
 
 		QCOMPARE(scaledFontSize(BODY_FONT_SIZE), BODY_FONT_SIZE);
 		QCOMPARE(scaledFontSize(AUXILIARY_FONT_SIZE), AUXILIARY_FONT_SIZE);
@@ -43,12 +44,14 @@ private slots:
 
 		font.setPointSizeF(18.0);
 		QApplication::setFont(font);
+		setBaseFont(font);
 
 		QCOMPARE(scaledFontSize(BODY_FONT_SIZE), BODY_FONT_SIZE * 2);
 		QCOMPARE(scaledFontSize(AUXILIARY_FONT_SIZE), AUXILIARY_FONT_SIZE * 2);
 		QCOMPARE(scaledFontSize(TITLE_FONT_SIZE), TITLE_FONT_SIZE * 2);
 
 		QApplication::setFont(originalFont);
+		setBaseFont(originalFont);
 	}
 
 	void themeFontSizesScaleWithApplicationFont()
@@ -60,6 +63,7 @@ private slots:
 		auto font = originalFont;
 		font.setPointSizeF(18.0);
 		QApplication::setFont(font);
+		setBaseFont(font);
 
 		LmmsStyle style;
 		const auto css = qApp->styleSheet();
@@ -91,6 +95,7 @@ private slots:
 		QApplication::setPalette(originalPalette);
 
 		QApplication::setFont(originalFont);
+		setBaseFont(originalFont);
 		QDir::setSearchPaths(QStringLiteral("resources"), {});
 	}
 

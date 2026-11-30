@@ -987,11 +987,11 @@ lmms--gui--SubWindow {
 	qproperty-titleSeparatorColor: #20262b;
 }
 
-/* Subwindow title text */
+/* Subwindow title text: the title tier is DemiBold (ui-spec §1.1). */
 lmms--gui--SubWindow > QLabel {
 	color: #d1d8e4;
 	font-size: 12px;
-	font-weight: normal;
+	font-weight: 600;
 	font-style: normal;
 }
 

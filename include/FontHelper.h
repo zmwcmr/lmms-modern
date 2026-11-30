@@ -50,18 +50,18 @@ enum class TextRole
 	Auxiliary
 };
 
-//! The base sizes above are design pixels for the 9 pt font that corresponds
-//! to 12 px at 96 DPI. Scale them with the application font so that text in
-//! custom-painted widgets follows the desktop font setting instead of staying
-//! at a fixed pixel size. Sizes are never shrunk below the design size, so
-//! users who prefer a smaller system font still get the intended layout.
-inline qreal fontScaleFactor()
+namespace detail
+{
+
+//! The scale factor of \p font against the 9 pt design baseline. The factor
+//! is capped so that system fonts up to 200% keep a sane layout.
+inline qreal scaleFactorFor(const QFont& font)
 {
 	// Cover 200% system fonts. Fixed-size widgets still need their own
 	// elastic-layout work beyond this point.
 	constexpr qreal maxScaleFactor = 2.0;
 
-	const qreal pointSize = QApplication::font().pointSizeF();
+	const qreal pointSize = font.pointSizeF();
 	if (pointSize > 0.0)
 	{
 		return qBound<qreal>(1.0, pointSize / 9.0, maxScaleFactor);
@@ -69,12 +69,41 @@ inline qreal fontScaleFactor()
 
 	// Some platform themes specify the font in pixels, which has no point
 	// size. Fall back to the effective pixel size.
-	const int pixelSize = QFontInfo(QApplication::font()).pixelSize();
+	const int pixelSize = QFontInfo(font).pixelSize();
 	if (pixelSize > 0)
 	{
 		return qBound<qreal>(1.0, static_cast<qreal>(pixelSize) / 12.0, maxScaleFactor);
 	}
 	return 1.0;
+}
+
+inline qreal& fontScaleStorage()
+{
+	static qreal scale = -1.0;
+	return scale;
+}
+
+} // namespace detail
+
+//! Locks the scale factor to \p font. The application font is replaced by the
+//! body font at startup, so the desktop font has to be recorded before that
+//! happens; otherwise every later call would scale from an already scaled
+//! base.
+inline void setBaseFont(const QFont& font)
+{
+	detail::fontScaleStorage() = detail::scaleFactorFor(font);
+}
+
+//! The base sizes above are design pixels for the 9 pt font that corresponds
+//! to 12 px at 96 DPI. Scale them with the desktop font so that text in
+//! custom-painted widgets follows the desktop font setting instead of staying
+//! at a fixed pixel size. Sizes are never shrunk below the design size, so
+//! users who prefer a smaller system font still get the intended layout.
+inline qreal fontScaleFactor()
+{
+	auto& scale = detail::fontScaleStorage();
+	if (scale < 0.0) { scale = detail::scaleFactorFor(QApplication::font()); }
+	return scale;
 }
 
 //! Returns \a basePixelSize scaled to the current application font.
