@@ -1,0 +1,248 @@
+# 插件托管路线图（对标 Carla / Ardour 并超越）
+
+- 快照：2026-11-30，`feature/vst-improvements`
+- 状态：计划文档。已完成项见 [`COMPATIBILITY.md`](COMPATIBILITY.md)。
+- 目标：与 Carla、Ardour 在插件托管上功能对等，并在若干方面超过；
+  新增 **CLAP** 支持。
+- 非目标（本阶段明确不做）：Windows/macOS 专属功能与打包；Linux 上用
+  Wine 桥接 Windows 插件。
+
+## 1. 目标定义
+
+"对等"指下列六类能力在 VST2/VST3/LV2 上都能用，且行为正确：
+
+1. **信息**：插件拿到正确的速度、拍号、走带位置、循环、离线/实时状态。
+2. **自动化**：参数双向同步、手势/触摸、显示值、分组、撤销、录制。
+3. **路由**：多输出、侧链、任意端口/通道映射。
+4. **管理**：发现、扫描、黑名单、重扫、收藏、失败恢复。
+5. **预设与状态**：各格式原生预设、预设库、A/B、状态可移植。
+6. **稳定与导出**：隔离、看门狗、离线导出、尾部渲染。
+
+"超越"指 Carla/Ardour 也没有、或做得不完整的方向（见 §7）：
+统一的三格式 + CLAP 面板、跨格式预设库、默认沙箱、MIDI 2.0/MPE、
+note expression、可复现扫描。
+
+## 2. 阶段总览
+
+| 阶段 | 主题 | 依赖 | 里程碑 |
+|---|---|---|---|
+| A | 宿主信息与正确性 | — | M1 |
+| B | 参数与自动化 | A（部分） | M1 |
+| C | 路由（多输出/侧链/映射） | 统一总线层 | M2 |
+| D | 插件管理 | — | M3 |
+| E | 预设与状态 | B | M3 |
+| F | 稳定性与隔离 | — | M4 |
+| G | 导出与离线 | A | M4 |
+| H | **CLAP 支持** | C（总线层）、B（参数模型） | M5 |
+| I | 体验与性能（超越项） | A–H | M6 |
+
+依赖要点：`C0 统一总线层` 是 C 与 H6 的前置；A 与 D、F 可并行；H 的
+发现/扫描（H1/H2）可以先于 C 落地。
+
+## 3. 阶段 A：宿主信息与正确性
+
+对齐 Ardour（完整的 `ProcessContext` / `time:Position`）与 Carla（完整
+的 `audioMasterGetTime`）。
+
+- **A1 VST3 时基补全**
+  - 拍号从 `Song::getTimeSigModel()` 读取，不再硬编码 4/4。
+  - 填充 `projectTimeMusic`、`barPositionMusic`、`cycleStart/EndMusic`、
+    `songPosMusic`，`kCycleActive` 随循环播放。
+  - `ProcessSetup.processMode`：实时用 `kRealtime`，导出用 `kOffline`；
+    导出时同时置 offline 上下文位。
+  - 参数变化在 `process()` 之前按采样偏移送达（已具备）。
+- **A2 VST2 `audioMasterGetTime` 补全**
+  - `samplePos`、`ppqPos`、`tempo`、`timeSigNumerator/Denominator`、
+    `barStartPos`、`cycleStart/End`、`transportPlaying`。
+  - 与远程进程同步：时间信息随每个处理块下发（扩展现有 IPC）。
+- **A3 LV2 `time:Position`**
+  - 每个块构造 `time:Position` atom（frame、speed、beat、bar、tempo、
+    meter、cycle）并送入带 `time:Position` 的输入端口。
+- **A4 SysEx 转发**
+  - 当前 `HostedInstrument::handleMidiEvent` 丢弃 `MidiSysEx`
+    （`src/core/HostedInstrument.cpp`）。为 `MidiEvent` 增加长度访问，
+    三格式都转发。
+- **A5 程序/库变更一致性**
+  - 轨道上的 MIDI Program Change 与面板程序下拉保持一致；
+    VST2/VST3 程序列表在插件侧变化时刷新。
+
+**验收**：使用 tempo-sync 插件（延迟、合唱、琶音器、LFO 同步）实测与
+Ardour 对齐；导出文件中 offline 标志可见（插件日志或参数行为）；带
+SysEx 的插件收到消息。
+
+## 4. 阶段 B：参数与自动化
+
+对齐 Ardour 的插件参数自动化与 Carla 的参数面板。
+
+- **B1 VST3 参数回传与手势**
+  - `performEdit` → `HostedPluginModels` 模型（当前只更新 host 缓存）。
+  - `beginEdit`/`endEdit` 接入 `addJournalCheckPoint()`，使插件界面里的
+    操作可被自动化录制并进入撤销栈。
+  - 远程 DSP host 增加参数变化消息，回传 GUI。
+- **B2 参数显示值**
+  - VST3 `getParamStringByValue`、VST2 `getParameterDisplay`、
+    LV2 `units:unit`/`lv2:portProperty`；`stepCount` 映射为枚举名。
+  - 面板显示 `"Hall"`、`"250 ms"` 而不是归一化数字。
+- **B3 参数分组**
+  - VST3 unit 层级进入面板树；VST2 无分组时按名称排序。
+- **B4 自动化质量**
+  - 自动化写入精度（VST3/VST2 采样偏移已支持）、曲线缩放类型、
+    录制模式。
+- **B5 MIDI learn 复核**
+  - 确认三格式参数模型都能通过控制器连接对话框绑定。
+- **B6 插件 bypass**
+  - 每插件旁路，保留状态但跳过 DSP：VST3 `setProcessing(false)`、
+    VST2 `effMainsChanged`、LV2 deactivate、CLAP 停止处理。
+  - 与效果链开关、轨道静音区分：静音仍然消耗 CPU。
+
+**验收**：在插件界面拖动旋钮时 LMMS 旋钮同步且能录制自动化；枚举参数
+显示名称；自动化回放与导出结果一致。
+
+## 5. 阶段 C：路由
+
+- **C0 统一总线层**（设计见 [`design/host-framework.md`](design/host-framework.md)）
+  - `HostedInstrument`/`HostedEffect` 暴露输入/输出总线描述；
+    `PluginProcessBlock` 支持多总线；与 LMMS 混音总线对接。
+- **C1 VST3 多输出 + 侧链**
+  - 宿主已具备 `processBuses`（`Vst3RemoteBusTest` 覆盖），接到轨道。
+- **C2 LV2 多输出 + 侧链**
+  - 已识别 sidechain 端口，接入混音器的侧链接口。
+- **C3 VST2 多输出**
+  - 需要扩展 `RemoteVstPlugin` IPC 的通道数；优先级低于 C1/C2。
+- **C4 端口/通道映射 UI**
+  - 对标 Ardour 的 pin management：每插件选择启用哪些总线、
+    通道映射与增益。
+- **C5 轨道间侧链路由**
+  - 混音器发送/接收 UI，与效果链顺序一致。
+
+**验收**：多输出鼓机可分配到不同混音通道；声码器/压缩器可用侧链；
+映射在工程保存/恢复后保持。
+
+## 6. 阶段 D：插件管理
+
+- **D1 扫描管理界面**
+  - 列表：格式、名称、厂商、路径、状态（成功/失败/超时/不兼容原因）。
+  - 操作：重新扫描单个、全部扫描、启用/禁用、移除缓存。
+- **D2 失败插件记忆与安全模式**
+  - 加载失败的插件记入黑名单并说明原因；安全模式下只加载白名单。
+- **D3 扫描体验**
+  - 后台扫描、进度、取消；扫描期间不阻塞 UI。
+- **D4 收藏与最近使用**
+- **D5 崩溃恢复 UX**
+  - 隔离进程崩溃时给出"该插件崩溃"的明确提示，允许重载或替换；
+    LV2 默认隔离（见 F1）。
+
+**验收**：故意放一个损坏/挂起的插件，扫描可完成并记录原因；加载崩溃
+不影响其余工程；用户能一键重扫。
+
+## 7. 阶段 E：预设与状态
+
+- **E1 预设浏览器**
+  - 统一入口：VST2 `.fxp/.fxb`、VST3 `.vstpreset`、LV2 lilv 预设、
+    CLAP 预设（后续）；分类、搜索、收藏。
+- **E2 A/B 对比与"设为默认"**
+- **E3 用户预设管理**
+  - 重命名/删除、拖入文件加载、导出当前状态。
+- **E4 状态可移植**
+  - 采样库路径、外部资源、状态体积上限提示。
+- **E5 程序/单元与预设同步**
+  - VST3 program/unit 与预设文件互不影响。
+
+**验收**：同一入口可浏览并加载三种格式的预设；保存的工程在另一台
+机器（相同插件）能恢复状态。
+
+## 8. 阶段 F：稳定性与隔离
+
+- **F1 LV2 默认进程外**
+  - 当前 `LMMS_LV2_REMOTE` 是 opt-in；改为默认隔离，保留
+    `LMMS_LV2_INPROCESS=1` 逃生口。需评估性能与 UI 兼容性。
+- **F2 DSP 看门狗**
+  - 处理超时/无响应检测，自动重载并提示。
+- **F3 崩溃报告**
+  - 明确插件、轨道、阶段（扫描/加载/处理/编辑器）。
+- **F4 资源限制**
+  - 每个宿主进程的内存/线程上限与提示（可选 cgroup/rlimit）。
+- **F5 长稳验证**
+  - 由测试分支执行；本文件定义验收口径（时长、插件矩阵、指标）。
+
+**验收**：崩溃/挂起插件不会带走主进程；恢复后工程可用；日志能定位。
+
+## 9. 阶段 G：导出与离线
+
+- **G1 offline 标志**：三格式 + CLAP 在导出时置离线状态。
+- **G2 尾部渲染**：工程末尾之后继续处理，直到所有插件静音或到达
+  上限（对标 Ardour plugin tail）。
+- **G3 freeze/bounce**：可选，轨道级冻结。
+- **G4 采样率/块大小一致性**：导出参数变化时插件正确重启。
+
+**验收**：带长混响的工程导出尾巴完整；导出结果与实时播放一致。
+
+## 10. 阶段 H：CLAP 支持
+
+CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
+
+- **H1 SDK 与开关**
+  - vendored CLAP 头文件（MIT）；`WANT_CLAP` 构建选项；插件目录
+    `~/.clap`、`/usr/lib/clap`。
+- **H2 发现与扫描**
+  - `.clap` bundle、`clap_entry` 符号、子进程扫描、缓存复用
+    `PluginScanCache`。
+- **H3 DSP**
+  - audio ports（含侧链/多输出）、note ports、events、params（含
+    flush/gestures）、state（stream 保存/恢复）、latency、tail、
+    thread-check 合规。
+- **H4 编辑器**
+  - `clap.gui`：X11/XWayland 浮动窗口（复用 `X11EditorWindow`）、
+    resize、scale；必要时进程外编辑器。
+- **H5 参数与自动化**
+  - 参数 ID/名称/单位/步进进入 `HostedPluginModels`；显示值；
+    手势录制。
+- **H6 路由**
+  - 多输出/侧链接入 C0 统一总线层。
+- **H7 验收**
+  - 真实插件矩阵（如 Surge XT、Vital、其它开源 CLAP），覆盖
+    加载/处理/自动化/状态/编辑器/多输出。
+
+**风险**：CLAP 的 thread-check 比 VST3 严格（host 线程语义）；
+`clap.gui` 在不同工具包上的窗口嵌入差异；SDK 版本兼容。
+
+## 11. 阶段 I：体验与性能（超越项）
+
+- **I1 编辑器缩放**：三格式 + CLAP 统一的 DPI/scale 处理。
+- **I2 内联插件界面**：轨道/效果链内嵌（Ardour 有，Carla 无）。
+- **I3 窗口状态记忆**：位置/大小/是否打开。
+- **I4 大参数集性能**：上千参数的面板与自动化列表。
+- **I5 参数/预设搜索**：跨格式统一搜索。
+- **I6 MIDI 2.0 / MPE / note expression**：VST3 note expression、
+  CLAP note dialects、MPE 配置；这是 Carla/Ardour 都不完整的方向。
+- **I7 默认可复现扫描**：同一插件在相同输入下扫描结果可复现，
+  便于 CI。
+
+## 12. 里程碑与顺序建议
+
+| 里程碑 | 内容 | 结果 |
+|---|---|---|
+| M1 | A + B | 时间同步与自动化正确，可日常编曲 |
+| M2 | C | 多输出/侧链可用，接近 Ardour 路由能力 |
+| M3 | D + E | 管理与预设达到 Carla 水平 |
+| M4 | F + G | 稳定性与导出达到 Ardour 水平 |
+| M5 | H | CLAP 落地，格式覆盖超过 Carla/Ardour 默认构建 |
+| M6 | I | 体验与 MIDI 2.0/MPE，形成差异化 |
+
+建议顺序：**A1 → A3 → B1 → A2/A4 → B2 → C0 → C1/C2 → D1/D2 → F1 →
+E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
+
+## 13. 验收与测试分工
+
+- 本分支：功能实现与构建通过；真实插件手工冒烟。
+- 测试分支：单元/集成/稳定性/审计（扫描、GUI、音频、长稳），
+  包括新增的 `tests/stress/plugins/plugin_gui_audit.py`。
+- 每个阶段结束必须更新 `COMPATIBILITY.md` 的状态列。
+
+## 14. 风险与开放问题
+
+1. VST2 多输出需要扩展远程协议，改动面大，优先级低于 VST3/LV2。
+2. LV2 默认隔离的性能与 UI 兼容性需实测。
+3. Wayland 原生嵌入（无 XWayland）受工具包限制，可能长期不可行。
+4. CLAP 生态仍在演进，需锁定 SDK 版本并保留降级路径。
+5. 32 位桥接与 Wine 桥接明确不在本阶段范围。

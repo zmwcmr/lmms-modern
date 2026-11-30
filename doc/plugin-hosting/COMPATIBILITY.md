@@ -1,0 +1,123 @@
+# 插件托管现状与差距
+
+- 快照：2026-11-30，`feature/vst-improvements`
+- 阅读方式：这张表只描述**当前代码**；要做的事在 [`ROADMAP.md`](ROADMAP.md)。
+- 证据：括号内为代码位置；行号会随代码变化，优先按符号名查找。
+
+## 1. 已具备的能力
+
+| 能力 | 状态 | 证据 |
+|---|---|---|
+| 三格式托管（VST2/VST3/LV2） | 完成 | `plugins/Vst2Instrument`, `plugins/Vst3Instrument`, `plugins/Lv2Instrument` |
+| 统一宿主接口 | 完成 | `include/PluginHost.h`（`PluginHost`, `PluginProcessBlock`, `PluginParameterInfo`） |
+| 参数模型与自动化 | 完成 | `src/core/HostedPluginModels.cpp` |
+| 参数面板（过滤/仅自动化） | 完成 | `src/gui/HostedPluginPanel.cpp` |
+| 预设：VST2 `.fxp/.fxb` | 完成 | `plugins/VstBase/VstPlugin.cpp` (`loadPresetFile`/`savePresetFile`) |
+| 预设：VST3 `.vstpreset` | 完成 | `plugins/Vst3Base/Vst3Preset.cpp` |
+| 预设：LV2 lilv 预设 | 完成 | `plugins/Lv2Instrument`, `tests/src/core/Lv2PresetTest.cpp` |
+| 状态保存/恢复 | 完成 | `HostedInstrument::saveSettings/loadSettings` |
+| 编辑器：内嵌 xcb | 完成 | `plugins/Vst3Base/Vst3EditorWidget.cpp` |
+| 编辑器：独立 X11/XWayland 窗口 | 完成 | `src/gui/X11EditorWindow.cpp`, `Vst3X11Editor.cpp`, `Lv2ProcView.cpp` |
+| 编辑器：进程外 | 完成 | `Vst3RemoteEditorWidget`, `plugins/Vst3Base/editor-host`, `Lv2Host` |
+| VST2 DSP 进程隔离 | 完成 | `RemoteVstPlugin`（独立进程） |
+| VST3 DSP 进程隔离（默认） | 完成 | `Vst3Instrument::openPlugin`（`LMMS_VST3_REMOTE_DSP`） |
+| 乐器延迟补偿 | 完成 | `InstrumentTrack.cpp`（`setSourceLatency` 定时轮询） |
+| 效果链/总线延迟补偿 | 完成 | `src/core/Mixer.cpp`, `EffectChain::latency` |
+| 扫描缓存 | 完成 | `src/core/PluginScanCache.cpp` |
+| 扫描子进程 | 完成 | `plugins/Vst3Base/scanner`, `src/core/PluginProcessSupervisor.cpp` |
+| MIDI：音符/CC/弯音/通道触后/poly 触后/程序变更 | 完成 | `HostedInstrument::handleMidiEvent` |
+| 采样精确参数变化 | 完成 | `HostedPluginModels::queueChanges(frames)` |
+| 采样精确 MIDI 偏移 | 完成 | `Vst3Host`（`sampleOffset`）, `Vst2` (`sendMidi`) |
+| LV2 worker / options / state | 完成 | `src/core/lv2/Lv2Worker.cpp`, `Lv2Options.cpp` |
+
+## 2. 差距矩阵
+
+| 能力 | VST2 | VST3 | LV2 | 目标阶段 |
+|---|---|---|---|---|
+| 速度（tempo） | 有 | 有 | 有 | — |
+| 拍号 | 部分 | **硬编码 4/4** | 有（若提供 time:Position） | A1/A2/A3 |
+| 走带位置（音乐时间/小节） | 部分 | **缺失** | **缺失** | A1/A2/A3 |
+| 循环区间 | 缺失 | 缺失 | 缺失 | A1/A2/A3 |
+| 离线/导出状态告知 | 缺失 | 缺失 | 缺失 | A1/G1 |
+| SysEx | 丢弃 | 丢弃 | 丢弃 | A4 |
+| 参数回传（插件 UI → 模型） | 有 | **缺失** | 有（UI 事件） | B1 |
+| 参数手势/触摸录制 | 部分 | **空实现** | 部分 | B1 |
+| 参数显示值（枚举/单位） | 部分 | 部分 | 部分 | B2 |
+| 参数分组/单元树 | — | 部分（unit 列表） | — | B3 |
+| 多输出 | 无 | 宿主层有，未接线 | 部分 | C1/C2/C3 |
+| 侧链输入 | 无 | 宿主层有，未接线 | 端口识别，未接线 | C1/C2/C5 |
+| 通道/端口映射 UI | 无 | 无 | 无 | C4 |
+| 扫描管理 UI/黑名单 | 无 | 无 | 无 | D1/D2 |
+| 预设浏览器/分类 | 无 | 无 | 无 | E1 |
+| A/B、设为默认 | 无 | 无 | 无 | E2 |
+| 默认进程隔离 | 有 | 有 | **opt-in** | F1 |
+| DSP 看门狗 | 无 | 无 | 无 | F2 |
+| 插件 bypass | 无 | 无 | 无 | B6（小项，独立） |
+| 导出尾部渲染 | 无 | 无 | 无 | G2 |
+| 编辑器 DPI/缩放统一 | 部分 | 部分 | 部分（`LMMS_LV2_UI_SCALE`） | I1 |
+| CLAP | — | — | — | H |
+
+## 3. 具体证据
+
+### 3.1 VST3 时基
+
+`plugins/Vst3Base/Vst3Host.cpp` 的 process context 只设置：
+`sample_rate`、`project_time_in_samples`、`continuous_time_in_samples`、
+`bpm`、**固定 4/4 的拍号**、`playing`。缺少 `projectTimeMusic`、
+`barPositionMusic`、`cycle*`、offline 标志与 `processMode`。
+
+### 3.2 VST2 时间信息
+
+`plugins/VstBase/RemoteVstPlugin.cpp` 的 `audioMasterGetTime` 仍带
+"complete audioMasterGetTime-handling (bars etc.)" 的注释，只实现了
+部分字段。
+
+### 3.3 LV2 传输位置
+
+`src/core/lv2/` 中没有 `time:Position` 的构造与下发；LV2 音序器/同步
+类插件拿不到走带位置。
+
+### 3.4 SysEx
+
+`src/core/HostedInstrument.cpp`：
+
+```cpp
+case MidiSysEx:
+    // The generic event has no length accessor for SysEx yet.
+```
+
+### 3.5 VST3 参数回传
+
+`plugins/Vst3Base/Vst3Host.cpp` 中 `beginEdit`/`endEdit` 是空函数，
+`performEdit` 只更新 host 缓存并调用 `parameterChangeCallback`；而
+`Vst3Instrument` 没有设置该回调，所以插件界面里的改动不会进入 LMMS
+的模型/自动化。
+
+### 3.6 隔离默认值
+
+- VST3：`Vst3Instrument::openPlugin` 默认请求远程 DSP
+  （`LMMS_VST3_REMOTE_DSP` 可用 `0` 关闭）。
+- LV2：`Lv2Proc` 默认进程内，`LMMS_LV2_REMOTE=1` 才隔离。
+
+### 3.7 路由
+
+`HostedInstrument::play` 固定左右两声道；VST3 宿主本身有
+`processBuses`（`Vst3RemoteBusTest` 覆盖），LV2 能识别 sidechain 端口
+（`Lv2Proc.cpp`），但都没有接到 LMMS 的混音总线。
+
+## 4. 与 Carla/Ardour 的结构性差异
+
+| 能力 | LMMS | Carla | Ardour |
+|---|---|---|---|
+| 一轨多插件任意编排 | 效果链（仅效果） | rack/patcher | 效果链 + pin 连接 |
+| 任意端口/通道映射 | 无 | 有 | 有 |
+| 插件内联界面 | 无 | — | 有 |
+| 轨道冻结/离线渲染 | 无 | 有（离线渲染） | 有（freeze） |
+| CV/调制线 | 无 | 有 | 有 |
+| 默认沙箱 | VST2/VST3 有，LV2 无 | 有 | 无 |
+| CLAP | 无 | 无 | 无（截至快照） |
+
+## 5. 维护
+
+- 每次完成路线图条目，更新本文件的表格与证据。
+- 证据优先写符号名（函数/类），行号只作辅助，避免漂移。
