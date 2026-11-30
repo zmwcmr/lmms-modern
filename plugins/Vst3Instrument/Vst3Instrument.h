@@ -68,6 +68,8 @@ public:
 	void hideEditor();
 	bool isEditorVisible() const;
 	bool hasEditor() const;
+	//! Whether an editor backend (embedded, remote or XWayland) can show it
+	bool canShowEditor() const;
 	bool reloadPlugin();
 
 	Vst3HostBase* host() const { return m_host.get(); }

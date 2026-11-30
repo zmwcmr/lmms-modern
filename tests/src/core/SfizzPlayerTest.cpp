@@ -37,7 +37,10 @@
 #include <type_traits>
 #include <utility>
 
+#include "AudioEngine.h"
 #include "AutomatableModel.h"
+#include "AutomationClip.h"
+#include "AutomationTrack.h"
 #include "Engine.h"
 #include "Instrument.h"
 #include "InstrumentTrack.h"
@@ -52,6 +55,7 @@
 #include "SfzCcDefaults.h"
 #include "SfzUi.h"
 #include "Song.h"
+#include "TimePos.h"
 
 using namespace lmms;
 
@@ -373,6 +377,71 @@ private slots:
 			.firstChildElement("instrument")
 			.firstChildElement("sfizzplayer");
 		QCOMPARE(savedSettings.attribute("cc27"), QString("99"));
+	}
+
+	//! Song automation drives the CC models of the instrument
+	void songAutomationDrivesControlModels()
+	{
+		Song* const song = Engine::getSong();
+		AudioEngine* const audioEngine = Engine::audioEngine();
+		QVERIFY(song != nullptr);
+		QVERIFY(audioEngine != nullptr);
+
+		// Drive the buffers by hand so the device thread does not race us
+		AudioDevice* const device = audioEngine->audioDev();
+		QVERIFY(device != nullptr);
+		device->stopProcessing();
+
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		QVERIFY(writeTestSample(dir.filePath("tone.wav")));
+		const QString sfzPath = dir.filePath("tone.sfz");
+		QVERIFY(writeTextFile(sfzPath,
+				"<control>\n"
+				"set_cc7=0\n"
+				"<region> sample=tone.wav key=60\n"));
+
+		auto* track = dynamic_cast<InstrumentTrack*>(
+				Track::create(Track::Type::Instrument, song));
+		QVERIFY(track != nullptr);
+		Instrument* const sfizz = track->loadInstrument("sfizzplayer");
+		QVERIFY(sfizz != nullptr);
+		sfizz->loadFile(sfzPath);
+
+		auto* const model = sfizz->findChild<FloatModel*>("cc7");
+		QVERIFY(model != nullptr);
+		QCOMPARE(qRound(model->value()), 0);
+
+		audioEngine->requestChangeInModel();
+		{
+			AutomationTrack automation(song);
+			AutomationClip clip(&automation);
+			clip.putValue(TimePos(0), 20.0f, false);
+			clip.putValue(TimePos(4, 0), 100.0f, false);
+			clip.movePosition(TimePos(0));
+			clip.addObject(model);
+
+			song->playSong();
+			song->processNextBuffer();
+
+			// The song wrote the first automation value into the model, which
+			// the instrument queues for the engine
+			QCOMPARE(qRound(model->value()), 20);
+			QVERIFY(model->isAutomated());
+		}
+		song->stop();
+		audioEngine->doneChangeInModel();
+
+		// The automated value is the one saved with the project
+		QDomDocument doc;
+		QDomElement saved = doc.createElement("track");
+		track->saveTrackSpecificSettings(doc, saved, false);
+		const QDomElement savedSettings = saved
+			.firstChildElement("instrument")
+			.firstChildElement("sfizzplayer");
+		QCOMPARE(savedSettings.attribute("cc7").toInt(), 20);
+
+		device->startProcessing();
 	}
 
 	//! Automated CC models keep their id, so clips find them after loading
