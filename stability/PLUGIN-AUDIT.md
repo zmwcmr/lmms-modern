@@ -152,10 +152,14 @@ LV2/VeSTige 没有 “Plugin GUI” 面板，该探针不适用。
 - 普通（无状态）工程等待 1.5s 后即可发声；因此根因是**离线导出远快于实时**，
   整首歌在引擎工作线程完成前就渲染完了。
 
-**修复**：`ProjectRenderer::run()` 在开始导出时，若工程含 hosted 插件
-（vst3/vst2/vestige/lv2/carla），先做 1s 有界墙钟等待（`LMMS_EXPORT_WARMUP_MS`
+**修复**：`ProjectRenderer::run()` 在开始导出时，若工程含 hosted 乐器
+（vst3/vst2/vestige/lv2/carla），先做 2s 有界墙钟等待（`LMMS_EXPORT_WARMUP_MS`
 可覆盖，设为 0 关闭）。实测 Dussek/Weidinger 本地与远程宿主均从 peak 0 变为
 1401/2610，OB-Xf 不受影响。纯内建工程不等待。
+
+在 8 条 lane 并行（loadavg≈9）时，1s 等待仍有 1/3 次静音，1.5–2.5s 均 3/3 正常，
+因此默认取 2s。仅含 hosted 效果器（无 hosted 乐器）的工程目前不触发等待，
+如后续发现异步初始化的效果器再扩展。
 
 ### MT-PowerDrumKit 扫描缺失：/usr/lib 的重复副本本身崩溃
 

@@ -671,3 +671,12 @@ grand_a 等 30+ 个音色，且 `dussek render` CLI 0.21s 内就能用同一音�
 
 复核：修复后用 `audit_cache.py --build build-release --name Dussek/Weidinger`
 重跑音频审计，两个插件都从 `fail/silent` 变为 `pass`（peak>0）。
+
+## 2026-12-01 02:20 加固导出 warmup
+
+负载实验（8 lane 并行，loadavg≈9）发现 1s 等待仍有 1/3 概率静音；
+1.5s/2s/2.5s 各 3/3 正常。默认值改为 **2s**（`LMMS_EXPORT_WARMUP_MS` 可覆盖）。
+检测范围仍为 hosted 乐器（vst3/vst2/vestige/lv2/carla）；仅含 hosted 效果器的
+工程暂不等待（EffectChain 的 effect 列表是私有成员，不为此改动核心 API）。
+同时验证：内建工程即使设置 `LMMS_EXPORT_WARMUP_MS=5000` 也不会等待。
+release ctest 62/62；build-asan/build-tsan 的 lmms 已同步重建；8 条 lane 已重启。

@@ -52,7 +52,18 @@ namespace
 //! faster than real time, so a short song can finish rendering before the
 //! worker is done. Only pay for the settle period when a hosted plugin is
 //! actually part of the project.
-bool hasHostedPluginInstrument(Song* song)
+bool isHostedPluginNode(const QString& name)
+{
+	return name == QStringLiteral("vst3instrument")
+		|| name == QStringLiteral("vst3effect")
+		|| name == QStringLiteral("vst2instrument")
+		|| name == QStringLiteral("vestige")
+		|| name == QStringLiteral("lv2instrument")
+		|| name == QStringLiteral("lv2effect")
+		|| name.startsWith(QStringLiteral("carla"));
+}
+
+bool hasHostedPlugin(Song* song)
 {
 	if (song == nullptr)
 	{
@@ -61,23 +72,14 @@ bool hasHostedPluginInstrument(Song* song)
 	for (Track* track : song->tracks())
 	{
 		const auto* instrumentTrack = dynamic_cast<const InstrumentTrack*>(track);
-		if (instrumentTrack == nullptr || instrumentTrack->instrument() == nullptr)
-		{
-			continue;
-		}
-		const QString name = instrumentTrack->instrument()->nodeName();
-		if (name == QStringLiteral("vst3instrument")
-			|| name == QStringLiteral("vst2instrument")
-			|| name == QStringLiteral("vestige")
-			|| name == QStringLiteral("lv2instrument")
-			|| name.startsWith(QStringLiteral("carla")))
+		if (instrumentTrack != nullptr && instrumentTrack->instrument() != nullptr
+			&& isHostedPluginNode(instrumentTrack->instrument()->nodeName()))
 		{
 			return true;
 		}
 	}
 	return false;
 }
-
 } // namespace
 
 
@@ -202,9 +204,11 @@ void ProjectRenderer::run()
 
 	// Give hosted plugins a bounded wall-clock period to finish any
 	// asynchronous engine construction before the first block is rendered.
-	if (hasHostedPluginInstrument(Engine::getSong()))
+	if (hasHostedPlugin(Engine::getSong()))
 	{
-		int warmupMs = 1000;
+		// Under heavy CPU load the worker can take noticeably longer than
+		// 1 s, so leave a margin; the environment variable allows tuning.
+		int warmupMs = 2000;
 		if (qEnvironmentVariableIsSet("LMMS_EXPORT_WARMUP_MS"))
 		{
 			warmupMs = qEnvironmentVariableIntValue("LMMS_EXPORT_WARMUP_MS");
