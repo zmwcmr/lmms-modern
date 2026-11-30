@@ -138,19 +138,24 @@ LV2/VeSTige 没有 “Plugin GUI” 面板，该探针不适用。
 
 ## 7. 大问题的根因结论（2026-12-01 01:30）
 
-### Dussek / Weidinger 无音频：不是宿主 bug，是缺少音色内容
+### Dussek / Weidinger 无音频：异步建引擎 + 离线渲染过快（已修）
 
-用 `LMMS_VST3_TRACE_FILE` 在宿主 `process()` 逐块记录了事件与输出，并与 OB-Xf 对比：
+逐块追踪确认事件已送达、插件 active、输出 bus 正确，但 peak 恒 0；本地与远程 DSP 宿主一致。
+插件字符串显示它会从 `~/.local/share/dussek/instruments` 读取音色（本机已安装
+`grand_a` 等 30+ 个音色），并且工作线程异步构建音频引擎。
 
-- 两者都在同一 block 收到 NoteOn（d1=36/48/55/60/64…），`active=1`，输出总线均为 bus 0。
-- OB-Xf 同一路径立刻产生 peak≈0.1–0.3；Dussek 始终 peak=0。
-- `LMMS_VST3_REMOTE_DSP=0/1` 结果相同（本地宿主与远程 DSP 宿主都静音），排除远程协议问题。
-- 插件自身的字符串明确要求外部音色目录：
-  `DUSSEK_INSTRUMENTS`、`~/.local/share/dussek/instruments`、`instrument.json` + `data.bin`、
-  “No instruments found / Choose an instrument folder”。Weidinger 与 Dussek 共用同一引擎，
-  也提示 `DUSSEK_INSTRUMENTS`。
-- 因此静音是“引擎没有加载任何乐器音色”的预期行为，不是 VST3 事件/总线/渲染 bug。
-  验证方法：放入一个 Dussek/Weidinger 音色包并设置 `DUSSEK_INSTRUMENTS`。
+关键实验：
+- 在第一次 `process()` 前插入 0/100/250/400/600/800ms 的墙钟等待，峰值从
+  `0 → 0 → 0 → 0 → 1401`：约 0.5–0.6s 后引擎才就绪。
+- 插件自带的 `dussek render` CLI 用同一音色 0.21s 加载并输出 -20.2 dBFS，
+  说明引擎与音色本身正常。
+- 普通（无状态）工程等待 1.5s 后即可发声；因此根因是**离线导出远快于实时**，
+  整首歌在引擎工作线程完成前就渲染完了。
+
+**修复**：`ProjectRenderer::run()` 在开始导出时，若工程含 hosted 插件
+（vst3/vst2/vestige/lv2/carla），先做 1s 有界墙钟等待（`LMMS_EXPORT_WARMUP_MS`
+可覆盖，设为 0 关闭）。实测 Dussek/Weidinger 本地与远程宿主均从 peak 0 变为
+1401/2610，OB-Xf 不受影响。纯内建工程不等待。
 
 ### MT-PowerDrumKit 扫描缺失：/usr/lib 的重复副本本身崩溃
 
@@ -163,3 +168,11 @@ LV2/VeSTige 没有 “Plugin GUI” 面板，该探针不适用。
 
 见上一节：XWayland 下 GL/EGL 表面无法用 xwd/x11grab 回读，Numa 的“黑屏”无法据此确认；
 MT 的“单色”很可能同因。需要 GNOME 合成器截图或纯 Xvfb + llvmpipe 复核。
+
+### 测试夹具问题：`<key>` 必须放在插件节点之后
+
+LMMS 真正保存的顺序是 `<instrument><vst3instrument 设置.../><key/></instrument>`，
+`InstrumentTrack` 用 `firstChildElement()` 调用插件 `restoreState()`。审计脚本
+`audit_cache.project_xml()` 之前把 `<key>` 放在最前，导致 VST3/LV2 夹具的
+`program`/`componentstate` 等设置永远不会被加载（这也解释了早期 program 0–3
+全部“无效”）。已调整为插件专属节点在前、`<key>` 在后。

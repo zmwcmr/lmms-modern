@@ -646,3 +646,25 @@ GL 插件不可靠（已写入 `PLUGIN-AUDIT.md`）。这解释了此前 Numa
 - **MT-PowerDrumKit 扫描缺失**：`~/.vst3` 副本可正常扫描/打开，只有 `/usr/lib/vst3`
   重复副本在实例化时崩溃；维持“崩溃 class 不列出”的安全策略。
 - 期间临时加的 `LMMS_VST3_TRACE_FILE` 探针已移除，release ctest 62/62 通过。
+
+## 2026-12-01 01:45 修复 Dussek/Weidinger 离线渲染静音
+
+上一条“缺音色包”的结论是错的：本机 `~/.local/share/dussek/instruments` 已安装
+grand_a 等 30+ 个音色，且 `dussek render` CLI 0.21s 内就能用同一音色输出
+-20.2 dBFS。继续逐块实验发现：
+
+- 第一次 `process()` 前等待 ≥600ms，Dussek/Weidinger 就正常出声（peak 1401/2610）；
+- 插件在工作线程里异步构建引擎，而离线导出远快于实时，整首歌在引擎就绪前
+  就渲染完毕；
+- 普通无状态工程（不手动设置音色）等待后也发声，确认与 `componentstate` 无关。
+
+**修复**：`ProjectRenderer::run()` 在导出开始时，若工程含 hosted 插件
+（vst3/vst2/vestige/lv2/carla），做 1s 有界墙钟等待；`LMMS_EXPORT_WARMUP_MS`
+可覆盖，0 关闭。纯内建工程不等待。本地宿主与远程 DSP 宿主都验证通过
+（Dussek 1401、Weidinger 2610、OB-Xf 不受影响）。
+
+同时修正审计夹具：`audit_cache.project_xml()` 现在把插件专属节点放在 `<key>`
+之前。LMMS 用 `firstChildElement()` 恢复插件设置，之前的顺序导致 VST3/LV2
+夹具的 `program`/`componentstate` 从未被加载（早期 program 0–3 测试因此无效）。
+
+回归：release ctest 62/62；build-asan/build-tsan 的 lmms 已增量重建。
