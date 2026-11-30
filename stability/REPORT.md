@@ -475,6 +475,9 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
   2. deep 巡检清理 `runs/`、`gui/` 下超过 64 MB 且 1 小时前的 WAV。
 - 一次性清理：删除 131 个历史大 WAV，回收 **51.2 GB**（可用空间
   418 GB → 469 GB）。随后 3 例冒烟确认不再残留 WAV。
+- 追加：真实库/合成 SFZ 测试的通过用例也不再保留 WAV；deep 增加
+  `gui/` 运行目录清理、>16 MB 且 1 小时前的 WAV 清理、6 小时后任意 WAV
+  清理（工程文件仍保留，可复现）。再次回收 4 GB。
 
 ### 32. 全量真实 SFZ 库扫描（83 个程序 / 18 个库族）
 
@@ -559,3 +562,13 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
 ## 待续
 
 （每次巡检追加；活动结束时汇总最终数字、未解决问题与建议。）
+
+## 活动停止
+
+- 2026-11-30 14:10（CST）：用户要求停止测试。已创建 `stability/STOP`，
+  supervisor 与 8 条 lane 全部退出，`kill_children.sh` 清理残留的
+  lmms/ctest/soak/GuiStress 进程，Xephyr `:99` 已关闭。
+- 巡检自动化已先行暂停（`aut_225054f37001WfOyXkS9ghH2P4`）。
+- 恢复方式：删除 `stability/STOP`，重新 `nohup bash stability/supervise.sh &`，
+  并恢复巡检自动化。
+
