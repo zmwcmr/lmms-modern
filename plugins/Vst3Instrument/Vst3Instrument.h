@@ -71,6 +71,12 @@ public:
 	//! Whether an editor backend (embedded, remote or XWayland) can show it
 	bool canShowEditor() const;
 	bool reloadPlugin();
+	//! Whether native `.vstpreset` files can be used for the loaded plugin
+	bool canUsePresetFiles() const;
+	//! Replaces the plugin state with the content of a `.vstpreset` file
+	bool loadPresetFile(const QString& path, QString* error = nullptr);
+	//! Stores the current plugin state in a `.vstpreset` file
+	bool savePresetFile(const QString& path, QString* error = nullptr);
 
 	Vst3HostBase* host() const { return m_host.get(); }
 	QMutex& hostMutex() { return m_mutex; }

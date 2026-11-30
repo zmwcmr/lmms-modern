@@ -29,6 +29,7 @@
 #include <algorithm>
 
 #include <QDomElement>
+#include <QFileInfo>
 
 #include "AudioEngine.h"
 #include "Engine.h"
@@ -41,6 +42,7 @@
 #include "Vst3RemoteHostClient.h"
 #include "Vst3SubPluginFeatures.h"
 #include "Vst3EditorWindow.h"
+#include "Vst3Preset.h"
 #include "Vst3InstrumentView.h"
 
 #include "embed.h"
@@ -217,6 +219,89 @@ bool Vst3Instrument::isEditorVisible() const
 bool Vst3Instrument::hasEditor() const
 {
 	return m_host != nullptr && m_host->hasEditor();
+}
+
+
+
+
+bool Vst3Instrument::canUsePresetFiles() const
+{
+	return m_host != nullptr && !m_classId.isEmpty();
+}
+
+
+
+
+bool Vst3Instrument::loadPresetFile(const QString& path, QString* error)
+{
+	if (m_host == nullptr || m_classId.isEmpty())
+	{
+		if (error != nullptr) { *error = tr("No VST3 plugin is loaded."); }
+		return false;
+	}
+
+	Vst3PresetData preset;
+	if (!readVst3Preset(path, preset, error))
+	{
+		return false;
+	}
+
+	// A preset of another plugin would be applied as garbage state
+	if (!preset.classId.isEmpty()
+			&& preset.classId.compare(m_classId, Qt::CaseInsensitive) != 0)
+	{
+		if (error != nullptr)
+		{
+			*error = tr("\"%1\" belongs to another VST3 plugin.")
+					.arg(QFileInfo(path).fileName());
+		}
+		return false;
+	}
+
+	{
+		QMutexLocker locker(&m_mutex);
+		if (!m_host->setState(preset.componentState, preset.controllerState))
+		{
+			if (error != nullptr)
+			{
+				*error = tr("The plugin rejected the preset.");
+			}
+			return false;
+		}
+	}
+
+	m_parameterModels.refreshFromHost();
+	return true;
+}
+
+
+
+
+bool Vst3Instrument::savePresetFile(const QString& path, QString* error)
+{
+	if (m_host == nullptr || m_classId.isEmpty())
+	{
+		if (error != nullptr) { *error = tr("No VST3 plugin is loaded."); }
+		return false;
+	}
+
+	Vst3PresetData preset;
+	preset.classId = m_classId;
+	{
+		QMutexLocker locker(&m_mutex);
+		preset.componentState = m_host->componentState();
+		preset.controllerState = m_host->controllerState();
+	}
+	if (preset.componentState.isEmpty())
+	{
+		if (error != nullptr)
+		{
+			*error = tr("The plugin did not provide any state to save.");
+		}
+		return false;
+	}
+
+	return writeVst3Preset(path, preset, error);
 }
 
 

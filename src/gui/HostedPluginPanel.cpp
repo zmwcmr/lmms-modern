@@ -92,6 +92,12 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	m_openButton = new QPushButton(tr("Open..."), this);
 	m_openButton->setToolTip(tr("Open a plugin file"));
 	presetRow->addWidget(m_openButton);
+	m_loadPresetButton = new QPushButton(tr("Load..."), this);
+	m_loadPresetButton->setToolTip(tr("Load a preset file"));
+	presetRow->addWidget(m_loadPresetButton);
+	m_savePresetButton = new QPushButton(tr("Save..."), this);
+	m_savePresetButton->setToolTip(tr("Save the current state as a preset file"));
+	presetRow->addWidget(m_savePresetButton);
 	m_outerLayout->addLayout(presetRow);
 
 	m_parametersWidget = new QWidget(this);
@@ -137,6 +143,14 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	});
 	connect(m_openButton, &QPushButton::clicked, this, [this] {
 		if (m_actions.openPlugin) { m_actions.openPlugin(this); }
+		refresh();
+	});
+	connect(m_loadPresetButton, &QPushButton::clicked, this, [this] {
+		if (m_actions.openPreset) { m_actions.openPreset(this); }
+		refresh();
+	});
+	connect(m_savePresetButton, &QPushButton::clicked, this, [this] {
+		if (m_actions.savePreset) { m_actions.savePreset(this); }
 		refresh();
 	});
 	connect(m_helpButton, &QPushButton::toggled, this, [this](bool show) {
@@ -200,6 +214,10 @@ void HostedPluginPanel::updateInfo()
 	m_reloadButton->setVisible(canReload);
 	const bool canOpen = m_actions.canOpenPlugin && m_actions.canOpenPlugin();
 	m_openButton->setVisible(canOpen);
+	const bool canLoadPreset = m_actions.canOpenPreset && m_actions.canOpenPreset();
+	m_loadPresetButton->setVisible(canLoadPreset);
+	const bool canSavePreset = m_actions.canSavePreset && m_actions.canSavePreset();
+	m_savePresetButton->setVisible(canSavePreset);
 	const bool hasHelp = m_actions.hasHelp && m_actions.hasHelp();
 	m_helpButton->setVisible(hasHelp);
 }

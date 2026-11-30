@@ -49,6 +49,8 @@ public:
 
 private:
 	void modelChanged() override;
+	void openPresetFile(QWidget* parent);
+	void savePresetFile(QWidget* parent);
 	bool isResizable() const override { return true; }
 
 	Vst3Instrument* m_instrument = nullptr;

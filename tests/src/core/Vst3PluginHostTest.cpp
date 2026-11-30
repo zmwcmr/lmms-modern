@@ -27,9 +27,12 @@
 #include <cmath>
 #include <vector>
 
+#include <QTemporaryDir>
+
 #include "PluginHost.h"
 #include "Vst3Host.h"
 #include "Vst3PluginHost.h"
+#include "Vst3Preset.h"
 
 using namespace lmms;
 
@@ -167,6 +170,42 @@ private slots:
 
 		QVERIFY(adapter.setParameter(1, 0.25));
 		QVERIFY2(adapter.loadState(saved, &error), qPrintable(error));
+		QVERIFY(std::abs(adapter.parameterValue(1) - 0.75) < 0.01);
+	}
+
+	//! A `.vstpreset` file stores and restores the state of a real plugin
+	void presetFileRoundTrip()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		const QString path = dir.filePath("state.vstpreset");
+
+		Vst3Host host;
+		Vst3PluginHost adapter(host);
+		PluginLoadRequest request;
+		request.path = QStringLiteral(VST3_FAKE_BUNDLE);
+		request.classId = QStringLiteral(VST3_FAKE_CLASS);
+		request.sampleRate = 48000.0;
+		request.maxBlockSize = 512;
+
+		QString error;
+		QVERIFY2(adapter.load(request, &error), qPrintable(error));
+		QVERIFY(adapter.setParameter(1, 0.75));
+
+		Vst3PresetData preset;
+		preset.classId = QStringLiteral(VST3_FAKE_CLASS);
+		preset.componentState = host.componentState();
+		preset.controllerState = host.controllerState();
+		QVERIFY(!preset.componentState.isEmpty());
+		QVERIFY2(writeVst3Preset(path, preset, &error), qPrintable(error));
+
+		QVERIFY(adapter.setParameter(1, 0.25));
+		QVERIFY(std::abs(adapter.parameterValue(1) - 0.25) < 0.01);
+
+		Vst3PresetData read;
+		QVERIFY2(readVst3Preset(path, read, &error), qPrintable(error));
+		QCOMPARE(read.classId, preset.classId);
+		QVERIFY(host.setState(read.componentState, read.controllerState));
 		QVERIFY(std::abs(adapter.parameterValue(1) - 0.75) < 0.01);
 	}
 
