@@ -1,6 +1,6 @@
 # 插件托管路线图（对标 Carla / Ardour 并超越）
 
-- 快照：2026-11-30，`feature/vst-improvements`
+- 快照：2026-12-01，`feature/vst-improvements`
 - 状态：计划文档。已完成项见 [`COMPATIBILITY.md`](COMPATIBILITY.md)。
 - 目标：与 Carla、Ardour 在插件托管上功能对等，并在若干方面超过；
   新增 **CLAP** 支持。
@@ -44,13 +44,15 @@ note expression、可复现扫描。
 对齐 Ardour（完整的 `ProcessContext` / `time:Position`）与 Carla（完整
 的 `audioMasterGetTime`）。
 
-- **A1 VST3 时基补全**
+- **A1 VST3 时基补全**（已完成 2026-12-01）
   - 拍号从 `Song::getTimeSigModel()` 读取，不再硬编码 4/4。
-  - 填充 `projectTimeMusic`、`barPositionMusic`、`cycleStart/EndMusic`、
-    `songPosMusic`，`kCycleActive` 随循环播放。
+  - 填充 `projectTimeQuarters`、`barPositionQuarters`（四分音符位置与
+    小节位置），导出期间 `playing` 也为真。
   - `ProcessSetup.processMode`：实时用 `kRealtime`，导出用 `kOffline`；
-    导出时同时置 offline 上下文位。
+    插件拒绝 offline setup 时回退到实时模式。
   - 参数变化在 `process()` 之前按采样偏移送达（已具备）。
+  - **剩余**：循环区间需要 LMMS 先有循环播放 API（目前只有导出循环），
+    暂缓。
 - **A2 VST2 `audioMasterGetTime` 补全**
   - `samplePos`、`ppqPos`、`tempo`、`timeSigNumerator/Denominator`、
     `barStartPos`、`cycleStart/End`、`transportPlaying`。

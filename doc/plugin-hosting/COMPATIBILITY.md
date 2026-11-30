@@ -1,6 +1,6 @@
 # 插件托管现状与差距
 
-- 快照：2026-11-30，`feature/vst-improvements`
+- 快照：2026-12-01，`feature/vst-improvements`
 - 阅读方式：这张表只描述**当前代码**；要做的事在 [`ROADMAP.md`](ROADMAP.md)。
 - 证据：括号内为代码位置；行号会随代码变化，优先按符号名查找。
 
@@ -35,10 +35,10 @@
 | 能力 | VST2 | VST3 | LV2 | 目标阶段 |
 |---|---|---|---|---|
 | 速度（tempo） | 有 | 有 | 有 | — |
-| 拍号 | 部分 | **硬编码 4/4** | 有（若提供 time:Position） | A1/A2/A3 |
-| 走带位置（音乐时间/小节） | 部分 | **缺失** | **缺失** | A1/A2/A3 |
-| 循环区间 | 缺失 | 缺失 | 缺失 | A1/A2/A3 |
-| 离线/导出状态告知 | 缺失 | 缺失 | 缺失 | A1/G1 |
+| 拍号 | 部分 | **有**（取自歌曲） | 缺失（无 time:Position） | A2/A3 |
+| 走带位置（音乐时间/小节） | 部分 | **有**（四分音符 + 小节位置） | **缺失** | A2/A3 |
+| 循环区间 | 缺失 | 缺失（LMMS 无循环播放 API） | 缺失 | A1 剩余 |
+| 离线/导出状态告知 | 缺失 | **有**（process mode 切换） | 缺失 | A2/G1 |
 | SysEx | 丢弃 | 丢弃 | 丢弃 | A4 |
 | 参数回传（插件 UI → 模型） | 有 | **缺失** | 有（UI 事件） | B1 |
 | 参数手势/触摸录制 | 部分 | **空实现** | 部分 | B1 |
@@ -59,12 +59,18 @@
 
 ## 3. 具体证据
 
-### 3.1 VST3 时基
+### 3.1 VST3 时基（已实现）
 
-`plugins/Vst3Base/Vst3Host.cpp` 的 process context 只设置：
-`sample_rate`、`project_time_in_samples`、`continuous_time_in_samples`、
-`bpm`、**固定 4/4 的拍号**、`playing`。缺少 `projectTimeMusic`、
-`barPositionMusic`、`cycle*`、offline 标志与 `processMode`。
+`currentTransportInfo()`（`src/core/PluginTransport.cpp`）从歌曲取速度、
+拍号、四分音符位置与小节位置；`HostedInstrument`/`HostedEffect` 每个块
+在变化时把 `PluginTransportInfo` 交给宿主。`Vst3Host` 把它写进
+process context（`project_time_quarters`、`bar_position_quarters`、
+`time_sig_*`，对应 valid 位），并在导出开始/结束时在
+`kRealtime`/`kOffline` 之间重新 setup；远程 DSP 宿主通过共享内存拿到
+同一组字段。
+
+仍缺：循环区间（LMMS 没有循环播放 API，只有导出循环），以及
+VST2/LV2 的同类信息（A2/A3）。
 
 ### 3.2 VST2 时间信息
 
