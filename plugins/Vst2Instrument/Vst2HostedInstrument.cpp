@@ -108,6 +108,47 @@ Vst2PluginHost* Vst2HostedInstrument::vst2Host() const
 
 
 
+bool Vst2HostedInstrument::canUsePresetFiles() const
+{
+	return nativePlugin() != nullptr;
+}
+
+
+
+
+bool Vst2HostedInstrument::loadPresetFile(const QString& path, QString* error)
+{
+	auto* plugin = nativePlugin();
+	if (plugin == nullptr)
+	{
+		if (error != nullptr) { *error = tr("No VST2 plugin is loaded."); }
+		return false;
+	}
+
+	plugin->loadPresetFile(path);
+	parameterModels().refreshFromHost();
+	return true;
+}
+
+
+
+
+bool Vst2HostedInstrument::savePresetFile(const QString& path, QString* error)
+{
+	auto* plugin = nativePlugin();
+	if (plugin == nullptr)
+	{
+		if (error != nullptr) { *error = tr("No VST2 plugin is loaded."); }
+		return false;
+	}
+
+	plugin->savePresetFile(path);
+	return true;
+}
+
+
+
+
 VstPlugin* Vst2HostedInstrument::nativePlugin() const
 {
 	auto* host = vst2Host();

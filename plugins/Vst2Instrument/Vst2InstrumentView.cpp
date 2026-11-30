@@ -25,6 +25,7 @@
 #include "Vst2InstrumentView.h"
 
 #include <QDialog>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QVBoxLayout>
@@ -65,6 +66,14 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 		auto* p = plugin();
 		return p != nullptr && p->hasEditorSupport();
 	};
+	actions.canOpenPreset = [this] {
+		return m_instrument != nullptr && m_instrument->canUsePresetFiles();
+	};
+	actions.canSavePreset = [this] {
+		return m_instrument != nullptr && m_instrument->canUsePresetFiles();
+	};
+	actions.openPreset = [this](QWidget* parent) { openPresetFile(parent); };
+	actions.savePreset = [this](QWidget* parent) { savePresetFile(parent); };
 	actions.editorHint = [] {
 		// The child process needs an X11/XWayland window for the editor;
 		// otherwise a missing editor simply means the plugin has none
@@ -153,6 +162,96 @@ VstPlugin* Vst2InstrumentView::plugin() const
 void Vst2InstrumentView::modelChanged()
 {
 	if (m_panel != nullptr) { m_panel->refresh(); }
+}
+
+
+
+
+void Vst2InstrumentView::openPresetFile(QWidget* parent)
+{
+	if (m_instrument == nullptr)
+	{
+		return;
+	}
+
+	QString directory = ConfigManager::inst()->vstDir();
+	if (!m_instrument->file().isEmpty())
+	{
+		directory = QFileInfo(m_instrument->file()).absolutePath();
+	}
+
+	const QString file = FileDialog::getOpenFileName(
+			parent != nullptr ? parent : this, tr("Open VST2 preset"),
+			directory, tr("VST plugin presets (*.fxp *.fxb);;All files (*)"));
+	if (file.isEmpty())
+	{
+		return;
+	}
+
+	QString error;
+	if (!m_instrument->loadPresetFile(file, &error))
+	{
+		QMessageBox::warning(this, tr("VST2 preset"),
+				error.isEmpty()
+					? tr("The preset could not be loaded.")
+					: error);
+	}
+
+	if (m_panel != nullptr) { m_panel->refresh(); }
+}
+
+
+
+
+void Vst2InstrumentView::savePresetFile(QWidget* parent)
+{
+	if (m_instrument == nullptr)
+	{
+		return;
+	}
+
+	QString directory = ConfigManager::inst()->vstDir();
+	QString name;
+	if (auto* p = plugin())
+	{
+		name = p->currentProgramName();
+	}
+	if (name.isEmpty())
+	{
+		name = m_instrument->displayName();
+	}
+	if (!m_instrument->file().isEmpty())
+	{
+		directory = QFileInfo(m_instrument->file()).absolutePath();
+	}
+	if (!name.isEmpty())
+	{
+		directory += QLatin1Char('/') + name + QStringLiteral(".fxp");
+	}
+
+	const QString file = QFileDialog::getSaveFileName(
+			parent != nullptr ? parent : this, tr("Save VST2 preset"),
+			directory, tr("VST plugin presets (*.fxp *.fxb)"));
+	if (file.isEmpty())
+	{
+		return;
+	}
+
+	QString target = file;
+	if (!target.endsWith(QStringLiteral(".fxp"), Qt::CaseInsensitive)
+			&& !target.endsWith(QStringLiteral(".fxb"), Qt::CaseInsensitive))
+	{
+		target += QStringLiteral(".fxp");
+	}
+
+	QString error;
+	if (!m_instrument->savePresetFile(target, &error))
+	{
+		QMessageBox::warning(this, tr("VST2 preset"),
+				error.isEmpty()
+					? tr("The preset could not be saved.")
+					: error);
+	}
 }
 
 
