@@ -56,6 +56,9 @@ SideBarWidget::SideBarWidget( const QString & _title, const QPixmap & _icon,
 	m_layout->setSpacing( 5 );
 	m_layout->setContentsMargins(0, 0, 0, 0);
 	m_closeBtn = new QPushButton(embed::getIconPixmap("close"), QString(), this);
+	m_closeBtn->setProperty("lmmsRole", "action");
+	m_closeBtn->setProperty("lmmsSize", "compact");
+	m_closeBtn->setIconSize(QSize(14, 14));  // compact role icon size
 	m_closeBtn->resize(m_buttonSize);
 	m_closeBtn->setFocusPolicy(Qt::TabFocus);
 	m_closeBtn->setToolTip(tr("Close"));

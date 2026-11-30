@@ -895,7 +895,7 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 
 		pathEntryLayout->addWidget(lineEdit, 1);
 
-		auto selectBtn = new QPushButton(embed::getIconPixmap(pixmap, 16, 16), "", pathEntryGroupBox);
+		auto selectBtn = new QPushButton(embed::getIconPixmap(pixmap, 14, 14), "", pathEntryGroupBox);
 		selectBtn->setFixedSize(24, 24);
 		connect(selectBtn, SIGNAL(clicked()), this, openSlot);
 
@@ -939,7 +939,7 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 		populateThemes();
 		themeLayout->addWidget(m_themeComboBox, 1);
 
-		auto selectBtn = new QPushButton(embed::getIconPixmap("project_open", 16, 16), "", themeGroupBox);
+		auto selectBtn = new QPushButton(embed::getIconPixmap("project_open", 14, 14), "", themeGroupBox);
 		selectBtn->setFixedSize(24, 24);
 		connect(selectBtn, SIGNAL(clicked()), this, SLOT(openThemeDir()));
 		themeLayout->addWidget(selectBtn, 0);

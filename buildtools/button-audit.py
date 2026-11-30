@@ -31,6 +31,7 @@ EXCEPTIONS = {
     "#btn-stepper-left": "plugin stepper / LeftRightNav, migrated in UI-6",
     "#btn-stepper-right": "plugin stepper / LeftRightNav, migrated in UI-6",
     "#btn": "Lv2ProcView action buttons, migrated in UI-6",
+    "#subWindowCloseButton": "sub-window title-bar close button (window chrome)",
 }
 
 SELECTOR_RE = re.compile(r"([^{}]+)\{", re.S)

@@ -589,7 +589,7 @@ SideBar::SideBar( Qt::Orientation _orientation, QWidget * _parent ) :
 	m_slideAnimation(m_frameClock)
 {
 	setOrientation( _orientation );
-	setIconSize( QSize( icon::Small, icon::Small ) );
+	setIconSize( QSize( icon::Medium, icon::Medium ) );
 
 	m_btnGroup.setExclusive( false );
 	connect( &m_btnGroup, SIGNAL(buttonClicked(QAbstractButton*)),

@@ -211,7 +211,7 @@
 - 禁止新增 `QPushButton#btn-…`、`QToolButton#…` 这类实例样式；现有实例规则属于迁移遗留，新增按钮不得沿用。
 - 每个角色最多一套规则（常态 / hover / pressed / checked / disabled / focus）；同一角色出现第二套即视为偏差。
 - `buildtools/button-audit.py` 检查实例 ID 按钮规则、未登记的 `lmmsRole` / `lmmsSize` 取值；例外列在脚本的 `EXCEPTIONS` 里，与 `icon-audit.py` 并列执行。
-- 已登记例外：`dialog` 文字按钮不发光；插件面板的 stepper 在迁移前继续使用 QSS `image:` 图标。新增例外必须写入本节。
+- 已登记例外：`dialog` 文字按钮不发光；插件面板的 stepper 在迁移前继续使用 QSS `image:` 图标；子窗口标题栏的关闭按钮（`#subWindowCloseButton`）保留红色 hover，属于窗口 chrome，不算应用按钮。新增例外必须写入本节。
 - 对话框按钮大多由 Qt 自行创建，允许用 `QDialog QPushButton` 这类上下文选择器代替 `lmmsRole` 属性；该形式只允许用于 `dialog` 角色。
 
 #### 2.4.7 验收

@@ -132,7 +132,8 @@ InstrumentMidiIOView::InstrumentMidiIOView( QWidget* parent ) :
 	if( !Engine::audioEngine()->midiClient()->isRaw() )
 	{
 		m_rpBtn = new QToolButton;
-		m_rpBtn->setMinimumSize( 32, 32 );
+		m_rpBtn->setProperty("lmmsRole", "menu");
+		m_rpBtn->setProperty("lmmsSize", "regular");
 		m_rpBtn->setText( tr( "MIDI devices to receive MIDI events from" ) );
 		m_rpBtn->setIcon( embed::getIconPixmap( "piano" ) );
 		m_rpBtn->setPopupMode( QToolButton::InstantPopup );
@@ -140,7 +141,8 @@ InstrumentMidiIOView::InstrumentMidiIOView( QWidget* parent ) :
 		midiInputLayout->insertWidget( 0, m_rpBtn );
 
 		m_wpBtn = new QToolButton;
-		m_wpBtn->setMinimumSize( 32, 32 );
+		m_wpBtn->setProperty("lmmsRole", "menu");
+		m_wpBtn->setProperty("lmmsSize", "regular");
 		m_wpBtn->setText( tr( "MIDI devices to send MIDI events to" ) );
 		m_wpBtn->setIcon( embed::getIconPixmap( "piano" ) );
 		m_wpBtn->setPopupMode( QToolButton::InstantPopup );

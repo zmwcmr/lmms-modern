@@ -96,6 +96,8 @@
 - 目前只有深色主题；需要浅色主题时，必须按 `ui-spec.md` §3.1/§3.2 重新设计明度和图标 tint。
 - 剩余 QSS 图标（滚动条、插件 stepper、分支、slider/shadow）在浅色主题下仍需改成 style/delegate 绘制。
 - 按钮仍有 4 套材质、3 种圆角和大量 `#btn-*` 实例样式；在 UI-6 完成前，按钮外观不算统一。
+- 2026-11-30 按钮巡查补齐：`InstrumentMidiIOView` 的 MIDI 收/发按钮改为 `menu` 角色；`SideBarWidget` 关闭按钮、`PluginBrowser` 的 Rescan、`MicrotunerConfig` 的文本按钮补上 `action` 角色；侧栏 `nav` 图标从 16px 改为 24px；`SetupDialog` 的目录选择按钮图标 16px 改为 14px；`#subWindowCloseButton` 作为窗口 chrome 登记为例外。
+- 仍待处理：`QCheckBox` / `QRadioButton` 没有主题 `::indicator` 规则（仍由 base style + palette 绘制）；`SubWindow` 标题栏按钮仍是 16px 图标（窗口 chrome，待定是否登记例外）。
 - `default` 已全部 SVG 化，但多数图标只是旧位图的矢量化：44 种标称尺寸、44 个 linearGradient 元素、9 个含文字、22 个自带底板，仍待按 `ui-spec.md` §3.2 迁移。
 - `clock`/`tempo_sync` 仍共用时钟 glyph，作为 tempo 的时间语义 alias 保留；`note_eight` 已删除，`recover`、`progression_linear` 已区分。
 
