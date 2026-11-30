@@ -135,3 +135,31 @@ LV2/VeSTige 没有 “Plugin GUI” 面板，该探针不适用。
   给出的 “black/uniform” 结论**不能证明 UI 真的黑屏**，需要 GNOME 合成器
   截图或纯 Xvfb + llvmpipe 才能确认。
 - 纯软件渲染（`LIBGL_ALWAYS_SOFTWARE=1`）不变，因为内容仍在 EGL 表面。
+
+## 7. 大问题的根因结论（2026-12-01 01:30）
+
+### Dussek / Weidinger 无音频：不是宿主 bug，是缺少音色内容
+
+用 `LMMS_VST3_TRACE_FILE` 在宿主 `process()` 逐块记录了事件与输出，并与 OB-Xf 对比：
+
+- 两者都在同一 block 收到 NoteOn（d1=36/48/55/60/64…），`active=1`，输出总线均为 bus 0。
+- OB-Xf 同一路径立刻产生 peak≈0.1–0.3；Dussek 始终 peak=0。
+- `LMMS_VST3_REMOTE_DSP=0/1` 结果相同（本地宿主与远程 DSP 宿主都静音），排除远程协议问题。
+- 插件自身的字符串明确要求外部音色目录：
+  `DUSSEK_INSTRUMENTS`、`~/.local/share/dussek/instruments`、`instrument.json` + `data.bin`、
+  “No instruments found / Choose an instrument folder”。Weidinger 与 Dussek 共用同一引擎，
+  也提示 `DUSSEK_INSTRUMENTS`。
+- 因此静音是“引擎没有加载任何乐器音色”的预期行为，不是 VST3 事件/总线/渲染 bug。
+  验证方法：放入一个 Dussek/Weidinger 音色包并设置 `DUSSEK_INSTRUMENTS`。
+
+### MT-PowerDrumKit 扫描缺失：/usr/lib 的重复副本本身崩溃
+
+- `~/.vst3/MT-PowerDrumKit.vst3` 可正常扫描并出现在列表里，编辑器也能打开。
+- 只有 `/usr/lib/vst3/MT-PowerDrumKit.vst3` 在实例化阶段 SIGSEGV；这是同一插件的重复安装，
+  不是“扫描器漏掉了这个插件”。保留“崩溃 class 不列出”的策略，避免把会拖垮宿主的
+  副本提供给用户。
+
+### 截图“黑屏”结论不可靠
+
+见上一节：XWayland 下 GL/EGL 表面无法用 xwd/x11grab 回读，Numa 的“黑屏”无法据此确认；
+MT 的“单色”很可能同因。需要 GNOME 合成器截图或纯 Xvfb + llvmpipe 复核。

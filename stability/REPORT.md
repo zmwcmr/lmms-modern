@@ -637,3 +637,12 @@ TyrellN6、Odin2、Weidinger）全部 rc=0，无崩溃、无残留 host 进程�
 GL/EGL 表面无法经 X 回读，`plugin_gui_audit.py` 的 black/uniform 判定对
 GL 插件不可靠（已写入 `PLUGIN-AUDIT.md`）。这解释了此前 Numa
 “89.5% black”、MT-PowerDrumKit “uniform” 的疑点，暂不改宿主代码。
+
+## 2026-12-01 01:30 大问题定位结论
+
+- **Dussek / Weidinger 无音频**：逐块追踪证实 NoteOn 已送达、插件 active、输出 bus 正确，
+  但插件无音色内容时输出恒 0；本地/远程宿主结果一致。插件字符串要求
+  `DUSSEK_INSTRUMENTS` / `instrument.json` + `data.bin`，属“缺音色包”而非宿主 bug。
+- **MT-PowerDrumKit 扫描缺失**：`~/.vst3` 副本可正常扫描/打开，只有 `/usr/lib/vst3`
+  重复副本在实例化时崩溃；维持“崩溃 class 不列出”的安全策略。
+- 期间临时加的 `LMMS_VST3_TRACE_FILE` 探针已移除，release ctest 62/62 通过。
