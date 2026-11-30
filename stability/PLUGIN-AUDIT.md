@@ -98,3 +98,18 @@ python3 tests/stress/plugins/plugin_gui_audit.py --build build-release \
 3. **Dussek/Weidinger VST3 音频**：检查输入总线与 MIDI 事件投递，比较 OB-Xf 与它们的 `process()` 输出。
 4. **黑屏 UI（Numa/MT）**：确认是否 OpenGL/X11 子窗口嵌入问题；可对比 Carla/JUCE 宿主中的表现，再决定是宿主修复还是插件侧渲染限制。
 5. GUI 自动化：对“通用参数面板”改为定位具体控件，而不是盲点击，以降低误判。
+
+## 6. 修复进展（2026-12-01）
+
+### 已修：VST3 扫描器崩溃隔离
+
+- `lmms-vst3-scanner` 新增 `--class-ids` 与 `--class-id <id>`：先只枚举 class，再逐个 class 在独立进程中扫描。
+- `Vst3List` 在扫描器崩溃时自动回退：保留能扫描的 class，失败的 class 记录到 `warning`；只有全部失败才报 `Scanner crashed`。
+- 回归：release ctest 62/62 通过。
+- `MT-PowerDrumKit (/usr/lib)` 仍不列出：它在**实例化阶段**崩溃（单 class），列出后加载会拖垮进程内 VST3 宿主；当前以 `Scanner crashed` 明确拒绝是安全行为。
+
+### 未修（记录为较大的/第三方问题）
+
+1. **无显示环境的 VST2**：Dexed/Obxd 等插件在 `effOpen` 阶段自行连接 X（消息由插件内含的 JUCE 打印），宿主无法阻止；需要 Xvfb 或真实显示。建议无头渲染前启动 Xvfb。
+2. **Dussek / Weidinger VST3 无音频**：已排除采样率（44.1/48k）、渲染长度（40s+）、program 选择（0–3）、GUI/状态加载；UI 正常、事件路径与 OB-Xf 相同。需要进一步在 VST3 宿主内记录 `process()` 输出与输入事件，或对比官方 SDK validator。
+3. **Numa Player 黑屏 / MT-PowerDrumKit 空白编辑器**：软件 OpenGL 无变化；xwd 不能抓取 GL 表面，需用合成器截图确认，再判断是插件渲染还是 X11 嵌入问题。

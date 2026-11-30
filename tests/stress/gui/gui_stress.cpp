@@ -466,13 +466,6 @@ void pluginUi(const QString& project)
 				instrument->nodeName().toUtf8().constData(),
 				instrument->displayName().toUtf8().constData());
 	}
-	for (auto* button : window->findChildren<QPushButton*>())
-	{
-		if (!button->text().isEmpty())
-		{
-			std::printf("button=%s\n", button->text().toUtf8().constData());
-		}
-	}
 	// Give the plugin time to create its editor before recording the canvas.
 	QTest::qWait(800);
 	// The embedded plugin canvas, in top-level window coordinates. The outer
@@ -513,11 +506,6 @@ void pluginUi(const QString& project)
 	// External plugin editors are separate top-level windows; open one the
 	// same way the host panel's "Plugin GUI" toggle does.
 	bool guiButtonFound = false;
-	for (auto* led : window->findChildren<gui::LedCheckBox*>())
-	{
-		std::printf("led=%s enabled=%d\n",
-				led->text().toUtf8().constData(), led->isEnabled() ? 1 : 0);
-	}
 	for (auto* led : window->findChildren<gui::LedCheckBox*>())
 	{
 		if (!led->text().contains(QStringLiteral("Plugin GUI"))) { continue; }
