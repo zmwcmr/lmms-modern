@@ -712,3 +712,17 @@ TSan 显示 `NotePlayHandle::isReleased/framesLeft` 在 render 与 worker 线程
 
 同时修了测试噪声：`uses_random_selection()` 现在也识别 `*_random=` opcode，
 并在失败信息里报告首次差异时间。已用 Big_Rusty_Drums `01-full` 验证。
+
+## 2026-12-01 05:20 插件导出补充覆盖
+
+- **多实例 VST3 导出**：4 个 OB-Xf 轨道同时导出，rc=0、6s 完成、peak 32767，
+  无 host 错误；2s warmup 是全局一次，覆盖所有实例。
+- **VST3 效果器链路**：Surge XT Effects 作为插入效果导出，rc=0、peak 27676，
+  效果器宿主/总线路径正常。
+- **状态保存/加载**：GuiStress `load_play_save` 保存的工程里
+  `<vst3instrument>` 带 `componentstate`（~2.9KB）、`program`、`unit`，且位于
+  `<key>` 之前，符合宿主读取顺序；重新导出 peak 与原始接近。
+  注意 OB-Xf 本身是模拟合成器，**每次渲染波形都不同**（3 次渲染哈希全不同），
+  因此音频审计只能用 peak/非静音判定，不能比较波形——已记入 PLUGIN-AUDIT。
+- 诊断改进：`sfizz_real.py` 在确定性失败时保留第一遍渲染（`first.wav`），
+  失败目录现在同时有两次输出，便于定位 release 段差异。
