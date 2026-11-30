@@ -32,7 +32,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QPainter>
-#include <QPainterPath>  // IWYU pragma: keep
+#include <QPainterPath>
+#include <QRadialGradient>  // IWYU pragma: keep
 #include <QPixmapCache>
 #include <QPushButton>
 #include <QRadioButton>
@@ -340,6 +341,71 @@ void LmmsStyle::drawPrimitive( PrimitiveElement element,
 		const QStyleOption *option, QPainter *painter,
 		const QWidget *widget) const
 {
+	if (element == QStyle::PE_IndicatorRadioButton || element == QStyle::PE_IndicatorCheckBox)
+	{
+		// Themed check/radio indicators. A checked control reads as "lit" like
+		// the mixer's effect enable light: a soft accent glow with no tick glyph.
+		const bool radio = element == QStyle::PE_IndicatorRadioButton;
+		const bool on = (option->state & QStyle::State_On) != 0;
+		const bool partial = (option->state & QStyle::State_NoChange) != 0;
+		const bool enabled = (option->state & QStyle::State_Enabled) != 0;
+		const bool hovered = (option->state & QStyle::State_MouseOver) != 0;
+
+		// The indicator reserves a ring of space around the core so that the lit
+		// state can glow outwards without touching the label.
+		constexpr qreal glowRing = 3.0;
+		const QRectF rect = QRectF(option->rect);
+		const QRectF coreRect = rect.adjusted(glowRing, glowRing, -glowRing, -glowRing);
+		if (coreRect.width() < 6 || coreRect.height() < 6) { return; }
+
+		const QColor ink = styleColor("_lmms_iconColor", QColor(209, 216, 228));
+		const QColor accent = styleColor("_lmms_iconAccentColor", QColor(11, 213, 86));
+
+		const auto drawFace = [&](const QRectF& r, qreal radius) {
+			const qreal radiusToUse = radio ? r.width() / 2.0 : radius;
+			if (radio) { painter->drawEllipse(r); }
+			else { painter->drawRoundedRect(r, radiusToUse, radiusToUse); }
+		};
+
+		painter->save();
+		painter->setRenderHint(QPainter::Antialiasing, true);
+		painter->setPen(Qt::NoPen);
+
+		if (on || partial)
+		{
+			// Lit state: the bright core keeps the size of the empty frame, the
+			// glow makes the whole light one ring larger, like a lit indicator.
+			const QColor core = enabled ? accent : QColor(52, 74, 62);
+
+			QColor glow = core;
+			glow.setAlpha(enabled ? 40 : 22);
+			painter->setBrush(glow);
+			drawFace(rect, 4);
+
+			glow.setAlpha(enabled ? 95 : 45);
+			painter->setBrush(glow);
+			drawFace(rect.adjusted(1.5, 1.5, -1.5, -1.5), 3.5);
+
+			QRadialGradient gradient(coreRect.center(), coreRect.width() / 2.0);
+			gradient.setColorAt(0.0, enabled ? core.lighter(150) : core.lighter(115));
+			gradient.setColorAt(1.0, core);
+			painter->setPen(QPen(enabled ? core.lighter(130) : QColor(0, 0, 0, 60), 1));
+			painter->setBrush(gradient);
+			drawFace(coreRect.adjusted(0.5, 0.5, -0.5, -0.5), 3);
+		}
+		else
+		{
+			QColor face = QColor(31, 39, 46).lighter(hovered && enabled ? 118 : 100);
+			QColor border = ink;
+			border.setAlpha(!enabled ? 45 : (hovered ? 140 : 95));
+			painter->setPen(QPen(border, 1));
+			painter->setBrush(enabled ? face : QColor(26, 31, 35));
+			drawFace(coreRect.adjusted(0.5, 0.5, -0.5, -0.5), 3);
+		}
+		painter->restore();
+		return;
+	}
+
 	if (element == QStyle::PE_FrameFocusRect && widget)
 	{
 		const bool isPushButton = qobject_cast<const QPushButton*>(widget)
@@ -496,6 +562,13 @@ int LmmsStyle::pixelMetric( PixelMetric _metric, const QStyleOption * _option,
 			return 3;
 
 		case QStyle::PM_ButtonIconSize:
+			return 20;
+
+		case QStyle::PM_IndicatorWidth:
+		case QStyle::PM_IndicatorHeight:
+		case QStyle::PM_ExclusiveIndicatorWidth:
+		case QStyle::PM_ExclusiveIndicatorHeight:
+			// 14 px core plus a 3 px glow ring on each side.
 			return 20;
 
 		case QStyle::PM_ToolBarItemMargin:

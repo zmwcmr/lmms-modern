@@ -26,11 +26,7 @@ SIZES = {"regular", "compact", "nav", "dialog"}
 # Rules that are still allowed to target an instance. Keep this list short and
 # document the reason next to the entry; everything else must use roles.
 EXCEPTIONS = {
-    "#btn-mute-inv": "legacy QSS-image mute button, unused by current code",
-    "#btn-stepper-down": "plugin stepper, migrated in UI-6",
-    "#btn-stepper-left": "plugin stepper / LeftRightNav, migrated in UI-6",
-    "#btn-stepper-right": "plugin stepper / LeftRightNav, migrated in UI-6",
-    "#btn": "Lv2ProcView action buttons, migrated in UI-6",
+    "#subWindowCloseButton": "sub-window title-bar close button (window chrome)",
 }
 
 SELECTOR_RE = re.compile(r"([^{}]+)\{", re.S)

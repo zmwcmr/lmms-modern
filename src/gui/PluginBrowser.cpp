@@ -280,6 +280,8 @@ PluginBrowser::PluginBrowser( QWidget * _parent ) :
 	if (canRescan)
 	{
 		auto* rescanButton = new QPushButton(tr("Rescan plugins"), m_view);
+		rescanButton->setProperty("lmmsRole", "action");
+		rescanButton->setProperty("lmmsSize", "regular");
 		rescanButton->setFont(bodyFont(rescanButton->font()));
 		rescanButton->setToolTip(tr("Scan for newly installed VST plugins"));
 		connect(rescanButton, &QPushButton::clicked,

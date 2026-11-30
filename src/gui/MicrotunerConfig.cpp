@@ -91,7 +91,11 @@ MicrotunerConfig::MicrotunerConfig() :
 	microtunerLayout->addWidget(m_scaleNameEdit, 2, 0, 1, 2);
 
 	auto loadScaleButton = new QPushButton(tr("Load"));
+	loadScaleButton->setProperty("lmmsRole", "action");
+	loadScaleButton->setProperty("lmmsSize", "regular");
 	auto saveScaleButton = new QPushButton(tr("Save"));
+	saveScaleButton->setProperty("lmmsRole", "action");
+	saveScaleButton->setProperty("lmmsSize", "regular");
 	loadScaleButton->setToolTip(tr("Load scale definition from a file."));
 	saveScaleButton->setToolTip(tr("Save scale definition to a file."));
 	microtunerLayout->addWidget(loadScaleButton, 3, 0, 1, 1);
@@ -105,6 +109,8 @@ MicrotunerConfig::MicrotunerConfig() :
 	microtunerLayout->addWidget(m_scaleTextEdit, 4, 0, 2, 2);
 
 	auto applyScaleButton = new QPushButton(tr("Apply scale changes"));
+	applyScaleButton->setProperty("lmmsRole", "action");
+	applyScaleButton->setProperty("lmmsSize", "regular");
 	applyScaleButton->setToolTip(tr("Verify and apply changes made to the selected scale. To use the scale, select it in the settings of a supported instrument."));
 	microtunerLayout->addWidget(applyScaleButton, 6, 0, 1, 2);
 	connect(applyScaleButton, &QPushButton::clicked, this, &MicrotunerConfig::applyScale);
@@ -129,7 +135,11 @@ MicrotunerConfig::MicrotunerConfig() :
 	microtunerLayout->addWidget(m_keymapNameEdit, 2, 2, 1, 2);
 
 	auto loadKeymapButton = new QPushButton(tr("Load"));
+	loadKeymapButton->setProperty("lmmsRole", "action");
+	loadKeymapButton->setProperty("lmmsSize", "regular");
 	auto saveKeymapButton = new QPushButton(tr("Save"));
+	saveKeymapButton->setProperty("lmmsRole", "action");
+	saveKeymapButton->setProperty("lmmsSize", "regular");
 	loadKeymapButton->setToolTip(tr("Load key mapping definition from a file."));
 	saveKeymapButton->setToolTip(tr("Save key mapping definition to a file."));
 	microtunerLayout->addWidget(loadKeymapButton, 3, 2, 1, 1);
@@ -177,6 +187,8 @@ MicrotunerConfig::MicrotunerConfig() :
 	keymapRangeLayout->addWidget(baseFreqSpin, 1, 1, 1, 2);
 
 	auto applyKeymapButton = new QPushButton(tr("Apply keymap changes"));
+	applyKeymapButton->setProperty("lmmsRole", "action");
+	applyKeymapButton->setProperty("lmmsSize", "regular");
 	applyKeymapButton->setToolTip(tr("Verify and apply changes made to the selected key mapping. To use the mapping, select it in the settings of a supported instrument."));
 	microtunerLayout->addWidget(applyKeymapButton, 6, 2, 1, 2);
 	connect(applyKeymapButton, &QPushButton::clicked, this, &MicrotunerConfig::applyKeymap);

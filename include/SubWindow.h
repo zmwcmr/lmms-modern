@@ -155,6 +155,7 @@ private:
 	//! True when the window no longer tracks its own geometry.
 	bool isExpanded() const { return m_workspaceMaximized || isMaximized() || isFullScreen(); }
 
+	//! Title-bar buttons use the compact role: 20 px box, 14 px glyph.
 	const QSize m_buttonSize;
 	const int m_titleBarHeight;
 	QPushButton * m_closeBtn;
