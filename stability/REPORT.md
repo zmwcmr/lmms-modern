@@ -462,6 +462,20 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
 - 已接入 `plugins` lane（每轮）、`deep` lane（每 3 小时，含真实 UI 测试）与
   `asan` lane（真实库内存检查，关闭确定性断言）。
 
+### 31. 磁盘每小时下降数 GB 的根因与修复（本轮）
+
+- 现象：巡检时可用空间每小时减少约 3–4 GB。
+- 根因：数值 fuzz 的极值工程（`len≈INT_MAX`）在超时被杀前会留下
+  700 MB–1 GB 的**半成品 WAV**；`fuzz_numbers` 原来只在 pass 时删除输出，
+  timeout/slow-extreme 用例的 WAV 一直留在 `runs/` 下，deep 的 1 天保留策略
+  使其稳态约占 70 GB。
+- 修复：
+  1. `fuzz_numbers.py` 对所有用例都在记录 `output_mb` 后立即删除 WAV
+     （工程文件与日志仍是可复现证据）；
+  2. deep 巡检清理 `runs/`、`gui/` 下超过 64 MB 且 1 小时前的 WAV。
+- 一次性清理：删除 131 个历史大 WAV，回收 **51.2 GB**（可用空间
+  418 GB → 469 GB）。随后 3 例冒烟确认不再残留 WAV。
+
 ## 已知限制 / 未修复
 
 - **损坏工程的超长 clip 导致渲染近似无限**：`len="2147483647"` 使歌曲

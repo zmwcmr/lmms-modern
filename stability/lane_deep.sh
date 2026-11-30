@@ -49,7 +49,7 @@ while [ ! -f "$STOP" ]; do
 		lane_log "tsan $tsan_mode races=$races"
 	done
 
-	run_step sfizz-real 1800 "$PY" tests/stress/features/sfizz_real.py --build build-release --cases 8 --timeout 300 --run-id "deep-sfizz-real-$rid"
+	run_step sfizz-real 2400 "$PY" tests/stress/features/sfizz_real.py --build build-release --cases 20 --offset "$rid" --timeout 300 --run-id "deep-sfizz-real-$rid"
 	REAL_SFZ_UI="$HOME/SFZ/Black-And-Green-Guitars/Programs/01-green_keyswitch.sfz"
 	if [ -f "$REAL_SFZ_UI" ]; then
 		run_step sfizz-real-ui 600 env \
@@ -69,7 +69,12 @@ while [ ! -f "$STOP" ]; do
 		--failures "$ROOT/tests/stress/failures" > "$ROOT/stability/FAILURE-SUMMARY.md" 2>&1
 	lane_log "triage $(grep -c '^\[' "$ROOT/stability/FAILURE-SUMMARY.md" 2>/dev/null || echo 0) clusters"
 
-	# Keep the work area bounded for a long-running campaign.
+	# Keep the work area bounded for a long-running campaign. Extreme fuzz
+	# cases can leave sub-GB partial WAVs; the case project is the evidence.
+	find /tmp/opencode/lmms-stress/runs -type f -name '*.wav' -size +64M -mmin +60 \
+		-delete 2>/dev/null
+	find /tmp/opencode/lmms-stress/gui -type f -name '*.wav' -size +64M -mmin +60 \
+		-delete 2>/dev/null
 	find /tmp/opencode/lmms-stress/runs -mindepth 1 -maxdepth 1 -type d -mtime +1 \
 		-exec rm -rf {} + 2>/dev/null
 	find /tmp/opencode/lmms-stress/soak -mindepth 1 -maxdepth 1 -type d -mtime +3 \

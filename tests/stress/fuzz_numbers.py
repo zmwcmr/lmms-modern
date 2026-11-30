@@ -151,22 +151,27 @@ def main(argv: list[str]) -> int:
         elif hits:
             status = "sanitizer"
             problems.append("markers: " + ", ".join(hits))
+        # A timed-out extreme project can leave a partially written WAV of
+        # hundreds of MB; the project itself is the evidence we need.
+        output_mb = 0.0
+        if wav.exists():
+            output_mb = round(wav.stat().st_size / (1024 * 1024), 1)
+            try:
+                wav.unlink()
+            except OSError:
+                pass
         rec = {
             "case": i,
             "status": status,
             "exit_code": proc.returncode,
             "wall_s": round(wall, 3),
+            "output_mb": output_mb,
             "problems": problems,
             "hits": hits,
             "case_path": str(case_dir),
         }
         metrics.write(json.dumps(rec) + "\n")
         metrics.flush()
-        if status == "pass":
-            try:
-                wav.unlink()
-            except OSError:
-                pass
         if status not in ("pass", "slow-extreme"):
             failures += 1
             dest = failures_dir / f"num-{i:06d}"
