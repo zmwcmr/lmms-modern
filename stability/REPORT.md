@@ -562,3 +562,13 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
 ## 待续
 
 （每次巡检追加；活动结束时汇总最终数字、未解决问题与建议。）
+
+## 活动停止
+
+- 2026-11-30 14:10（CST）：用户要求停止测试。已创建 `stability/STOP`，
+  supervisor 与 8 条 lane 全部退出，`kill_children.sh` 清理残留的
+  lmms/ctest/soak/GuiStress 进程，Xephyr `:99` 已关闭。
+- 巡检自动化已先行暂停（`aut_225054f37001WfOyXkS9ghH2P4`）。
+- 恢复方式：删除 `stability/STOP`，重新 `nohup bash stability/supervise.sh &`，
+  并恢复巡检自动化。
+
