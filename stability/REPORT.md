@@ -602,3 +602,22 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
 x11 全部 rc=0。期间 gui lane 在重建 lmms 的瞬间出现一次
 `PermissionError: .../lmms`（链接过程中二进制短暂不可执行），属重建竞态，
 不作为 bug。
+
+## 2026-12-01 00:25 重建竞态与编辑器可用性
+
+**render lane 的 28 条 `wav missing`**：00:20 那轮 tiny 用例 73–100 全部
+`harness error: [Errno 13] Permission denied: build-release/lmms`。原因是本次
+修复期间我在 lane 运行中重新链接了 `lmms`：ninja 直接写目标文件，链接窗口期
+二进制不可执行。**不是 LMMS bug**，但会污染失败语料。
+
+**修复**：
+- `tests/stress/runner.py` 新增 `_spawn_render()`：遇到 `EACCES`/`ETXTBSY`
+  时等待重试（最多 90s），把并发重建导致的假失败挡掉。已用“先 0644、
+  2s 后 chmod +x”的临时脚本验证会等待后成功。
+- 以后重建仍按规范：先 `touch stability/STOP` 停 supervisor，重建完删除
+  STOP 再启动，避免其它 lane（gui/x11/plugins）产生同类噪声。
+
+**EditorPlatform 可用性**：`hasXWayland()` 之前同样只检查 `DISPLAY` 非空。
+改为真正 `XOpenDisplay()` 探测（成功即关闭）；stale cookie 时
+`preferredPresentation()` 返回 `Unavailable`，编辑器提示区分为
+“DISPLAY 未设置 / 已设置但连不上 X server”，而不是宣称能开窗口后失败。
