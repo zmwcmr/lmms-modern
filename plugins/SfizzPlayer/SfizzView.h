@@ -28,8 +28,10 @@
 #include "InstrumentView.h"
 
 class QComboBox;
+class QDialog;
 class QLabel;
 class QPushButton;
+class QTimer;
 
 namespace lmms
 {
@@ -56,8 +58,10 @@ public:
 
 private slots:
 	void openSfzFile();
+	void locateSamples();
 	void updateFileLabel();
 	void updateStatusLabel();
+	QString missingNotice() const;
 	void fileChanged();
 
 private:
@@ -70,17 +74,24 @@ private:
 	void rememberRecentFile();
 	void buildFallbackPanel();
 	bool buildInstrumentUi();
+	//! Opens the automatable knobs for the labelled CCs
+	void openParametersDialog();
 	void adaptWindowSize();
 
 	SfizzInstrument * m_sfizz = nullptr;
 
+	QTimer * m_reloadTimer = nullptr;
+	QPointer<QDialog> m_parametersDialog;
 	QLabel * m_fileLabel = nullptr;
 	QLabel * m_statusLabel = nullptr;
+	QLabel * m_bendLabel = nullptr;
 	QPushButton * m_openButton = nullptr;
 	Knob * m_gainKnob = nullptr;
 	Knob * m_voicesKnob = nullptr;
 	SfzUiView * m_uiView = nullptr;
 	QComboBox * m_programCombo = nullptr;
+	//! Missing file notice already announced in the ARIA panel overlay
+	QString m_missingNotified;
 };
 
 } // namespace gui

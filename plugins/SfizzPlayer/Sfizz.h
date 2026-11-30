@@ -26,6 +26,7 @@
 #include <QHash>
 #include <QMutex>
 #include <QString>
+#include <QStringList>
 #include <array>
 #include <atomic>
 #include <memory>
@@ -72,6 +73,16 @@ public:
 
 	//! Path of the currently loaded (or last attempted) SFZ file
 	const QString& sfzFile() const { return m_sfzFile; }
+	//! Re-reads the loaded file (after fixing files on disk)
+	void reloadFile();
+	//! True when the SFZ file or one of its includes changed on disk
+	bool needsReload() const;
+	//! Folder searched for samples which the SFZ cannot find; empty disables
+	//! the search. Changing it reloads the file.
+	void setSampleRoot(const QString& dir);
+	const QString& sampleRoot() const { return m_sampleRoot; }
+	//! Samples which were found in the sample folder instead of their path
+	int locatedSampleCount() const { return m_locatedSamples; }
 	//! Human readable load state, shown by the view
 	const QString& statusText() const { return m_status; }
 	//! Whether statusText() describes a loading failure
@@ -80,8 +91,31 @@ public:
 	//! Queues a MIDI CC change coming from the instrument view. The value is
 	//! handed to the engine from the audio thread before the next render.
 	void setControlValue( int cc, int value );
+	//! Automatable model of a MIDI CC (0-127), used by the parameter knobs
+	FloatModel* controlModel( int cc );
 	//! `label_ccNN` texts of the loaded SFZ file, used for tooltips
 	QHash<int, QString> controlLabels() const { return m_ccLabels; }
+	//! Pitch bend range declared by the loaded file, in cents
+	int bendUpCents() const
+	{
+		return m_bendUpCents.load( std::memory_order_relaxed );
+	}
+	int bendDownCents() const
+	{
+		return m_bendDownCents.load( std::memory_order_relaxed );
+	}
+	//! Distinct `sample=` references of the loaded file
+	int sampleCount() const { return m_sampleCount; }
+	//! Samples of the loaded file which are not on disk (absolute paths)
+	const QStringList& missingSampleFiles() const { return m_missingSamples; }
+	//! `#include` files which do not exist (absolute paths)
+	const QStringList& missingIncludeFiles() const { return m_missingIncludes; }
+	//! Keyswitch key -> articulation name of the loaded file
+	const QHash<int, QString>& keyswitchLabels() const { return m_keyswitchLabels; }
+	//! Selected keyswitch key, or -1 to follow the file's `sw_default`
+	int articulation() const { return m_articulation; }
+	//! Selects an articulation; -1 restores the file default
+	void setArticulation(int key);
 	//! CC values changed from the SFZ defaults, for saving and the panel
 	QHash<int, int> controlValues() const;
 	//! Multi-line engine diagnostics (regions, memory, unknown opcodes)
@@ -121,6 +155,9 @@ private:
 	void ensureBuffers(f_cnt_t frames);
 	void applySampleRateAndBlockSize();
 	void applyPendingControls();
+	void pushControlModel(int cc);
+	void applyPitchBend();
+	void applyArticulation();
 	void syncTransport();
 
 	struct NoteData
@@ -166,15 +203,39 @@ private:
 	QString m_unknownOpcodes;
 	//! `key_label` names of the loaded file
 	QHash<int, QString> m_keyLabels;
+	//! `sample=` references of the loaded file and the missing ones
+	int m_sampleCount = 0;
+	QStringList m_missingSamples;
+	//! `#include` statements of the file and the missing ones
+	int m_includeCount = 0;
+	QStringList m_missingIncludes;
+	//! Keyswitches of the loaded file, the selected one and the file default
+	QHash<int, QString> m_keyswitchLabels;
+	int m_articulation = -1;
+	int m_defaultKeyswitch = -1;
+	//! Set when the articulation has to be sent to a fresh synth
+	std::atomic<bool> m_articulationDirty { true };
+	//! Folder which is searched for missing samples, and how many were found
+	QString m_sampleRoot;
+	int m_locatedSamples = 0;
+	//! True while a background parse is in flight
+	std::atomic<bool> m_loading { false };
 
 	//! Latest MIDI performance state, handed to sfizz from the audio thread
-	std::atomic<int> m_pitchBend;
 	std::atomic<int> m_channelPressure;
 	std::atomic<int> m_program;
-	std::atomic<bool> m_pitchBendDirty;
 	std::atomic<bool> m_channelPressureDirty;
 	std::atomic<bool> m_programDirty;
 	std::atomic<bool> m_allSoundOff;
+
+	//! Pitch bend range declared by the loaded file, in cents
+	std::atomic<int> m_bendUpCents;
+	std::atomic<int> m_bendDownCents;
+	//! Set when the wheel has to be re-sent (new synth, new bend range)
+	std::atomic<bool> m_pitchBendDirty;
+	//! Last pitch bend handed to sfizz (audio thread only)
+	int m_lastMidiPitch;
+	int m_lastPitchRange;
 
 	//! Last transport state sent to sfizz (audio thread only)
 	float m_lastBpm;
@@ -182,6 +243,10 @@ private:
 	int m_lastBeatUnit;
 	int m_lastPlaybackState;
 
+	//! One model per MIDI CC so any of them can be automated
+	std::array<std::unique_ptr<FloatModel>, 128> m_ccModels;
+	//! CCs whose value came from the project (do not reset to file defaults)
+	std::array<bool, 128> m_controlFromProject {};
 	//! Latest UI value per MIDI CC plus a dirty mask handed to the audio thread
 	std::array<std::atomic<int>, 128> m_controlValues;
 	std::atomic<quint64> m_controlDirty[2];

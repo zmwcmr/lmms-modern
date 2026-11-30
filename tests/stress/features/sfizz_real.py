@@ -429,6 +429,11 @@ def main(argv: list[str]) -> int:
             "size_mb": round(sfz.stat().st_size / 1e6, 2),
             "notes": note_list or (NOTES["keys"] + NOTES["drums"]),
         }
+        if status in ("pass", "silent") and result["wav"].exists():
+            try:
+                result["wav"].unlink()
+            except OSError:
+                pass
         if status == "silent":
             print(f"{label:24s} silent {problems} (not counted as failure)", flush=True)
         elif status != "pass":

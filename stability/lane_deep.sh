@@ -71,14 +71,20 @@ while [ ! -f "$STOP" ]; do
 
 	# Keep the work area bounded for a long-running campaign. Extreme fuzz
 	# cases can leave sub-GB partial WAVs; the case project is the evidence.
-	find /tmp/opencode/lmms-stress/runs -type f -name '*.wav' -size +64M -mmin +60 \
+	find /tmp/opencode/lmms-stress/runs -type f -name '*.wav' -size +16M -mmin +60 \
 		-delete 2>/dev/null
-	find /tmp/opencode/lmms-stress/gui -type f -name '*.wav' -size +64M -mmin +60 \
+	find /tmp/opencode/lmms-stress/gui -type f -name '*.wav' -size +16M -mmin +60 \
 		-delete 2>/dev/null
 	find /tmp/opencode/lmms-stress/runs -mindepth 1 -maxdepth 1 -type d -mtime +1 \
 		-exec rm -rf {} + 2>/dev/null
 	find /tmp/opencode/lmms-stress/soak -mindepth 1 -maxdepth 1 -type d -mtime +3 \
 		-exec rm -rf {} + 2>/dev/null
+	find /tmp/opencode/lmms-stress/gui -mindepth 1 -maxdepth 1 -type d -mtime +1 \
+		-exec rm -rf {} + 2>/dev/null
+	# Successful renders keep no WAV at all; old raw WAVs are just duplicates
+	# of the case project and can go.
+	find /tmp/opencode/lmms-stress/runs -type f -name '*.wav' -mmin +360 \
+		-delete 2>/dev/null
 	find "$LOG" -name 'deep-*.log' -mtime +3 -delete 2>/dev/null
 	# Long campaign: retire fuzz/soak failure artifacts after a week, but keep
 	# crash/sanitizer evidence twice as long. The regression corpus lives

@@ -374,6 +374,11 @@ def main(argv: list[str]) -> int:
             "wall_s": result["wall_s"],
             "stats": result.get("stats"),
         }
+        if status in ("pass", "slow-extreme") and result.get("wav", Path()).exists():
+            try:
+                result["wav"].unlink()
+            except OSError:
+                pass
         if status != "pass":
             dest = copy_failure(case_dir, run_dir, case_dir.name)
             record["failure_dir"] = str(dest)

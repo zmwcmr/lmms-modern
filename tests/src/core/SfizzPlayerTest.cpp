@@ -37,13 +37,16 @@
 #include <type_traits>
 #include <utility>
 
+#include "AutomatableModel.h"
 #include "Engine.h"
 #include "Instrument.h"
 #include "InstrumentTrack.h"
 #include "MidiEvent.h"
 #include "Piano.h"
 #include "Plugin.h"
+#include "PathUtil.h"
 #include "PluginFactory.h"
+#include "ProjectJournal.h"
 
 #include "Sfizz.h"
 #include "SfzCcDefaults.h"
@@ -193,16 +196,9 @@ private slots:
 			.firstChildElement("sfizzplayer");
 		QVERIFY(!settings.isNull());
 
-		QHash<int, int> saved;
-		for (QDomElement entry = settings.firstChildElement("ccValues")
-				.firstChildElement("cc");
-			!entry.isNull(); entry = entry.nextSiblingElement("cc"))
-		{
-			saved.insert(entry.attribute("number").toInt(),
-					entry.attribute("value").toInt());
-		}
-		QCOMPARE(saved.value(70, -1), 99);
-		QCOMPARE(saved.value(11, -1), 42);
+		// every CC is an automatable model, stored as its own attribute
+		QCOMPARE(settings.attribute("cc70").toInt(), 99);
+		QCOMPARE(settings.attribute("cc11").toInt(), 42);
 	}
 
 	//! `key_label` names reach the piano views through the track's model
@@ -237,6 +233,374 @@ private slots:
 
 		QTRY_COMPARE(track.pianoModel()->keyLabels().value(36), QString("Kick"));
 		QTRY_COMPARE(track.pianoModel()->keyLabels().value(38), QString("Snare"));
+	}
+
+	//! The file's bend range is read so the track's wheel can be rescaled
+	void readsBendRange()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		const QString samplePath = dir.filePath("tone.wav");
+		QVERIFY(writeTestSample(samplePath));
+
+		// SFZ default is 200 cents in both directions
+		const QString plainPath = dir.filePath("plain.sfz");
+		QVERIFY(writeTextFile(plainPath,
+				"<region> sample=tone.wav key=60\n"));
+		const auto plain = SfzCcDefaults::readBendRange(plainPath);
+		QCOMPARE(plain.upCents, 200);
+		QCOMPARE(plain.downCents, 200);
+
+		const QString bendyPath = dir.filePath("bendy.sfz");
+		QVERIFY(writeTextFile(bendyPath,
+				"<global>\n"
+				"bend_up=1200\n"
+				"bend_down=700\n"
+				"<region> sample=tone.wav key=60\n"));
+		const auto bendy = SfzCcDefaults::readBendRange(bendyPath);
+		QCOMPARE(bendy.upCents, 1200);
+		QCOMPARE(bendy.downCents, 700);
+
+		// The instrument has to be bendable now, otherwise the track's pitch
+		// knob and range spin box stay hidden
+		InstrumentTrack track(Engine::getSong());
+		Instrument* const sfizz = track.loadInstrument("sfizzplayer");
+		QVERIFY(sfizz != nullptr);
+		QVERIFY(sfizz->isBendable());
+	}
+
+	//! sfizz drops missing samples silently; the scanner reports them
+	void reportsMissingSamples()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		const QString samplePath = dir.filePath("tone.wav");
+		QVERIFY(writeTestSample(samplePath));
+
+		const QString sfzPath = dir.filePath("kit.sfz");
+		QVERIFY(writeTextFile(sfzPath,
+				"<control>\n"
+				"default_path=Samples/\n"
+				"<region> sample=tone.wav key=60\n"
+				"<region> sample=gone.wav key=61\n"
+				"<region> sample=*sine key=62\n"
+				"<region> sample=/nonexistent/abs.wav key=63\n"));
+
+		const auto scan = SfzCcDefaults::scanSamples(sfzPath);
+		// the built in sample does not count, the other three references do
+		QCOMPARE(scan.total, 3);
+		QCOMPARE(scan.missing.size(), 3);
+		QVERIFY(scan.missing.at(0).endsWith("Samples/tone.wav"));
+		QVERIFY(scan.missing.at(1).endsWith("Samples/gone.wav"));
+		// sfizz concatenates `default_path` even in front of absolute names
+		QVERIFY(scan.missing.at(2).endsWith("Samples/nonexistent/abs.wav"));
+
+		// Without a default path names resolve against the SFZ directory
+		const QString plainPath = dir.filePath("plain.sfz");
+		QVERIFY(writeTextFile(plainPath,
+				"<region> sample=tone.wav key=60\n"
+				"<region> sample=/nonexistent/abs2.wav key=61\n"));
+		const auto plain = SfzCcDefaults::scanSamples(plainPath);
+		QCOMPARE(plain.total, 2);
+		QCOMPARE(plain.missing.size(), 1);
+		QCOMPARE(plain.missing.at(0), QString("/nonexistent/abs2.wav"));
+	}
+
+	//! Keyswitches and the file default are read for the articulation menu
+	void reportsKeyswitches()
+	{
+		QTemporaryDir dir;
+		QVERIFY(writeTestSample(dir.filePath("tone.wav")));
+		const QString path = dir.filePath("kit.sfz");
+		QVERIFY(writeTextFile(path,
+				"<global>\n"
+				"sw_lokey=36\n"
+				"sw_hikey=38\n"
+				"sw_default=36\n"
+				"sw_label=Twang\n"
+				"<master>\n"
+				"sw_last=37\n"
+				"sw_label=Staccato\n"
+				"<region> sample=tone.wav key=60\n"));
+
+		const auto info = SfzCcDefaults::readInfo(path);
+		QCOMPARE(info.defaultKeyswitch, 36);
+		QCOMPARE(info.keyswitches.value(36), QString("Twang"));
+		QCOMPARE(info.keyswitches.value(37), QString("Staccato"));
+		QCOMPARE(info.keyswitches.value(38), QString("Twang"));
+	}
+
+	//! Every MIDI CC has a model, so the parameter knobs can be automated
+	void exposesControlModels()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		QVERIFY(writeTestSample(dir.filePath("tone.wav")));
+		const QString sfzPath = dir.filePath("tone.sfz");
+		QVERIFY(writeTextFile(sfzPath,
+				"<control>\n"
+				"set_cc27=31\n"
+				"<region> sample=tone.wav key=60\n"));
+
+		InstrumentTrack track(Engine::getSong());
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		QDomElement instrumentElement = doc.createElement("instrument");
+		instrumentElement.setAttribute("name", "sfizzplayer");
+		QDomElement settings = doc.createElement("sfizzplayer");
+		settings.setAttribute("sfz", sfzPath);
+		instrumentElement.appendChild(settings);
+		trackElement.appendChild(instrumentElement);
+		track.loadTrackSpecificSettings(trackElement);
+
+		Instrument* const sfizz = track.instrument();
+		QVERIFY(sfizz != nullptr);
+		auto* const model = sfizz->findChild<FloatModel*>("cc27");
+		QVERIFY(model != nullptr);
+
+		// the file's `set_cc` default reaches the model
+		QTRY_COMPARE(qRound(model->value()), 31);
+
+		// a MIDI CC change updates the model, which is what automation sees
+		QVERIFY(sfizz->handleMidiEvent(
+				MidiEvent(MidiControlChange, 0, 27, 99)));
+		QCOMPARE(qRound(model->value()), 99);
+
+		// and the value is stored with the project
+		QDomElement saved = doc.createElement("track");
+		track.saveTrackSpecificSettings(doc, saved, false);
+		const QDomElement savedSettings = saved
+			.firstChildElement("instrument")
+			.firstChildElement("sfizzplayer");
+		QCOMPARE(savedSettings.attribute("cc27"), QString("99"));
+	}
+
+	//! Automated CC models keep their id, so clips find them after loading
+	void restoresAutomatedControlIds()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		QVERIFY(writeTestSample(dir.filePath("tone.wav")));
+		const QString sfzPath = dir.filePath("tone.sfz");
+		QVERIFY(writeTextFile(sfzPath,
+				"<region> sample=tone.wav key=60\n"));
+
+		const auto id = ProjectJournal::idToSave(
+				Engine::projectJournal()->generateId());
+
+		InstrumentTrack track(Engine::getSong());
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		QDomElement instrumentElement = doc.createElement("instrument");
+		instrumentElement.setAttribute("name", "sfizzplayer");
+		QDomElement settings = doc.createElement("sfizzplayer");
+		settings.setAttribute("sfz", sfzPath);
+		// an automated model is an element with an id, not an attribute
+		QDomElement cc = doc.createElement("cc7");
+		cc.setAttribute("id", static_cast<int>(id));
+		cc.setAttribute("value", 42);
+		settings.appendChild(cc);
+		instrumentElement.appendChild(settings);
+		trackElement.appendChild(instrumentElement);
+		track.loadTrackSpecificSettings(trackElement);
+
+		auto* const model = track.instrument()->findChild<FloatModel*>("cc7");
+		QVERIFY(model != nullptr);
+		QCOMPARE(qRound(model->value()), 42);
+		QCOMPARE(static_cast<qint64>(model->id()), static_cast<qint64>(id));
+	}
+
+	//! A CC stored in the project wins over the file's default
+	void keepsControlModelValues()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		QVERIFY(writeTestSample(dir.filePath("tone.wav")));
+		const QString sfzPath = dir.filePath("tone.sfz");
+		QVERIFY(writeTextFile(sfzPath,
+				"<control>\n"
+				"set_cc27=31\n"
+				"<region> sample=tone.wav key=60\n"));
+
+		InstrumentTrack track(Engine::getSong());
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		QDomElement instrumentElement = doc.createElement("instrument");
+		instrumentElement.setAttribute("name", "sfizzplayer");
+		QDomElement settings = doc.createElement("sfizzplayer");
+		settings.setAttribute("sfz", sfzPath);
+		settings.setAttribute("cc27", 70);
+		instrumentElement.appendChild(settings);
+		trackElement.appendChild(instrumentElement);
+		track.loadTrackSpecificSettings(trackElement);
+
+		auto* const model = track.instrument()->findChild<FloatModel*>("cc27");
+		QVERIFY(model != nullptr);
+		QCOMPARE(qRound(model->value()), 70);
+		// the file default must not overwrite the project value after loading
+		QTest::qWait(200);
+		QCOMPARE(qRound(model->value()), 70);
+
+		QDomElement saved = doc.createElement("track");
+		track.saveTrackSpecificSettings(doc, saved, false);
+		const QDomElement savedSettings = saved
+			.firstChildElement("instrument")
+			.firstChildElement("sfizzplayer");
+		QCOMPARE(savedSettings.attribute("cc27"), QString("70"));
+	}
+
+	//! The selected articulation is stored with the project
+	void keepsArticulation()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		const QString sfzPath = dir.filePath("tone.sfz");
+		QVERIFY(writeTextFile(sfzPath, "<region> sample=gone.wav key=60\n"));
+
+		InstrumentTrack track(Engine::getSong());
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		QDomElement instrumentElement = doc.createElement("instrument");
+		instrumentElement.setAttribute("name", "sfizzplayer");
+		QDomElement settings = doc.createElement("sfizzplayer");
+		settings.setAttribute("sfz", sfzPath);
+		settings.setAttribute("keyswitch", 38);
+		instrumentElement.appendChild(settings);
+		trackElement.appendChild(instrumentElement);
+		track.loadTrackSpecificSettings(trackElement);
+
+		QDomElement saved = doc.createElement("track");
+		track.saveTrackSpecificSettings(doc, saved, false);
+		const QDomElement savedSettings = saved
+			.firstChildElement("instrument")
+			.firstChildElement("sfizzplayer");
+		QVERIFY(!savedSettings.isNull());
+		QCOMPARE(savedSettings.attribute("keyswitch"), QString("38"));
+	}
+
+	//! Missing includes are reported, and still counted when readable
+	void reportsMissingIncludes()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		QVERIFY(writeTestSample(dir.filePath("tone.wav")));
+
+		const QString topPath = dir.filePath("top.sfz");
+		QVERIFY(writeTextFile(topPath,
+				"<control>\n"
+				"#include \"ok.sfz\"\n"
+				"#include \"missing.sfz\"\n"
+				"<region> sample=tone.wav key=60\n"));
+		QVERIFY(writeTextFile(dir.filePath("ok.sfz"),
+				"<region> sample=tone.wav key=61\n"));
+
+		const auto info = SfzCcDefaults::readInfo(topPath, true);
+		QCOMPARE(info.includeCount, 2);
+		QCOMPARE(info.missingIncludes.size(), 1);
+		QVERIFY(info.missingIncludes.at(0).endsWith("missing.sfz"));
+		// the readable include contributes its region, the sample is shared
+		QCOMPARE(info.samples.total, 1);
+		QCOMPARE(info.samples.missing.size(), 0);
+	}
+
+	//! Samples which moved are found by name, preferring the closest tail
+	void locatesMovedSamples()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		QVERIFY(writeTestSample(dir.filePath("tone.wav")));
+
+		QDir root(dir.filePath("library"));
+		QVERIFY(root.mkpath("a"));
+		QVERIFY(root.mkpath("deep/stems"));
+		QVERIFY(QFile::copy(dir.filePath("tone.wav"),
+				root.filePath("a/tone.wav")));
+		QVERIFY(QFile::copy(dir.filePath("tone.wav"),
+				root.filePath("deep/stems/tone.wav")));
+
+		const auto index = SfzCcDefaults::indexSampleFiles(dir.filePath("library"));
+		QVERIFY(index.contains("tone.wav"));
+
+		const QString missing = dir.filePath("old/deep/stems/tone.wav");
+		const QString gone = dir.filePath("old/deep/stems/gone.wav");
+		const auto matches = SfzCcDefaults::locateSamples({missing, gone}, index);
+
+		// the candidate sharing the longest tail wins
+		QCOMPARE(matches.value(missing), root.filePath("deep/stems/tone.wav"));
+		QVERIFY(!matches.contains(gone));
+	}
+
+	//! Loading a relocated library inlines includes and fixes sample paths
+	void flattensIncludesForRelocatedSamples()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		QVERIFY(QDir(dir.path()).mkpath("sub"));
+		QVERIFY(QDir(dir.path()).mkpath("found"));
+
+		const QString topPath = dir.filePath("top.sfz");
+		QVERIFY(writeTextFile(topPath,
+				"<control>\n"
+				"default_path=Samples/\n"
+				"#include \"sub/inner.sfz\"\n"
+				"<region> sample=a.wav key=60\n"));
+		QVERIFY(writeTextFile(dir.filePath("sub/inner.sfz"),
+				"<region> sample=b.wav key=61\n"));
+
+		const QString foundA = dir.filePath("found/a.wav");
+		const QString foundB = dir.filePath("found/b.wav");
+		QHash<QString, QString> remap{
+			{ dir.filePath("Samples/a.wav"), foundA },
+			{ dir.filePath("Samples/b.wav"), foundB }
+		};
+
+		bool ok = false;
+		const QString text = SfzCcDefaults::flattenForRemap(topPath, {}, remap, &ok);
+		QVERIFY(ok);
+		QVERIFY(text.contains("sample=" + foundA));
+		QVERIFY(text.contains("sample=" + foundB));
+		// the include is inlined and relative paths became absolute
+		QVERIFY(!text.contains("#include"));
+		QVERIFY(!text.contains("default_path"));
+
+		// A broken include must make the caller fall back to a normal load
+		QVERIFY(writeTextFile(dir.filePath("broken.sfz"),
+				"#include \"does-not-exist.sfz\"\n"
+				"<region> sample=a.wav key=60\n"));
+		ok = true;
+		QVERIFY(SfzCcDefaults::flattenForRemap(dir.filePath("broken.sfz"),
+				{}, {}, &ok).isEmpty());
+		QVERIFY(!ok);
+	}
+
+	//! The sample folder is stored with the project
+	void keepsSampleFolder()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		const QString sfzPath = dir.filePath("tone.sfz");
+		QVERIFY(writeTextFile(sfzPath, "<region> sample=gone.wav key=60\n"));
+
+		InstrumentTrack track(Engine::getSong());
+		QDomDocument doc;
+		QDomElement trackElement = doc.createElement("track");
+		QDomElement instrumentElement = doc.createElement("instrument");
+		instrumentElement.setAttribute("name", "sfizzplayer");
+		QDomElement settings = doc.createElement("sfizzplayer");
+		settings.setAttribute("sfz", sfzPath);
+		settings.setAttribute("samplesroot", dir.path());
+		instrumentElement.appendChild(settings);
+		trackElement.appendChild(instrumentElement);
+		track.loadTrackSpecificSettings(trackElement);
+
+		QDomElement saved = doc.createElement("track");
+		track.saveTrackSpecificSettings(doc, saved, false);
+		const QDomElement savedSettings = saved
+			.firstChildElement("instrument")
+			.firstChildElement("sfizzplayer");
+		QVERIFY(!savedSettings.isNull());
+		QCOMPARE(PathUtil::toAbsolute(savedSettings.attribute("samplesroot")),
+				dir.path());
 	}
 
 	//! Engine tuning round-trips through the project

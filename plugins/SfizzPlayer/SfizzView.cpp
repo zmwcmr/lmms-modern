@@ -34,10 +34,12 @@
 #include <QFileInfo>
 #include <QFont>
 #include <QFontMetrics>
+#include <QGridLayout>
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPalette>
+#include <QPointer>
 #include <QPushButton>
 #include <QTimer>
 
@@ -67,6 +69,17 @@ constexpr int FallbackHeight = 250;
 SfizzView::SfizzView( Instrument * _instrument, QWidget * _parent ) :
 	InstrumentView( _instrument, _parent )
 {
+	// sfizz remembers the modification time of the SFZ file and its includes,
+	// so an edited instrument can follow the file on disk.
+	m_reloadTimer = new QTimer( this );
+	m_reloadTimer->setInterval( 2000 );
+	connect( m_reloadTimer, &QTimer::timeout, this, [this] {
+		if( m_sfizz != nullptr && m_sfizz->needsReload() )
+		{
+			m_sfizz->reloadFile();
+		}
+	} );
+	m_reloadTimer->start();
 }
 
 
@@ -98,16 +111,22 @@ void SfizzView::clearPanel()
 	const auto children = findChildren<QWidget *>( QString(), Qt::FindDirectChildrenOnly );
 	for( QWidget * child : children )
 	{
-		delete child;
+		// The panel is rebuilt from signals, and a context menu is a child of
+		// this widget, so deleting immediately could free the widget which is
+		// still handling the event.
+		child->hide();
+		child->deleteLater();
 	}
 
 	m_fileLabel = nullptr;
 	m_statusLabel = nullptr;
+	m_bendLabel = nullptr;
 	m_openButton = nullptr;
 	m_gainKnob = nullptr;
 	m_voicesKnob = nullptr;
 	m_uiView = nullptr;
 	m_programCombo = nullptr;
+	m_missingNotified = -1;
 }
 
 
@@ -128,6 +147,9 @@ void SfizzView::rebuild()
 	}
 
 	adaptWindowSize();
+	// The panel may be built after the file finished loading, so the current
+	// status (and the missing sample notice) has to be shown once here.
+	updateStatusLabel();
 }
 
 
@@ -228,6 +250,21 @@ bool SfizzView::buildInstrumentUi()
 	connect( m_uiView, &SfzUiView::ccChanged,
 				m_sfizz, &SfizzInstrument::setControlValue );
 
+	// The drawn knobs follow automation and MIDI controllers as well
+	for( int cc = 0; cc < 128; ++cc )
+	{
+		if( FloatModel * model = m_sfizz->controlModel( cc ) )
+		{
+			connect( model, &AutomatableModel::dataChanged, m_uiView,
+					[m_sfizz = m_sfizz, view = m_uiView, cc] {
+						if( FloatModel * current = m_sfizz->controlModel( cc ) )
+						{
+							view->setValue( cc, qRound( current->value() ) );
+						}
+					} );
+		}
+	}
+
 	if( m_sfizz->statusIsError() )
 	{
 		m_uiView->setOverlay( m_sfizz->statusText(), true );
@@ -282,17 +319,86 @@ void SfizzView::buildFallbackPanel()
 	m_voicesKnob->setToolTip( tr( "Maximum number of simultaneously playing voices" ) );
 	m_voicesKnob->setModel( &m_sfizz->voicesModel() );
 
-	auto * hint = new QLabel( tr( "Pitch bend range comes from the SFZ file" ), this );
-	hint->setGeometry( 14, 208, 222, 16 );
-	hint->setAlignment( Qt::AlignHCenter | Qt::AlignVCenter );
-	QPalette hintPalette = hint->palette();
-	hintPalette.setColor( QPalette::WindowText, QColor( 124, 136, 148 ) );
-	hint->setPalette( hintPalette );
+	m_bendLabel = new QLabel( this );
+	m_bendLabel->setGeometry( 14, 208, 222, 16 );
+	m_bendLabel->setAlignment( Qt::AlignHCenter | Qt::AlignVCenter );
+	QFont bendFont = m_bendLabel->font();
+	if( bendFont.pointSizeF() > 0 )
+	{
+		bendFont.setPointSizeF( bendFont.pointSizeF() * 0.85 );
+	}
+	m_bendLabel->setFont( bendFont );
+	m_bendLabel->setToolTip( tr( "Largest pitch bend the loaded file "
+			"can produce; the project pitch range is scaled to it" ) );
 
 	setFixedSize( FallbackWidth, FallbackHeight );
 
 	updateFileLabel();
 	updateStatusLabel();
+}
+
+
+
+
+void SfizzView::openParametersDialog()
+{
+	if( m_sfizz == nullptr )
+	{
+		return;
+	}
+
+	const QHash<int, QString> labels = m_sfizz->controlLabels();
+	if( labels.isEmpty() )
+	{
+		QMessageBox::information( this, tr( "SFZ parameters" ),
+				tr( "The loaded SFZ file does not label any MIDI CC." ) );
+		return;
+	}
+
+	if( m_parametersDialog != nullptr )
+	{
+		m_parametersDialog->close();
+	}
+
+	auto * dialog = new QDialog( this );
+	dialog->setAttribute( Qt::WA_DeleteOnClose );
+	dialog->setWindowTitle( tr( "SFZ parameters" ) );
+
+	auto * grid = new QGridLayout( dialog );
+	grid->setContentsMargins( 8, 8, 8, 8 );
+	grid->setHorizontalSpacing( 6 );
+	grid->setVerticalSpacing( 2 );
+
+	QList<int> ccs = labels.keys();
+	std::sort( ccs.begin(), ccs.end() );
+
+	constexpr int columns = 4;
+	for( int index = 0; index < ccs.size(); ++index )
+	{
+		const int cc = ccs.at( index );
+		const int column = index % columns;
+		const int row = index / columns;
+
+		Knob * knob = new Knob( KnobType::Bright26, dialog );
+		knob->setModel( m_sfizz->controlModel( cc ) );
+		knob->setToolTip( tr( "MIDI CC %1: %2" ).arg( cc )
+				.arg( labels.value( cc ) ) );
+		grid->addWidget( knob, row * 2, column, Qt::AlignHCenter );
+
+		auto * name = new QLabel( labels.value( cc ), dialog );
+		name->setAlignment( Qt::AlignHCenter | Qt::AlignTop );
+		name->setToolTip( tr( "MIDI CC %1" ).arg( cc ) );
+		QFont font = name->font();
+		if( font.pointSizeF() > 0 )
+		{
+			font.setPointSizeF( font.pointSizeF() * 0.8 );
+		}
+		name->setFont( font );
+		grid->addWidget( name, row * 2 + 1, column );
+	}
+
+	m_parametersDialog = dialog;
+	dialog->show();
 }
 
 
@@ -311,6 +417,13 @@ void SfizzView::adaptWindowSize()
 
 void SfizzView::fileChanged()
 {
+	// A different file brings different labels and CC models, so the open
+	// parameter window would keep showing the previous instrument
+	if( m_parametersDialog != nullptr )
+	{
+		m_parametersDialog->close();
+	}
+
 	rememberRecentFile();
 	// A new file may come with a different view, which can have another size
 	rebuild();
@@ -409,6 +522,29 @@ void SfizzView::openPerformanceDialog()
 
 
 
+void SfizzView::locateSamples()
+{
+	if( m_sfizz == nullptr )
+	{
+		return;
+	}
+
+	const QString start = m_sfizz->sampleRoot().isEmpty()
+			? QFileInfo( m_sfizz->sfzFile() ).absolutePath()
+			: m_sfizz->sampleRoot();
+	const QString dir = FileDialog::getExistingDirectory( this,
+			tr( "Folder to search for the missing samples" ), start );
+	if( dir.isEmpty() )
+	{
+		return;
+	}
+
+	m_sfizz->setSampleRoot( dir );
+}
+
+
+
+
 void SfizzView::openSfzFile()
 {
 	if( m_sfizz == nullptr )
@@ -446,6 +582,64 @@ void SfizzView::contextMenuEvent( QContextMenuEvent * event )
 	QMenu menu( this );
 	QAction * open = menu.addAction( tr( "Open SFZ file..." ) );
 	connect( open, &QAction::triggered, this, &SfizzView::openSfzFile );
+
+	// Loading rebuilds this panel, so the menu has to be gone first: it is a
+	// child of the view and would be deleted while it is still executing.
+	QAction * reload = menu.addAction( tr( "Reload" ) );
+	connect( reload, &QAction::triggered, this, [this] {
+		QTimer::singleShot( 0, this, [this] {
+			if( m_sfizz != nullptr ) { m_sfizz->reloadFile(); }
+		} );
+	} );
+
+	if( m_sfizz != nullptr && !m_sfizz->missingSampleFiles().isEmpty() )
+	{
+		QAction * locate = menu.addAction( tr( "Locate missing samples..." ) );
+		connect( locate, &QAction::triggered, this, [this] {
+			QTimer::singleShot( 0, this, [this] { locateSamples(); } );
+		} );
+	}
+	if( m_sfizz != nullptr && !m_sfizz->sampleRoot().isEmpty() )
+	{
+		QAction * forget = menu.addAction( tr( "Clear sample folder" ) );
+		connect( forget, &QAction::triggered, this, [this] {
+			QTimer::singleShot( 0, this, [this] {
+				if( m_sfizz != nullptr ) { m_sfizz->setSampleRoot( QString() ); }
+			} );
+		} );
+	}
+
+	if( m_sfizz != nullptr && !m_sfizz->keyswitchLabels().isEmpty() )
+	{
+		const QHash<int, QString> keyswitches = m_sfizz->keyswitchLabels();
+		QMenu * articulationMenu = menu.addMenu( tr( "Articulation" ) );
+
+		QAction * fileDefault = articulationMenu->addAction( tr( "File default" ) );
+		fileDefault->setCheckable( true );
+		fileDefault->setChecked( m_sfizz->articulation() < 0 );
+		connect( fileDefault, &QAction::triggered, this, [this] {
+			if( m_sfizz != nullptr ) { m_sfizz->setArticulation( -1 ); }
+		} );
+
+		QList<int> keys = keyswitches.keys();
+		std::sort( keys.begin(), keys.end() );
+		for( int key : keys )
+		{
+			QAction * action = articulationMenu->addAction(
+					tr( "%1 (key %2)" ).arg( keyswitches.value( key ) ).arg( key ) );
+			action->setCheckable( true );
+			action->setChecked( m_sfizz->articulation() == key );
+			connect( action, &QAction::triggered, this, [this, key] {
+				if( m_sfizz != nullptr ) { m_sfizz->setArticulation( key ); }
+			} );
+		}
+		menu.addSeparator();
+	}
+
+	QAction * parameters = menu.addAction( tr( "Parameters..." ) );
+	connect( parameters, &QAction::triggered, this, [this] {
+		QTimer::singleShot( 0, this, [this] { openParametersDialog(); } );
+	} );
 
 	QAction * performance = menu.addAction( tr( "Performance..." ) );
 	connect( performance, &QAction::triggered,
@@ -513,6 +707,30 @@ void SfizzView::updateFileLabel()
 
 
 
+QString SfizzView::missingNotice() const
+{
+	if( m_sfizz == nullptr ) { return QString(); }
+
+	const int samples = m_sfizz->missingSampleFiles().size();
+	const int includes = m_sfizz->missingIncludeFiles().size();
+	QStringList parts;
+	if( samples > 0 )
+	{
+		parts << tr( "%1 sample file(s)" ).arg( samples );
+	}
+	if( includes > 0 )
+	{
+		parts << tr( "%1 include file(s)" ).arg( includes );
+	}
+	if( parts.isEmpty() ) { return QString(); }
+
+	return tr( "%1 missing\n(see Engine info)" )
+			.arg( parts.join( tr( " and " ) ) );
+}
+
+
+
+
 void SfizzView::updateStatusLabel()
 {
 	if( m_sfizz == nullptr )
@@ -526,9 +744,30 @@ void SfizzView::updateStatusLabel()
 		{
 			m_uiView->setOverlay( m_sfizz->statusText(), true );
 		}
-		else
+		else if( m_sfizz->missingSampleFiles().isEmpty()
+				&& m_sfizz->missingIncludeFiles().isEmpty() )
 		{
 			m_uiView->setOverlay( QString() );
+		}
+		else
+		{
+			// A partially broken library loads "fine", so say once that some
+			// notes will stay silent; the full list is in the engine info.
+			const QString notice = missingNotice();
+			if( m_missingNotified != notice )
+			{
+				m_missingNotified = notice;
+				SfzUiView * const view = m_uiView;
+				view->setOverlay( notice, false );
+				QTimer::singleShot( 6000, this, [this, view, notice] {
+					if( m_uiView == view && m_sfizz != nullptr
+							&& !m_sfizz->statusIsError()
+							&& missingNotice() == notice )
+					{
+						view->setOverlay( QString() );
+					}
+				} );
+			}
 		}
 		return;
 	}
@@ -539,16 +778,39 @@ void SfizzView::updateStatusLabel()
 	}
 
 	const QString status = m_sfizz->statusText();
-	m_statusLabel->setText( QFontMetrics( m_statusLabel->font() ).elidedText(
-				status, Qt::ElideRight, m_statusLabel->width() ) );
-	m_statusLabel->setToolTip( status );
+	const QString elided = QFontMetrics( m_statusLabel->font() ).elidedText(
+				status, Qt::ElideRight, m_statusLabel->width() );
 
-	QPalette pal = m_statusLabel->palette();
-	pal.setColor( QPalette::WindowText,
-			m_sfizz->statusIsError()
-				? QColor( 226, 116, 116 )
-				: QColor( 164, 178, 190 ) );
-	m_statusLabel->setPalette( pal );
+	const QStringList missing = m_sfizz->missingSampleFiles()
+			+ m_sfizz->missingIncludeFiles();
+	QString tip = status;
+	if( !missing.isEmpty() )
+	{
+		tip += QLatin1Char( '\n' );
+		tip += missing.mid( 0, 8 ).join( QLatin1Char( '\n' ) );
+	}
+	m_statusLabel->setToolTip( tip );
+
+	// LMMS installs a global stylesheet, so palettes do not colour QLabels
+	const char * colour = m_sfizz->statusIsError() ? "#e27474"
+			: ( missing.isEmpty() ? "#a4b2be" : "#e8ba6e" );
+	m_statusLabel->setText( QStringLiteral( "<span style=\"color:%1\">%2</span>" )
+			.arg( QLatin1String( colour ), elided.toHtmlEscaped() ) );
+
+	if( m_bendLabel != nullptr )
+	{
+		const int up = m_sfizz->bendUpCents();
+		const int down = m_sfizz->bendDownCents();
+		const QString text = m_sfizz->sfzFile().isEmpty()
+				? QString()
+				: ( up == down
+					? tr( "Pitch bend: \u00b1%1 cents" ).arg( up )
+					: tr( "Pitch bend: -%1 / +%2 cents" )
+							.arg( down ).arg( up ) );
+		m_bendLabel->setText( text.isEmpty() ? text
+				: QStringLiteral( "<span style=\"color:#7c8894\">%1</span>" )
+						.arg( text.toHtmlEscaped() ) );
+	}
 }
 
 } // namespace lmms::gui
