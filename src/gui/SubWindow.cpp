@@ -60,7 +60,7 @@ namespace lmms::gui
 
 SubWindow::SubWindow(QWidget* parent, Qt::WindowFlags windowFlags)
 	: QMdiSubWindow{parent, windowFlags}
-	, m_buttonSize{17, 17}
+	, m_buttonSize{20, 20}
 	, m_titleBarHeight{titleBarHeight()}
 	, m_hasFocus{false}
 	, m_isDetachable{true}
@@ -86,7 +86,9 @@ SubWindow::SubWindow(QWidget* parent, Qt::WindowFlags windowFlags)
 
 		// Draw the pixmap with a QLabel so its devicePixelRatio is preserved.
 		// QPushButton/QIcon downscales HiDPI pixmaps to the logical icon size.
-		const QPixmap pixmap = embed::getIconPixmap(iconName, lmms::icon::Small, lmms::icon::Small);
+		// ui-spec §2.4.2: the compact role pairs a 20 px box with a 14 px glyph.
+		constexpr int glyphSize = 14;
+		const QPixmap pixmap = embed::getIconPixmap(iconName, glyphSize, glyphSize);
 		const QSize iconSize = embed::logicalSize(pixmap);
 		auto icon = new QLabel{button};
 		icon->setPixmap(pixmap);
