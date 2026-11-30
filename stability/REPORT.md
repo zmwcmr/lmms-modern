@@ -733,3 +733,17 @@ TSan 显示 `NotePlayHandle::isReleased/framesLeft` 在 render 与 worker 线程
   LMMS 继续运行，编辑器窗口仍是同一个 X11 窗口（2054x1280），没有重复窗口/窗口泄漏。
 - 插件自身的编辑器尺寸提示生效（`xdotool windowsize` 被拒绝），属插件行为，不是宿主 bug。
 - 04:00 之后无新增失败；asan 日志无 sanitizer 报告；磁盘与日志量正常。
+
+## 2026-12-01 07:20 扫描缓存与缺失插件健壮性
+
+- **缓存损坏**：在隔离 `XDG_CACHE_HOME` 下分别用截断 JSON、`{}`、随机字节、
+  字段类型错误（`entries:42`）破坏 VST3/LV2 扫描缓存，再渲染 OB-Xf：
+  4 种情况全部 rc=0、正常重建缓存并出声（peak 1.5–1.8 万），无崩溃。
+  日志里的 `Process error / Remote plugin crashed` 是 VST2 扫描时插件自身崩溃的
+  正常隔离行为（已有崩溃隔离）。
+- **缺失/错误插件**：
+  - 指向不存在 `.vst3` 的工程：rc=0、静音、明确报“加载错误”，不崩溃；
+  - class id 不匹配：rc=0、静默失败并记录 `Unable to create VST3 component`；
+  - 缺失插件重新保存工程时原始 `<vst3instrument file=...>` XML 被保留
+    （`InstrumentTrackTest::unknownInstrumentDataSurvivesSave` 已覆盖此路径）。
+- 本轮无需改代码。
