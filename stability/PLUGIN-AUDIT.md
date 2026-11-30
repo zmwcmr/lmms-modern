@@ -1,0 +1,100 @@
+# 插件兼容性排查报告（2026-11-30）
+
+排查对象：本机所有已安装的 LV2 / VST2 / VST3 插件，以及新安装的 Dussek、OB-Xf。
+工具：
+
+- `tests/stress/plugins/audit_cache.py`：以 LMMS 扫描缓存为权威清单，逐 class 建工程渲染，检测无声/崩溃/超时；VST3 会展开 `classes[]`（lsp-plugins 一个 bundle 有 194 个 class）。
+- `tests/stress/plugins/plugin_gui_audit.py`：在真实 XWayland 会话打开插件编辑器（GuiStress `plugin_ui`），xwd 抓窗口、黑屏/空白检测、网格点击/拖拽检测交互。
+- 运行环境：LMMS 1.3.0-alpha.2.589 + 最新 develop (`745b58d70`)，XWayland `:0`。
+
+## 1. 扫描（scan）结果
+
+| 格式 | 缓存条目 | 成功 | 失败 | 磁盘覆盖 |
+|---|---|---|---|---|
+| LV2 | 284 | 270 | 14 | 58 个 bundle，无遗漏（除 carla 内部无效项） |
+| VST2 | 223 | 213 | 10 | `/usr/lib/vst` 222 个 .so 全部覆盖 |
+| VST3 | 18 | 17 | 1 | 19 个 bundle，1 个缺失 |
+
+发现：
+
+1. **真实扫描缺失：`/usr/lib/vst3/MT-PowerDrumKit.vst3`**
+   - `lmms-vst3-scanner` 对该 bundle 直接 SIGSEGV（rc=139），LMMS 记录 `Scanner crashed`，插件不出现在浏览器。
+   - `~/.vst3/MT-PowerDrumKit.vst3` 同版本副本可正常扫描；属于该 bundle/版本与扫描器组合触发的崩溃。
+2. **噪声，不是真实缺失**
+   - LV2 14 条 `invalid LV2 plugin` 全部来自 `carla.lv2` 的内部模块（Carla 自己才认识），宿主扫描器判无效属预期。
+   - VST2 10 条 `not a loadable VST2 plugin` 是 `/usr/lib/carla/*.so` 被目录扫描误当 VST2，属噪声。
+   - VST3 多 class 不是问题：lsp-plugins 的 194 个 class 都在缓存的 `classes[]` 里，由 `Vst3SubPluginFeatures` 全部列出。
+
+## 2. 发声（audio）结果
+
+每个 instrument 用固定音序渲染 4 秒，峰值 < 40 记为 silent。
+
+| 格式 | 通过 | 静音 | 说明 |
+|---|---|---|---|
+| LV2（18 个） | 14 | 4 | DrumGizmo / liquidsfz / Pianoteq / ACE Fluid：需要鼓组、SFZ、授权或 SoundFont |
+| VST2（20 个，无 DISPLAY） | 2 | 18 | 远程宿主需要 X；无 X 时 Dexed/Obxd 等全部加载失败 |
+| VST2（20 个，有效 XAUTHORITY） | 4 | 16 | Dexed、Obxd 恢复；其余是采样器/Carla 模块，需要内容或配置 |
+| VST3（24 个） | 7 | 17 | 15 个是采样器类（DecentSampler/Numa/drumlabooh/sforzando 等，需要音色）；Dussek、Weidinger 例外 |
+
+### 2.1 系统性问题 A：无 X 时 VST2 全部加载失败
+
+无 `DISPLAY` 的离屏渲染：
+
+```
+Failed to connect to the X Server.
+Remote plugin exit code: 1
+Could not load the VST2 plugin '/usr/lib/vst/Dexed.so'
+```
+
+`QT_QPA_PLATFORM=offscreen` 已设置，但 VST2 远程宿主/插件在加载阶段仍尝试连接 X，导致整个插件加载失败、输出静音。给子进程有效的 `XAUTHORITY` 后 Dexed（peak 4115）、Obxd（peak 10366）立即恢复。
+
+**影响**：命令行/服务器/无头批量渲染中的全部 VST2 乐器；桌面会话通常不受影响（除非 X 认证失效）。
+**建议修复**：VST2 宿主在仅有音频时不应初始化 GUI/X；把 `XOpenDisplay` 延迟到真正请求编辑器时并对空指针做保护；或宿主自行拉起 Xvfb。优先级最高。
+
+### 2.2 系统性问题 B：Dussek / Weidinger VST3 无音频
+
+- 两者 UI 正常（编辑器 1800×1248、点击有响应），VST3 状态加载成功，但渲染峰值恒为 0（release 与 ASan 一致）。
+- 扫描信息：Dussek 有 **2 个输入通道**，Weidinger 0 输入、2 输出；OB-Xf（正常发声）0 输入。
+- 怀疑点：VST3 宿主对带输入总线的乐器处理、或这两个插件依赖的 MIDI/事件路径；需加日志确认 `process()` 输出缓冲是否非零。
+- LV2 版本可单独复验（Dussek/Weidinger 的 LV2 安装包同时存在）。
+
+### 2.3 其余静音
+
+均为内容依赖，不是宿主缺陷：DrumGizmo（需鼓组）、liquidsfz（需 SFZ）、DecentSampler/Numa/drumlabooh/sforzando（需音色库/授权）、Carla 模块（需配置）、Sampler/Trigger 系列（需样本）。
+
+## 3. GUI 结果
+
+方法说明：xwd 抓不到 OpenGL 表面（会显示为黑），因此“黑屏”结果需要结合真实观感确认；软件渲染 UI 的结论可靠。
+
+| 插件 | 结果 |
+|---|---|
+| OB-Xf（LV2/VST3） | 编辑器正常渲染，点击/拖拽有像素变化（交互正常） |
+| Dussek / Weidinger（VST3） | 深色主题但非黑屏；点击有 14–22% 像素变化 |
+| DecentSampler（VST3） | 正常渲染（195 色），非黑屏 |
+| **Numa Player（VST3）** | **89.5% 像素接近黑色，60% 分块为纯黑 → 黑屏** |
+| **MT-PowerDrumKit（VST3）** | **编辑器单一颜色（std=0，unique=1）→ 空白窗口** |
+| LV2 内置/通用面板 | 前 6 个样本均非黑屏；JC303 对盲点击无反应（面板控件需要精确拖拽，属自动化误判） |
+
+“控件无法交互”未发现普遍性事件丢失：能显示内容的编辑器对点击/拖拽都有响应；黑屏/空白窗口自然无法交互。
+
+## 4. 复现命令
+
+```bash
+cd /home/jonas/文档/Projects/LMMS_verify
+
+# 全量发声审计（无头；VST2 需要有效 XAUTHORITY 才能区分环境问题）
+python3 tests/stress/plugins/audit_cache.py --build build-release \
+    --role instrument --timeout 90 --run-id audit-instruments
+
+# 真实 XWayland 上的 GUI 审计
+python3 tests/stress/plugins/plugin_gui_audit.py --build build-release \
+    --name "Numa Player" --format vst3 --hold 16 --run-id gui-numa
+```
+
+## 5. 建议的修复优先级
+
+1. **VST2 无头加载**（影响面最大）：延迟 X 初始化/无显示时回退，确保离线渲染可用。
+2. **VST3 扫描器崩溃隔离**：对 `MT-PowerDrumKit` 这类 bundle，扫描器应按 class 隔离或在崩溃后保留已扫描结果，避免整个 bundle 丢失。
+3. **Dussek/Weidinger VST3 音频**：检查输入总线与 MIDI 事件投递，比较 OB-Xf 与它们的 `process()` 输出。
+4. **黑屏 UI（Numa/MT）**：确认是否 OpenGL/X11 子窗口嵌入问题；可对比 Carla/JUCE 宿主中的表现，再决定是宿主修复还是插件侧渲染限制。
+5. GUI 自动化：对“通用参数面板”改为定位具体控件，而不是盲点击，以降低误判。
