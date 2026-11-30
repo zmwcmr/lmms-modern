@@ -341,6 +341,30 @@ void LmmsStyle::drawPrimitive( PrimitiveElement element,
 		const QStyleOption *option, QPainter *painter,
 		const QWidget *widget) const
 {
+	if (element == QStyle::PE_IndicatorMenuCheckMark)
+	{
+		// Checkable menu items use the same lit block as a checked box.
+		if (!(option->state & QStyle::State_On)) { return; }
+
+		const QRectF rect = QRectF(option->rect).adjusted(3, 3, -3, -3);
+		if (rect.width() < 4 || rect.height() < 4) { return; }
+
+		const QColor accent = styleColor("_lmms_iconAccentColor", QColor(11, 213, 86));
+		const bool enabled = (option->state & QStyle::State_Enabled) != 0;
+		const QColor core = enabled ? accent : QColor(52, 74, 62);
+
+		painter->save();
+		painter->setRenderHint(QPainter::Antialiasing, true);
+		QRadialGradient gradient(rect.center(), rect.width() / 2.0);
+		gradient.setColorAt(0.0, enabled ? core.lighter(150) : core.lighter(115));
+		gradient.setColorAt(1.0, core);
+		painter->setPen(QPen(enabled ? core.lighter(130) : QColor(0, 0, 0, 60), 1));
+		painter->setBrush(gradient);
+		painter->drawRoundedRect(rect, 3, 3);
+		painter->restore();
+		return;
+	}
+
 	if (element == QStyle::PE_IndicatorRadioButton || element == QStyle::PE_IndicatorCheckBox)
 	{
 		// Themed check/radio indicators. A checked control reads as "lit" like
@@ -568,8 +592,8 @@ int LmmsStyle::pixelMetric( PixelMetric _metric, const QStyleOption * _option,
 		case QStyle::PM_IndicatorHeight:
 		case QStyle::PM_ExclusiveIndicatorWidth:
 		case QStyle::PM_ExclusiveIndicatorHeight:
-			// 14 px core plus a 3 px glow ring on each side.
-			return 20;
+			// 10 px core plus a 3 px glow ring on each side.
+			return 16;
 
 		case QStyle::PM_ToolBarItemMargin:
 			return 1;
