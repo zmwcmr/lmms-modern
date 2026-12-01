@@ -997,3 +997,22 @@ Vst3RemoteEditorClient` 路径，DSP 在宿主进程）：
 
 顺带：`setupBuses()` 现在也激活 VST3 的 MIDI/事件总线（规范要求，部分
 插件缺此会不处理音符）。
+
+## 2026-12-01 16:05 状态变更在停用窗口内应用（Numa 首次导入音色无声）
+
+用户反馈：初次在 Numa 编辑器里导入音色没有声音，reload 之后才有。
+
+原因：`Vst3Host::setState()` 在组件处于激活状态时直接 `set_state()`。采样器
+类插件（Numa）只会在激活阶段读取/重建它的采样引擎，因此运行中收到的状态
+要等到下一次实例重建（reload / 重新载入工程）才生效。
+
+修复：`setState()` 若宿主正在运行，先 `setProcessing(false)` +
+`setActive(false)`，应用组件/控制器状态后再重新激活；失败路径也会恢复激活。
+等价于一次轻量 reload，但保留实例。
+
+验证（Xephyr，远程 DSP + 远程编辑器，与 LMMS 相同拓扑）：
+- 初始 peak 1.25e-9（无声）；
+- 选择 “Model D 1983” 后 `applied editor state 9102/0`，peak **0.0494**，
+  **无需 reload**。
+
+release ctest 62/62。
