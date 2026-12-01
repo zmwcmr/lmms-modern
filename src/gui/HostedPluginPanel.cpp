@@ -22,7 +22,10 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDirIterator>
+#include <QDropEvent>
 #include <QFileInfo>
+#include <QMimeData>
+#include <QUrl>
 #include <QDoubleSpinBox>
 #include <QFont>
 #include <QComboBox>
@@ -42,6 +45,43 @@
 #include "ConfigManager.h"
 #include "Controls.h"
 #include "Model.h"
+
+namespace
+{
+
+class PresetDropList : public QListWidget
+{
+public:
+	explicit PresetDropList(QWidget* parent) : QListWidget(parent)
+	{
+		setAcceptDrops(true);
+	}
+
+	std::function<void(const QStringList&)> onDrop;
+
+protected:
+	void dragEnterEvent(QDragEnterEvent* event) override
+	{
+		if (event->mimeData()->hasUrls()) { event->acceptProposedAction(); }
+	}
+
+	void dropEvent(QDropEvent* event) override
+	{
+		QStringList paths;
+		for (const auto& url : event->mimeData()->urls())
+		{
+			if (url.isLocalFile()) { paths.push_back(url.toLocalFile()); }
+		}
+		if (!paths.isEmpty())
+		{
+			event->acceptProposedAction();
+			if (onDrop) { onDrop(paths); }
+		}
+	}
+};
+
+} // namespace
+
 
 namespace lmms::gui
 {
@@ -319,7 +359,7 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		auto* search = new QLineEdit(&dialog);
 		search->setPlaceholderText(tr("Filter presets"));
 		layout->addWidget(search);
-		auto* list = new QListWidget(&dialog);
+		auto* list = new PresetDropList(&dialog);
 		QStringList files;
 		const auto named = m_actions.namedPresets
 			? m_actions.namedPresets() : QStringList();
@@ -428,6 +468,21 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 				});
 				menu.exec(list->viewport()->mapToGlobal(pos));
 			});
+		auto* dropList = static_cast<PresetDropList*>(list);
+		dropList->onDrop = [list](const QStringList& paths) {
+			const QString target = ConfigManager::inst()->userPresetsDir();
+			QDir().mkpath(target);
+			for (const auto& path : paths)
+			{
+				auto destination = target + QFileInfo(path).fileName();
+				if (QFileInfo::exists(destination)) { QFile::remove(destination); }
+				if (!QFile::copy(path, destination)) { continue; }
+				auto* item = new QListWidgetItem(
+					QFileInfo(destination).fileName(), list);
+				item->setToolTip(destination);
+				item->setData(Qt::UserRole, destination);
+			}
+		};
 		layout->addWidget(list, 1);
 		auto* buttons = new QDialogButtonBox(QDialogButtonBox::Open
 			| QDialogButtonBox::Close, &dialog);
