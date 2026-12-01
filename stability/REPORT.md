@@ -919,3 +919,22 @@ release ctest 62/62；build-asan/build-tsan 同步重建；无残留 Xvfb。
 `plugin_gui_audit.py` 早先把“早拍到的黑图”判为黑屏，且 XWayland 下 xwd 本来
 就无法回读 GL 表面，因此该结论作废。已更新 `PLUGIN-AUDIT.md`。
 MT-PowerDrumKit 的真实桌面截图仍是黑底标题栏，待确认是否同样属于慢加载。
+
+## 2026-12-01 14:05 加载时限制 clip/音符/歌曲长度（24 小时）
+
+损坏或手工编辑的工程常带 `len="2147483647"` 这类值，加载后会按数天长度渲染。
+
+- `Song::maxLengthTicks()`：按工程当前 tempo 换算 24 小时对应的 tick 数
+  （`ticks*1250/bpm` 的逆运算），保证与 tempo 无关地“最多 24 小时”；
+- `Clip::changeLength/movePosition`：超过上限时截断并 `qWarning`；
+  `Song::updateLength()` 再按上限截断一次作为兜底；
+- `Note::loadSettings`：音符位置与长度同样截断；
+- `ClipView::updateLength/resizeGripWidth`：宽度改用 double 计算并限制到
+  Qt 的窗口宽度上限（16777215），避免超长 clip 把像素宽度算成 int 溢出。
+
+验证：
+- `gui-huge-clip-length.mmp`（130 BPM）截断为 8,985,600 ticks（24 h），
+  两条 `Clip::changeLength: clamping ...` 警告；
+- OB-Xf 工程渲染结果不变（peak 12418），无截断警告；
+- 新增 `AutomationTrackTest::testGarbageLengthAndPositionAreClamped`；
+- release ctest 62/62。

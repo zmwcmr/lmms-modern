@@ -243,6 +243,14 @@ public:
 		return m_length;
 	}
 
+	//! Longest position or length we accept in a project, in ticks.
+	//!
+	//! Corrupted or hand-edited projects can carry cliplengths and note
+	//! positions near INT_MAX, which turns into a days-long export and an
+	//! unusable timeline. This is 24 hours of song time at the current tempo,
+	//! so it never limits a real project but keeps garbage bounded.
+	tick_t maxLengthTicks() const;
+
 
 	bpm_t getTempo();
 

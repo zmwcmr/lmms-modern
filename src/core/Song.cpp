@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "AutomationTrack.h"
 #include "AutomationEditor.h"
@@ -605,6 +606,19 @@ void Song::playMidiClip( const MidiClip* midiClipToPlay, bool loop )
 
 
 
+tick_t Song::maxLengthTicks() const
+{
+	// TimePos::ticksToMilliseconds() is ticks * 1250 / bpm; invert it for
+	// 24 hours of song time at the tempo the project was loaded with.
+	const double bpm = std::max(1.0, static_cast<double>(m_tempoModel.value()));
+	const double ticks = 24.0 * 60.0 * 60.0 * 1000.0 * bpm / 1250.0;
+	return static_cast<tick_t>(std::min(ticks,
+		static_cast<double>(std::numeric_limits<tick_t>::max())));
+}
+
+
+
+
 void Song::updateLength()
 {
 	if (m_loadingProject) { return; }
@@ -625,6 +639,15 @@ void Song::updateLength()
 		}
 	}
 	m_tracksMutex.unlock();
+
+	// Belt and braces: clips are already clamped in Clip::changeLength(), but
+	// a track can still report a bigger length than the song may represent.
+	const bar_t maxBars = std::max<bar_t>(1,
+		maxLengthTicks() / TimePos::ticksPerBar());
+	if (m_length > maxBars)
+	{
+		m_length = maxBars;
+	}
 
 	emit lengthChanged( m_length );
 }

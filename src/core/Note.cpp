@@ -25,10 +25,13 @@
 
 #include <QDomElement>
 
+#include <algorithm>
 #include <cmath>
 
 #include "Note.h"
 #include "DetuningHelper.h"
+#include "Engine.h"
+#include "Song.h"
 
 namespace lmms
 {
@@ -213,6 +216,17 @@ void Note::loadSettings( const QDomElement & _this )
 		_this.attribute( "pan" ).toInt(), static_cast<int>(PanningLeft), static_cast<int>(PanningRight)));
 	m_length = TimePos(std::max(0, _this.attribute( "len" ).toInt()));
 	m_pos = _this.attribute( "pos" ).toInt();
+	// Keep garbage note positions/lengths (INT_MAX in corrupted projects)
+	// inside the song's representable range, like Clip does for clip lengths.
+	if (Song* song = Engine::getSong())
+	{
+		const tick_t limit = song->maxLengthTicks();
+		if (m_length.getTicks() > limit)
+		{
+			m_length = TimePos(limit);
+		}
+		m_pos = std::clamp<tick_t>(m_pos.getTicks(), 0, limit);
+	}
 	// Default m_type value is 0, which corresponds to RegularNote
 	static_assert(0 == static_cast<int>(Type::Regular));
 	m_type = static_cast<Type>(_this.attribute("type", "0").toInt());
