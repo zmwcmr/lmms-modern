@@ -159,8 +159,10 @@ InstrumentTrackWindow::InstrumentTrackWindow( InstrumentTrackView * _itv ) :
 	constexpr int muteIconSize = 14;
 	m_muteBtn->setProperty("lmmsRole", "toggle");
 	m_muteBtn->setProperty("lmmsSize", "compact");
+	m_muteBtn->setFocusPolicy(Qt::NoFocus);
 	m_soloBtn->setProperty("lmmsRole", "toggle");
 	m_soloBtn->setProperty("lmmsSize", "compact");
+	m_soloBtn->setFocusPolicy(Qt::NoFocus);
 	m_muteBtn->setIconSize(QSize(muteIconSize, muteIconSize));
 	m_soloBtn->setIconSize(QSize(muteIconSize, muteIconSize));
 	auto* muteLight = new NeonIconLight(m_muteBtn, muteIconSize, QColor("#ff4b5d"));

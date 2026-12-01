@@ -102,10 +102,13 @@ TrackOperationsWidget::TrackOperationsWidget(TrackView* parent)
 	constexpr int operationIconSize = 14;
 	m_trackOps->setProperty("lmmsRole", "menu");
 	m_trackOps->setProperty("lmmsSize", "compact");
+	m_trackOps->setFocusPolicy(Qt::NoFocus);
 	m_muteBtn->setProperty("lmmsRole", "toggle");
 	m_muteBtn->setProperty("lmmsSize", "compact");
+	m_muteBtn->setFocusPolicy(Qt::NoFocus);
 	m_soloBtn->setProperty("lmmsRole", "toggle");
 	m_soloBtn->setProperty("lmmsSize", "compact");
+	m_soloBtn->setFocusPolicy(Qt::NoFocus);
 	m_trackOps->setIconSize(QSize(operationIconSize, operationIconSize));
 	m_muteBtn->setIconSize(QSize(operationIconSize, operationIconSize));
 	m_soloBtn->setIconSize(QSize(operationIconSize, operationIconSize));

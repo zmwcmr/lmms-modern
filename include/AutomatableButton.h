@@ -63,6 +63,10 @@ public slots:
 
 
 protected:
+	//! Draws the focus ring for buttons that paint themselves (pixmap and LED
+	//! switches) instead of going through the style.
+	void paintKeyboardFocusRing();
+
 	void contextMenuEvent( QContextMenuEvent * _me ) override;
 	void mousePressEvent( QMouseEvent * _me ) override;
 	void mouseReleaseEvent( QMouseEvent * _me ) override;

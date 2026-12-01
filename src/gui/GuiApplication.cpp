@@ -30,6 +30,7 @@
 #include "GuiApplication.h"
 
 #include "AccessibleNameSync.h"
+#include "KeyboardFocusTracker.h"
 
 #include "lmmsversion.h"
 
@@ -289,6 +290,7 @@ GuiApplication::GuiApplication()
 	// Give every widget that only has a tooltip an accessible name as well,
 	// so that screen readers can identify icon-only controls.
 	qApp->installEventFilter(new AccessibleNameSync(this));
+	qApp->installEventFilter(new KeyboardFocusTracker(this));
 	// Standard dialogs otherwise use the platform icon theme, which does not
 	// match LMMS' flat artwork.
 	qApp->installEventFilter(new StandardDialogIconSync(this));
