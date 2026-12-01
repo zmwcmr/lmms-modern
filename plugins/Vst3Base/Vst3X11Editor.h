@@ -50,7 +50,8 @@ class VST3BASE_EXPORT Vst3X11Editor : public QObject
 public:
 	Vst3X11Editor(Vst3HostBase* host, const QString& title,
 		std::function<void()> closed, QObject* parent = nullptr,
-		bool remoteEditor = false);
+		bool remoteEditor = false,
+		std::function<void(const QByteArray&, const QByteArray&)> stateHandler = {});
 	~Vst3X11Editor() override;
 
 	static bool isAvailable();

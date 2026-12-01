@@ -122,12 +122,12 @@ python3 tests/stress/plugins/plugin_gui_audit.py --build build-release \
    （异步建引擎 + 离线渲染过快，`ProjectRenderer` 增加 2s 有界等待）。
 3. **VST2 加载期 SIGINT**（2026-12-01 15:00 复核）：8/8 干净退出，未复现。
 4. **Numa Player 无声 / MT-PowerDrumKit 空白编辑器**（2026-12-01 14:50 更新）：
-   - Numa：默认状态里没有任何音色（UI 显示 `---`，参数 2145 个几乎全是
-     `unassigned`），所以新加载的实例本来就不发声。更关键的是编辑器宿主此前
-     **只接收** 状态、从不回传：在编辑器里加载音色库只改组件状态，DSP 实例和
-     工程保存都收不到。现已实现编辑器→DSP 的状态同步（见 REPORT 14:45）。
-     另外离线导出时 VST3 process context 的 `playing` 恒为 0，已改为导出期间
-     视为播放（REPORT 14:50）。
+   - Numa：**已定位并修复**。Wayland 会话实际使用 `Vst3X11Editor`，这条
+     路径的远程编辑器客户端从未接 `stateChanged`；选音色库只改变编辑器实例
+     的组件状态（3947 B → 9102 B），DSP 实例收不到，因此一直静音、保存也丢失。
+     修复后 Xephyr 实测：选择 “Model D 1983” 后 peak 从 1.25e-9 变为 0.0494。
+     另修：离线导出时 process context 的 `playing` 恒为 0（REPORT 14:50），
+     以及激活 VST3 event bus。
    - MT：即使把编辑器放进独立宿主进程、给它自己的 X11 窗口（视觉 0x368，
      GLX 可用），内容区仍然全黑且 stderr 没有任何 GL/EGL 报错；插件内是
      VSTGUI `COpenGLView`，其 `platformOpenGLView` 创建失败只会得到空视图。

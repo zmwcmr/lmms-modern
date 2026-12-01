@@ -48,6 +48,10 @@ Vst3EditorWindow::Vst3EditorWindow(
 	auto* layout = new QVBoxLayout(this);
 	layout->setContentsMargins(0, 0, 0, 0);
 
+	// The X11 fallback below may still need the handler if the Qt widget path
+	// reports itself as supported but fails to start.
+	const auto x11StateHandler = stateHandler;
+
 	if (Vst3RemoteEditorWidget::isSupported())
 	{
 		auto* remoteEditor = new Vst3RemoteEditorWidget(
@@ -67,7 +71,8 @@ Vst3EditorWindow::Vst3EditorWindow(
 			QMetaObject::invokeMethod(this, [this] { deleteLater(); },
 				Qt::QueuedConnection);
 		};
-		m_x11Editor = new Vst3X11Editor(host, title, closed, this, true);
+		m_x11Editor = new Vst3X11Editor(host, title, closed, this, true,
+			x11StateHandler);
 		if (m_x11Editor->isOpen())
 		{
 			return;

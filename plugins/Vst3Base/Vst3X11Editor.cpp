@@ -35,7 +35,8 @@ namespace lmms
 {
 
 Vst3X11Editor::Vst3X11Editor(Vst3HostBase* host, const QString& title,
-	std::function<void()> closed, QObject* parent, bool remoteEditor) :
+	std::function<void()> closed, QObject* parent, bool remoteEditor,
+	std::function<void(const QByteArray&, const QByteArray&)> stateHandler) :
 	QObject(parent),
 	m_host(host),
 	m_closed(std::move(closed))
@@ -92,6 +93,13 @@ Vst3X11Editor::Vst3X11Editor(Vst3HostBase* host, const QString& title,
 			QMetaObject::invokeMethod(this, [this] { close(); },
 				Qt::QueuedConnection);
 		};
+		if (stateHandler)
+		{
+			m_remoteClient->stateChanged = [handler = std::move(stateHandler)](
+				const QByteArray& component, const QByteArray& controller) {
+				handler(component, controller);
+			};
+		}
 		// An editor host that reports an error leaves nothing to display, so the
 		// window is closed instead of showing an empty (black) frame.
 		m_remoteClient->editorError = [this](const QString& error) {

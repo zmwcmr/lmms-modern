@@ -971,3 +971,29 @@ transport 状态的插件在导出时的行为。
 （0.3–0.7 s）发送 SIGINT，重复 8 次：全部 rc=0，退出等待 2.3–6.0 s，
 无残留 VST2 宿主进程。此前“偶发卡住”在本次无法复现，判断已被“宿主忽略
 SIGINT”的那次修复覆盖。
+
+## 2026-12-01 15:40 根因：Wayland 下的 X11 编辑器路径没有回传状态（Numa 静音）
+
+状态回传只接在了 `Vst3RemoteEditorWidget` 上，而 GNOME/Wayland 会话里
+`Vst3RemoteEditorWidget::isSupported()` 返回 false，实际走的是
+`Vst3X11Editor`（浮动 X11 窗口 + 编辑器宿主）。这条路径的
+`Vst3RemoteEditorClient` 从未设置 `stateChanged`，因此：
+
+- 在 Numa 编辑器里选音色库 → 编辑器实例的组件状态从 3947 B 变为 9102 B；
+- 该状态没有回传 → DSP 实例仍是 3947 B（空音色）→ 全程静音；
+- 保存工程同样丢失选择。
+
+修复：`Vst3X11Editor` 新增 stateHandler 参数并在 remote editor 分支里接上
+`m_remoteClient->stateChanged`；`Vst3EditorWindow` 把 handler 同时传给
+Qt 内嵌路径和 X11 路径；效果器编辑器也接上（预设/状态修改同样需要同步）。
+
+**端到端验证**（Xephyr :10，2600×2000，llvmpipe；`vst3-editor-test` 加装
+临时渲染探针，保留真实的 `Vst3EditorWindow → Vst3X11Editor →
+Vst3RemoteEditorClient` 路径，DSP 在宿主进程）：
+
+1. 打开 Numa 编辑器，默认 peak = 1.25e-9（静音）；
+2. xdotool 依次点 “+ → Acoustic Pianos → 1 – Model D 1983”；
+3. 日志：`applied editor state 9102/0`；peak 变为 **0.0494**（有声）。
+
+顺带：`setupBuses()` 现在也激活 VST3 的 MIDI/事件总线（规范要求，部分
+插件缺此会不处理音符）。

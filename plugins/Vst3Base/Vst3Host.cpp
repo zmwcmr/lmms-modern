@@ -1853,6 +1853,16 @@ void Vst3Host::Impl::setupBuses()
 			static_cast<int32_t>(bus), true);
 	}
 
+	// MIDI reaches instruments through ProcessData::input_events, but the
+	// spec also has event buses and some plugins (Numa Player, for one) stay
+	// silent unless their MIDI input bus is active.
+	const int eventBusCount = std::max(0,
+		componentMethods->get_bus_count(component, V3_EVENT, V3_INPUT));
+	for (int bus = 0; bus < eventBusCount; ++bus)
+	{
+		componentMethods->activate_bus(component, V3_EVENT, V3_INPUT, bus, true);
+	}
+
 	ensureBufferSize(maxBlockSize);
 }
 
