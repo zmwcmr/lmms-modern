@@ -577,12 +577,20 @@ void LmmsStyle::drawPrimitive( PrimitiveElement element,
 
 	if (element == QStyle::PE_FrameFocusRect && widget)
 	{
-		const bool isPushButton = qobject_cast<const QPushButton*>(widget)
-			|| qobject_cast<const QToolButton*>(widget);
+		// Mouse clicks focus buttons too; the ring is for keyboard users, so it
+		// only appears when the focus came from Tab/backtab or a shortcut.
+		if (!widget->property("lmmsKeyboardFocus").toBool())
+		{
+			return;
+		}
+
 		const bool isCheckBox = qobject_cast<const QCheckBox*>(widget) != nullptr;
 		const bool isRadioButton = qobject_cast<const QRadioButton*>(widget) != nullptr;
+		// Every button, including LMMS' custom-painted ones (LED switches,
+		// automatable toggle buttons), gets the same keyboard ring.
+		const bool isButton = qobject_cast<const QAbstractButton*>(widget) != nullptr;
 
-		if (!isPushButton && !isCheckBox && !isRadioButton)
+		if (!isButton)
 		{
 			QProxyStyle::drawPrimitive(element, option, painter, widget);
 			return;

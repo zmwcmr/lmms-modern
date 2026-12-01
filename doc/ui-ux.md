@@ -246,6 +246,9 @@
 - 按真实背景检查链接/正文/禁用/选中对比度，尤其是 About、Project Notes、侧栏。
 - 对比度抽查：default tooltip 14.2:1、菜单选中 10.5:1；禁用菜单文字 3.2:1。
 - 补测 165 Hz/Wayland 下侧栏滑动和按钮反馈动画。
+- 焦点环只在**键盘获得焦点**时出现：`KeyboardFocusTracker` 在 `FocusIn` 时按 `QFocusEvent::reason()` 给控件打 `lmmsKeyboardFocus` 属性，`LmmsStyle::PE_FrameFocusRect` 与 QSS 的 `QToolButton[lmmsKeyboardFocus="true"]:focus` 只在这时绘制。鼠标点击对话框按钮不再留下绿圈，和工具栏按钮一致。
+- 可聚焦性：`ToolButton`（工具条/传输条）改为 `Qt::TabFocus`（可用 Tab 到达，鼠标点击不聚焦）；`AutomatableButton`（含 `LedCheckBox`/`PixmapButton`）默认 `TabFocus`，但轨道头、混音台通道、乐器/采样轨窗口这些密集区域显式设回 `NoFocus`，避免 Tab 被几十个 LED/mute/solo 淹没。自绘按钮通过 `AutomatableButton::paintKeyboardFocusRing()` 画同一圈焦点环。
+- 输入框、列表/树仍保留 `:focus` 描边（表示"当前编辑目标"，点击也应可见）。
 - 可访问名称：`AutomatableSlider`、`ComboBox`、`LcdWidget`（取其 label）、`TrackLabelButton`（取完整轨道名，而不是被省略的显示文本）、`MixerChannelView`（通道名）都已显式设置；`AccessibleNameSync` 现在在 ToolTipChange / Show / Polish 时把 tooltip 补成名称（之前只在 tooltip 变化时），已有名称不会被覆盖。列表/树的行文本来自模型，省略只是绘制效果，读屏拿到的是完整文本。
 - 动画：自定义动画（按钮 hover、neon 光、`UiFeedback` flash/pulse、子窗口、侧栏、文件浏览器、`FadeButton`）统一走 `LmmsStyle::uiAnimationDuration()`，系统关闭动画时直接落到最终状态（`FadeButton` 本轮补齐）。
 - Tab 顺序：新增 `TabOrderTest`，覆盖 `AboutDialog`、`RenameDialog`、`ExportProjectDialog`、`SetupDialog`（`EffectSelectDialog` 已有单独测试）——断言"每个可 Tab 聚焦的控件都能到达、环里没有重复、从标签条能进入页面、从最后一个字段能到 OK、Tab 键不会停在数值框内部的 line edit 上"。

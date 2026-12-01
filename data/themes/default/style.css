@@ -537,10 +537,10 @@ QToolButton:pressed {
 
 /* Keyboard focus only recolours the border that is always reserved, so the
    icon never moves. */
-QToolButton:focus,
-QToolButton:focus:hover,
-QToolButton:focus:checked,
-QToolButton:focus:pressed {
+QToolButton[lmmsKeyboardFocus="true"]:focus,
+QToolButton[lmmsKeyboardFocus="true"]:focus:hover,
+QToolButton[lmmsKeyboardFocus="true"]:focus:checked,
+QToolButton[lmmsKeyboardFocus="true"]:focus:pressed {
 	border-color: #0bd556;
 }
 

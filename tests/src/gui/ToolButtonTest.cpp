@@ -45,6 +45,7 @@ private slots:
 		QCOMPARE(button->defaultAction(), &action);
 		toolbar.setIconSize(QSize(20, 20));
 		toolbar.setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+		QCOMPARE(button->focusPolicy(), Qt::TabFocus);   // reachable, but not by click
 		QCOMPARE(button->iconSize(), QSize(20, 20));
 		QCOMPARE(button->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
 

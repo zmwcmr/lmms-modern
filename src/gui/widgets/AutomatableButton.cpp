@@ -29,6 +29,9 @@
 
 #include <algorithm>
 
+#include <QPainter>
+#include <QStyleOptionFocusRect>
+
 #include "CaptionMenu.h"
 #include "StringPairDrag.h"
 #include "KeyboardShortcuts.h"
@@ -46,7 +49,9 @@ AutomatableButton::AutomatableButton( QWidget * _parent,
 	setWindowTitle( _name );
 	setAccessibleName( _name );
 	doConnections();
-	setFocusPolicy( Qt::NoFocus );
+	// Reachable with Tab (the style draws a ring for keyboard focus only); the
+	// dense track head and mixer strips switch this off again.
+	setFocusPolicy( Qt::TabFocus );
 }
 
 
@@ -61,6 +66,16 @@ AutomatableButton::~AutomatableButton()
 }
 
 
+
+
+void AutomatableButton::paintKeyboardFocusRing()
+{
+	if (!hasFocus()) { return; }
+	QPainter painter(this);
+	QStyleOptionFocusRect option;
+	option.initFrom(this);
+	style()->drawPrimitive(QStyle::PE_FrameFocusRect, &option, &painter, this);
+}
 
 
 void AutomatableButton::modelChanged()
