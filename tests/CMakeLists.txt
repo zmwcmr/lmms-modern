@@ -42,6 +42,7 @@ set(LMMS_TESTS
 	src/gui/AutomatableSliderTest.cpp
 	src/gui/ScrollBarStyleTest.cpp
 	src/gui/AccessibilityTest.cpp
+	src/gui/TabOrderTest.cpp
 	src/gui/EditorShortcutsTest.cpp
 	src/gui/FileBrowserTest.cpp
 	src/gui/SubWindowTest.cpp

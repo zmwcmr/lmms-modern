@@ -248,7 +248,9 @@
 - 补测 165 Hz/Wayland 下侧栏滑动和按钮反馈动画。
 - 可访问名称：`AutomatableSlider`、`ComboBox`、`LcdWidget`（取其 label）、`TrackLabelButton`（取完整轨道名，而不是被省略的显示文本）、`MixerChannelView`（通道名）都已显式设置；`AccessibleNameSync` 现在在 ToolTipChange / Show / Polish 时把 tooltip 补成名称（之前只在 tooltip 变化时），已有名称不会被覆盖。列表/树的行文本来自模型，省略只是绘制效果，读屏拿到的是完整文本。
 - 动画：自定义动画（按钮 hover、neon 光、`UiFeedback` flash/pulse、子窗口、侧栏、文件浏览器、`FadeButton`）统一走 `LmmsStyle::uiAnimationDuration()`，系统关闭动画时直接落到最终状态（`FadeButton` 本轮补齐）。
-- 仍未系统检查：各对话框的 Tab 顺序（只做过 `EffectSelectDialog`），需要逐个人工过一遍。
+- Tab 顺序：新增 `TabOrderTest`，覆盖 `AboutDialog`、`RenameDialog`、`ExportProjectDialog`、`SetupDialog`（`EffectSelectDialog` 已有单独测试）——断言"每个可 Tab 聚焦的控件都能到达、环里没有重复、从标签条能进入页面、从最后一个字段能到 OK、Tab 键不会停在数值框内部的 line edit 上"。
+- `SetupDialog` 的焦点环现在是"标签条 → 页面字段 → OK/Cancel"：之前页面先构建，标签条排在环尾，从最后一个选项按 Tab 要经过 5 个标签按钮；构造末尾按当前环序重排一次（`setTabOrder` 逐对应用），测试会断言"标签条在最前"和"最后一个字段一步到 OK"。
+- 仍需人工过一遍（需要完整 GUI 才能构造）：插件窗口与插件对话框、乐器/采样轨窗口、混音器通道、Project Notes、微调器。
 - 已完成键盘焦点第一批：`EffectSelectDialog` 的 Tab 顺序改为搜索框 → 插件列表 → 分类按钮 → Rescan → OK/Cancel；列表和分类按钮恢复键盘焦点，列表补可访问名称/描述，Enter 直接确认；新增 `EffectSelectDialogTest` 覆盖 Tab/Shift+Tab 与可访问名称。
 - 可访问名称：`FloatModelEditorBase`、`Knob`、`AutomatableButton` 从模型名或标签生成 accessible name；`CaptionWidgetsTest` 覆盖按钮名称。
 
@@ -273,6 +275,7 @@ QT_QPA_PLATFORM=offscreen ./CompactItemDelegateTest
 QT_QPA_PLATFORM=offscreen ./AutomatableSliderTest
 QT_QPA_PLATFORM=offscreen ./ScrollBarStyleTest
 QT_QPA_PLATFORM=offscreen ./AccessibilityTest
+QT_QPA_PLATFORM=offscreen ./TabOrderTest
 QT_QPA_PLATFORM=offscreen ./InstrumentTrackTest
 ```
 
