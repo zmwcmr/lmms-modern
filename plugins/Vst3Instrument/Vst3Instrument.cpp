@@ -152,6 +152,20 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 		m_host = std::move(local);
 	}
 	static_cast<Vst3PluginHost*>(HostedInstrument::host())->adopt(m_host.get());
+	if (auto* remote = dynamic_cast<Vst3RemoteHostClient*>(m_host.get()))
+	{
+		remote->hostCrashed = [this] {
+			QMetaObject::invokeMethod(this, [this] {
+				emit hostCrashed(tr("The VST3 audio host stopped responding. "
+					"The plugin is being restarted."));
+			}, Qt::QueuedConnection);
+		};
+		remote->hostRestarted = [this] {
+			QMetaObject::invokeMethod(this, [this] {
+				emit hostRestarted();
+			}, Qt::QueuedConnection);
+		};
+	}
 	refreshOutputBusLayout();
 	applyDefaultState();
 	m_parameterModels.initialize(this, m_host.get());

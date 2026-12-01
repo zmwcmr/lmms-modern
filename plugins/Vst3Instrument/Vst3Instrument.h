@@ -48,6 +48,9 @@ class InstrumentTrack;
 class Vst3Instrument : public HostedInstrument
 {
 	Q_OBJECT
+signals:
+	void hostCrashed(const QString& message);
+	void hostRestarted();
 public:
 	Vst3Instrument(InstrumentTrack* instrumentTrack,
 		const Plugin::Descriptor::SubPluginFeatures::Key* key);

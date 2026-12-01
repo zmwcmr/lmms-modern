@@ -213,6 +213,14 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.savePreset = [this](QWidget* parent) { savePresetFile(parent); };
 	actions.hasHelp = [] { return false; };
 
+	if (m_instrument != nullptr)
+	{
+		connect(m_instrument, &Vst3Instrument::hostCrashed, this,
+			[this](const QString& message) {
+				QMessageBox::warning(this, tr("VST3 plugin"), message);
+			});
+	}
+
 	m_panel = new HostedPluginPanel(actions, [this] {
 		std::vector<HostedParameterEntry> entries;
 		if (m_instrument == nullptr)
