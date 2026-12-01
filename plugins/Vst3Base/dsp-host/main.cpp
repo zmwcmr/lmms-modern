@@ -46,6 +46,7 @@
 #include <unistd.h>
 
 #include "Vst3Host.h"
+#include "../../../include/PluginTransportInfo.h"
 #include "Vst3SharedAudio.h"
 
 namespace
@@ -326,8 +327,18 @@ int main(int argc, char* argv[])
 			}
 			int frames = audio->nframes;
 			frames = std::clamp(frames, 1, lmms::vst3::maxBlockSize);
-			host.setTempo(audio->tempo > 0.0 ? audio->tempo : 120.0);
-			host.setPlaying(audio->playing != 0);
+			lmms::PluginTransportInfo transport;
+			transport.tempo = audio->tempo > 0.0 ? audio->tempo : 120.0;
+			transport.playing = audio->playing != 0;
+			transport.projectTimeQuarters = audio->projectTimeQuarters;
+			transport.barPositionQuarters = audio->barPositionQuarters;
+			transport.timeSigNumerator = audio->timeSigNumerator;
+			transport.timeSigDenominator = audio->timeSigDenominator;
+			transport.cycleActive = audio->cycleActive != 0;
+			transport.cycleStartQuarters = audio->cycleStartQuarters;
+			transport.cycleEndQuarters = audio->cycleEndQuarters;
+			transport.offline = audio->offline != 0;
+			host.setTransport(transport);
 			for (int i = 0; i < std::min(audio->parameterCount,
 					lmms::vst3::maxParameterEvents); ++i)
 			{
