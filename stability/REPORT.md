@@ -1102,6 +1102,8 @@ peak 4446。
 
 ## 2026-12-01 20:35 “完全没声音、播放条不走”：排查记录（未定论）
 
+> 已结案：见下方 23:10 的记录（停住的是 SDL PulseAudio 后端的输出流，不是工程加载）。
+
 排查过程与已排除项：
 
 - 运行中的 LMMS 音频线程停在 SDL/Pulse 的 `pa_threaded_mainloop_wait`，
@@ -1171,3 +1173,90 @@ GUI 线程在保存/恢复状态时音频线程直接输出静音，不再等待
 
 缓冲大小实验（同一变体，各 2 次）：`framesperaudiobuffer=256` → 1 次停摆；
 `1024` → 2 次均正常。可作为规避手段，但根因仍是 SOF 驱动恢复失败。
+
+## 2026-12-01 23:10 结论：耳机播放流停住的是 SDL 的 PulseAudio 后端（收口 20:35 未定论项）
+
+20:35 那条记录只到“音频线程停在 `pa_threaded_mainloop_wait`、干净会话无法复现”。
+本轮把复现窗口收窄到“从最近工程菜单载入”之后，可以结案：
+
+- **工程已经载入完成**，停下来的是**输出流**；停止点不在 LMMS 回调里，而在
+  回调返回之后、SDL 的 PulseAudio 后端里。
+- 与 22:30 的 Zyn 欠载不是同一条链：那次是插件触发 ALSA/SOF 恢复失败，这次的
+  LMMS 回调本身健康，是后端在欠载后不再回来。
+
+### 证据
+
+| 观测 | 含义 |
+|---|---|
+| 590 次播放回调全部返回，单次最长 0.166 ms | 回调路径正常，256 帧 44.1 kHz ≈ 5.8 ms 的预算只用了约 3% |
+| 此后 >11 s 没有新的播放回调 | 不是渲染慢，是回调**没有被再次调用** |
+| 同时刻录音回调继续，工程师 4 个 LV2 宿主已启动 | 进程/线程未卡死，工程加载已完成；停的是输出流这一条 |
+| 独立 `pw-play` 也超时 | 问题在共享 sink / ALSA 侧，与 LMMS 无关 |
+| PipeWire 反复 `snd_pcm_avail after recover: Broken pipe` | ALSA slave 反复欠载；每次 recover 后立刻再次欠载 |
+
+限制：以上只能证明首次欠载**之后**发生了什么，首次欠载具体由哪个调度事件触发
+仍未定位（见“后续”）。
+
+### 机制
+
+链路：`LMMS → SDL pulseaudio → pipewire-pulse → PipeWire → ALSA → Intel SOF → 耳机`。
+
+`PULSEAUDIO_WaitDevice()` 是空操作，等待全部发生在 `PULSEAUDIO_PlayDevice()`
+的 `pa_threaded_mainloop_wait()` 里，且**没有超时**：
+
+1. 可写字节数 `h->bytes_requested` 只由 `WriteCallback` 增加，而它只在服务器发来
+   可写通知时触发；
+2. 欠载后 `pipewire-pulse` 不再给这条流发通知，`bytes_requested` 恒为 0；
+3. 于是 SDL 音频设备线程永久停在条件变量上，而它是唯一调用 LMMS 回调的线程。
+
+附带后果：进入 `SDL_OpenedAudioDeviceDisconnected()` 的前提是等待返回，所以
+既不会报“设备断开”也不会自动重连——这解释了“反复恢复失败”而不是一次性失败后重建。
+采集是另一条 `pa_stream` + 另一个设备线程，因此录音继续。
+
+`PULSEAUDIO_OpenDevice()` 设 `paattr.tlength = h->mixlen`（正好一个周期），
+并以 `PA_STREAM_ADJUST_LATENCY` 连接，余量接近零；任何超过几毫秒的调度延迟都会
+直接欠载。`minreq = -1` 又让服务器自行决定请求粒度，回调节奏与“帧数/采样率”
+并不等价。
+
+### 为什么 1024 帧能缓解
+
+44.1 kHz 下 256 帧 ≈ 5.8 ms，1024 帧 ≈ 23.2 ms，同一后端仅放大余量 4 倍。
+这只是把窗口撑大，SDL 里那个无超时等待仍在，足够长的抖动会再次触发。
+
+### 为什么菜单入口能复现、命令行不能
+
+两者最终都走 `Song::loadProject()`，差别在流的生命周期：命令行先加载再建流，
+流从满缓冲开始；菜单在已运行的流上 `stop()` → 阻塞式加载（GUI 事件循环被占、
+模型锁被持、插件宿主与状态恢复抢 CPU）→ 重新启动，恢复瞬间缓冲已空。
+代码路径相同，时序不同。
+
+### 修复
+
+`b89f98e15` 让 SDL 使用配置的音频驱动：读取 `[audiosdl] driver`，在显式
+`SDL_AUDIODRIVER` 未设置时 `SDL_SetHint(SDL_HINT_AUDIODRIVER, ...)` 后打开设备，
+失败则 `SDL_QuitSubSystem()` 回退到 SDL 默认驱动并打警告。
+
+本机 SDL 2.32.4（`libSDL2-2.0.so.0.3200.4`）带原生 `pipewire` 驱动，配置后链路变为
+`LMMS → SDL pipewire → PipeWire → ALSA`，绕开 pulseaudio 兼容层与上述等待。
+
+原生后端不会以同样方式死锁：`output_callback()` 由图周期驱动，`dequeue` 拿不到
+缓冲立即返回，中间有 `SDL_AudioStream` 可在一个周期内补多次回调，且
+`stream_add_buffer_callback()` 会把 `spec.size` 收敛到协商出的缓冲区大小，
+不存在“客户端坚持 256 帧、图需要 1024 帧”的错位。
+
+### 验证
+
+- 两次对照均为 44.1 kHz / 256 帧；切换后从空白工程打开、播放中重开都通过；
+- 独立 `pw-play` 完整播完，说明整条 sink 恢复健康；
+- 合并 origin/develop（122 个提交）后全量重建 602 个目标成功，release ctest **67/67**。
+
+### 边界与后续
+
+1. 这是绕过，不是根治 SDL 的 PulseAudio 后端；`driver` 清空或改回 `pulseaudio`
+   故障会回来。
+2. LMMS 侧仍无看门狗：回调间隔异常无法检测，SDL 内部的无限等待也无法打断。
+3. 256 帧依然很紧，原生后端降低的是死锁概率，不是余量。
+4. `driver` 目前只能改配置文件，设置界面没有对应下拉框。
+5. 首次欠载事件未定位：需要 `PIPEWIRE_DEBUG`、`pw-top` 的 xrun 计数、
+   `/proc/asound/card*/pcm*p/sub0/status` 与 LMMS 加载阶段对齐后再抓一次。
+6. 建议向上游 SDL 报告“pulseaudio 后端在欠载后无超时等待且不重连”。

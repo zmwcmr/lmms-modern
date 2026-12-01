@@ -2,7 +2,7 @@
 
 目标是让用户在同一个可恢复的工程里完成 MIDI 编曲、录音、音频编辑、混音和交付。排期同时考虑用户日常遇到的阻碍、音频正确性，以及功能之间的依赖。
 
-实现状态核对基线为 `2026-12-01` 的 `e5535001d`。本文只排仍待交付的能力。已有部分实现的条目只描述剩余缺口。社区赞数取自 **2026-11-27 上游 LMMS/lmms 快照**，用于说明需求来源。上游 issue 状态和本 fork 的实现状态各自核对。
+实现状态核对基线为 `2026-12-01` 的 `2c8a13289`（`origin/develop`）。本文只排仍待交付的能力。已有部分实现的条目只描述剩余缺口。社区赞数取自 **2026-11-27 上游 LMMS/lmms 快照**，用于说明需求来源。上游 issue 状态和本 fork 的实现状态各自核对。
 
 ## 1. 近期 · 实时稳定性与日常编曲
 
@@ -10,6 +10,7 @@
 
 | 待交付 | fork 落点与验收 | 社区与参考源码 |
 |---|---|---|
+| **音频后端健壮性** | 在 [`AudioSdl.cpp`](../src/core/audio/AudioSdl.cpp) 与 [`AudioSdl.h`](../include/AudioSdl.h) 把已有的 `[audiosdl] driver` 提升为默认策略与可见选项：PipeWire 可用时优先原生后端并保留回退，设置界面（[`AudioDeviceSetupWidget.cpp`](../src/gui/AudioDeviceSetupWidget.cpp)）给出驱动下拉框，启动时记录 `SDL_GetCurrentAudioDriver()`。增加回调间隔监测，超过若干个周期没有回调时记录警告并重建设备，把静默停摆变成可观测故障。按 [稳定性记录](../stability/REPORT.md) 的 44.1 kHz／256 帧场景复验菜单载入、命令行载入与并行 `pw-play`。 | [SDL `PULSEAUDIO_PlayDevice` 的无超时等待](https://github.com/libsdl-org/SDL/blob/release-2.32.4/src/audio/pulseaudio/SDL_pulseaudio.c#L348-L389) · [SDL `output_callback` 的图驱动取回](https://github.com/libsdl-org/SDL/blob/release-2.32.4/src/audio/pipewire/SDL_pipewire.c#L948-L1012) · [ALSA PCM 的 `EPIPE` 语义](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm.html) · [PipeWire 播放缓冲参数](https://pipewire.pages.freedesktop.org/pipewire/page_module_protocol_pulse.html#playback-buffering-options) |
 | **VST2／VST3 实时桥接** | 在 [`RemotePlugin.cpp`](../src/core/RemotePlugin.cpp) 和 [`Vst3RemoteHostClient.cpp`](../plugins/Vst3Base/Vst3RemoteHostClient.cpp) 将实时路径改成有界提交与取回。处理结果迟到时只影响该实例，其他轨继续出声，播放与保存仍可用。复用 [LV2 回归记录](../stability/REPORT.md) 所验证的故障场景，并检查固定延迟、音符边界和离线渲染。补 VST2 状态恢复、VST3 采样率与块大小变化，以及设备断开重连。 | [VST2 问题汇总 #5433（8）](https://github.com/LMMS/lmms/issues/5433) · [Carla 桥接协议 `CarlaPluginBridge.cpp`](https://github.com/falkTX/Carla/blob/97a9e0740baf6df2df942495c02532a624c44682/source/backend/plugin/CarlaPluginBridge.cpp#L1829) 可参考实时／离线、状态与故障消息的划分。其处理路径使用同步等待。 |
 | **VST3 工程位置与离线模式** | 从 [`Song.cpp`](../src/core/Song.cpp) 经 [`PluginHost.h`](../include/PluginHost.h) 和远程协议传给 [`Vst3Host.cpp`](../plugins/Vst3Base/Vst3Host.cpp)。补真实采样位置、连续采样计数、拍位置、小节起点、实际拍号、循环范围和离线模式。用 7/8、速度变化、循环以及从中途起播的夹具核对音源和节拍同步效果器。 | [Ardour `vst3_plugin.cc` 的 ProcessContext](https://github.com/Ardour/ardour/blob/9258eb871101d4ad06f636380d2c50dbfee3693f/libs/ardour/vst3_plugin.cc#L732) · [Ardour 离线处理模式](https://github.com/Ardour/ardour/blob/9258eb871101d4ad06f636380d2c50dbfee3693f/libs/ardour/vst3_plugin.cc#L2563) |
 | **工程恢复与媒体可移植性** | 从 [`DataFile.cpp`](../src/core/DataFile.cpp)、[`MainWindow.cpp`](../src/gui/MainWindow.cpp) 和 [`SampleClip.cpp`](../src/core/SampleClip.cpp) 扩展工程副本、外部媒体收集和缺失素材的批量重定位。验证异常退出、保存失败、整目录搬迁及缺失插件复装。恢复时原插件状态、自动化和素材引用可找回。 | [采样定位 #4309（4）](https://github.com/LMMS/lmms/issues/4309) · [工程文件布局 #4922（4）](https://github.com/LMMS/lmms/issues/4922) · [Audacity `ProjectFileIO.cpp` 自动保存](https://github.com/audacity/audacity/blob/b07d114150d44bc9bb8f61923ba0ff370ec12b93/au3/libraries/au3-project-file-io/ProjectFileIO.cpp#L1947) |
@@ -60,7 +61,7 @@
 
 ## 发布验收
 
-- **稳定性**　固定硬件、驱动、采样率、缓冲和工程版本，记录插件迟到／崩溃、设备重连、恢复工程时的掉音、XRUN、恢复时间和丢失编辑。保留测试插件、真实工程和 sanitizer 回归，分别记录各测试环境的结果。
+- **稳定性**　固定硬件、驱动、采样率、缓冲和工程版本，记录插件迟到／崩溃、设备重连、恢复工程时的掉音、XRUN、恢复时间和丢失编辑。每条记录写明实际音频后端（`SDL_GetCurrentAudioDriver()`）、协商缓冲与回调间隔。保留测试插件、真实工程和 sanitizer 回归，分别记录各测试环境的结果。
 - **正确性**　对比实时与离线的首音、循环边界、尾音和分轨对齐。用已知脉冲、可控延迟和确定性的插件夹具测采样偏移，真实插件的随机性单独记录。验证旧工程打开、保存重开、撤销／重做和换机器后的素材与插件关联。
 - **易用性**　和参考项目用同一套操作任务比较。记录从空工程完成节奏与软音源编曲、写自动化并原位渲染需要的时间与操作数。另做循环录五遍人声、拼选、淡变和导出整曲及分轨的任务。
 
