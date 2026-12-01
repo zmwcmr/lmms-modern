@@ -101,6 +101,7 @@ MixerChannelView::MixerChannelView(QWidget* parent, MixerView* mixerView, int ch
 	const auto mixerChannel = Engine::mixer()->mixerChannel(channelIndex);
 	const auto mixerName = mixerChannel->m_name;
 	setToolTip(mixerName);
+	setAccessibleName(mixerName);
 
 	m_renameLineEdit = new QLineEdit{mixerName, nullptr};
 	m_renameLineEdit->setFixedWidth(scaledFontSize(65));
@@ -389,6 +390,7 @@ void MixerChannelView::renameFinished()
 
 	m_renameLineEdit->setText(elideName(mc->m_name));
 	setToolTip(mc->m_name);
+	setAccessibleName(mc->m_name);
 }
 
 void MixerChannelView::resetColor()

@@ -252,6 +252,7 @@ void LcdWidget::drawLabel(QPainter& painter, const QRect& area, const QString& l
 void LcdWidget::setLabel( const QString& label )
 {
 	m_label = label;
+	if (accessibleName().isEmpty() && !label.isEmpty()) { setAccessibleName(label); }
 	updateSize();
 }
 
