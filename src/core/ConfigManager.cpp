@@ -639,7 +639,18 @@ void ConfigManager::loadConfigFile(const QString & configFile)
 	{
 		file = PathUtil::toAbsolute(file);
 	}
+
+	if (value(QStringLiteral("plugin"), QStringLiteral("safemode"),
+			QStringLiteral("0")) == QLatin1String("1"))
+	{
+		qputenv("LMMS_PLUGIN_SAFE_MODE", "1");
+	}
+	else
+	{
+		qunsetenv("LMMS_PLUGIN_SAFE_MODE");
+	}
 }
+
 
 
 

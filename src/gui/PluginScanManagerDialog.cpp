@@ -24,6 +24,9 @@
 
 #include "PluginScanManagerDialog.h"
 
+#include "ConfigManager.h"
+
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
@@ -87,6 +90,20 @@ PluginScanManagerDialog::PluginScanManagerDialog(QWidget* parent) :
 	m_tree->setAlternatingRowColors(true);
 	m_tree->header()->setSectionResizeMode(4, QHeaderView::Stretch);
 	layout->addWidget(m_tree, 1);
+
+	auto* safeMode = new QCheckBox(tr(
+		"Safe mode: skip plugins whose last scan failed"), this);
+	safeMode->setChecked(ConfigManager::inst()->value(
+		QStringLiteral("plugin"), QStringLiteral("safemode"),
+		QStringLiteral("0")) == QLatin1String("1"));
+	connect(safeMode, &QCheckBox::toggled, this, [](bool enabled) {
+		ConfigManager::inst()->setValue(QStringLiteral("plugin"),
+			QStringLiteral("safemode"), enabled ? QStringLiteral("1")
+			: QStringLiteral("0"));
+		if (enabled) { qputenv("LMMS_PLUGIN_SAFE_MODE", "1"); }
+		else { qunsetenv("LMMS_PLUGIN_SAFE_MODE"); }
+	});
+	layout->addWidget(safeMode);
 
 	auto* note = new QLabel(tr(
 		"Changes are kept in the scan cache. Use \"Rescan plugins\" in the "

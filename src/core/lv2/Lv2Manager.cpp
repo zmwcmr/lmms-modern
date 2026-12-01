@@ -264,9 +264,12 @@ void Lv2Manager::initPlugins()
 	std::map<std::string, PluginScanEntry> cached;
 	if (!cachePath.isEmpty() && cachedEntries.load(cachePath))
 	{
+		const bool safeMode = qEnvironmentVariableIsSet(
+			"LMMS_PLUGIN_SAFE_MODE");
 		for (const auto& entry : cachedEntries.entries())
 		{
 			if (entry.disabled) { continue; }
+			if (safeMode && !entry.error.isEmpty()) { continue; }
 			cached.emplace(entry.classId.toStdString(), entry);
 		}
 	}

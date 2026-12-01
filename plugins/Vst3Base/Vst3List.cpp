@@ -834,9 +834,12 @@ void Vst3List::loadCache()
 		PluginScanCache::defaultCachePath(PluginScanFormat::Vst3);
 	if (m_scanCache.load(sharedPath))
 	{
+		const bool safeMode = qEnvironmentVariableIsSet(
+			"LMMS_PLUGIN_SAFE_MODE");
 		for (const auto& entry : m_scanCache.entries())
 		{
 			if (entry.disabled) { continue; }
+			if (safeMode && !entry.error.isEmpty()) { continue; }
 			auto bundle = entryToBundle(entry);
 			const auto key = bundle.path.string();
 			m_cacheStamps.insert_or_assign(key,
