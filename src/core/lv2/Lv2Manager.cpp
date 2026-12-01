@@ -266,6 +266,7 @@ void Lv2Manager::initPlugins()
 	{
 		for (const auto& entry : cachedEntries.entries())
 		{
+			if (entry.disabled) { continue; }
 			cached.emplace(entry.classId.toStdString(), entry);
 		}
 	}

@@ -244,6 +244,8 @@ void VstList::ensureScanned()
 void VstList::rescan()
 {
 	m_scanned = false;
+	m_cacheLoaded = false;
+	m_cacheValid = false;
 	m_plugins.clear();
 	m_hashToPath.clear();
 	m_seenPaths.clear();
@@ -475,6 +477,7 @@ void VstList::loadCache()
 	{
 		for (const auto& entry : m_scanCache.entries())
 		{
+			if (entry.disabled) { continue; }
 			auto metadata = fromScanEntry(entry);
 			m_cache.insert_or_assign(metadata.path.string(),
 				std::move(metadata));

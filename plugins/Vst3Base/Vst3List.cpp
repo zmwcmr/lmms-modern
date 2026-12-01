@@ -588,6 +588,8 @@ void Vst3List::ensureScanned()
 void Vst3List::rescan()
 {
 	m_scanned = false;
+	m_cacheLoaded = false;
+	m_cacheValid = false;
 	clearVisible();
 	m_seenBundles.clear();
 	m_visitedDirs.clear();
@@ -834,6 +836,7 @@ void Vst3List::loadCache()
 	{
 		for (const auto& entry : m_scanCache.entries())
 		{
+			if (entry.disabled) { continue; }
 			auto bundle = entryToBundle(entry);
 			const auto key = bundle.path.string();
 			m_cacheStamps.insert_or_assign(key,
