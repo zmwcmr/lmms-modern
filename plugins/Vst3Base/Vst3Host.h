@@ -189,6 +189,9 @@ public:
 	//! Called when the plugin itself changes a parameter (e.g. from its UI).
 	virtual void setParameterChangeCallback(
 		std::function<void(uint32_t, double)>) {}
+	//! Gesture start/end reported by the plugin, for undo grouping.
+	using ParameterGestureCallback = std::function<void(uint32_t, bool)>;
+	virtual void setParameterGestureCallback(ParameterGestureCallback) {}
 
 	virtual QByteArray componentState() const = 0;
 	virtual QByteArray controllerState() const = 0;
@@ -231,6 +234,7 @@ public:
 
 	void setParameterChangeCallback(std::function<void(uint32_t, double)> callback)
 		override;
+	void setParameterGestureCallback(ParameterGestureCallback callback) override;
 
 	const std::vector<Parameter>& parameters() const override;
 	std::vector<BusInfo> inputBuses() const override;

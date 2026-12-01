@@ -1137,6 +1137,7 @@ struct Vst3Host::Impl
 	QString pluginVersion;
 	QString classId;
 	std::function<void(uint32_t, double)> parameterChangeCallback;
+	std::function<void(uint32_t, bool)> parameterGestureCallback;
 
 	double sampleRate = 44100.0;
 	int maxBlockSize = 512;
@@ -1356,7 +1357,12 @@ bool Vst3Host::Impl::load(const QString& bundlePath,
 		v3_cpp_obj(connectionController)->connect(connectionController, connectionComponent);
 	}
 
-	componentHandler.beginEdit = [](uint32_t) {};
+	componentHandler.beginEdit = [this](uint32_t id) {
+		if (parameterGestureCallback)
+		{
+			parameterGestureCallback(id, true);
+		}
+	};
 	componentHandler.performEdit = [this](uint32_t id, double value) {
 		parameterValues[id] = value;
 		if (parameterChangeCallback)
@@ -1364,7 +1370,12 @@ bool Vst3Host::Impl::load(const QString& bundlePath,
 			parameterChangeCallback(id, value);
 		}
 	};
-	componentHandler.endEdit = [](uint32_t) {};
+	componentHandler.endEdit = [this](uint32_t id) {
+		if (parameterGestureCallback)
+		{
+			parameterGestureCallback(id, false);
+		}
+	};
 	componentHandler.restartComponent = [](int32_t) {};
 	editorFrame.resizeView = [this](int width, int height) {
 		if (editorResizeCallback)
@@ -2124,6 +2135,16 @@ QString Vst3Host::classId() const
 {
 	return m_impl->classId;
 }
+
+void Vst3Host::setParameterGestureCallback(
+	ParameterGestureCallback callback)
+{
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->parameterGestureCallback = std::move(callback);
+}
+
+
+
 
 void Vst3Host::setParameterChangeCallback(
 	std::function<void(uint32_t, double)> callback)
