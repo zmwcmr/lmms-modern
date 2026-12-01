@@ -224,7 +224,10 @@ SysEx 的插件收到消息。
 
 ## 9. 阶段 G：导出与离线
 
-- **G1 offline 标志**：三格式 + CLAP 在导出时置离线状态。
+- **G1 offline 标志**（VST2/VST3 完成，LV2 无标准）
+  - VST2 返回 process level 4，VST3 切换 process mode。
+  - LV2 没有标准的 offline 标志/feature，插件只能通过样本率、块大小
+    或自身扩展感知；LMMS 不伪造私有标志。CLAP 后续使用其离线语义。
 - **G2 尾部渲染**：工程末尾之后继续处理，直到所有插件静音或到达
   上限（对标 Ardour plugin tail）。
 - **G3 freeze/bounce**：可选，轨道级冻结。
