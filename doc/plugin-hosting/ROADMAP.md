@@ -140,7 +140,8 @@ SysEx 的插件收到消息。
   - 总线层支持多条额外输出缓冲；`MixerChannel` 为每条总线保存独立
     目标，混音通道右键菜单按总线选择目标，工程 XML 用
     `multioutput`、`multioutput2`… 保存。
-  - 仍缺：输入/侧链总线选择与 Ardour 式任意端口映射。
+  - 已支持选择插件输入总线接收混音器侧链（`HostedEffect::setSidechainBus`，
+    VST3 效果对话框可选；LV2 效果 UI 待接）；仍缺 Ardour 式任意端口映射。
 - **C5 轨道间侧链路由**（已完成 2026-12-01）
   - 混音器发送/接收 UI 已提供 sidechain 源选择，并带环路检测。
 
