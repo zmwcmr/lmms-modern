@@ -209,8 +209,9 @@ SysEx 的插件收到消息。
   - Linux 上 `Lv2Proc::lv2RemoteMode()` 默认启用隔离宿主；
     `LMMS_LV2_INPROCESS=1` 保留为逃生口，`LMMS_LV2_REMOTE=0` 也可
     显式关闭。
-- **F2 DSP 看门狗**
-  - 处理超时/无响应检测，自动重载并提示。
+- **F2 DSP 看门狗**（已完成 2026-12-01）
+  - VST3 远程 DSP 已有处理超时检测与看门狗自动重启；崩溃时插件视图
+    弹出提示。VST2 由 `PluginProcessSupervisor` 监控。
 - **F3 崩溃报告**
   - 明确插件、轨道、阶段（扫描/加载/处理/编辑器）。
 - **F4 资源限制**
