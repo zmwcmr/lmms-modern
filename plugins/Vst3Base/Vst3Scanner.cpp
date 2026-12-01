@@ -226,10 +226,87 @@ void addBusInfo(v3_component** component, lmms::Vst3ClassInfo& info)
 namespace lmms
 {
 
+bool Vst3Scanner::listClassIds(
+	const std::filesystem::path& bundlePath,
+	std::vector<QString>& classIds,
+	QString* error)
+{
+	Vst3Module module;
+	QString loadError;
+	if (!module.load(bundlePath, &loadError))
+	{
+		if (error != nullptr) { *error = loadError; }
+		return false;
+	}
+	auto* const factory = module.factory();
+	if (factory == nullptr)
+	{
+		releaseFactories(module);
+		if (error != nullptr) { *error = QStringLiteral("No VST3 plugin factory"); }
+		return false;
+	}
+
+	ScannerHostApplication hostApplication;
+	v3_funknown* hostPointer = &hostApplication;
+	v3_funknown** hostContext = &hostPointer;
+	if (module.factory3() != nullptr)
+	{
+		v3_cpp_obj(module.factory3())->set_host_context(module.factory3(), hostContext);
+	}
+
+	const int32_t numClasses = v3_cpp_obj(factory)->num_classes(factory);
+	for (int32_t index = 0; index < numClasses; ++index)
+	{
+		v3_tuid classId = {};
+		QString category;
+		if (module.factory3() != nullptr)
+		{
+			v3_class_info_3 classInfo = {};
+			if (v3_cpp_obj(module.factory3())->get_class_info_utf16(
+					module.factory3(), index, &classInfo) != V3_OK)
+			{
+				continue;
+			}
+			std::memcpy(classId, classInfo.class_id, sizeof(classId));
+			category = fixedUtf8(classInfo.category, sizeof(classInfo.category));
+		}
+		else if (module.factory2() != nullptr)
+		{
+			v3_class_info_2 classInfo = {};
+			if (v3_cpp_obj(module.factory2())->get_class_info_2(
+					module.factory2(), index, &classInfo) != V3_OK)
+			{
+				continue;
+			}
+			std::memcpy(classId, classInfo.class_id, sizeof(classId));
+			category = fixedUtf8(classInfo.category, sizeof(classInfo.category));
+		}
+		else
+		{
+			v3_class_info classInfo = {};
+			if (v3_cpp_obj(factory)->get_class_info(factory, index, &classInfo) != V3_OK)
+			{
+				continue;
+			}
+			std::memcpy(classId, classInfo.class_id, sizeof(classId));
+			category = fixedUtf8(classInfo.category, sizeof(classInfo.category));
+		}
+		if (isAudioModuleClass(category))
+		{
+			classIds.push_back(tuidToString(classId));
+		}
+	}
+
+	releaseFactories(module);
+	module.unload();
+	return true;
+}
+
 bool Vst3Scanner::scanBundle(
 	const std::filesystem::path& bundlePath,
 	Vst3BundleInfo& result,
-	QString* error)
+	QString* error,
+	const QString& onlyClassId)
 {
 	result = {};
 	result.path = bundlePath;
@@ -334,6 +411,10 @@ bool Vst3Scanner::scanBundle(
 
 		info.classId = tuidToString(classId);
 		info.isInstrument = containsInstrument(info.subCategories);
+		if (!onlyClassId.isEmpty() && info.classId != onlyClassId)
+		{
+			continue;
+		}
 
 		void* instance = nullptr;
 		if (v3_cpp_obj(factory)->create_instance(

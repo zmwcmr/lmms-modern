@@ -83,6 +83,13 @@ public:
 	static bool scanBundle(
 		const std::filesystem::path& bundlePath,
 		Vst3BundleInfo& result,
+		QString* error = nullptr,
+		const QString& onlyClassId = QString());
+
+	/** Enumerate the audio class ids without instantiating any plugin. */
+	static bool listClassIds(
+		const std::filesystem::path& bundlePath,
+		std::vector<QString>& classIds,
 		QString* error = nullptr);
 };
 

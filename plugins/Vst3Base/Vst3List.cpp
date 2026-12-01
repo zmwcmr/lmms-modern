@@ -269,6 +269,117 @@ QString scanError(
 		.arg(message, scanner, fromPath(bundlePath));
 }
 
+bool runScannerDocument(const QString& scanner, const QStringList& arguments,
+	const fs::path& bundlePath, QJsonObject& document, QString& error)
+{
+	QTemporaryFile outputFile;
+	if (!outputFile.open())
+	{
+		error = QStringLiteral("Unable to create scanner output file");
+		return false;
+	}
+	const auto outputPath = outputFile.fileName();
+	outputFile.close();
+
+	QProcess process;
+	process.setProgram(scanner);
+	process.setArguments(arguments + QStringList{
+		QStringLiteral("--output"), outputPath });
+	process.setProcessChannelMode(QProcess::SeparateChannels);
+	process.setStandardOutputFile(QProcess::nullDevice());
+	process.start();
+	if (!process.waitForStarted(10000))
+	{
+		error = QStringLiteral("Failed to start scanner");
+		return false;
+	}
+	if (!process.waitForFinished(SCANNER_TIMEOUT_MS))
+	{
+		process.kill();
+		process.waitForFinished(5000);
+		error = QStringLiteral("Scanner timed out");
+		return false;
+	}
+	if (process.exitStatus() != QProcess::NormalExit)
+	{
+		error = QStringLiteral("Scanner crashed");
+		return false;
+	}
+	if (process.exitCode() != 0)
+	{
+		const auto detail = QString::fromLocal8Bit(
+			process.readAllStandardError()).trimmed();
+		error = detail.isEmpty()
+			? QStringLiteral("Scanner exited with code %1").arg(process.exitCode())
+			: detail;
+		return false;
+	}
+	QFile file(outputPath);
+	if (!file.open(QFile::ReadOnly))
+	{
+		error = QStringLiteral("Unable to read scanner output");
+		return false;
+	}
+	QJsonParseError parseError;
+	document = QJsonDocument::fromJson(file.readAll(), &parseError).object();
+	if (document.isEmpty())
+	{
+		error = QStringLiteral("Invalid scanner output: %1")
+			.arg(parseError.errorString());
+		return false;
+	}
+	return true;
+}
+
+//! A bundle can contain several classes; a crash while instantiating one of
+//! them must not discard the others. Re-scan class by class in a fresh
+//! scanner process and keep every class that can be scanned.
+bool recoverCrashedBundle(const fs::path& bundlePath, const QString& scanner,
+	lmms::Vst3BundleInfo& result)
+{
+	QJsonObject idsDocument;
+	QString error;
+	if (!runScannerDocument(scanner,
+			{QStringLiteral("--class-ids"), fromPath(bundlePath)},
+			bundlePath, idsDocument, error))
+	{
+		return false;
+	}
+	QStringList failed;
+	bool recovered = false;
+	for (const auto& value : idsDocument.value(QStringLiteral("classIds")).toArray())
+	{
+		const auto classId = value.toString();
+		QJsonObject classDocument;
+		if (!runScannerDocument(scanner,
+				{QStringLiteral("--class-id"), classId, fromPath(bundlePath)},
+				bundlePath, classDocument, error))
+		{
+			failed.push_back(classId);
+			continue;
+		}
+		const auto bundle = classDocument.value(QStringLiteral("bundle")).toObject();
+		for (const auto& item : bundle.value(QStringLiteral("classes")).toArray())
+		{
+			result.classes.push_back(classFromJson(item.toObject()));
+			recovered = true;
+		}
+	}
+	if (!recovered)
+	{
+		return false;
+	}
+	result.error.clear();
+	for (auto& info : result.classes)
+	{
+		const auto note = QStringLiteral(
+			"Some classes in this bundle could not be scanned: %1")
+			.arg(failed.join(QStringLiteral(", ")));
+		info.warning = info.warning.isEmpty() ? note : info.warning + ' ' + note;
+	}
+	return true;
+}
+
 lmms::Vst3BundleInfo runScanner(const fs::path& bundlePath, const QString& scanner)
 {
 	lmms::Vst3BundleInfo result;
@@ -317,7 +428,10 @@ lmms::Vst3BundleInfo runScanner(const fs::path& bundlePath, const QString& scann
 
 	if (process.exitStatus() != QProcess::NormalExit)
 	{
-		result.error = QStringLiteral("Scanner crashed");
+		if (!recoverCrashedBundle(bundlePath, scanner, result))
+		{
+			result.error = QStringLiteral("Scanner crashed");
+		}
 		return result;
 	}
 	if (process.exitCode() != 0)

@@ -87,11 +87,13 @@ def plugin_element(plugin: dict, name: str) -> ET.Element:
         return instrument
     if plugin["format"] == "vst3":
         instrument = ET.Element("instrument", {"name": "vst3instrument"})
+        # LMMS restores plugin settings from the first child element, so the
+        # plugin-specific node must come before <key>.
+        ET.SubElement(instrument, "vst3instrument",
+                      {"file": plugin["path"], "class": plugin["class"]})
         key = ET.SubElement(instrument, "key")
         ET.SubElement(key, "attribute", {"name": "file", "value": plugin["path"]})
         ET.SubElement(key, "attribute", {"name": "class", "value": plugin["class"]})
-        ET.SubElement(instrument, "vst3instrument",
-                      {"file": plugin["path"], "class": plugin["class"]})
         return instrument
     if plugin["format"] == "vst2":
         instrument = ET.Element("instrument", {"name": "vestige"})
@@ -99,9 +101,10 @@ def plugin_element(plugin: dict, name: str) -> ET.Element:
         return instrument
     if plugin["format"] == "lv2":
         instrument = ET.Element("instrument", {"name": "lv2instrument"})
+        # See the VST3 branch: plugin settings are read from the first child.
+        ET.SubElement(instrument, "lv2instrument")
         key = ET.SubElement(instrument, "key")
         ET.SubElement(key, "attribute", {"name": "uri", "value": plugin["uri"]})
-        ET.SubElement(instrument, "lv2instrument")
         return instrument
     raise ValueError(plugin["format"])
 

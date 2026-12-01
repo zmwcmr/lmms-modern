@@ -17,6 +17,10 @@
 #include <QScreen>
 #include <QWidget>
 
+#if defined(Q_OS_LINUX)
+#	include <X11/Xlib.h>
+#endif
+
 namespace lmms
 {
 
@@ -31,7 +35,25 @@ bool EditorPlatform::isWayland()
 
 bool EditorPlatform::hasXWayland()
 {
-	return !qEnvironmentVariableIsEmpty("DISPLAY");
+	if (qEnvironmentVariableIsEmpty("DISPLAY"))
+	{
+		return false;
+	}
+#if defined(Q_OS_LINUX)
+	// DISPLAY can be set while the server is unreachable (for example an
+	// XWayland auth cookie that was rotated by a compositor restart). Probe
+	// the connection so callers do not advertise an editor window they
+	// cannot actually open.
+	Display* display = XOpenDisplay(nullptr);
+	if (display == nullptr)
+	{
+		return false;
+	}
+	XCloseDisplay(display);
+	return true;
+#else
+	return true;
+#endif
 }
 
 
@@ -70,8 +92,12 @@ QString EditorPlatform::unavailableReason()
 {
 	if (isWayland() && !hasXWayland())
 	{
-		return QStringLiteral(
-			"The plugin editor needs XWayland; DISPLAY is not set.");
+		return qEnvironmentVariableIsEmpty("DISPLAY")
+			? QStringLiteral(
+				"The plugin editor needs XWayland; DISPLAY is not set.")
+			: QStringLiteral(
+				"The plugin editor needs XWayland; DISPLAY is set but the "
+				"X server cannot be reached.");
 	}
 	return QStringLiteral(
 		"The plugin editor needs an X11 or XWayland display.");

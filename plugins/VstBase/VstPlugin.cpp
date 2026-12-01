@@ -603,12 +603,25 @@ void VstPlugin::openPreset()
 	ofd.setFileMode(gui::FileDialog::ExistingFiles);
 	if (ofd.exec() == QDialog::Accepted && !ofd.selectedFiles().isEmpty())
 	{
-		lock();
-		sendMessage(message(IdLoadPresetFile).addString(QSTR_TO_STDSTR(
-			QDir::toNativeSeparators(ofd.selectedFiles()[0]))));
-		waitForMessage(IdLoadPresetFile, true);
-		unlock();
+		loadPresetFile(ofd.selectedFiles()[0]);
 	}
+}
+
+
+
+
+void VstPlugin::loadPresetFile(const QString& path)
+{
+	if (path.isEmpty())
+	{
+		return;
+	}
+
+	lock();
+	sendMessage(message(IdLoadPresetFile).addString(QSTR_TO_STDSTR(
+		QDir::toNativeSeparators(path))));
+	waitForMessage(IdLoadPresetFile, true);
+	unlock();
 }
 
 
@@ -719,11 +732,25 @@ void VstPlugin::savePreset()
 		{
 			fns = fns.left(fns.length() - 4) + (fns.right(4)).toLower();
 		}
-		lock();
-		sendMessage(message(IdSavePresetFile).addString(QSTR_TO_STDSTR(QDir::toNativeSeparators(fns))));
-		waitForMessage(IdSavePresetFile, true);
-		unlock();
+		savePresetFile(fns);
 	}
+}
+
+
+
+
+void VstPlugin::savePresetFile(const QString& path)
+{
+	if (path.isEmpty())
+	{
+		return;
+	}
+
+	lock();
+	sendMessage(message(IdSavePresetFile).addString(QSTR_TO_STDSTR(
+		QDir::toNativeSeparators(path))));
+	waitForMessage(IdSavePresetFile, true);
+	unlock();
 }
 
 
