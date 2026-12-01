@@ -101,6 +101,40 @@ struct Reference
 	}
 };
 
+
+/*! Submit one block and pump the asynchronous pipeline until the result of
+ *  that block arrives. */
+bool processOneBlock(Lv2HostClient& client,
+	const float* const* in, float* const* out, f_cnt_t frames,
+	int timeoutMs = 5000)
+{
+	if (!client.waitForIdle(timeoutMs))
+	{
+		return false;
+	}
+
+	// Submit the requested block; its result is one reply away.
+	client.processBlock(in, out, frames);
+
+	std::vector<float> silence(static_cast<std::size_t>(frames), 0.0f);
+	const float* silentIn[2] = { silence.data(), silence.data() };
+	QElapsedTimer timer;
+	timer.start();
+	while (timer.elapsed() < timeoutMs)
+	{
+		if (!client.isRunning())
+		{
+			return false;
+		}
+		if (client.processBlock(silentIn, out, frames))
+		{
+			return true;
+		}
+		QThread::msleep(1);
+	}
+	return false;
+}
+
 } // namespace
 
 class Lv2HostClientTest : public QObject
@@ -142,7 +176,7 @@ void Lv2HostClientTest::echoesInputBlock()
 	const float* in[2] = { inLeft.data(), inRight.data() };
 	float* out[2] = { outLeft.data(), outRight.data() };
 
-	QVERIFY(client.processBlock(in, out, BlockSize));
+	QVERIFY(processOneBlock(client, in, out, BlockSize));
 
 	for (f_cnt_t i = 0; i < BlockSize; ++i)
 	{
@@ -301,7 +335,7 @@ void Lv2HostClientTest::matchesInProcessGain()
 	const float* in[2] = { inLeft.data(), inRight.data() };
 	float* out[2] = { outLeft.data(), outRight.data() };
 
-	QVERIFY(client.processBlock(in, out, BlockSize));
+	QVERIFY(processOneBlock(client, in, out, BlockSize));
 	for (f_cnt_t i = 0; i < BlockSize; ++i)
 	{
 		QVERIFY(std::abs(outLeft[i] - refLeft[i]) < 1e-6f);
@@ -312,7 +346,7 @@ void Lv2HostClientTest::matchesInProcessGain()
 	QVERIFY(client.setControlValue(gainPort, 0.25f));
 	reference.gain = 0.25f;
 	lilv_instance_run(reference.instance, BlockSize);
-	QVERIFY(client.processBlock(in, out, BlockSize));
+	QVERIFY(processOneBlock(client, in, out, BlockSize));
 	for (f_cnt_t i = 0; i < BlockSize; ++i)
 	{
 		QVERIFY(std::abs(outLeft[i] - refLeft[i]) < 1e-6f);
@@ -343,7 +377,7 @@ void Lv2HostClientTest::forwardsMidiEvents()
 	std::vector<float> buffer(BlockSize, 0.0f);
 	const float* in[2] = { buffer.data(), buffer.data() };
 	float* out[2] = { buffer.data(), buffer.data() };
-	QVERIFY(client.processBlock(in, out, BlockSize));
+	QVERIFY(processOneBlock(client, in, out, BlockSize));
 
 	const auto& output = client.midiOutput();
 	QCOMPARE(output.size(), std::size_t{2});
@@ -354,7 +388,7 @@ void Lv2HostClientTest::forwardsMidiEvents()
 
 	// Events belong to one block; the next block must not repeat them.
 	client.setMidiEvents({});
-	QVERIFY(client.processBlock(in, out, BlockSize));
+	QVERIFY(processOneBlock(client, in, out, BlockSize));
 	QVERIFY(client.midiOutput().empty());
 
 	client.stop();
@@ -387,7 +421,7 @@ void Lv2HostClientTest::stateRoundTrip()
 		std::vector<float> buffer(BlockSize, 0.0f);
 		const float* in[2] = { buffer.data(), buffer.data() };
 		float* out[2] = { buffer.data(), buffer.data() };
-		QVERIFY(client.processBlock(in, out, BlockSize));
+		QVERIFY(processOneBlock(client, in, out, BlockSize));
 
 		QVERIFY2(client.saveState(stateDir.path()),
 			"could not save the plugin state in the child");
@@ -416,7 +450,7 @@ void Lv2HostClientTest::stateRoundTrip()
 		fillRamp(in, 1.0f);
 		const float* inPtr[2] = { in.data(), in.data() };
 		float* outPtr[2] = { out.data(), out.data() };
-		QVERIFY(client.processBlock(inPtr, outPtr, BlockSize));
+		QVERIFY(processOneBlock(client, inPtr, outPtr, BlockSize));
 		for (f_cnt_t i = 0; i < BlockSize; ++i)
 		{
 			QVERIFY(std::abs(out[i] - in[i] * 0.25f) < 1e-6f);
