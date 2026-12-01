@@ -73,6 +73,22 @@ void Lv2Options::createOptionVectors()
 
 
 
+bool Lv2Options::setFloatOption(Lv2UridCache::Id key, float value)
+{
+	const Lv2UridCache& cache = Engine::getLv2Manager()->uridCache();
+	const auto itr = m_optionValues.find(cache[key]);
+	if(itr == m_optionValues.end())
+	{
+		return false;
+	}
+
+	*static_cast<float*>(itr->second.get()) = value;
+	return true;
+}
+
+
+
+
 void Lv2Options::initOption(LV2_URID key, uint32_t size, LV2_URID type,
 	std::shared_ptr<void> value,
 	LV2_Options_Context context, uint32_t subject)

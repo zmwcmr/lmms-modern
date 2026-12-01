@@ -31,6 +31,8 @@
 #include <QByteArray>
 #include <QString>
 
+#include "PluginTransportInfo.h"
+
 class QWidget;
 
 namespace lmms
@@ -274,6 +276,13 @@ public:
 	//! Optional transport information; adapters that do not use it ignore it.
 	virtual void setTempo(double) {}
 	virtual void setPlaying(bool) {}
+	//! Full transport state; the default keeps adapters working that only
+	//! understand tempo and playing
+	virtual void setTransport(const PluginTransportInfo& info)
+	{
+		setTempo(info.tempo);
+		setPlaying(info.playing);
+	}
 
 	virtual int programCount() const { return 0; }
 	virtual int currentProgram() const { return -1; }

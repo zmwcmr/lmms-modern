@@ -90,7 +90,7 @@ PluginHostCapabilities Vst2PluginHost::capabilities() const
 	capabilities.supportsUnits = false;
 	capabilities.sampleAccurateParameters = true;
 	capabilities.supportsMidiOut = false;
-	capabilities.multipleBuses = false;
+	capabilities.multipleBuses = isLoaded() && m_plugin->outputCount() > 2;
 	capabilities.parameterKind = PluginParameterKind::FlatIndex;
 	capabilities.stateKind = PluginStateKind::Chunk;
 	return capabilities;
@@ -131,6 +131,8 @@ bool Vst2PluginHost::load(const PluginLoadRequest& request, QString* error)
 	}
 
 	m_plugin->loadParameterLabels();
+	m_plugin->loadParameterNames();
+	m_plugin->loadParameterDisplays();
 	m_plugin->loadProgramNames();
 	const QStringList names = m_plugin->allProgramNames().split('|',
 		Qt::SkipEmptyParts);
@@ -149,7 +151,7 @@ void Vst2PluginHost::unload()
 	m_values.clear();
 	m_programNames.clear();
 	m_inputFrames.clear();
-	m_outputFrames.clear();
+	m_outputPointers.clear();
 }
 
 
@@ -183,9 +185,28 @@ std::vector<PluginBusInfo> Vst2PluginHost::outputBuses() const
 	{
 		return {};
 	}
-	return { PluginBusInfo{ QStringLiteral("Main"),
-		std::min(m_plugin->outputCount(), 2), false, PluginBusRole::Main,
-		false } };
+
+	// VST2 has no bus grouping: numOutputs counts channels. Expose them as
+	// stereo pairs so the generic bus layer can route a drum machine's
+	// second pair.
+	std::vector<PluginBusInfo> buses;
+	const int channels = m_plugin->outputCount();
+	int remaining = channels;
+	int busIndex = 0;
+	while (remaining > 0)
+	{
+		const int busChannels = std::min(2, remaining);
+		buses.push_back(PluginBusInfo{
+			busIndex == 0 ? QStringLiteral("Main")
+				: QStringLiteral("Output %1").arg(busIndex + 1),
+			busChannels, false,
+			busIndex == 0 ? PluginBusRole::Main
+				: PluginBusRole::Auxiliary,
+			false });
+		remaining -= busChannels;
+		++busIndex;
+	}
+	return buses;
 }
 
 
@@ -202,15 +223,18 @@ void Vst2PluginHost::rebuildParameters()
 
 	const auto& dump = m_plugin->parameterDump();
 	const auto& labels = m_plugin->allParameterLabels();
+	const auto& names = m_plugin->allParameterNames();
 	const int count = dump.size();
 	for (int index = 0; index < count; ++index)
 	{
 		PluginParameterInfo info;
 		info.id = static_cast<uint32_t>(index);
-		info.name = index < static_cast<int>(labels.size())
-			&& !labels[static_cast<std::size_t>(index)].isEmpty()
-			? labels[static_cast<std::size_t>(index)]
+		info.name = index < static_cast<int>(names.size())
+			&& !names[static_cast<std::size_t>(index)].isEmpty()
+			? names[static_cast<std::size_t>(index)]
 			: QStringLiteral("param%1").arg(index);
+		info.unit = index < static_cast<int>(labels.size())
+			? labels[static_cast<std::size_t>(index)] : QString();
 		info.min = 0.0;
 		info.max = 1.0;
 		info.defaultValue = dumpValue(dump, index);
@@ -295,8 +319,17 @@ void Vst2PluginHost::sendMidi(const PluginMidiEvent& event)
 		case PluginMidiEvent::Type::ProgramChange:
 			type = MidiProgramChange; break;
 		case PluginMidiEvent::Type::SysEx:
-			// The remote VST2 protocol only carries three-byte events.
-			return;
+			type = MidiSysEx;
+			break;
+	}
+
+	if (event.type == PluginMidiEvent::Type::SysEx)
+	{
+		m_plugin->processMidiEvent(
+			MidiEvent(MidiSysEx, event.sysex.constData(),
+				static_cast<std::size_t>(event.sysex.size())),
+			event.sampleOffset);
+		return;
 	}
 
 	m_plugin->processMidiEvent(
@@ -316,10 +349,6 @@ void Vst2PluginHost::ensureBuffers(int frames)
 	{
 		m_inputFrames.resize(size);
 	}
-	if (m_outputFrames.size() < size)
-	{
-		m_outputFrames.resize(size);
-	}
 }
 
 
@@ -327,43 +356,63 @@ void Vst2PluginHost::ensureBuffers(int frames)
 
 bool Vst2PluginHost::process(const PluginProcessBlock& block)
 {
-	if (!isLoaded() || block.frames <= 0 || block.outputChannels <= 0
-		|| block.outputs == nullptr || block.outputs[0] == nullptr)
+	if (!isLoaded() || block.frames <= 0)
+	{
+		return false;
+	}
+
+	const auto* mainInputs = block.inputs;
+	int mainInputChannels = block.inputChannels;
+	if (block.inputBusCount > 0 && block.inputBuses != nullptr)
+	{
+		mainInputs = block.inputBuses[0].channels;
+		mainInputChannels = block.inputBuses[0].channelCount;
+	}
+	const bool hasInput = mainInputs != nullptr && mainInputChannels > 0
+		&& mainInputs[0] != nullptr;
+
+	m_outputPointers.clear();
+	if (block.outputBusCount > 0 && block.outputBuses != nullptr)
+	{
+		for (int bus = 0; bus < block.outputBusCount; ++bus)
+		{
+			for (int channel = 0; channel < block.outputBuses[bus].channelCount;
+				++channel)
+			{
+				m_outputPointers.push_back(
+					block.outputBuses[bus].channels != nullptr
+					? block.outputBuses[bus].channels[channel] : nullptr);
+			}
+		}
+	}
+	else if (block.outputs != nullptr)
+	{
+		for (int channel = 0; channel < block.outputChannels; ++channel)
+		{
+			m_outputPointers.push_back(block.outputs[channel]);
+		}
+	}
+	if (m_outputPointers.empty() || m_outputPointers[0] == nullptr)
 	{
 		return false;
 	}
 
 	ensureBuffers(block.frames);
-	const bool hasInput = block.inputs != nullptr && block.inputChannels > 0
-		&& block.inputs[0] != nullptr;
 	if (hasInput)
 	{
 		for (int frame = 0; frame < block.frames; ++frame)
 		{
 			m_inputFrames[static_cast<std::size_t>(frame)][0] =
-				block.inputs[0][frame];
+				mainInputs[0][frame];
 			m_inputFrames[static_cast<std::size_t>(frame)][1] =
-				block.inputChannels > 1 && block.inputs[1] != nullptr
-				? block.inputs[1][frame] : block.inputs[0][frame];
+				mainInputChannels > 1 && mainInputs[1] != nullptr
+				? mainInputs[1][frame] : mainInputs[0][frame];
 		}
 	}
 
-	if (!m_plugin->process(hasInput ? m_inputFrames.data() : nullptr,
-		m_outputFrames.data()))
-	{
-		return false;
-	}
-
-	for (int frame = 0; frame < block.frames; ++frame)
-	{
-		const auto& source = m_outputFrames[static_cast<std::size_t>(frame)];
-		block.outputs[0][frame] = source[0];
-		if (block.outputChannels > 1 && block.outputs[1] != nullptr)
-		{
-			block.outputs[1][frame] = source[1];
-		}
-	}
-	return true;
+	return m_plugin->processChannels(hasInput ? m_inputFrames.data() : nullptr,
+		m_outputPointers.data(), static_cast<int>(m_outputPointers.size()),
+		block.frames);
 }
 
 

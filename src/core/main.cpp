@@ -73,6 +73,7 @@
 #include "NotePlayHandle.h"
 #include "embed.h"
 #include "Engine.h"
+#include "HeadlessXServer.h"
 #include "GuiApplication.h"
 #include "Hardware.h"
 #include "ImportFilter.h"
@@ -817,6 +818,15 @@ int main( int argc, char * * argv )
 	// without starting the GUI
 	if( !renderOut.isEmpty() )
 	{
+		// VST2/JUCE plugins open an X display even for headless rendering.
+		HeadlessXServer headlessXServer;
+		QString headlessXError;
+		if( !headlessXServer.ensureForProject( fileToLoad, &headlessXError ) )
+		{
+			fprintf( stderr, "%s\n", qPrintable( headlessXError ) );
+			exit( EXIT_FAILURE );
+		}
+
 		Engine::init( true );
 		destroyEngine = true;
 

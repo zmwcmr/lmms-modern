@@ -328,6 +328,7 @@ enum RemoteMessageIDs
 	IdBufferSizeInformation,
 	IdInformationUpdated,
 	IdMidiEvent,
+	IdMidiSysEx,
 	IdStartProcessing,
 	IdProcessingDone,
 	IdChangeSharedMemoryKey,

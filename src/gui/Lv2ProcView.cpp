@@ -68,8 +68,11 @@
 #include "Controls.h"
 #include "embed.h"
 #include "EditorPlatform.h"
+#include "EffectControls.h"
 #include "Engine.h"
 #include "GuiApplication.h"
+#include "HostedEffect.h"
+#include "HostedInstrument.h"
 #include "HostedPluginPanel.h"
 #include "lmms_math.h"
 #include "Lv2Manager.h"
@@ -397,10 +400,142 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 	actions.showEditor = [this] { setUiVisible(true); };
 	actions.hideEditor = [this] { setUiVisible(false); };
 	actions.isEditorVisible = [this] { return m_uiVisible; };
+	actions.isBypassed = [this] {
+		return m_proc != nullptr && m_proc->hostedPluginBypassed();
+	};
+	actions.outputBuses = [this] {
+		std::vector<HostedOutputBus> result;
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		auto* host = instrument != nullptr ? instrument->host() : nullptr;
+		if (host != nullptr)
+		{
+			for (const auto& bus : host->outputBuses())
+			{
+				result.push_back(
+					{bus.name, bus.channels, bus.role == PluginBusRole::Main});
+			}
+		}
+		return result;
+	};
+	actions.secondaryOutputBus = [this] {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		return instrument != nullptr ? instrument->secondaryOutputBus() : -1;
+	};
+	actions.setSecondaryOutputBus = [this](int bus) {
+		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
+		{
+			instrument->setSecondaryOutputBus(bus);
+		}
+	};
+	actions.secondaryOutputGain = [this] {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		return instrument != nullptr ? instrument->secondaryOutputGain() : 1.0;
+	};
+	actions.setSecondaryOutputGain = [this](double gain) {
+		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
+		{
+			instrument->setSecondaryOutputGain(gain);
+		}
+	};
+	auto hostedEffect = [this]() -> HostedEffect* {
+		auto* controls = dynamic_cast<EffectControls*>(m_proc);
+		return controls != nullptr
+			? dynamic_cast<HostedEffect*>(controls->effect()) : nullptr;
+	};
+	actions.missingResources = [this] {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		return instrument != nullptr
+			? instrument->missingExternalResources() : QStringList();
+	};
+	actions.relocateResource = [this](const QString& oldPath,
+		const QString& newPath, QString* error) {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		return instrument != nullptr
+			&& instrument->relocateExternalResource(oldPath, newPath, error);
+	};
+	actions.portabilityReport = [this] {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		auto* host = instrument != nullptr ? instrument->host() : nullptr;
+		if (host == nullptr) { return QString(); }
+		const auto state = host->saveState();
+		const auto size = state.primary.size() + state.secondary.size();
+		auto text = QObject::tr("Plugin: %1\nLocation: %2\nState size: %3 KiB")
+			.arg(instrument->displayName())
+			.arg(m_proc->pluginUri())
+			.arg(QString::number(size / 1024.0, 'f', 1));
+		if (size > 4 * 1024 * 1024)
+		{
+			text += QObject::tr("\n\nWarning: the embedded state is large.");
+		}
+		const auto missing = instrument->missingExternalResources();
+		if (!missing.isEmpty())
+		{
+			text += QObject::tr("\n\nMissing external files:");
+			for (const auto& path : missing) { text += "\n  " + path; }
+		}
+		return text;
+	};
+	actions.saveAsDefault = [this](QString* error) {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		return instrument != nullptr && instrument->saveAsDefault(error);
+	};
+	actions.storeSnapshot = [this](int slot) {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		return instrument != nullptr && instrument->storeSnapshot(slot);
+	};
+	actions.recallSnapshot = [this](int slot) {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		return instrument != nullptr && instrument->recallSnapshot(slot);
+	};
+	actions.hasSnapshot = [this](int slot) {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		return instrument != nullptr && instrument->hasSnapshot(slot);
+	};
+	actions.inputBuses = [this, hostedEffect] {
+		std::vector<HostedOutputBus> result;
+		auto* effect = hostedEffect();
+		auto* host = effect != nullptr ? effect->host() : nullptr;
+		if (host != nullptr)
+		{
+			for (const auto& bus : host->inputBuses())
+			{
+				result.push_back(
+					{bus.name, bus.channels, bus.role == PluginBusRole::Main});
+			}
+		}
+		return result;
+	};
+	actions.sidechainBus = [hostedEffect] {
+		auto* effect = hostedEffect();
+		return effect != nullptr ? effect->sidechainBus() : 1;
+	};
+	actions.setSidechainBus = [hostedEffect](int bus) {
+		if (auto* effect = hostedEffect()) { effect->setSidechainBus(bus); }
+	};
+	actions.setBypassed = [this](bool bypassed) {
+		if (m_proc != nullptr) { m_proc->setHostedPluginBypassed(bypassed); }
+	};
 	actions.canReload = [] { return true; };
 	actions.reload = [this] {
 		if (m_panel != nullptr) { m_panel->clearParameters(); }
 		reloadPlugin();
+	};
+	actions.namedPresets = [this] {
+		QStringList names;
+		if (m_proc != nullptr)
+		{
+			for (const auto& preset : m_proc->presets())
+			{
+				names << preset.label;
+			}
+		}
+		return names;
+	};
+	actions.loadNamedPreset = [this](int index) {
+		if (m_proc != nullptr)
+		{
+			m_proc->loadPreset(static_cast<std::size_t>(index));
+		}
 	};
 	actions.presetCount = [this] {
 		return m_proc != nullptr
@@ -456,9 +591,23 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 					name = QString::fromUtf8(lilv_node_as_string(symbol));
 				}
 			}
-			entries.push_back({name, QString(),
-				control->m_connectedModel.get(),
-				control->m_connectedModel->isAutomatedOrControlled()});
+			HostedParameterEntry entry;
+			entry.name = name;
+			entry.unit = control->unit();
+			entry.model = control->m_connectedModel.get();
+			entry.automated =
+				control->m_connectedModel->isAutomatedOrControlled();
+			if (!entry.unit.isEmpty())
+			{
+				auto* model = entry.model;
+				const QString unit = entry.unit;
+				entry.format = [model, unit](double value)
+				{
+					return model->displayValue(static_cast<float>(value))
+						+ ' ' + unit;
+				};
+			}
+			entries.push_back(std::move(entry));
 		});
 		return entries;
 	}, meAsWidget);

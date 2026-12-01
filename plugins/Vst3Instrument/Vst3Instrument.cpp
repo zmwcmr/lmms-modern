@@ -27,9 +27,13 @@
 #include "Vst3PluginHost.h"
 
 #include <algorithm>
+#include <cmath>
+#include <vector>
 
 #include <QDomElement>
+#include <QElapsedTimer>
 #include <QFileInfo>
+#include <QThread>
 
 #include "AudioEngine.h"
 #include "Engine.h"
@@ -124,6 +128,8 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 	if (remoteDsp)
 	{
 		auto remote = std::make_unique<Vst3RemoteHostClient>();
+		// The loader thread moves the instrument and its children to the GUI thread.
+		remote->setParent(this);
 		QString remoteError;
 		if (remote->load(file, classId, sampleRate, blockSize, &remoteError))
 		{
@@ -153,6 +159,9 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 	}
 	static_cast<Vst3PluginHost*>(HostedInstrument::host())->adopt(m_host.get());
 	m_parameterModels.initialize(this, m_host.get());
+	m_host->setParameterChangeCallback([this](uint32_t id, double value) {
+		m_parameterModels.setValueFromHost(id, value);
+	});
 
 	setDisplayName(m_host->name());
 	m_file = file;
@@ -176,6 +185,87 @@ void Vst3Instrument::requestShowEditor()
 
 
 
+bool Vst3Instrument::prewarmForOfflineRender()
+{
+	if (m_host == nullptr || !m_host->isLoaded())
+	{
+		return false;
+	}
+
+	// The plugin may build its engine on a worker thread and drop notes until
+	// it exists. Play one note (discarded with the first pass) while giving
+	// that worker wall-clock time, then silence it again.
+	constexpr int frames = 4096;
+	constexpr float silenceFloor = 1e-5f;
+	std::vector<float> left(frames, 0.0f);
+	std::vector<float> right(frames, 0.0f);
+	float* channels[2] = { left.data(), right.data() };
+	const std::vector<Vst3HostBase::ProcessOutputBus> outputs = {{ channels, 2 }};
+	const auto processPeak = [&] {
+		m_host->processBuses({}, outputs, frames);
+		float peak = 0.0f;
+		for (int i = 0; i < frames; ++i)
+		{
+			peak = std::max({peak, std::abs(left[i]), std::abs(right[i])});
+		}
+		return peak;
+	};
+
+	Vst3HostBase::MidiEvent note;
+	note.type = Vst3HostBase::MidiType::NoteOn;
+	note.channel = 0;
+	note.data1 = 60;
+	note.data2 = 100;
+	note.value = 100.0f / 127.0f;
+	note.sampleOffset = 0;
+
+	QMutexLocker locker(&m_mutex);
+	m_host->setPlaying(true);
+	m_host->queueMidi(note);
+	bool heard = false;
+	QElapsedTimer timer;
+	timer.start();
+	int block = 0;
+	while (!heard && timer.elapsed() < 2500)
+	{
+		// The plugin drops notes until its engine exists; retrigger so one
+		// of them lands after it is ready.
+		if (block > 0 && block % 5 == 0)
+		{
+			Vst3HostBase::MidiEvent retriggerOff = note;
+			retriggerOff.type = Vst3HostBase::MidiType::NoteOff;
+			m_host->queueMidi(retriggerOff);
+			m_host->queueMidi(note);
+		}
+		++block;
+		heard = processPeak() > silenceFloor;
+		if (!heard)
+		{
+			QThread::msleep(10);
+		}
+	}
+
+	Vst3HostBase::MidiEvent off = note;
+	off.type = Vst3HostBase::MidiType::NoteOff;
+	m_host->queueMidi(off);
+	Vst3HostBase::MidiEvent allSoundOff;
+	allSoundOff.type = Vst3HostBase::MidiType::ControlChange;
+	allSoundOff.channel = 0;
+	allSoundOff.data1 = 120;
+	allSoundOff.data2 = 0;
+	m_host->queueMidi(allSoundOff);
+	// A released test note can still have a tail. Drain it before exporting.
+	constexpr int maxTailBlocks = 128;
+	for (int block = 0; block < maxTailBlocks; ++block)
+	{
+		if (processPeak() <= silenceFloor)
+		{
+			break;
+		}
+	}
+	return heard;
+}
+
 void Vst3Instrument::showEditor(QWidget* parent)
 {
 	// Opening without a usable backend would leave an empty window behind
@@ -190,10 +280,11 @@ void Vst3Instrument::showEditor(QWidget* parent)
 		m_editorWindow->activateEditor();
 		return;
 	}
+	// The editor runs in the plugin's own host process, on the same instance
+	// that renders audio, so parameter edits arrive through the host callback
+	// set in openPlugin() and no state mirroring is needed.
 	m_editorWindow = Vst3EditorWindow::open(m_host.get(), parent,
-		displayName(), [this](uint32_t id, double value) {
-			setParameterValue(id, value);
-		});
+		displayName());
 }
 
 
@@ -501,6 +592,18 @@ void Vst3Instrument::loadSettings(const QDomElement& parent)
 		return;
 	}
 
+	// Select the program/unit before restoring the state: plugins such as
+	// Numa Player reset their loaded sound when a unit is selected, so doing
+	// this afterwards would discard the state we just applied.
+	if (parent.hasAttribute(QStringLiteral("program")))
+	{
+		setProgram(parent.attribute(QStringLiteral("program")).toInt());
+	}
+	if (parent.hasAttribute(QStringLiteral("unit")))
+	{
+		setUnit(parent.attribute(QStringLiteral("unit")).toInt());
+	}
+
 	const auto component = QByteArray::fromBase64(
 		parent.attribute(QStringLiteral("componentstate")).toLatin1());
 	const auto controller = QByteArray::fromBase64(
@@ -511,14 +614,6 @@ void Vst3Instrument::loadSettings(const QDomElement& parent)
 	}
 	m_parameterModels.refreshFromHost();
 	m_parameterModels.loadSettings(parent);
-	if (parent.hasAttribute(QStringLiteral("program")))
-	{
-		setProgram(parent.attribute(QStringLiteral("program")).toInt());
-	}
-	if (parent.hasAttribute(QStringLiteral("unit")))
-	{
-		setUnit(parent.attribute(QStringLiteral("unit")).toInt());
-	}
 }
 
 QString Vst3Instrument::nodeName() const

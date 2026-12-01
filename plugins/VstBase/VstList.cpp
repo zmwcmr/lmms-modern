@@ -244,6 +244,8 @@ void VstList::ensureScanned()
 void VstList::rescan()
 {
 	m_scanned = false;
+	m_cacheLoaded = false;
+	m_cacheValid = false;
 	m_plugins.clear();
 	m_hashToPath.clear();
 	m_seenPaths.clear();
@@ -473,8 +475,12 @@ void VstList::loadCache()
 		PluginScanCache::defaultCachePath(PluginScanFormat::Vst2);
 	if (m_scanCache.load(sharedPath))
 	{
+		const bool safeMode = qEnvironmentVariableIsSet(
+			"LMMS_PLUGIN_SAFE_MODE");
 		for (const auto& entry : m_scanCache.entries())
 		{
+			if (entry.disabled) { continue; }
+			if (safeMode && !entry.error.isEmpty()) { continue; }
 			auto metadata = fromScanEntry(entry);
 			m_cache.insert_or_assign(metadata.path.string(),
 				std::move(metadata));

@@ -115,7 +115,7 @@ private:
 	std::vector<double> m_values;
 	QStringList m_programNames;
 	std::vector<SampleFrame> m_inputFrames;
-	std::vector<SampleFrame> m_outputFrames;
+	std::vector<float*> m_outputPointers;
 };
 
 } // namespace lmms

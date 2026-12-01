@@ -184,6 +184,12 @@ const PluginScanEntry* PluginScanCache::find(const QString& path,
 
 void PluginScanCache::upsert(PluginScanEntry entry)
 {
+	if (const auto* existing = find(entry.path, entry.classId))
+	{
+		// Scanners do not know the user's enable/disable choice.
+		entry.disabled = existing->disabled;
+	}
+
 	const auto entryKey = key(entry.path, entry.classId);
 	const auto it = m_index.find(entryKey);
 	if (it != m_index.end())
@@ -193,6 +199,19 @@ void PluginScanCache::upsert(PluginScanEntry entry)
 	}
 	m_index.emplace(entryKey, m_entries.size());
 	m_entries.push_back(std::move(entry));
+}
+
+
+
+
+void PluginScanCache::setDisabled(const QString& path, const QString& classId,
+	bool disabled)
+{
+	auto* entry = const_cast<PluginScanEntry*>(find(path, classId));
+	if (entry != nullptr)
+	{
+		entry->disabled = disabled;
+	}
 }
 
 

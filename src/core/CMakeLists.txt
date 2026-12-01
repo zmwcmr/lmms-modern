@@ -25,6 +25,7 @@ set(LMMS_SRCS
 	core/Engine.cpp
 	core/EnvelopeAndLfoParameters.cpp
 	core/fft_helpers.cpp
+	core/HeadlessXServer.cpp
 	core/Mixer.cpp
 	core/ImportFilter.cpp
 	core/InlineAutomation.cpp
@@ -65,6 +66,7 @@ set(LMMS_SRCS
 	core/PluginProcessSupervisor.cpp
 	core/PluginScanCache.cpp
 	core/PluginScanResult.cpp
+	core/PluginTransport.cpp
 	core/PluginFactory.cpp
 	core/PresetPreviewPlayHandle.cpp
 	core/ProjectJournal.cpp

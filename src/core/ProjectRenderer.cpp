@@ -26,14 +26,11 @@
 #include <algorithm>
 
 #include <QFile>
-#include <QThread>
 
 #include "ProjectRenderer.h"
 #include "Song.h"
 #include "PerfLog.h"
 #include "Mixer.h"
-#include "InstrumentTrack.h"
-#include "Instrument.h"
 
 #include "AudioFileWave.h"
 #include "AudioFileOgg.h"
@@ -44,43 +41,7 @@
 namespace lmms
 {
 
-namespace
-{
 
-//! Some hosted plugins build their DSP engine on a worker thread after being
-//! loaded and report silence until that engine exists. Offline exports run far
-//! faster than real time, so a short song can finish rendering before the
-//! worker is done. Only pay for the settle period when a hosted plugin is
-//! actually part of the project.
-bool isHostedPluginNode(const QString& name)
-{
-	return name == QStringLiteral("vst3instrument")
-		|| name == QStringLiteral("vst3effect")
-		|| name == QStringLiteral("vst2instrument")
-		|| name == QStringLiteral("vestige")
-		|| name == QStringLiteral("lv2instrument")
-		|| name == QStringLiteral("lv2effect")
-		|| name.startsWith(QStringLiteral("carla"));
-}
-
-bool hasHostedPlugin(Song* song)
-{
-	if (song == nullptr)
-	{
-		return false;
-	}
-	for (Track* track : song->tracks())
-	{
-		const auto* instrumentTrack = dynamic_cast<const InstrumentTrack*>(track);
-		if (instrumentTrack != nullptr && instrumentTrack->instrument() != nullptr
-			&& isHostedPluginNode(instrumentTrack->instrument()->nodeName()))
-		{
-			return true;
-		}
-	}
-	return false;
-}
-} // namespace
 
 
 const std::array<ProjectRenderer::FileEncodeDevice, 5> ProjectRenderer::fileEncodeDevices
@@ -202,23 +163,6 @@ void ProjectRenderer::run()
 	// Start processing before the warm-up period so the file device is ready.
 	Engine::audioEngine()->startProcessing();
 
-	// Give hosted plugins a bounded wall-clock period to finish any
-	// asynchronous engine construction before the first block is rendered.
-	if (hasHostedPlugin(Engine::getSong()))
-	{
-		// Under heavy CPU load the worker can take noticeably longer than
-		// 1 s, so leave a margin; the environment variable allows tuning.
-		int warmupMs = 2000;
-		if (qEnvironmentVariableIsSet("LMMS_EXPORT_WARMUP_MS"))
-		{
-			warmupMs = qEnvironmentVariableIntValue("LMMS_EXPORT_WARMUP_MS");
-		}
-		if (warmupMs > 0)
-		{
-			QThread::msleep(static_cast<unsigned long>(warmupMs));
-		}
-	}
-
 	// The first period is a warm-up period: plugins initialize and may only
 	// publish their latency after processing a block. Discard it, then trim
 	// the reported total latency from the beginning of the actual song stream.
@@ -246,6 +190,33 @@ void ProjectRenderer::run()
 		{
 			m_progress.store(nprog, std::memory_order_relaxed);
 			emit progressChanged( nprog );
+		}
+	}
+
+	// Let reverb/delay tails ring out after the song end, like Ardour.
+	if (!m_abort.load(std::memory_order_relaxed))
+	{
+		int tailSeconds = 10;
+		if (qEnvironmentVariableIsSet("LMMS_EXPORT_TAIL_SECONDS"))
+		{
+			tailSeconds = qEnvironmentVariableIntValue("LMMS_EXPORT_TAIL_SECONDS");
+		}
+		f_cnt_t tailFrames = static_cast<f_cnt_t>(
+			Engine::audioEngine()->outputSampleRate() * std::max(0, tailSeconds));
+		int silentPeriods = 0;
+		while (tailFrames > 0 && !m_abort.load(std::memory_order_relaxed))
+		{
+			const auto buffer = Engine::audioEngine()->renderNextPeriod();
+			float peak = 0.0f;
+			for (const auto& frame : buffer)
+			{
+				peak = std::max(peak, std::max(std::fabs(frame.left()),
+					std::fabs(frame.right())));
+			}
+			m_fileDev->writeBuffer(buffer.data(), buffer.size());
+			tailFrames -= static_cast<f_cnt_t>(buffer.size());
+			silentPeriods = peak < 1.0e-5f ? silentPeriods + 1 : 0;
+			if (silentPeriods >= 4) { break; }
 		}
 	}
 

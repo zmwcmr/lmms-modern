@@ -83,6 +83,8 @@ struct PluginScanEntry
 	QString hash;
 	bool isInstrument = false;
 	bool isEffect = false;
+	//! User-disabled plugin: still cached, but hidden from the browser.
+	bool disabled = false;
 	std::vector<PluginScanClass> classes;
 	std::vector<PluginScanParameter> parameters;
 	//! Empty on success; otherwise the scan/load failure reason.

@@ -24,6 +24,8 @@
 
 #include "PluginBrowser.h"
 
+#include "PluginScanManagerDialog.h"
+
 #include <QApplication>
 #include <QHeaderView>
 #include <QLabel>
@@ -277,6 +279,19 @@ PluginBrowser::PluginBrowser( QWidget * _parent ) :
 			break;
 		}
 	}
+	{
+		auto* scanButton = new QPushButton(tr("Scan manager..."), m_view);
+		scanButton->setProperty("lmmsRole", "action");
+		scanButton->setProperty("lmmsSize", "regular");
+		scanButton->setFont(bodyFont(scanButton->font()));
+		scanButton->setToolTip(tr("Review, disable or clear cached plugin scans"));
+		connect(scanButton, &QPushButton::clicked, this, [this] {
+			PluginScanManagerDialog dialog(this);
+			dialog.exec();
+			rescanPlugins();
+		});
+		view_layout->addWidget(scanButton);
+	}
 	if (canRescan)
 	{
 		auto* rescanButton = new QPushButton(tr("Rescan plugins"), m_view);
@@ -465,7 +480,7 @@ void PluginBrowser::openInNewInstrumentTrack(const PluginKey& key)
 {
 	auto* trackContainer = Engine::getSong();
 	auto* track = dynamic_cast<InstrumentTrack*>(Track::create(Track::Type::Instrument, trackContainer));
-	auto* loader = new InstrumentLoaderThread(this, track, QString::fromUtf8(key.desc->name));
+	auto* loader = new InstrumentLoaderThread(this, track, QString::fromUtf8(key.desc->name), key);
 	loader->start();
 }
 
