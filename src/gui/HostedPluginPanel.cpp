@@ -99,6 +99,10 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	m_snapshotB = new QPushButton(tr("B"), this);
 	m_snapshotB->setToolTip(tr("Recall B (Shift-click to store)"));
 	toolbar->addWidget(m_snapshotB);
+	m_defaultButton = new QPushButton(tr("Default"), this);
+	m_defaultButton->setToolTip(tr(
+		"Save the current state as the default for new instances"));
+	toolbar->addWidget(m_defaultButton);
 	m_helpButton = new QPushButton(tr("Help"), this);
 	m_helpButton->setCheckable(true);
 	toolbar->addWidget(m_helpButton);
@@ -273,6 +277,16 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 			refresh();
 		});
 	}
+	connect(m_defaultButton, &QPushButton::clicked, this, [this] {
+		if (!m_actions.saveAsDefault) { return; }
+		QString error;
+		if (!m_actions.saveAsDefault(&error))
+		{
+			QMessageBox::warning(this, tr("Default state"),
+				error.isEmpty() ? tr("Could not save the default state.")
+				: error);
+		}
+	});
 	connect(m_parametersButton, &QPushButton::toggled, this,
 		&HostedPluginPanel::setParametersVisible);
 	connect(m_reloadButton, &QPushButton::clicked, this, [this] {
@@ -484,6 +498,8 @@ void HostedPluginPanel::updateInfo()
 		|| (m_actions.inputBuses != nullptr
 			&& m_actions.inputBuses().size() > 1);
 	m_routingButton->setVisible(canRoute);
+
+	m_defaultButton->setVisible(m_actions.saveAsDefault != nullptr);
 
 	const bool canSnapshot = m_actions.storeSnapshot != nullptr;
 	m_snapshotA->setVisible(canSnapshot);

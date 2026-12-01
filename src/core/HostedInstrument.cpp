@@ -27,10 +27,15 @@
 #include <algorithm>
 #include <cstring>
 
+#include <QCryptographicHash>
+#include <QDir>
 #include <QDomElement>
+#include <QFile>
+#include <QStandardPaths>
 
 #include "AudioBuffer.h"
 #include "AudioEngine.h"
+#include "ConfigManager.h"
 #include "Engine.h"
 #include "InstrumentTrack.h"
 #include "MidiEvent.h"
@@ -94,6 +99,7 @@ void HostedInstrument::initializeModels()
 {
 	m_models.initialize(this, m_host.get());
 	refreshOutputBusLayout();
+	applyDefaultState();
 }
 
 
@@ -374,6 +380,72 @@ bool HostedInstrument::recallSnapshot(int slot)
 bool HostedInstrument::hasSnapshot(int slot) const
 {
 	return slot >= 0 && slot <= 1 && m_hasSnapshot[static_cast<std::size_t>(slot)];
+}
+
+
+
+
+namespace
+{
+
+QString defaultStateFilePath(const QString& id)
+{
+	const auto base = ConfigManager::inst()->workingDir()
+		+ QStringLiteral("plugin-defaults/");
+	QDir().mkpath(base);
+	const auto hash = QCryptographicHash::hash(id.toUtf8(),
+		QCryptographicHash::Sha1).toHex();
+	return base + QString::fromLatin1(hash) + QStringLiteral(".state");
+}
+
+} // namespace
+
+
+
+
+bool HostedInstrument::saveAsDefault(QString* error)
+{
+	if (m_host == nullptr || !m_host->isLoaded())
+	{
+		if (error) { *error = tr("No plugin loaded."); }
+		return false;
+	}
+	const auto state = m_host->saveState();
+	QFile file(defaultStateFilePath(displayName()));
+	if (!file.open(QFile::WriteOnly))
+	{
+		if (error) { *error = file.errorString(); }
+		return false;
+	}
+	file.write(state.primary.toBase64());
+	file.write("\n");
+	file.write(state.secondary.toBase64());
+	return true;
+}
+
+
+
+
+bool HostedInstrument::applyDefaultState()
+{
+	if (m_host == nullptr || !m_host->isLoaded())
+	{
+		return false;
+	}
+	QFile file(defaultStateFilePath(displayName()));
+	if (!file.open(QFile::ReadOnly))
+	{
+		return false;
+	}
+	const auto lines = file.readAll().split('\n');
+	PluginStateBlob state;
+	if (!lines.isEmpty()) { state.primary = QByteArray::fromBase64(lines[0]); }
+	if (lines.size() > 1) { state.secondary = QByteArray::fromBase64(lines[1]); }
+	if (state.primary.isEmpty() && state.secondary.isEmpty())
+	{
+		return false;
+	}
+	return m_host->loadState(state);
 }
 
 

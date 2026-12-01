@@ -87,6 +87,7 @@ Lv2Instrument::Lv2Instrument(InstrumentTrack *instrumentTrackArg,
 	Lv2Proc(this, key->attributes["uri"])
 {
 	static_cast<Lv2PluginHost*>(host())->adopt(this);
+	applyDefaultState();
 	clearRunningNotes();
 
 	connect(instrumentTrack()->pitchRangeModel(), SIGNAL(dataChanged()),

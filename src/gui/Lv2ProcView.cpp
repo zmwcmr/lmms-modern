@@ -442,6 +442,10 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 		return controls != nullptr
 			? dynamic_cast<HostedEffect*>(controls->effect()) : nullptr;
 	};
+	actions.saveAsDefault = [this](QString* error) {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		return instrument != nullptr && instrument->saveAsDefault(error);
+	};
 	actions.storeSnapshot = [this](int slot) {
 		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
 		return instrument != nullptr && instrument->storeSnapshot(slot);

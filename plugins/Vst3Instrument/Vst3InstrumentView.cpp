@@ -110,6 +110,10 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.setSecondaryOutputGain = [this](double gain) {
 		if (m_instrument != nullptr) { m_instrument->setSecondaryOutputGain(gain); }
 	};
+	actions.saveAsDefault = [this](QString* error) {
+		return m_instrument != nullptr
+			&& m_instrument->saveAsDefault(error);
+	};
 	actions.storeSnapshot = [this](int slot) {
 		return m_instrument != nullptr && m_instrument->storeSnapshot(slot);
 	};

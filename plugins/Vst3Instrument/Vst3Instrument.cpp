@@ -153,6 +153,7 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 	}
 	static_cast<Vst3PluginHost*>(HostedInstrument::host())->adopt(m_host.get());
 	refreshOutputBusLayout();
+	applyDefaultState();
 	m_parameterModels.initialize(this, m_host.get());
 
 	// Values and gestures the plugin reports itself (editor or DSP process)

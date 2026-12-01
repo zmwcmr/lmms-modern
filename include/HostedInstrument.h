@@ -89,6 +89,11 @@ public:
 	bool recallSnapshot(int slot);
 	bool hasSnapshot(int slot) const;
 
+	//! Save the current state as the default for new instances.
+	bool saveAsDefault(QString* error = nullptr);
+	//! Load the default state if one was saved (call after loading the plugin).
+	bool applyDefaultState();
+
 	PluginHost* host() const { return m_host.get(); }
 	HostedPluginModels& parameterModels() { return m_models; }
 	const HostedPluginModels& parameterModels() const { return m_models; }
