@@ -860,3 +860,23 @@ STOP→停 lane→重建→回归→重启的流程执行。
   结论未变，需要真实合成器截图。
 - 12:00 之后无新增失败；deep 12:05 完成 sweep（43 聚类，新增仅为已记录的
   sfizz 非确定性与重建竞态证据）。
+
+## 2026-12-01 13:10 产品侧无头 VST2：按需自动启动 Xvfb（方案 A）
+
+`lmms render` 在加载工程前检查：
+- 工程含 VST2（`vestige`/`vst2` 元素）；
+- 且 `DISPLAY` 为空；
+- 且未设置 `LMMS_HEADLESS_XVFB=0`；
+则查找 `Xvfb`（可用 `LMMS_XVFB` 指定路径），在空闲 display 上启动私有实例
+（`-screen 0 1280x800x24 -nolisten tcp -ac -terminate`），设置 `DISPLAY` 并
+清除 `XAUTHORITY`。LMMS 自身保持一条 X 连接，使插件宿主崩溃不会关闭服务器；
+LMMS 退出（包括 SIGKILL）后连接断开，Xvfb 自动退出。找不到 Xvfb 时以明确
+错误退出，不产出静音文件；设置 `LMMS_HEADLESS_XVFB=0` 可关闭自动启动。
+
+验证（`env -u DISPLAY`）：
+- VST2 Dexed 工程：自动启动 `:99`、peak 496、退出后无 Xvfb 残留；
+- VST2 工程 + 无 Xvfb（PATH 为空）：rc=1，提示安装 Xvfb 或设置 DISPLAY；
+- `LMMS_HEADLESS_XVFB=0`：警告并继续（VST2 静音），不启动服务器；
+- 非 VST2 工程（OB-Xf）：不启动 Xvfb；
+- `kill -9` 渲染中的 LMMS：5s 内 Xvfb 自行退出，无残留。
+release ctest 62/62；build-asan/build-tsan 已同步重建。
