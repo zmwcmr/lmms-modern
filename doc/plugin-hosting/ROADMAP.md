@@ -115,20 +115,25 @@ SysEx 的插件收到消息。
 
 ## 5. 阶段 C：路由
 
-- **C0 统一总线层**（设计见 [`design/host-framework.md`](design/host-framework.md)）
+- **C0 统一总线层**（已完成 2026-12-01，第二输出范围）
   - `HostedInstrument`/`HostedEffect` 暴露输入/输出总线描述；
-    `PluginProcessBlock` 支持多总线；与 LMMS 混音总线对接。
-- **C1 VST3 多输出 + 侧链**
-  - 宿主已具备 `processBuses`（`Vst3RemoteBusTest` 覆盖），接到轨道。
-- **C2 LV2 多输出 + 侧链**
-  - 已识别 sidechain 端口，接入混音器的侧链接口。
+    `PluginProcessBlock` 支持多总线；`AudioBusHandle` 增加第二输出
+    缓冲，`MixerChannel` 与混音总线对接。
+  - 限制：目前只路由第二条立体声输出；更多总线留给 C4。
+- **C1 VST3 多输出 + 侧链**（已完成 2026-12-01）
+  - `processBuses` 已接到乐器轨道与效果链；乐器第二输出经
+    `AudioBusHandle` 写入混音通道的 multi-output 路由。
+- **C2 LV2 多输出 + 侧链**（已完成 2026-12-01）
+  - 输出端口按立体声配对分组，第一对为主输出，第二对进入
+    multi-output 路由；侧链端口接入混音器侧链接口。
 - **C3 VST2 多输出**
   - 需要扩展 `RemoteVstPlugin` IPC 的通道数；优先级低于 C1/C2。
 - **C4 端口/通道映射 UI**
-  - 对标 Ardour 的 pin management：每插件选择启用哪些总线、
-    通道映射与增益。
-- **C5 轨道间侧链路由**
-  - 混音器发送/接收 UI，与效果链顺序一致。
+  - 目前混音通道右键菜单可选 sidechain 输入与 multi-output 目标；
+    仍缺 Ardour 式每插件 pin management（启用哪些总线、通道映射与
+    增益、超过两条输出总线）。
+- **C5 轨道间侧链路由**（已完成 2026-12-01）
+  - 混音器发送/接收 UI 已提供 sidechain 源选择，并带环路检测。
 
 **验收**：多输出鼓机可分配到不同混音通道；声码器/压缩器可用侧链；
 映射在工程保存/恢复后保持。
@@ -244,7 +249,7 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
 | M5 | H | CLAP 落地，格式覆盖超过 Carla/Ardour 默认构建 |
 | M6 | I | 体验与 MIDI 2.0/MPE，形成差异化 |
 
-建议顺序：**A1 → A3 → B1 → A2/A4 → B2（均已完成）→ C0 → C1/C2 → D1/D2 → F1 →
+建议顺序：**A1 → A3 → B1 → A2/A4 → B2 → C0/C1/C2/C5（均已完成）→ C3/C4 → D1/D2 → F1 →
 E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 
 ## 13. 验收与测试分工

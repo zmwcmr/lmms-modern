@@ -44,9 +44,9 @@
 | 参数手势/触摸录制 | 部分 | **有**（撤销检查点） | 部分 | — |
 | 参数显示值（枚举/单位） | **有** | **有**（含远程 DSP） | **有** | — |
 | 参数分组/单元树 | — | 部分（unit 列表） | — | B3 |
-| 多输出 | 无 | 宿主层有，未接线 | 部分 | C1/C2/C3 |
-| 侧链输入 | 无 | 宿主层有，未接线 | 端口识别，未接线 | C1/C2/C5 |
-| 通道/端口映射 UI | 无 | 无 | 无 | C4 |
+| 多输出（第二立体声总线） | 无 | **有**（乐器 + 效果） | **有**（乐器 + 效果） | C3/C4 |
+| 侧链输入 | 无 | **有**（效果链） | **有**（效果链） | C4 |
+| 通道/端口映射 UI | 无 | 通道级 multi-output 目标 | 通道级 multi-output 目标 | C4 |
 | 扫描管理 UI/黑名单 | 无 | 无 | 无 | D1/D2 |
 | 预设浏览器/分类 | 无 | 无 | 无 | E1 |
 | A/B、设为默认 | 无 | 无 | 无 | E2 |
@@ -122,17 +122,27 @@ begin/end。`Vst3Instrument` 绑定到 `Vst3ParameterModels`：
 - 写入不产生逐步骤 journal 条目
 - 手势开始添加一次撤销检查点
 
-### 3.6 隔离默认值
+### 3.7 隔离默认值
 
 - VST3：`Vst3Instrument::openPlugin` 默认请求远程 DSP
   （`LMMS_VST3_REMOTE_DSP` 可用 `0` 关闭）。
 - LV2：`Lv2Proc` 默认进程内，`LMMS_LV2_REMOTE=1` 才隔离。
 
-### 3.7 路由
+### 3.8 多输出与侧链（已实现）
 
-`HostedInstrument::play` 固定左右两声道；VST3 宿主本身有
-`processBuses`（`Vst3RemoteBusTest` 覆盖），LV2 能识别 sidechain 端口
-（`Lv2Proc.cpp`），但都没有接到 LMMS 的混音总线。
+`HostedInstrument` 读取宿主的总线描述，把第二条有效立体声输出写入
+`AudioBusHandle::secondaryOutputBuffer()`；`AudioBusHandle` 对主输出和
+第二输出应用相同的延迟补偿。`Mixer::mixToChannel` 把第二输出汇入
+`MixerChannel::m_inputSecondaryBuffer`，通道处理时与效果链的第二输出
+相加，再按 `setChannelMultiOutput()` 选定的目标通道混音。
+
+侧链走 `MixerChannel::setSidechainSource()` → `EffectChain` →
+`HostedEffect` 的第二输入总线，VST3 与 LV2 均已接通。混音通道右键菜单
+提供 sidechain 源与 multi-output 目标选择，并拒绝成环路由；两者随工程
+保存/恢复。
+
+限制：目前只路由一条额外的立体声总线；VST2 多输出（C3）与每插件
+pin/通道映射 UI（C4）仍未实现。
 
 ## 4. 与 Carla/Ardour 的结构性差异
 
