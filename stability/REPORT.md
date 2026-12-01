@@ -849,3 +849,14 @@ STOP→停 lane→重建→回归→重启的流程执行。
   （Dexed、Obxd），带 XWayland 时同样 2/2 pass；
 - 两个并发审计自动选到 `:99` 和 `:100`，均 pass，退出后无残留 Xvfb；
 - 模拟 PATH 中没有 Xvfb：输出 `skipped (“no X server...”)`，退出码 0。
+
+## 2026-12-01 12:50 Xvfb 就绪与 GUI 复核
+
+- 用户安装 Xvfb（2:21.1.16）；已把插件审计接入私有 Xvfb：无 DISPLAY 时 VST2
+  Dexed/Obxd 审计 2/2 pass；并发审计自动使用 :99/:100；模拟缺失 Xvfb 输出
+  `skipped ("no X server...")`（提交 `74ef99dc1`）。
+- Xvfb + llvmpipe（GLX 4.5）下复核 Numa/MT：编辑器窗口回退到 640×480 且纯黑，
+  同图其它窗口正常，说明是 Xvfb 下 GL/UI 创建失败，仍不能据此确认桌面黑屏；
+  结论未变，需要真实合成器截图。
+- 12:00 之后无新增失败；deep 12:05 完成 sweep（43 聚类，新增仅为已记录的
+  sfizz 非确定性与重建竞态证据）。

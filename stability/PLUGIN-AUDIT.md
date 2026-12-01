@@ -228,3 +228,17 @@ play-handle 依赖图），属于大改动，按活动规则只记录、不在�
 部分 VST3 合成器（如 OB-Xf）每次渲染的波形都不同（模拟漂移/随机相位），
 因此 `audit_cache.py` 与 render 测试只比较 peak/非静音，不做波形相等判定。
 SFZ 采样器的确定性检查另见第 8 节。
+
+### Xvfb 下的 Numa / MT 复核（2026-12-01）
+
+本机安装 Xvfb 后，用 `Xvfb :101/:102 -screen 0 1280x800x24` + `glxinfo`
+确认 GLX/llvmpipe 可用（Mesa 25.0.7，core 4.5）。在此环境运行 GuiStress
+`plugin_ui` 并抓 `xwd -root`：
+
+- Numa Player / MT-PowerDrumKit 的编辑器窗口都只有 **640×480**（默认宿主窗口
+  尺寸；在 XWayland 下 Numa 的自然尺寸是 2048×1536），且窗口区域 **纯黑**
+  （mean=0, std=0, unique=1）；同一 root 抓图里 LMMS 窗口和 OB-Xf 区域有正常内容。
+- 说明这两个插件在 Xvfb 下 **UI 创建失败并回退到空窗口**（很可能需要 EGL 或
+  特定 GL 特性，Xvfb 只有 GLX/llvmpipe），而不是“桌面黑屏”的直接证据。
+- 因此“Numa/MT 黑屏”仍未确认：需要真实 GNOME 合成器截图（或允许短暂把窗口
+  显示在桌面上抓屏），Xvfb 无法替代。
