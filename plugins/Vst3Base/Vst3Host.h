@@ -25,10 +25,7 @@
 #ifndef LMMS_VST3_HOST_H
 #define LMMS_VST3_HOST_H
 
-#include <cmath>
 #include <cstdint>
-
-#include <QByteArray>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -36,7 +33,6 @@
 #include <QByteArray>
 #include <QString>
 
-#include "PluginTransportInfo.h"
 #include "vst3base_export.h"
 
 namespace lmms
@@ -88,7 +84,6 @@ public:
 		ChannelPressure,
 		PolyPressure,
 		ProgramChange,
-		SysEx,
 	};
 
 	struct ProcessInputBus
@@ -111,8 +106,6 @@ public:
 		int data1 = 0;
 		int data2 = 0;
 		float value = 0.0f;
-		//! Raw system exclusive message, including F0/F7 framing
-		QByteArray sysex;
 	};
 
 	virtual ~Vst3HostBase() = default;
@@ -161,19 +154,6 @@ public:
 
 	virtual void setTempo(double bpm) = 0;
 	virtual void setPlaying(bool playing) = 0;
-	//! Full transport state; the default keeps tempo/playing only adapters
-	virtual void setTransport(const PluginTransportInfo& info)
-	{
-		setTempo(info.tempo);
-		setPlaying(info.playing);
-	}
-
-	//! Parameter changes which come from the plugin (editor or DSP)
-	using ParameterChangeCallback = std::function<void(uint32_t, double)>;
-	//! Gesture start/end reported by the plugin, for undo grouping
-	using ParameterGestureCallback = std::function<void(uint32_t, bool)>;
-	virtual void setParameterChangeCallback(ParameterChangeCallback) {}
-	virtual void setParameterGestureCallback(ParameterGestureCallback) {}
 
 	virtual void process(const float* leftIn,
 		const float* rightIn,
@@ -188,34 +168,6 @@ public:
 
 	virtual int latencySamples() const = 0;
 
-	//! Human readable value of a parameter, as the plugin displays it.
-	//! The default formats the normalised value with the unit and step count
-	//! for host implementations which cannot ask the plugin.
-	virtual QString parameterDisplayValue(uint32_t id,
-		double normalised)
-	{
-		for (const auto& parameter : parameters())
-		{
-			if (parameter.id != id)
-			{
-				continue;
-			}
-			if (parameter.stepCount > 0)
-			{
-				const int step = static_cast<int>(
-					std::lround(normalised * parameter.stepCount));
-				return parameter.unit.isEmpty()
-					? QString::number(step)
-					: QStringLiteral("%1 %2").arg(step).arg(parameter.unit);
-			}
-			const QString number = QString::number(normalised, 'f', 3);
-			return parameter.unit.isEmpty()
-				? number : QStringLiteral("%1 %2").arg(number,
-					parameter.unit);
-		}
-		return QString::number(normalised, 'f', 3);
-	}
-
 	virtual bool hasEditor() const = 0;
 	virtual bool openEditor(void* parentWindow, QString* error = nullptr) = 0;
 	virtual void closeEditor() = 0;
@@ -226,6 +178,10 @@ public:
 	virtual void setEditorContentScale(float scale) = 0;
 	virtual void focusEditor(bool focused) = 0;
 	virtual void setEditorResizeCallback(std::function<void(int, int)> callback) = 0;
+
+	//! Called when the plugin itself changes a parameter (e.g. from its UI).
+	virtual void setParameterChangeCallback(
+		std::function<void(uint32_t, double)>) {}
 
 	virtual QByteArray componentState() const = 0;
 	virtual QByteArray controllerState() const = 0;
@@ -266,11 +222,8 @@ public:
 	QString bundlePath() const override;
 	QString classId() const override;
 
-	//! Called when the plugin itself changes a parameter (e.g. from its UI).
-	void setParameterChangeCallback(ParameterChangeCallback callback) override;
-	void setParameterGestureCallback(ParameterGestureCallback callback) override;
-	QString parameterDisplayValue(uint32_t id,
-		double normalised) override;
+	void setParameterChangeCallback(std::function<void(uint32_t, double)> callback)
+		override;
 
 	const std::vector<Parameter>& parameters() const override;
 	std::vector<BusInfo> inputBuses() const override;
@@ -295,7 +248,6 @@ public:
 
 	void setTempo(double bpm) override;
 	void setPlaying(bool playing) override;
-	void setTransport(const PluginTransportInfo& info) override;
 
 	//! Process one stereo block. Input pointers may be null for instruments.
 	void process(const float* leftIn,

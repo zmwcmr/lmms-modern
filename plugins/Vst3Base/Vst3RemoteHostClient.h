@@ -26,6 +26,7 @@
 #define LMMS_VST3_REMOTE_HOST_CLIENT_H
 
 #include <atomic>
+#include <deque>
 #include <map>
 #include <mutex>
 #include <vector>
@@ -121,15 +122,21 @@ public:
 	QString parameterDisplayValue(uint32_t id, double normalised) override;
 
 	bool hasEditor() const override { return m_hasEditor; }
-	bool openEditor(void*, QString* = nullptr) override { return false; }
-	void closeEditor() override {}
-	bool isEditorOpen() const override { return false; }
-	bool editorSize(int&, int&) const override { return false; }
-	bool canResizeEditor() const override { return false; }
-	void resizeEditor(int, int) override {}
-	void setEditorContentScale(float) override {}
-	void focusEditor(bool) override {}
-	void setEditorResizeCallback(std::function<void(int, int)>) override {}
+	bool openEditor(void* parentWindow, QString* error = nullptr) override;
+	void closeEditor() override;
+	bool isEditorOpen() const override { return m_editorOpen; }
+	bool editorSize(int& width, int& height) const override;
+	bool canResizeEditor() const override { return m_editorResizable; }
+	void resizeEditor(int width, int height) override;
+	void setEditorContentScale(float scale) override;
+	void focusEditor(bool focused) override;
+	void setEditorResizeCallback(std::function<void(int, int)> callback) override;
+
+	void setParameterChangeCallback(
+		std::function<void(uint32_t, double)> callback) override;
+
+	//! The plugin closed its editor from inside the host process.
+	std::function<void()> editorClosed;
 
 	QByteArray componentState() const override;
 	QByteArray controllerState() const override;
@@ -148,6 +155,8 @@ private:
 	std::vector<BusInfo> m_outputBuses;
 
 	void sendMessage(const QJsonObject& message);
+	void processIncoming();
+	bool waitForMessage(const QString& type, QJsonObject& out, int timeoutMs);
 	bool requestState();
 	void onWatchdog();
 	void startWatchdog();
@@ -160,6 +169,7 @@ private:
 	void* m_request = nullptr;
 	void* m_done = nullptr;
 	QTimer* m_watchdog = nullptr;
+	std::deque<QJsonObject> m_inbox;
 	std::mutex m_transportMutex;
 	QString m_key;
 	QString m_requestName;
@@ -181,6 +191,12 @@ private:
 	QString m_classId;
 	bool m_isInstrument = false;
 	bool m_hasEditor = false;
+	bool m_editorOpen = false;
+	bool m_editorResizable = false;
+	int m_editorWidth = 0;
+	int m_editorHeight = 0;
+	std::function<void(int, int)> m_editorResizeCallback;
+	std::function<void(uint32_t, double)> m_parameterChangeCallback;
 	std::atomic<bool> m_running{false};
 	bool m_started = false;
 	bool m_stopping = false;

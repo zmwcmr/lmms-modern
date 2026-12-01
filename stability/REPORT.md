@@ -784,3 +784,337 @@ another thread`），随后 GUI 的 GLib dispatcher 访问已损坏的 notifier 
 **验证**：修复前手工 3 次崩溃 2–3 次；修复后 3/3 rc=0、无 QSocketNotifier
 告警；新测试连跑 5/5 通过；release ctest **62/62**；build-asan/build-tsan
 全量重建完成。
+
+## 2026-12-01 10:20 四类插件宿主死亡复核（GUI 编辑器打开时）
+
+- **LV2**（上一轮已修）：kill `lmms-lv2-host` → 3/3 rc=0，无 SIGSEGV。
+- **VST3 DSP host**：打开 Surge XT VST3 编辑器后 kill `lmms-vst3-host`，
+  GuiStress rc=0、failures=0，LMMS 存活。
+- **VST3 editor host**：连续 4 次 `SIGKILL`，watchdog 重启 host，窗口不重复、
+  LMMS 存活（06:20 已验证）。
+- **VST2 remote host**：打开 Dexed 后 kill `NativeLinuxRemoteVstPlugin64`，
+  GuiStress rc=0，只打印 `Remote plugin crashed`，无宿主级崩溃。
+- 09:00 之后仍无新增失败；四种宿主死亡路径均不会带走 LMMS 主进程。
+
+## 2026-12-01 11:20 VST3 状态损坏健壮性
+
+对带真实 `componentstate` 的 OB-Xf 工程做四种破坏：截断、随机字节、首字节取反、
+清空；分别在远程 DSP 宿主（默认）与进程内宿主（`LMMS_VST3_REMOTE_DSP=0`）下渲染。
+8 种组合全部 rc=0，无崩溃、无 hang——插件拒绝损坏状态，宿主不再传递后即继续。
+
+10:00 之后无新增失败；units 已连续 24 轮 62/62，其它 lane 正常。
+
+## 2026-12-01 12:30 用“静音检测 + 预热重渲”替换全局 2s 等待
+
+之前的 2s 固定等待只是 workaround：对健康工程平白多等 2s、不保证加载完成、也
+不区分插件。现改为**按实际音频结果触发的无损重试**：
+
+1. 导出时 `InstrumentPlayHandle` 记录每个乐器“是否收到音符 / 是否产生过非零
+   样本”（`RenderHealth`），只在导出路径启用，实时播放无额外开销。
+2. 第一遍正常速度渲染，**不等待**。
+3. 若某个宿主乐器收到音符但整遍完全静音，说明它可能还在异步建引擎：
+   - 对这类乐器调用 `Instrument::prewarmForOfflineRender()`：发送一个测试音符、
+     以 10ms 间隔处理 512 帧块并周期重触发，直到出现有效输出（>1e-5）或 2.5s
+     超时；随后 NoteOff + CC120 清音。
+   - 预热成功才重渲一遍（新 renderer 会 truncate 输出文件）；预热失败（例如
+     插件缺音色内容）则不重渲，只打印明确警告。
+4. 健康工程（OB-Xf/Surge 等）只跑一遍，`LMMS_EXPORT_WARMUP_MS` 环境变量和
+   固定等待已删除。
+
+实测：OB-Xf 1986ms（无 prewarm）、Dussek peak 1401 / 3034ms、Weidinger
+peak 2323 / 2701ms（均自动重试一次）；release ctest 62/62。
+
+## 2026-12-01 12:45 11:41–11:43 三条 SIGSEGV 确认为重建竞态
+
+11:41–11:43 在未暂停 lane 的情况下重建二进制，期间出现：
+`sfizz real` Shinyguitar rc=-11、`replay-vestige-load-deadlock` signal 11、
+VST2 `host_kill zyn-add-sub-fx` exit -11。稳定二进制下逐项复跑：
+- VST2 host_kill：3/3 rc=0；
+- sfizz Shinyguitar：2/2 pass；
+- replay 全量：8/8 pass（`replay-vestige-load-deadlock` 26.6s 通过）。
+结论：均为 relink 期间进程/库被替换的竞态，不是产品 bug。后续重建继续按
+STOP→停 lane→重建→回归→重启的流程执行。
+
+## 2026-12-01 12:40 无头 VST2：检测 Xvfb，缺失则跳过并提示
+
+新增 `tests/stress/xvfb.py`（私有 Xvfb 会话：自动挑空闲 display、`-ac`、
+`-nolisten tcp`、退出清理）并接入插件审计：
+- 有可用 `DISPLAY`：直接使用；
+- 无 `DISPLAY` 但有 `Xvfb`：为整轮审计启动私有 Xvfb（`using Xvfb on :N`）；
+- 无 `DISPLAY` 且无 `Xvfb`：VST2 条目标记 `skipped`，输出明确提示
+  “install xvfb or set DISPLAY”，**不再误报为 silent/失败**；LV2/VST3 照常审计。
+
+验证：
+- 本机现已安装 Xvfb（`2:21.1.16`，约 4.5 MB）；无 DISPLAY 下 VST2 审计 2/2 pass
+  （Dexed、Obxd），带 XWayland 时同样 2/2 pass；
+- 两个并发审计自动选到 `:99` 和 `:100`，均 pass，退出后无残留 Xvfb；
+- 模拟 PATH 中没有 Xvfb：输出 `skipped (“no X server...”)`，退出码 0。
+
+## 2026-12-01 12:50 Xvfb 就绪与 GUI 复核
+
+- 用户安装 Xvfb（2:21.1.16）；已把插件审计接入私有 Xvfb：无 DISPLAY 时 VST2
+  Dexed/Obxd 审计 2/2 pass；并发审计自动使用 :99/:100；模拟缺失 Xvfb 输出
+  `skipped ("no X server...")`（提交 `74ef99dc1`）。
+- Xvfb + llvmpipe（GLX 4.5）下复核 Numa/MT：编辑器窗口回退到 640×480 且纯黑，
+  同图其它窗口正常，说明是 Xvfb 下 GL/UI 创建失败，仍不能据此确认桌面黑屏；
+  结论未变，需要真实合成器截图。
+- 12:00 之后无新增失败；deep 12:05 完成 sweep（43 聚类，新增仅为已记录的
+  sfizz 非确定性与重建竞态证据）。
+
+## 2026-12-01 13:10 产品侧无头 VST2：按需自动启动 Xvfb（方案 A）
+
+`lmms render` 在加载工程前检查：
+- 工程含 VST2（`vestige`/`vst2` 元素）；
+- 且 `DISPLAY` 为空；
+- 且未设置 `LMMS_HEADLESS_XVFB=0`；
+则查找 `Xvfb`（可用 `LMMS_XVFB` 指定路径），在空闲 display 上启动私有实例
+（`-screen 0 1280x800x24 -nolisten tcp -ac -terminate`），设置 `DISPLAY` 并
+清除 `XAUTHORITY`。LMMS 自身保持一条 X 连接，使插件宿主崩溃不会关闭服务器；
+LMMS 退出（包括 SIGKILL）后连接断开，Xvfb 自动退出。找不到 Xvfb 时以明确
+错误退出，不产出静音文件；设置 `LMMS_HEADLESS_XVFB=0` 可关闭自动启动。
+
+验证（`env -u DISPLAY`）：
+- VST2 Dexed 工程：自动启动 `:99`、peak 496、退出后无 Xvfb 残留；
+- VST2 工程 + 无 Xvfb（PATH 为空）：rc=1，提示安装 Xvfb 或设置 DISPLAY；
+- `LMMS_HEADLESS_XVFB=0`：警告并继续（VST2 静音），不启动服务器；
+- 非 VST2 工程（OB-Xf）：不启动 Xvfb；
+- `kill -9` 渲染中的 LMMS：5s 内 Xvfb 自行退出，无残留。
+release ctest 62/62；build-asan/build-tsan 已同步重建。
+
+## 2026-12-01 13:25 Xvfb：DISPLAY 已设置但不可用时回退
+
+`HeadlessXServer` 不再只看 `DISPLAY` 是否非空：工程含 VST2 时先用
+`XOpenDisplay()` 探测一次。
+
+- 可用 → 直接用现有 X11/XWayland，不启动 Xvfb；
+- 不可用（典型：XWayland cookie 过期）→ 警告并改走 Xvfb；找不到 Xvfb 时
+  给出区分过的错误（“DISPLAY 不可用 / 未设置”），退出码 1；
+- 非 VST2 工程不探测、不启动；
+- `LMMS_HEADLESS_XVFB=0` 仍可禁用自动启动。
+
+验证（`QT_QPA_PLATFORM=offscreen`）：
+| 场景 | 结果 |
+|---|---|
+| `DISPLAY=:1234` + VST2 | 警告 `:1234` 不可用，启动 `:99`，peak 3484 |
+| 有效 `DISPLAY=:0` + VST2 | 不启动 Xvfb，peak 4115 |
+| `DISPLAY=:1234` + 非 VST2 | 不探测/不启动，正常渲染 |
+| `DISPLAY=:1234` + VST2 + 无 Xvfb | rc=1，提示修复 DISPLAY 或安装 Xvfb |
+| 无 DISPLAY + VST2 + 无 Xvfb | rc=1，提示安装 Xvfb 或设置 DISPLAY |
+
+release ctest 62/62；build-asan/build-tsan 同步重建；无残留 Xvfb。
+
+## 活动暂停（2026-12-01 13:05 CST）
+
+用户要求先停止测试。已执行：
+- 创建 `stability/STOP`，supervisor 与 8 条 lane 全部退出；
+- 清理残留的 `lmms`/ctest/GuiStress/Xephyr/Xvfb 进程（复核为空）；
+- 暂停每小时巡检自动化 `aut_22d03ab8e0011fEPAsFPXq5PH3`。
+
+恢复方式：删除 `stability/STOP`，重新 `nohup bash stability/supervise.sh &`，
+并恢复上述自动化。
+
+## 2026-12-01 13:10 更正：Numa Player 黑屏是慢加载，不是 bug
+
+用户确认：Numa Player 编辑器打开后先黑一会，随后正常加载显示。
+`plugin_gui_audit.py` 早先把“早拍到的黑图”判为黑屏，且 XWayland 下 xwd 本来
+就无法回读 GL 表面，因此该结论作废。已更新 `PLUGIN-AUDIT.md`。
+MT-PowerDrumKit 的真实桌面截图仍是黑底标题栏，待确认是否同样属于慢加载。
+
+## 2026-12-01 14:05 加载时限制 clip/音符/歌曲长度（24 小时）
+
+损坏或手工编辑的工程常带 `len="2147483647"` 这类值，加载后会按数天长度渲染。
+
+- `Song::maxLengthTicks()`：按工程当前 tempo 换算 24 小时对应的 tick 数
+  （`ticks*1250/bpm` 的逆运算），保证与 tempo 无关地“最多 24 小时”；
+- `Clip::changeLength/movePosition`：超过上限时截断并 `qWarning`；
+  `Song::updateLength()` 再按上限截断一次作为兜底；
+- `Note::loadSettings`：音符位置与长度同样截断；
+- `ClipView::updateLength/resizeGripWidth`：宽度改用 double 计算并限制到
+  Qt 的窗口宽度上限（16777215），避免超长 clip 把像素宽度算成 int 溢出。
+
+验证：
+- `gui-huge-clip-length.mmp`（130 BPM）截断为 8,985,600 ticks（24 h），
+  两条 `Clip::changeLength: clamping ...` 警告；
+- OB-Xf 工程渲染结果不变（peak 12418），无截断警告；
+- 新增 `AutomationTrackTest::testGarbageLengthAndPositionAreClamped`；
+- release ctest 62/62。
+
+## 2026-12-01 14:45 VST3：编辑器内的状态变更现在会同步到 DSP 宿主
+
+`lmms-vst3-editor-host` 是独立进程，此前只在连接时把 LMMS 的状态推给编辑器；
+编辑器里发生的 **组件状态** 变化（例如 Numa Player 选择音色库）只存在于编辑器
+实例中，DSP 实例与工程保存都收不到，参数变化除外。
+
+- 编辑器宿主每秒比较一次 `componentState()`/`controllerState()`，变化时发送
+  `{"type":"state"}`；关闭编辑器前再发一次；
+- `Vst3RemoteEditorClient` 新增 `stateChanged` 回调，忽略与已知状态相同的消息；
+- `Vst3Instrument` 收到后调用 `m_host->setState(...)`（远程 DSP 宿主会转发到
+  自己的实例），并刷新参数模型，保存工程时也会带上新状态；
+- 编辑器宿主的 stderr 改为转发到 LMMS，便于看到 GL/资源类错误。
+
+回归：release ctest 62/62；OB-Xf（remote DSP + remote editor）与 Numa
+`GuiStress plugin_ui` 均 rc=0、无失败；OB-Xf/Dexed 渲染 peak 正常。
+
+## 2026-12-01 14:50 VST3：离线渲染时进程上下文现在报告 playing
+
+`HostedInstrument::play()` 用 `Song::isPlaying()` 填 VST3 的 process context，
+而 `isPlaying()` 在导出时恒为 false，于是插件在整个导出过程中都收到“停止”
+状态（实测前几个块 `playing=0`）。改为 `isPlaying() || isExporting()`。
+
+验证：`LMMS_VST3_DEBUG_PROCESS` 下 Numa 导出时 `playing` 从第二个块起为 1。
+该改动本身不改变 Numa 的静音（其默认状态未加载音色），但修正了所有依赖
+transport 状态的插件在导出时的行为。
+
+## 2026-12-01 15:00 复核：VST2 加载期间 SIGINT（8/8 干净退出）
+
+用 `vestige-load-deadlock.mmp`（ZynAddSubFX，路径改为本机）在加载阶段
+（0.3–0.7 s）发送 SIGINT，重复 8 次：全部 rc=0，退出等待 2.3–6.0 s，
+无残留 VST2 宿主进程。此前“偶发卡住”在本次无法复现，判断已被“宿主忽略
+SIGINT”的那次修复覆盖。
+
+## 2026-12-01 15:40 根因：Wayland 下的 X11 编辑器路径没有回传状态（Numa 静音）
+
+状态回传只接在了 `Vst3RemoteEditorWidget` 上，而 GNOME/Wayland 会话里
+`Vst3RemoteEditorWidget::isSupported()` 返回 false，实际走的是
+`Vst3X11Editor`（浮动 X11 窗口 + 编辑器宿主）。这条路径的
+`Vst3RemoteEditorClient` 从未设置 `stateChanged`，因此：
+
+- 在 Numa 编辑器里选音色库 → 编辑器实例的组件状态从 3947 B 变为 9102 B；
+- 该状态没有回传 → DSP 实例仍是 3947 B（空音色）→ 全程静音；
+- 保存工程同样丢失选择。
+
+修复：`Vst3X11Editor` 新增 stateHandler 参数并在 remote editor 分支里接上
+`m_remoteClient->stateChanged`；`Vst3EditorWindow` 把 handler 同时传给
+Qt 内嵌路径和 X11 路径；效果器编辑器也接上（预设/状态修改同样需要同步）。
+
+**端到端验证**（Xephyr :10，2600×2000，llvmpipe；`vst3-editor-test` 加装
+临时渲染探针，保留真实的 `Vst3EditorWindow → Vst3X11Editor →
+Vst3RemoteEditorClient` 路径，DSP 在宿主进程）：
+
+1. 打开 Numa 编辑器，默认 peak = 1.25e-9（静音）；
+2. xdotool 依次点 “+ → Acoustic Pianos → 1 – Model D 1983”；
+3. 日志：`applied editor state 9102/0`；peak 变为 **0.0494**（有声）。
+
+顺带：`setupBuses()` 现在也激活 VST3 的 MIDI/事件总线（规范要求，部分
+插件缺此会不处理音符）。
+
+## 2026-12-01 16:05 状态变更在停用窗口内应用（Numa 首次导入音色无声）
+
+用户反馈：初次在 Numa 编辑器里导入音色没有声音，reload 之后才有。
+
+原因：`Vst3Host::setState()` 在组件处于激活状态时直接 `set_state()`。采样器
+类插件（Numa）只会在激活阶段读取/重建它的采样引擎，因此运行中收到的状态
+要等到下一次实例重建（reload / 重新载入工程）才生效。
+
+修复：`setState()` 若宿主正在运行，先 `setProcessing(false)` +
+`setActive(false)`，应用组件/控制器状态后再重新激活；失败路径也会恢复激活。
+等价于一次轻量 reload，但保留实例。
+
+验证（Xephyr，远程 DSP + 远程编辑器，与 LMMS 相同拓扑）：
+- 初始 peak 1.25e-9（无声）；
+- 选择 “Model D 1983” 后 `applied editor state 9102/0`，peak **0.0494**，
+  **无需 reload**。
+
+release ctest 62/62。
+
+## 2026-12-01 19:05 根因：加载工程时 setUnit/setProgram 在 setState 之后把音色清掉
+
+带 `unit="0"` 的 VST3 工程，`Vst3Instrument::loadSettings()` 原先的顺序是：
+
+1. `setState(componentstate)`（此时 Numa 已加载 Model D）；
+2. `setUnit(0)` → Numa 把 unit/program 选择当作换音色，**清空刚恢复的音色**；
+3. 之后所有 note 都写在空引擎上 → 整轨静音。
+
+验证（同一工程，只改属性）：
+
+| 工程 | 结果 |
+|---|---|
+| 原工程（含 `unit="0"`） | peak 0 |
+| 仅删除 `unit="0"` | peak 4446 |
+| 修复后（含 `unit="0"`） | peak 4446（进程内/远程 DSP 均如此） |
+
+修复：在 `loadSettings()` 中先 `setProgram()`/`setUnit()`，再 `setState()`，
+最后 `refreshFromHost()`/`loadSettings()` 读回参数。状态是权威快照，不能被
+之后的 unit 选择覆盖。
+
+验证：Numa 工程两种 DSP 模式均 peak 4446；OB-Xf peak 12687；release ctest 62/62。
+
+## 2026-12-01 19:40 根因（最终）：新建轨道时 DSP 宿主随加载线程退出而死亡
+
+新建 Numa 轨道时，后台加载线程启动远程 DSP 宿主，然后把乐器交给 GUI 线程。
+旧代码把 DSP 客户端和控制连接留在了加载线程；Linux 会在启动 DSP 的线程退出
+时（`PR_SET_PDEATHSIG`）一并结束子进程。结果：
+
+- 首次选音色时，编辑器确实把状态回传给了 LMMS，但 DSP 已经不在/连不上，
+  状态无法应用 → 静音；
+- `Reload` 在 GUI 线程重新拉起 DSP，所以重载后才有声。
+
+修复（`f2aaf2429`）：
+
+- DSP 客户端和控制连接随乐器一起迁移到 GUI 线程；编辑器等迁移完成后再打开；
+- DSP 子进程监视控制连接，连接断开时自行退出，不再依赖创建线程存活；
+- 插件浏览器“发送到新乐器轨道”把实际选中的插件交给加载线程；
+- 关闭 DSP 自动重启，避免旧实例被重新拉起造成状态不一致。
+
+验证：GNOME Wayland 下从空白工程新建 Numa 轨道，首次选中 Model D 后
+LMMS 琴键与新建 MIDI 片段均有声；release ctest 62/62；Numa 工程 CLI 渲染
+peak 4446。
+
+## 2026-12-01 20:20 VST3：编辑器与 DSP 合并到同一个插件进程（Reaper/Bitwig 策略）
+
+按要求改成“每个插件一个子进程，UI 与 DSP 同实例”，LMMS 主进程仍然隔离。
+
+**新增/改动**
+
+- `lmms-vst3-host` 改为 `QApplication`（headless 时仍用 offscreen），并在同一进程里
+  处理编辑器消息：`open-editor`（带父 X11 窗口 id）、`close-editor`、
+  `resize-editor`、`focus-editor`、`editor-scale`；`IComponentHandler` 的参数/尺寸
+  变化通过既有 socket 回传。
+- `Vst3RemoteHostClient` 实现 `openEditor/closeEditor/editorSize/resizeEditor/
+  focusEditor/setEditorContentScale/setEditorResizeCallback/setParameterChangeCallback`，
+  新增异步消息队列（编辑器事件不再需要同步轮询）；启动子进程时在桌面会话下
+  强制 `QT_QPA_PLATFORM=xcb`。
+- `Vst3ParameterModels::setValueFromHost()`：插件 UI 改参数时只更新模型、不再回写
+  宿主，避免循环。
+- 编辑器 UI 路径统一为 `Vst3EditorWidget`（xcb 内嵌）或 `Vst3X11Editor`（浮动
+  X11 窗口），两者都直接调用宿主的编辑器 API。
+
+**删除**
+
+- `lmms-vst3-editor-host` 可执行文件与 `editor-host/`；
+- `Vst3RemoteEditorClient`、`Vst3RemoteEditorWidget`（跨进程编辑器客户端/控件）；
+- 编辑器→DSP 的状态镜像、`stateChanged` 回调链；
+- `setState()` 里的“先停用再激活”实验代码；
+- VST3 event bus 激活（无证据支持）。
+
+**行为变化**
+
+- 编辑器崩溃 = 该插件宿主进程死亡 = 该乐器静音（LMMS 按宿主死亡处理），
+  符合“崩溃实例不再输出音频”的口径；
+- 插件自带键盘、音色库加载等 UI 内部操作与 DSP 同实例，不再需要状态同步。
+
+**验证**
+
+- Numa 工程 CLI 渲染 peak 4446，两种 DSP 模式一致；
+- release ctest 62/62；
+- Xephyr GUI：只剩一个子进程 `lmms-vst3-host`；编辑器打开即显示工程里的
+  “Model D 1983”；按住插件自带键盘时 LMMS 电平表点亮像素 90 → 467。
+
+## 2026-12-01 20:35 “完全没声音、播放条不走”：排查记录（未定论）
+
+排查过程与已排除项：
+
+- 运行中的 LMMS 音频线程停在 SDL/Pulse 的 `pa_threaded_mainloop_wait`，
+  PipeWire 侧流状态为 running；transport 不前进，重启 LMMS 后恢复。
+- 开发构建（`build-release/` 下有 `CMakeCache.txt`）使用
+  `build-release/.lmmsrc.xml`，不是 `~/.lmmsrc.xml`；因此 `~/.lmmsrc.xml` 里的
+  `audiodev="Dummy"` 不影响用户的 `LMMS_fork/build-release/lmms`（它的配置文件
+  里没有 audioengine 段，走默认 SDL）。
+- 干净会话下无法复现：打开 Numa 编辑器、点击插件键盘（播放中/停止后）都未
+  再冻结。
+- 结论：暂时无法归因；最可能是 SDL→Pulse 流偶发失效（欠载/设备切换后不恢复），
+  需要下次复现时抓 `SDL` 线程栈与 PipeWire 节点状态。
+
+顺带加固：`GuiStress` 之前把 `audiodev=Dummy` 写进 `ConfigManager`（虽然是
+`std::_Exit`，不会落盘，但在未来改动下是隐患），现在改为把配置重定向到压力
+测试目录。

@@ -25,6 +25,7 @@
 #include "TrackContainerView.h"
 
 #include <algorithm>
+#include <utility>
 
 #include <QLayout>
 #include <QScrollBar>
@@ -52,10 +53,12 @@ namespace lmms
 using namespace std;
 
 
-InstrumentLoaderThread::InstrumentLoaderThread( QObject *parent, InstrumentTrack *it, QString name ) :
-	QThread( parent ),
-	m_it( it ),
-	m_name( name )
+InstrumentLoaderThread::InstrumentLoaderThread(QObject* parent, InstrumentTrack* it, QString name,
+	std::optional<Plugin::Descriptor::SubPluginFeatures::Key> key) :
+	QThread(parent),
+	m_it(it),
+	m_name(std::move(name)),
+	m_key(std::move(key))
 {
 	m_containerThread = thread();
 }
@@ -65,8 +68,8 @@ InstrumentLoaderThread::InstrumentLoaderThread( QObject *parent, InstrumentTrack
 
 void InstrumentLoaderThread::run()
 {
-	Instrument *i = m_it->loadInstrument(m_name, nullptr,
-										 true /*always DnD*/);
+	const auto* key = m_key ? &*m_key : nullptr;
+	Instrument* i = m_it->loadInstrument(m_name, key, key == nullptr);
 	QObject *parent = i->parent();
 	i->setParent( 0 );
 	i->moveToThread( m_containerThread );

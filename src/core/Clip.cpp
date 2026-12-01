@@ -24,7 +24,10 @@
 
 #include "Clip.h"
 
+#include <QDebug>
 #include <QDomDocument>
+
+#include <algorithm>
 
 #include "AutomationEditor.h"
 #include "AutomationClip.h"
@@ -89,7 +92,13 @@ Clip::~Clip()
 
 void Clip::movePosition( const TimePos & pos )
 {
-	TimePos newPos = std::max(0, pos.getTicks());
+	TimePos newPos = std::clamp<tick_t>(pos.getTicks(), 0,
+		Engine::getSong()->maxLengthTicks());
+	if (newPos.getTicks() != pos.getTicks())
+	{
+		qWarning( "Clip::movePosition: clamping position %d to %d ticks",
+			pos.getTicks(), newPos.getTicks() );
+	}
 	if (m_startPosition != newPos)
 	{
 		Engine::audioEngine()->requestChangeInModel();
@@ -103,9 +112,18 @@ void Clip::movePosition( const TimePos & pos )
 
 void Clip::changeLength( const TimePos & length )
 {
-	if (m_length == length) { return; }
+	// Corrupted projects can carry clip lengths near INT_MAX, which would
+	// render for days. The song's limit is 24 hours at the project tempo.
+	TimePos newLength = length;
+	if (newLength.getTicks() > Engine::getSong()->maxLengthTicks())
+	{
+		newLength = TimePos( Engine::getSong()->maxLengthTicks() );
+		qWarning( "Clip::changeLength: clamping length %d to %d ticks",
+			length.getTicks(), newLength.getTicks() );
+	}
+	if (m_length == newLength) { return; }
 
-	m_length = length;
+	m_length = newLength;
 	Engine::getSong()->updateLength();
 	emit lengthChanged();
 }

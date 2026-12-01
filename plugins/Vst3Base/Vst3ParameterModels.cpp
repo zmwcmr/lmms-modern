@@ -228,6 +228,21 @@ void Vst3ParameterModels::refreshFromHost()
 	}
 }
 
+void Vst3ParameterModels::setValueFromHost(uint32_t id, double value)
+{
+	for (size_t index = 0; index < m_parameters.size(); ++index)
+	{
+		if (m_parameters[index].id != id)
+		{
+			continue;
+		}
+		const float normalised = static_cast<float>(value);
+		m_models[index]->setValue(normalised);
+		m_lastValues[index] = normalised;
+		return;
+	}
+}
+
 void Vst3ParameterModels::saveSettings(
 	QDomDocument& doc, QDomElement& parent) const
 {
