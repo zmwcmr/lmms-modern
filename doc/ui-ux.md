@@ -92,9 +92,11 @@
 | --- | --- |
 | 主工具栏滑块 | `QSlider` 默认；滚轮一个 `singleStep`，忽略修饰键；中键未接入；双击就地输入整数；右键重置/复制/粘贴/控制器 |
 
-- 主工具栏滑块仍缺少中键归位和修饰键滚轮；统一前先评估行为变化。
+- 主工具栏滑块已与旋钮对齐：滚轮 100 格扫全程，`Shift` 粗调（10 格）、`Ctrl` 细调（1000 格）、`Alt` 更细（2000 格），`Alt` 下的横向滚轮已兼容；中键回到模型默认值（`initValue`，与右键 Reset 相同）。由 `AutomatableSliderTest` 覆盖。
 - 默认主题 `LmmsPalette::windowText` 仍是绿色 `#1de276`，但标签页已显式使用正文色；需在真实窗口核实所有状态。
 - 目前只有深色主题；需要浅色主题时，必须按 `ui-spec.md` §3.1/§3.2 重新设计明度和图标 tint。
+- `LmmsPalette::windowText` 已从旧荧光绿改为正文色 `#d1d8e4`；旋钮的绿色弧线改由 `qproperty-lineActiveColor/arcActiveColor` 显式声明，不再依赖面板文字色。
+- `legacy` 主题只留在仓库做对比，已从安装规则里移除（`data/themes/CMakeLists.txt` 只安装 `default`），发布包不再包含它。
 - 剩余 QSS 图标（滚动条、分支、slider/shadow，以及菜单的 `menu_check_*` 指示器）在浅色主题下仍需改成 style/delegate 绘制。
 - 按钮材质已统一到角色薄板；`#btn-*` 实例样式已清零（仅保留子窗口关闭按钮这一 chrome 例外）。
 - 2026-11-30 后续：应用字体在启动时设为正文档（桌面字体只用来计算缩放系数），因此菜单、按钮、普通标签等未单独设字体的控件不再回退到桌面字号；`FontScaleTest` 改为显式调用 `setBaseFont()` 模拟桌面字体。子窗口标题恢复 DemiBold（§1.1 标题档）。截图：`ui-ux-shots/font-body-default.png`、`window-title-bold.png`。
@@ -256,6 +258,7 @@ QT_QPA_PLATFORM=offscreen ./SubWindowTest
 QT_QPA_PLATFORM=offscreen ./SideBarWorkspaceTest
 QT_QPA_PLATFORM=offscreen ./FileBrowserTest
 QT_QPA_PLATFORM=offscreen ./CompactItemDelegateTest
+QT_QPA_PLATFORM=offscreen ./AutomatableSliderTest
 QT_QPA_PLATFORM=offscreen ./InstrumentTrackTest
 ```
 
