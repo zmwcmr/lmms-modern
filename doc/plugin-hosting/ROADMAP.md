@@ -239,9 +239,10 @@ SysEx 的插件收到消息。
 
 CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
 
-- **H1 SDK 与开关**
-  - vendored CLAP 头文件（MIT）；`WANT_CLAP` 构建选项；插件目录
-    `~/.clap`、`/usr/lib/clap`。
+- **H1 SDK 与开关**（已完成 2026-12-01）
+  - CLAP 1.2.2 头文件已 vendor 到 `src/3rdparty/clap/include`；
+    `WANT_CLAP` 构建选项（默认 OFF）加入头文件搜索路径。
+  - 插件目录扫描在 H2 接入。
 - **H2 发现与扫描**
   - `.clap` bundle、`clap_entry` 符号、子进程扫描、缓存复用
     `PluginScanCache`。
