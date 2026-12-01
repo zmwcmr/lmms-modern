@@ -128,7 +128,7 @@ protected:
 		};
 		// The recording light reuses the position line's recording colour so the
 		// button and the timeline never disagree.
-		const QColor lightColor(m_record ? "#ff4757" : "#18ed72");
+		const QColor lightColor(m_record ? "#e5484d" : "#18ed72");
 		QImage result(icon.size(), QImage::Format_ARGB32_Premultiplied);
 		result.fill(Qt::transparent);
 		QPainter iconPainter(&result);

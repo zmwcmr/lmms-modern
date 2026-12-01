@@ -41,8 +41,10 @@
 #include <QFontMetrics>
 #include <QMdiSubWindow>
 #include <QRegularExpression>
+#include <QScrollBar>
 #include <QStyleFactory>
 #include <QStyleOption>
+#include <QStyleOptionSlider>
 #include <QVariant>
 
 #include "ConfigManager.h"
@@ -93,6 +95,78 @@ QColor styleColor(const char* key, const QColor& fallback)
 {
 	const auto color = qApp->property(key).value<QColor>();
 	return color.isValid() ? color : fallback;
+}
+
+
+//! Triangle used by the scroll bar arrows and the tree branch indicators.
+//! Drawn here instead of as a QSS image so it follows the theme ink, which a
+//! stylesheet SVG cannot do (Qt's SVG loader has no currentColor).
+void drawThemeTriangle(QPainter* painter, const QRectF& rect, Qt::ArrowType direction,
+	const QColor& color)
+{
+	QPolygonF triangle;
+	switch (direction)
+	{
+	case Qt::UpArrow:
+		triangle << QPointF(rect.center().x(), rect.top()) << rect.bottomLeft() << rect.bottomRight();
+		break;
+	case Qt::DownArrow:
+		triangle << rect.topLeft() << rect.topRight() << QPointF(rect.center().x(), rect.bottom());
+		break;
+	case Qt::LeftArrow:
+		triangle << QPointF(rect.left(), rect.center().y()) << rect.topRight() << rect.bottomRight();
+		break;
+	case Qt::RightArrow:
+	default:
+		triangle << rect.topLeft() << rect.bottomLeft() << QPointF(rect.right(), rect.center().y());
+		break;
+	}
+
+	painter->save();
+	painter->setRenderHint(QPainter::Antialiasing, true);
+	painter->setPen(Qt::NoPen);
+	painter->setBrush(color);
+	painter->drawPolygon(triangle);
+	painter->restore();
+}
+
+//! Paints the lit check indicator: a bright core plus a glow ring inside
+//! \p slot. Shared by check boxes, radio buttons and checkable menu items so
+//! they always look identical.
+void drawLitIndicator(QPainter* painter, const QRectF& slot, bool radio, bool enabled,
+	const QColor& accent)
+{
+	if (slot.width() < 8 || slot.height() < 8) { return; }
+
+	const QColor core = enabled ? accent : QColor(52, 74, 62);
+	const QRectF coreRect = slot.adjusted(3, 3, -3, -3);
+
+	const auto face = [&](const QRectF& r, qreal radius) {
+		if (radio) { painter->drawEllipse(r); }
+		else { painter->drawRoundedRect(r, radius, radius); }
+	};
+
+	painter->save();
+	painter->setRenderHint(QPainter::Antialiasing, true);
+	painter->setPen(Qt::NoPen);
+
+	QColor glow = core;
+	glow.setAlpha(enabled ? 40 : 22);
+	painter->setBrush(glow);
+	face(slot, 4);
+
+	glow.setAlpha(enabled ? 95 : 45);
+	painter->setBrush(glow);
+	face(slot.adjusted(1.5, 1.5, -1.5, -1.5), 3.5);
+
+	QRadialGradient gradient(coreRect.center(), coreRect.width() / 2.0);
+	gradient.setColorAt(0.0, enabled ? core.lighter(150) : core.lighter(115));
+	gradient.setColorAt(1.0, core);
+	painter->setPen(QPen(enabled ? core.lighter(130) : QColor(0, 0, 0, 60), 1));
+	painter->setBrush(gradient);
+	face(coreRect.adjusted(0.5, 0.5, -0.5, -0.5), 3);
+
+	painter->restore();
 }
 
 void resetStyleColors()
@@ -325,13 +399,110 @@ void LmmsStyle::drawComplexControl( ComplexControl control,
 		drawControl(SC_MdiMinButton, "minimize");
 		return;
 	}
-/*	else if( control == CC_ScrollBar )
+	else if( control == CC_ScrollBar )
 	{
-		painter->fillRect( option->rect, QApplication::palette().color( QPalette::Active,
-							QPalette::Window ) );
-
-	}*/
+		if( const auto * bar = qstyleoption_cast<const QStyleOptionSlider *>( option ) )
+		{
+			drawScrollBar( bar, painter, widget );
+			return;
+		}
+	}
 	QProxyStyle::drawComplexControl( control, option, painter, widget );
+}
+
+
+
+void LmmsStyle::drawScrollBar( const QStyleOptionSlider * bar, QPainter * painter,
+				const QWidget * widget ) const
+{
+	const bool enabled = bar->state & QStyle::State_Enabled;
+	const bool sunken = bar->state & QStyle::State_Sunken;
+	const bool horizontal = bar->orientation == Qt::Horizontal;
+
+	const QColor background = QApplication::palette().color(QPalette::Window);
+	const QColor ink = styleColor("_lmms_iconColor", QApplication::palette().color(QPalette::WindowText));
+
+	painter->save();
+
+	// Groove, including the two button cells. The theme keeps a 3 px strip on
+	// one side (it used to be a border of the same colour), which is where the
+	// handle starts.
+	const QRect track = horizontal ? bar->rect.adjusted(0, 3, 0, 0)
+		: bar->rect.adjusted(3, 0, 0, 0);
+	painter->fillRect(bar->rect, background);
+
+	// A pressed page darkens the groove, like the stylesheet used to.
+	if (sunken && (bar->activeSubControls & (QStyle::SC_ScrollBarSubPage | QStyle::SC_ScrollBarAddPage)))
+	{
+		const QRect page = subControlRect(QStyle::CC_ScrollBar, bar,
+			(bar->activeSubControls & QStyle::SC_ScrollBarSubPage) ? QStyle::SC_ScrollBarSubPage
+				: QStyle::SC_ScrollBarAddPage, widget);
+		painter->fillRect(page.intersected(track), QColor(0, 0, 0, 50));
+	}
+
+	// End buttons: a small triangle in the ink colour.
+	const struct { QStyle::SubControl control; Qt::ArrowType direction; } buttons[] = {
+		{QStyle::SC_ScrollBarSubLine, horizontal ? Qt::LeftArrow : Qt::UpArrow},
+		{QStyle::SC_ScrollBarAddLine, horizontal ? Qt::RightArrow : Qt::DownArrow},
+	};
+	QColor arrow = ink;
+	arrow.setAlphaF(enabled ? 0.6 : 0.35);
+	for (const auto& button : buttons)
+	{
+		// Same proportions as the arrow asset that was replaced (4x3 for the
+		// vertical ones, 3x4 for the horizontal ones), centred in the 12 px
+		// button cell at each end.
+		const qreal w = horizontal ? 3.0 : 4.0;
+		const qreal h = horizontal ? 4.0 : 3.0;
+		const QRect& r = bar->rect;
+		const QPointF centre = horizontal
+			? QPointF(button.direction == Qt::LeftArrow ? r.left() + 6 : r.right() - 4, r.center().y())
+			: QPointF(r.center().x(), button.direction == Qt::UpArrow ? r.top() + 6 : r.bottom() - 4);
+		const QRectF box(centre.x() - w / 2, centre.y() - h / 2, w, h);
+		drawThemeTriangle(painter, box, button.direction, arrow);
+	}
+
+	// Handle. The theme asks for a 24 px minimum; enforce it here because the
+	// base style rounds the length to device pixels and can end up just under.
+	QRect slider = subControlRect(QStyle::CC_ScrollBar, bar, QStyle::SC_ScrollBarSlider, widget);
+	if (horizontal)
+	{
+		if (slider.width() < 24) { slider.setLeft(slider.center().x() - 12); slider.setWidth(24); }
+		slider = slider.intersected(bar->rect);
+	}
+	else
+	{
+		if (slider.height() < 24) { slider.setTop(slider.center().y() - 12); slider.setHeight(24); }
+		slider = slider.intersected(bar->rect);
+	}
+	const bool sliderActive = bar->activeSubControls & QStyle::SC_ScrollBarSlider;
+	QColor handle = styleColor("_lmms_scrollHandle", QColor(93, 107, 119));
+	qreal radius = 4.0;
+	if (!enabled)
+	{
+		handle = background;
+		radius = 1.0;
+	}
+	else if (sliderActive && sunken)
+	{
+		handle = styleColor("_lmms_scrollHandlePressed", QColor(255, 255, 255));
+	}
+	else if (sliderActive && (bar->state & QStyle::State_MouseOver))
+	{
+		handle = styleColor("_lmms_scrollHandleHover", QColor(184, 196, 209));
+	}
+
+	const QRectF handleRect = QRectF(slider).intersected(track);
+	// A scroll bar without a range draws no handle, like the stylesheet did.
+	if (bar->minimum != bar->maximum && !handleRect.isEmpty())
+	{
+		painter->setRenderHint(QPainter::Antialiasing, true);
+		painter->setPen(Qt::NoPen);
+		painter->setBrush(handle);
+		painter->drawRoundedRect(handleRect, radius, radius);
+	}
+
+	painter->restore();
 }
 
 
@@ -341,6 +512,24 @@ void LmmsStyle::drawPrimitive( PrimitiveElement element,
 		const QStyleOption *option, QPainter *painter,
 		const QWidget *widget) const
 {
+	// Tree branch indicators keep the same shape the stylesheet image had, but
+	// are painted in the muted ink so a light theme can flip them.
+	if (element == QStyle::PE_IndicatorBranch && (option->state & QStyle::State_Children))
+	{
+		const bool open = option->state & QStyle::State_Open;
+		const qreal side = std::min(option->rect.width(), option->rect.height());
+		if (side > 2)
+		{
+			const QRectF centre(option->rect.center().x() - side * 0.21,
+				option->rect.center().y() - side * 0.21, side * 0.42, side * 0.42);
+			QColor color = styleColor("_lmms_iconColor",
+				QApplication::palette().color(QPalette::WindowText));
+			color.setAlphaF(option->state & QStyle::State_Enabled ? 0.75 : 0.45);
+			drawThemeTriangle(painter, centre, open ? Qt::DownArrow : Qt::RightArrow, color);
+			return;
+		}
+	}
+
 	if (element == QStyle::PE_IndicatorRadioButton || element == QStyle::PE_IndicatorCheckBox)
 	{
 		// Themed check/radio indicators. A checked control reads as "lit" like
@@ -358,7 +547,6 @@ void LmmsStyle::drawPrimitive( PrimitiveElement element,
 		const QRectF coreRect = rect.adjusted(glowRing, glowRing, -glowRing, -glowRing);
 		if (coreRect.width() < 6 || coreRect.height() < 6) { return; }
 
-		const QColor ink = styleColor("_lmms_iconColor", QColor(209, 216, 228));
 		const QColor accent = styleColor("_lmms_iconAccentColor", QColor(11, 213, 86));
 
 		const auto drawFace = [&](const QRectF& r, qreal radius) {
@@ -367,53 +555,42 @@ void LmmsStyle::drawPrimitive( PrimitiveElement element,
 			else { painter->drawRoundedRect(r, radiusToUse, radiusToUse); }
 		};
 
-		painter->save();
-		painter->setRenderHint(QPainter::Antialiasing, true);
-		painter->setPen(Qt::NoPen);
-
 		if (on || partial)
 		{
-			// Lit state: the bright core keeps the size of the empty frame, the
-			// glow makes the whole light one ring larger, like a lit indicator.
-			const QColor core = enabled ? accent : QColor(52, 74, 62);
-
-			QColor glow = core;
-			glow.setAlpha(enabled ? 40 : 22);
-			painter->setBrush(glow);
-			drawFace(rect, 4);
-
-			glow.setAlpha(enabled ? 95 : 45);
-			painter->setBrush(glow);
-			drawFace(rect.adjusted(1.5, 1.5, -1.5, -1.5), 3.5);
-
-			QRadialGradient gradient(coreRect.center(), coreRect.width() / 2.0);
-			gradient.setColorAt(0.0, enabled ? core.lighter(150) : core.lighter(115));
-			gradient.setColorAt(1.0, core);
-			painter->setPen(QPen(enabled ? core.lighter(130) : QColor(0, 0, 0, 60), 1));
-			painter->setBrush(gradient);
-			drawFace(coreRect.adjusted(0.5, 0.5, -0.5, -0.5), 3);
+			drawLitIndicator(painter, rect, radio, enabled, accent);
+			return;
 		}
-		else
-		{
-			QColor face = QColor(31, 39, 46).lighter(hovered && enabled ? 118 : 100);
-			QColor border = ink;
-			border.setAlpha(!enabled ? 45 : (hovered ? 140 : 95));
-			painter->setPen(QPen(border, 1));
-			painter->setBrush(enabled ? face : QColor(26, 31, 35));
-			drawFace(coreRect.adjusted(0.5, 0.5, -0.5, -0.5), 3);
-		}
+
+		// Unchecked: the same small dark plate as the plugin LEDs.
+		QColor face = QColor(31, 39, 46).lighter(hovered && enabled ? 118 : 100);
+		QColor border(93, 102, 111);
+		border.setAlpha(!enabled ? 90 : (hovered ? 255 : 230));
+
+		painter->save();
+		painter->setRenderHint(QPainter::Antialiasing, true);
+		painter->setPen(QPen(border, 1));
+		painter->setBrush(enabled ? face : QColor(26, 31, 35));
+		drawFace(coreRect.adjusted(0.5, 0.5, -0.5, -0.5), 2);
 		painter->restore();
 		return;
 	}
 
 	if (element == QStyle::PE_FrameFocusRect && widget)
 	{
-		const bool isPushButton = qobject_cast<const QPushButton*>(widget)
-			|| qobject_cast<const QToolButton*>(widget);
+		// Mouse clicks focus buttons too; the ring is for keyboard users, so it
+		// only appears when the focus came from Tab/backtab or a shortcut.
+		if (!widget->property("lmmsKeyboardFocus").toBool())
+		{
+			return;
+		}
+
 		const bool isCheckBox = qobject_cast<const QCheckBox*>(widget) != nullptr;
 		const bool isRadioButton = qobject_cast<const QRadioButton*>(widget) != nullptr;
+		// Every button, including LMMS' custom-painted ones (LED switches,
+		// automatable toggle buttons), gets the same keyboard ring.
+		const bool isButton = qobject_cast<const QAbstractButton*>(widget) != nullptr;
 
-		if (!isPushButton && !isCheckBox && !isRadioButton)
+		if (!isButton)
 		{
 			QProxyStyle::drawPrimitive(element, option, painter, widget);
 			return;
@@ -564,12 +741,18 @@ int LmmsStyle::pixelMetric( PixelMetric _metric, const QStyleOption * _option,
 		case QStyle::PM_ButtonIconSize:
 			return 20;
 
+		case QStyle::PM_ScrollBarExtent:
+			return 12;
+
+		case QStyle::PM_ScrollBarSliderMin:
+			return 24;
+
 		case QStyle::PM_IndicatorWidth:
 		case QStyle::PM_IndicatorHeight:
 		case QStyle::PM_ExclusiveIndicatorWidth:
 		case QStyle::PM_ExclusiveIndicatorHeight:
-			// 14 px core plus a 3 px glow ring on each side.
-			return 20;
+			// 10 px core plus a 3 px glow ring on each side.
+			return 16;
 
 		case QStyle::PM_ToolBarItemMargin:
 			return 1;

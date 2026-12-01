@@ -193,6 +193,33 @@ void ProjectRenderer::run()
 		}
 	}
 
+	// Let reverb/delay tails ring out after the song end, like Ardour.
+	if (!m_abort.load(std::memory_order_relaxed))
+	{
+		int tailSeconds = 10;
+		if (qEnvironmentVariableIsSet("LMMS_EXPORT_TAIL_SECONDS"))
+		{
+			tailSeconds = qEnvironmentVariableIntValue("LMMS_EXPORT_TAIL_SECONDS");
+		}
+		f_cnt_t tailFrames = static_cast<f_cnt_t>(
+			Engine::audioEngine()->outputSampleRate() * std::max(0, tailSeconds));
+		int silentPeriods = 0;
+		while (tailFrames > 0 && !m_abort.load(std::memory_order_relaxed))
+		{
+			const auto buffer = Engine::audioEngine()->renderNextPeriod();
+			float peak = 0.0f;
+			for (const auto& frame : buffer)
+			{
+				peak = std::max(peak, std::max(std::fabs(frame.left()),
+					std::fabs(frame.right())));
+			}
+			m_fileDev->writeBuffer(buffer.data(), buffer.size());
+			tailFrames -= static_cast<f_cnt_t>(buffer.size());
+			silentPeriods = peak < 1.0e-5f ? silentPeriods + 1 : 0;
+			if (silentPeriods >= 4) { break; }
+		}
+	}
+
 	// Notify the audio engine of the end of processing.
 	Engine::audioEngine()->stopProcessing();
 

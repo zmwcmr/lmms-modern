@@ -44,6 +44,26 @@ Lv2FxControls::Lv2FxControls(class Lv2Effect *effect, const QString& uri) :
 
 
 
+bool Lv2FxControls::hostedPluginBypassed()
+{
+	auto* hosted = dynamic_cast<Lv2Effect*>(effect());
+	return hosted != nullptr && hosted->isBypassed();
+}
+
+
+
+
+void Lv2FxControls::setHostedPluginBypassed(bool bypassed)
+{
+	if (auto* hosted = dynamic_cast<Lv2Effect*>(effect()))
+	{
+		hosted->setBypassed(bypassed);
+	}
+}
+
+
+
+
 void Lv2FxControls::reload()
 {
 	Lv2Proc::reload();

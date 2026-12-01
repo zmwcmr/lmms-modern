@@ -30,13 +30,8 @@ QTreeWidget::branch:selected {
 	padding-left: 0px;
 }
 
-QTreeView::branch:has-children:open {
-	image: url("resources:open_branch.svg");
-}
-
-QTreeView::branch:has-children:closed {
-	image: url("resources:closed_branch.svg");
-}
+/* Branch arrows are painted by LmmsStyle (PE_IndicatorBranch) for the same
+   reason: a QSS image cannot follow the theme ink. */
 
 lmms--gui--FileBrowserTreeWidget::branch:has-children:open,
 lmms--gui--FileBrowserTreeWidget::branch:has-children:closed,
@@ -71,7 +66,7 @@ QSplitter::handle:horizontal:hover {
 	background: #5d6b77;
 }
 
-/* Group boxes use the body size with semibold weight, like custom GroupBox titles. */
+/* Group boxes use the body size at the title weight, like custom GroupBox titles. */
 QGroupBox::title {
 	font-weight: 600;
 }
@@ -82,6 +77,10 @@ lmms--gui--FileBrowser QCheckBox
 }
 
 lmms--gui--Knob {
+	/* The lines used to inherit the palette's window text, which is the old
+	   neon green. Keep that accent explicit so the window text can be text. */
+	qproperty-lineActiveColor: #1de276;
+	qproperty-arcActiveColor: rgba(29, 226, 118, 70);
 	qproperty-lineInactiveColor: rgb(120, 120, 120);
 	qproperty-arcInactiveColor: rgba(120, 120, 120, 70);
 }
@@ -131,6 +130,19 @@ QLineEdit {
 QLineEdit:read-only {
 	border-style: none;
 	background: transparent;
+}
+
+/* The clear/search icon belongs to the field, not to the button material. */
+QLineEdit QToolButton {
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: transparent;
+}
+
+QLineEdit QToolButton:hover {
+	background: rgba(255, 255, 255, 23);
+	border-radius: 4px;
 }
 
 /* text box when it wants text */
@@ -218,28 +230,24 @@ QMenu::icon {
 	margin: 3px;
 }
 
+/* Checkable menu items use the same 16 px slot as the check boxes; the plate
+   and the lit block are the shared theme assets so both states exist and line
+   up with the menu icons. */
 QMenu::indicator {
 	width: 16;
 	height: 16;
-	opacity: 0;
-	border: 1px solid #101213;
-	border-radius: 2px;
-	background-color: #101213;
+	margin-left: 2px;
+	image: url("resources:menu_check_off.svg");
 }
 
 QMenu::indicator:checked {
-	opacity: 1;
-}
-
-QMenu::indicator:selected {
-	border: 1px solid #101213;
-	background-color: #101213;
+	image: url("resources:menu_check_on.svg");
 }
 
 lmms--gui--PositionLine {
 	qproperty-tailGradient: true;
 	qproperty-lineColor: rgb(255, 255, 255);
-	qproperty-recordingColor: rgb(255, 71, 87);
+	qproperty-recordingColor: rgb(229, 72, 77);
 }
 
 lmms--gui--PianoRoll {
@@ -324,129 +332,8 @@ lmms--gui--CPULoadWidget {
 
 /* scrollbar: trough */
 
-QScrollBar:horizontal {
-	border-top: 3px solid #262b30;
-	background: #262b30;
-	height: 12px;
-	margin: 0px 12px;
-}
-QScrollBar:vertical {
-	border-left: 3px solid #262b30;
-	background: #262b30;
-	width: 12px;
-	margin: 12px 0px;
-}
-
-/* scrollbar: trough clicky things */
-
-QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal,
-QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
-	background: none;
-}
-
-QScrollBar::add-page:horizontal:pressed, QScrollBar::sub-page:horizontal:pressed,
-QScrollBar::add-page:vertical:pressed, QScrollBar::sub-page:vertical:pressed {
-	background: rgba(0,0,0,50);
-}
-
-/* scrollbar: handles (sliders) */
-
-QScrollBar::handle:horizontal {
-	background: #5d6b77;
-	border: none;
-	border-radius: 4px;
-	min-width: 24px;
-}
-
-QScrollBar::handle:horizontal:hover {
-	background: #b8c4d1;
-}
-
-QScrollBar::handle:horizontal:pressed {
-	background: #ffffff;
-}
-
-QScrollBar::handle:vertical {
-	background: #5d6b77;
-	border: none;
-	border-radius: 4px;
-	min-height: 24px;
-}
-
-QScrollBar::handle:vertical:hover {
-	background: #b8c4d1;
-}
-
-QScrollBar::handle:vertical:pressed {
-	background: #ffffff;
-}
-
-QScrollBar::handle:horizontal:disabled, QScrollBar::handle:vertical:disabled  {
-	background: #262b30;
-	border-radius: 1px;
-	border: none;
-}
-
-lmms--gui--EffectRackView QScrollBar::handle:vertical:disabled  {
-	background: #3f4750;
-	border: none;
-	border-radius: 4px;
-}
-
-/* arrow buttons */
-
-QScrollBar::add-line, QScrollBar::sub-line {
-	background: #262b30;
-	border-radius: 0px;
-	border: none;
-	subcontrol-origin: margin;
-}
-
-QScrollBar::add-line:horizontal 	{  	subcontrol-position: right; width: 12px;}
-QScrollBar::sub-line:horizontal 	{ 	subcontrol-position: left; width: 12px;}
-QScrollBar::add-line:vertical 		{ 	subcontrol-position: bottom; height: 12px;}
-QScrollBar::sub-line:vertical 		{ 	subcontrol-position: top; height: 12px;}
-
-QScrollBar::add-line:hover, QScrollBar::sub-line:hover {
-	background: #262b30;
-}
-
-QScrollBar::add-line:pressed, QScrollBar::sub-line:pressed {
-	background: #262b30;
-}
-
-QScrollBar::add-line:disabled, QScrollBar::sub-line:disabled {
-	background: #262b30;
-}
-
-/* arrow button arrows */
-
-QScrollBar::left-arrow:horizontal, QScrollBar::right-arrow:horizontal,
-QScrollBar::up-arrow:vertical, QScrollBar::down-arrow:vertical {
-	border: none;
-	background-color: none;
-	width: 5px;
-	height: 5px;
-}
-
-QScrollBar::left-arrow:horizontal, QScrollBar::right-arrow:horizontal {
-	margin-top: 3px;
-}
-
-QScrollBar::up-arrow:vertical, QScrollBar::down-arrow:vertical {
-	margin-left: 3px;
-}
-
-QScrollBar::left-arrow:horizontal { image: url("resources:sbarrow_left.svg");}
-QScrollBar::right-arrow:horizontal { image: url("resources:sbarrow_right.svg");}
-QScrollBar::up-arrow:vertical { image: url("resources:sbarrow_up.svg");}
-QScrollBar::down-arrow:vertical { image: url("resources:sbarrow_down.svg");}
-QScrollBar::left-arrow:horizontal:disabled { image: url("resources:sbarrow_left_d.svg");}
-QScrollBar::right-arrow:horizontal:disabled { image: url("resources:sbarrow_right_d.svg");}
-QScrollBar::up-arrow:vertical:disabled { image: url("resources:sbarrow_up_d.svg");}
-QScrollBar::down-arrow:vertical:disabled { image: url("resources:sbarrow_down_d.svg");}
-lmms--gui--EffectRackView QScrollBar::up-arrow:vertical:disabled { image: url("resources:sbarrow_up.svg");}
-lmms--gui--EffectRackView QScrollBar::down-arrow:vertical:disabled { image: url("resources:sbarrow_down.svg");}
+/* Scroll bars are painted by LmmsStyle (CC_ScrollBar), so the colours come from
+   the palette block at the bottom of this file instead of rules here. */
 
 /* background for song editor and pattern editor */
 
@@ -510,13 +397,8 @@ lmms--gui--TrackOperationsWidget QPushButton::menu-indicator {
 
 /* font sizes */
 
-lmms--gui--InstrumentTrackWindow QLabel#trackSettingsLabel,
-lmms--gui--SampleTrackWindow QLabel#trackSettingsLabel {
-	font-size: 8px;
-}
-
 lmms--gui--Sf2InstrumentView > QLabel {
-	font-size:8px;
+	font-size:10px;
 }
 
 /* main toolbar sliders (master vol, master pitch) */
@@ -626,58 +508,39 @@ QToolBar::separator {
 	width: 5px;
 }
 
-/* all tool buttons */
+/* Tool buttons without a role (Qt-created ones such as the QLineEdit clear
+   icon and a few dialog menus) use the same plate as everything else, so the
+   app has one button material instead of a gradient leftover. */
 
 QToolButton, QToolButton::menu-button {
 	margin: 1px;
 	padding: 2px 2px 2px 2px;
-	border: 1px solid transparent;
-	border-top: 1px solid #778394;
-	border-bottom: 1px solid #1e2226;
-	border-radius: 2px;
-	background: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1 stop:0 #636c7a, stop:1 #343840);
-	font-size:10px;
-	color: #fff;
+	border: 1px solid rgba(0, 0, 0, 64);
+	border-top-color: rgba(255, 255, 255, 31);
+	border-bottom-color: rgba(0, 0, 0, 115);
+	border-radius: 6px;
+	background: rgba(255, 255, 255, 13);
+	font-size: 12px;
+	color: #d1d8e4;
 }
 
 QToolButton:hover {
-	border-top: 1px solid #909eb3;
-	border-bottom: 1px solid #1e2226;
-	border-radius: 2px;
-	background: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1, stop:0 #7c8799, stop:1 #343840)
-}
-
-QToolButton:hover:checked {
-	border: 1px solid #48515c;
-	border-radius: 2px;
-	background: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1, stop:0 #292d33, stop:1 #22262c)
+	background: rgba(255, 255, 255, 23);
 }
 
 QToolButton:pressed {
 	/* No padding change: pressing must not move the icon. */
-	border-top: 1px solid #778394;
-	border-bottom: 1px solid #1e2226;
-	border-radius: 2px;
-	background: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1, stop:0 #636c7a, stop:1 #262b30);
-}
-
-QToolButton:checked {
-	border-top: 1px solid #1b1f22;
-	border-bottom: 1px solid #4a515e;
-	background: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1, stop:0 #1b1f22, stop:1 #13161a);
-	background-image: url("resources:shadow_p.svg");
-}
-
-QToolButton:checked:pressed {
-	background: #191d21;
+	background: rgba(0, 0, 0, 36);
+	border-top-color: rgba(0, 0, 0, 90);
+	border-bottom-color: rgba(255, 255, 255, 18);
 }
 
 /* Keyboard focus only recolours the border that is always reserved, so the
    icon never moves. */
-QToolButton:focus,
-QToolButton:focus:hover,
-QToolButton:focus:checked,
-QToolButton:focus:pressed {
+QToolButton[lmmsKeyboardFocus="true"]:focus,
+QToolButton[lmmsKeyboardFocus="true"]:focus:hover,
+QToolButton[lmmsKeyboardFocus="true"]:focus:checked,
+QToolButton[lmmsKeyboardFocus="true"]:focus:pressed {
 	border-color: #0bd556;
 }
 
@@ -708,6 +571,9 @@ QToolButton[lmmsRole]::menu-button {
 	border-bottom-color: rgba(0, 0, 0, 115);
 	border-radius: 6px;
 	background: rgba(255, 255, 255, 13);
+	/* The legacy checked chrome paints a 32 px shadow frame (rx 4) over the
+	   plate; on a role button the icon carries the state, so drop it. */
+	background-image: none;
 }
 
 QToolButton[lmmsRole]:hover,
@@ -732,6 +598,31 @@ QPushButton[lmmsRole="menu"]:checked {
 QToolButton[lmmsSize="compact"],
 QPushButton[lmmsSize="compact"] {
 	border-radius: 5px;
+}
+
+/* A split tool button is one control: the plate and its arrow only round on
+   the outside. The role plate is declared later than the popupMode rule, so
+   the facing corners have to be squared again here. */
+QToolButton[lmmsRole][popupMode="1"] {
+	border-top-right-radius: 0;
+	border-bottom-right-radius: 0;
+}
+
+QToolButton[lmmsRole][popupMode="1"]::menu-button {
+	border-top-left-radius: 0;
+	border-bottom-left-radius: 0;
+	border-top-right-radius: 6px;
+	border-bottom-right-radius: 6px;
+}
+
+QToolButton[lmmsRole][lmmsSize="compact"][popupMode="1"] {
+	border-top-left-radius: 5px;
+	border-bottom-left-radius: 5px;
+}
+
+QToolButton[lmmsRole][lmmsSize="compact"][popupMode="1"]::menu-button {
+	border-top-right-radius: 5px;
+	border-bottom-right-radius: 5px;
 }
 
 /* Fallback plate for plain buttons that have no role yet (ui-spec §2.4).
@@ -805,7 +696,7 @@ lmms--gui--TrackLabelButton:hover:checked {
 lmms--gui--TrackLabelButton:checked:pressed {
 	border: 1px solid #2f353b;
 	background: #0e1012;
-	font-weight: 600;
+	font-weight: 500;
 }
 
 /* sidebar, sidebar buttons */
@@ -819,7 +710,7 @@ lmms--gui--SideBar QToolButton[lmmsRole="nav"] {
 	background: transparent;
 	border: none;
 	border-radius: 6px;
-	font-size: 10px;
+	font-size: 12px;
 }
 
 lmms--gui--SideBar QToolButton[lmmsRole="nav"]:hover {
@@ -858,7 +749,7 @@ lmms--gui--PianoView {
 lmms--gui--MixerView QPushButton,
 lmms--gui--EffectRackView QPushButton,
 lmms--gui--ControllerRackView QPushButton {
-	font-size: 10px;
+	font-size: 12px;
 }
 
 lmms--gui--MixerChannelView {
@@ -878,7 +769,7 @@ lmms--gui--MixerChannelView QGraphicsView {
 
 lmms--gui--PeakIndicator {
 	background-color: #111811;
-	font-size: 8px;
+	font-size: 10px;
 }
 
 /* Meter colors and fader ticks */
@@ -892,7 +783,7 @@ lmms--gui--Fader {
 
 lmms--gui--TimeLineWidget {
 	/* font-size only supports px and pt. */
-	font-size: 8px;
+	font-size: 10px;
 	/* lengths also support em. This will make sure that the height
 	   will always change in the same proportion as the font size
 	   defined above.
@@ -947,7 +838,7 @@ lmms--gui--ClipView   {
 	qproperty-textShadowColor: rgba(0,0,0,200);
 	qproperty-gradient: false; /* boolean property, set true to have a gradient */
 	qproperty-markerColor: rgb(0, 0, 0);
-	font-size: 10px;
+	font-size: 12px;
 }
 
 /* MIDI (instrument) clip */
@@ -991,11 +882,11 @@ lmms--gui--SubWindow {
 	qproperty-titleSeparatorColor: #20262b;
 }
 
-/* Subwindow title text */
+/* Subwindow title text: the title tier is DemiBold (ui-spec §1.1). */
 lmms--gui--SubWindow > QLabel {
 	color: #d1d8e4;
 	font-size: 12px;
-	font-weight: normal;
+	font-weight: 600;
 	font-style: normal;
 }
 
@@ -1013,7 +904,7 @@ lmms--gui--SubWindow > QPushButton:hover {
 }
 
 lmms--gui--SubWindow > QPushButton#subWindowCloseButton:hover {
-	background-color: rgba(255, 71, 87, 70);
+	background-color: rgba(229, 72, 77, 70);
 }
 
 /* Instrument */
@@ -1312,7 +1203,7 @@ lmms--gui--LmmsPalette {
 	qproperty-titleText: #404040;
 	qproperty-frameInner: #000000;
 	qproperty-background: #262b30;
-	qproperty-windowText: #1de276;
+	qproperty-windowText: #d1d8e4;
 	qproperty-base: #101213;
 	qproperty-text: #d1d8e4;
 	qproperty-button: #3f4750;
@@ -1325,8 +1216,11 @@ lmms--gui--LmmsPalette {
 	qproperty-iconColor: #d1d8e4;
 	qproperty-iconDisabledColor: rgba(209, 216, 228, 102);
 	qproperty-iconAccentColor: #0bd556;
-	qproperty-iconRecordColor: #ff4757;
+	qproperty-iconRecordColor: #e5484d;
 	qproperty-iconWarningColor: #f5a623;
 	qproperty-iconErrorColor: #ff5c5c;
 	qproperty-iconInfoColor: #59b0ff;
+	qproperty-scrollHandle: #5d6b77;
+	qproperty-scrollHandleHover: #b8c4d1;
+	qproperty-scrollHandlePressed: #ffffff;
 }

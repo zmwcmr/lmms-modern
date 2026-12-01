@@ -506,6 +506,19 @@ bool VstPlugin::processMessage( const message & _m )
 			break;
 		}
 
+		case IdVstLoadAllParameterNames:
+		{
+			const auto names = _m.getQString();
+			m_allParameterNames.clear();
+			for (int i = 0; i < names.size();)
+			{
+				const int length = names[i].digitValue();
+				m_allParameterNames.push_back(names.mid(i + 1, length));
+				i += length + 1;
+			}
+			break;
+		}
+
 		case IdVstLoadAllParameterDisplays:
 		{
 			const auto displays = _m.getQString();
@@ -603,12 +616,25 @@ void VstPlugin::openPreset()
 	ofd.setFileMode(gui::FileDialog::ExistingFiles);
 	if (ofd.exec() == QDialog::Accepted && !ofd.selectedFiles().isEmpty())
 	{
-		lock();
-		sendMessage(message(IdLoadPresetFile).addString(QSTR_TO_STDSTR(
-			QDir::toNativeSeparators(ofd.selectedFiles()[0]))));
-		waitForMessage(IdLoadPresetFile, true);
-		unlock();
+		loadPresetFile(ofd.selectedFiles()[0]);
 	}
+}
+
+
+
+
+void VstPlugin::loadPresetFile(const QString& path)
+{
+	if (path.isEmpty())
+	{
+		return;
+	}
+
+	lock();
+	sendMessage(message(IdLoadPresetFile).addString(QSTR_TO_STDSTR(
+		QDir::toNativeSeparators(path))));
+	waitForMessage(IdLoadPresetFile, true);
+	unlock();
 }
 
 
@@ -652,6 +678,17 @@ void VstPlugin::loadParameterLabels()
 	lock();
 	sendMessage(message(IdVstLoadAllParameterLabels));
 	waitForMessage(IdVstLoadAllParameterLabels, true);
+	unlock();
+}
+
+
+
+
+void VstPlugin::loadParameterNames()
+{
+	lock();
+	sendMessage(message(IdVstLoadAllParameterNames));
+	waitForMessage(IdVstLoadAllParameterNames, true);
 	unlock();
 }
 
@@ -719,11 +756,25 @@ void VstPlugin::savePreset()
 		{
 			fns = fns.left(fns.length() - 4) + (fns.right(4)).toLower();
 		}
-		lock();
-		sendMessage(message(IdSavePresetFile).addString(QSTR_TO_STDSTR(QDir::toNativeSeparators(fns))));
-		waitForMessage(IdSavePresetFile, true);
-		unlock();
+		savePresetFile(fns);
 	}
+}
+
+
+
+
+void VstPlugin::savePresetFile(const QString& path)
+{
+	if (path.isEmpty())
+	{
+		return;
+	}
+
+	lock();
+	sendMessage(message(IdSavePresetFile).addString(QSTR_TO_STDSTR(
+		QDir::toNativeSeparators(path))));
+	waitForMessage(IdSavePresetFile, true);
+	unlock();
 }
 
 

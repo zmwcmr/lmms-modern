@@ -25,6 +25,7 @@
 #ifndef LMMS_HOSTED_INSTRUMENT_H
 #define LMMS_HOSTED_INSTRUMENT_H
 
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -55,6 +56,8 @@ public:
 	~HostedInstrument() override;
 
 	void play(SampleFrame* workingBuffer) override;
+	bool supportsMultiOutput() const override;
+	void setOutputBusBuffer(int bus, AudioBuffer* buffer) override;
 	bool handleMidiEvent(const MidiEvent& event,
 		const TimePos& time = TimePos(), f_cnt_t offset = 0) override;
 
@@ -68,21 +71,68 @@ public:
 	//! Build the parameter models; call after the host is loaded.
 	void initializeModels();
 
+	//! Skip DSP while keeping the plugin and its state loaded.
+	bool isBypassed() const { return m_bypassed; }
+	void setBypassed(bool bypassed) { m_bypassed = bypassed; }
+
+	//! Number of output buses reported by the plugin (>= 1).
+	int outputBusCount() const;
+	//! Plugin output bus routed to the track's second mixer output.
+	//! -1 disables the extra output.
+	int secondaryOutputBus() const;
+	void setSecondaryOutputBus(int bus);
+	double secondaryOutputGain() const { return m_secondaryGain; }
+	void setSecondaryOutputGain(double gain);
+
+	//! A/B state snapshots for the current session.
+	bool storeSnapshot(int slot);
+	bool recallSnapshot(int slot);
+	bool hasSnapshot(int slot) const;
+
+	//! Save the current state as the default for new instances.
+	bool saveAsDefault(QString* error = nullptr);
+	//! Load the default state if one was saved (call after loading the plugin).
+	bool applyDefaultState();
+	//! Absolute paths found in the state that no longer exist (heuristic).
+	QStringList missingExternalResources() const;
+	//! Replace an absolute path in the saved state and reload it.
+	bool relocateExternalResource(const QString& oldPath,
+		const QString& newPath, QString* error = nullptr);
+
 	PluginHost* host() const { return m_host.get(); }
 	HostedPluginModels& parameterModels() { return m_models; }
 	const HostedPluginModels& parameterModels() const { return m_models; }
 
 protected:
+	//! Re-read the plugin bus layout after loading or reloading it.
+	void refreshOutputBusLayout();
 	void saveHostState(QDomDocument& doc, QDomElement& parent) const;
 	void loadHostState(const QDomElement& parent);
 
 private:
 	std::unique_ptr<PluginHost> m_host;
 	HostedPluginModels m_models;
+	struct OutputBusStorage
+	{
+		std::vector<std::vector<float>> channels;
+		std::vector<float*> pointers;
+		int channelCount = 0;
+	};
 	std::vector<float> m_outputLeft;
 	std::vector<float> m_outputRight;
-	double m_lastTempo = -1.0;
-	bool m_lastPlaying = false;
+	//! Storage for buses 1..N-1; bus 0 uses m_outputLeft/Right.
+	std::vector<OutputBusStorage> m_outputBusStorage;
+	std::vector<PluginBusBlock> m_outputBusBlocks;
+	//! [bus] -> buffer owned by the track's AudioBusHandle
+	std::vector<AudioBuffer*> m_outputBusBuffers;
+	bool m_bypassed = false;
+	std::array<PluginStateBlob, 2> m_snapshots;
+	std::array<bool, 2> m_hasSnapshot{};
+	mutable int m_outputBusCount = 1;
+	int m_secondaryBusIndex = -1;
+	double m_secondaryGain = 1.0;
+	mutable bool m_outputBusLayoutKnown = false;
+	PluginTransportInfo m_lastTransport;
 	bool m_transportKnown = false;
 };
 

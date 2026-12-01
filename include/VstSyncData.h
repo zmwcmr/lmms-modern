@@ -42,6 +42,8 @@ namespace lmms
 struct VstSyncData
 {
 	double ppqPos;
+	//! Absolute transport position in audio frames
+	double samplePos;
 	int timeSigNumer;
 	int timeSigDenom;
 	bool isPlaying;
@@ -49,9 +51,11 @@ struct VstSyncData
 	float cycleStart;
 	float cycleEnd;
 	bool playbackJumped;
+	//! True while the project is rendered offline
+	bool isOffline;
 	int bufferSize;
 	int sampleRate;
-	int bpm;
+	double bpm;
 
 #ifdef VST_SNC_LATENCY
 	float latency;

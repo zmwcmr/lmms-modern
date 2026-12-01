@@ -29,6 +29,9 @@
 #include <cstdlib>
 #include "GuiApplication.h"
 
+#include "AccessibleNameSync.h"
+#include "KeyboardFocusTracker.h"
+
 #include "lmmsversion.h"
 
 #include "LmmsStyle.h"
@@ -64,6 +67,7 @@
 #include <QSocketNotifier>
 
 #include "embed.h"
+#include "FontHelper.h"
 
 #ifdef LMMS_BUILD_WIN32
 #include <io.h>
@@ -87,32 +91,6 @@ namespace
 //! Copies a widget's tooltip into its accessible name so that screen readers
 //! can announce icon-only controls. Qt emits ToolTipChange whenever
 //! QWidget::setToolTip() is called, i.e. while the UI is being constructed.
-class AccessibleNameSync : public QObject
-{
-public:
-	explicit AccessibleNameSync(QObject* parent = nullptr) : QObject(parent) {}
-
-protected:
-	bool eventFilter(QObject* watched, QEvent* event) override
-	{
-		if (event->type() == QEvent::ToolTipChange)
-		{
-			if (auto* widget = qobject_cast<QWidget*>(watched))
-			{
-				if (widget->accessibleName().isEmpty() && !widget->toolTip().isEmpty())
-				{
-					widget->setAccessibleName(widget->toolTip());
-				}
-			}
-		}
-		return QObject::eventFilter(watched, event);
-	}
-};
-
-
-//! Shows a button's tooltip in the main status bar when the button has no
-//! explicit status tip. This gives the many icon buttons in the main and
-//! editor toolbars a hint without editing every construction site.
 class ButtonStatusTipFallback : public QObject
 {
 public:
@@ -288,8 +266,20 @@ GuiApplication::GuiApplication()
 	QDir::addSearchPath("artwork", ConfigManager::inst()->defaultThemeDir());
 	QDir::addSearchPath("artwork", ":/artwork");
 
+	// ui-spec §1.1: the desktop font only defines the scale factor. Body text
+	// becomes the application default, so widgets that never pick a tier do not
+	// fall back to the (larger) desktop size.
+	const QFont desktopFont = QApplication::font();
+	setBaseFont(desktopFont);
+
 	auto lmmsstyle = new LmmsStyle();
 	QApplication::setStyle(lmmsstyle);
+
+	// QApplication::setStyle() re-registers the per-class fonts of the platform
+	// theme (QLabel, QMenu, QPushButton, ...), which are the desktop size. The
+	// application font has to be applied after the style, otherwise those
+	// widgets keep the desktop font while everything else uses the body tier.
+	QApplication::setFont(bodyFont(desktopFont));
 
 	auto lmmspal = new LmmsPalette(nullptr, lmmsstyle);
 	auto lpal = new QPalette(lmmspal->palette());
@@ -300,6 +290,7 @@ GuiApplication::GuiApplication()
 	// Give every widget that only has a tooltip an accessible name as well,
 	// so that screen readers can identify icon-only controls.
 	qApp->installEventFilter(new AccessibleNameSync(this));
+	qApp->installEventFilter(new KeyboardFocusTracker(this));
 	// Standard dialogs otherwise use the platform icon theme, which does not
 	// match LMMS' flat artwork.
 	qApp->installEventFilter(new StandardDialogIconSync(this));

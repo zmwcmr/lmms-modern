@@ -383,9 +383,94 @@ bool RemotePlugin::process( const SampleFrame* _in_buf, SampleFrame* _out_buf )
 
 
 
+bool RemotePlugin::processChannels( const SampleFrame* _in_buf,
+	float* const* _out_channels, int _out_channel_count, f_cnt_t frames )
+{
+	if( m_failed || !isRunning() )
+	{
+		return false;
+	}
+
+	if (!m_audioBuffer)
+	{
+		if( m_audioBufferSize == 0 )
+		{
+			lock();
+			fetchAndProcessAllMessages();
+			unlock();
+		}
+		return false;
+	}
+
+	memset( m_audioBuffer.get(), 0, m_audioBufferSize );
+
+	ch_cnt_t inputs = std::min<ch_cnt_t>(m_inputCount, DEFAULT_CHANNELS);
+	if( _in_buf != nullptr && inputs > 0 )
+	{
+		for( ch_cnt_t ch = 0; ch < inputs; ++ch )
+		{
+			for( f_cnt_t frame = 0; frame < frames; ++frame )
+			{
+				m_audioBuffer[ch * frames + frame] =
+					_in_buf[frame][ch];
+			}
+		}
+	}
+
+	lock();
+	sendMessage( IdStartProcessing );
+
+	if( m_failed || _out_channels == nullptr || m_outputCount == 0 )
+	{
+		unlock();
+		return false;
+	}
+
+	waitForMessage( IdProcessingDone, false, 5000 );
+	unlock();
+
+	for( int ch = 0; ch < _out_channel_count; ++ch )
+	{
+		if( _out_channels[ch] != nullptr )
+		{
+			std::fill_n( _out_channels[ch], frames, 0.0f );
+		}
+	}
+
+	const int outputs = std::min<int>(m_outputCount, _out_channel_count);
+	for( int ch = 0; ch < outputs; ++ch )
+	{
+		if( _out_channels[ch] == nullptr )
+		{
+			continue;
+		}
+		const float* source = m_audioBuffer.get()
+			+ ( m_inputCount + ch ) * frames;
+		std::copy_n( source, frames, _out_channels[ch] );
+	}
+
+	return true;
+}
+
+
+
+
 void RemotePlugin::processMidiEvent( const MidiEvent & _e,
 							const f_cnt_t _offset )
 {
+	if (_e.type() == MidiSysEx)
+	{
+		// Encoding a system exclusive message through the fixed-size event
+		// fields would truncate it, so it gets its own binary safe message.
+		message m( IdMidiSysEx );
+		m.addString( std::string( _e.sysExData(), _e.sysExDataLen() ) );
+		m.addInt( _offset );
+		lock();
+		sendMessage( m );
+		unlock();
+		return;
+	}
+
 	message m( IdMidiEvent );
 	m.addInt( _e.type() );
 	m.addInt( _e.channel() );

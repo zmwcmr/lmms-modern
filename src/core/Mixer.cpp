@@ -94,6 +94,7 @@ MixerChannel::MixerChannel( int idx, Model * _parent ) :
 	m_channelIndex(idx)
 {
 	m_buffer.allocateInterleavedBuffer();
+	m_secondaryOutputBuffer.allocateInterleavedBuffer();
 }
 
 
@@ -133,36 +134,66 @@ void MixerChannel::setSidechainSource(MixerChannel* source)
 
 
 
-void MixerChannel::setMultiOutputTarget(MixerChannel* target)
+void MixerChannel::setMultiOutputTarget(int bus, MixerChannel* target)
 {
-	if (m_multiOutputTarget == target)
+	if (bus <= 0) { return; }
+	if (static_cast<std::size_t>(bus) > m_multiOutputTargets.size())
 	{
-		return;
+		m_multiOutputTargets.resize(static_cast<std::size_t>(bus), nullptr);
 	}
-	if (m_multiOutputTarget != nullptr)
+	auto& current = m_multiOutputTargets[static_cast<std::size_t>(bus - 1)];
+	if (current == target) { return; }
+	if (current != nullptr)
 	{
-		auto& sources = m_multiOutputTarget->m_multiOutputSources;
-		sources.erase(std::remove(sources.begin(), sources.end(), this),
-			sources.end());
+		auto& sources = current->m_multiOutputSources;
+		sources.erase(std::remove(sources.begin(), sources.end(),
+			std::make_pair(this, bus)), sources.end());
 		auto& receivers = m_multiOutputReceivers;
-		receivers.erase(std::remove(receivers.begin(), receivers.end(),
-			m_multiOutputTarget), receivers.end());
+		receivers.erase(std::find(receivers.begin(), receivers.end(), current));
 	}
-	m_multiOutputTarget = target;
+	current = target;
 	if (target != nullptr)
 	{
 		auto& sources = target->m_multiOutputSources;
-		if (std::find(sources.begin(), sources.end(), this) == sources.end())
-		{
-			sources.push_back(this);
-		}
-		auto& receivers = m_multiOutputReceivers;
-		if (std::find(receivers.begin(), receivers.end(), target) == receivers.end())
-		{
-			receivers.push_back(target);
-		}
+		sources.emplace_back(this, bus);
+		m_multiOutputReceivers.push_back(target);
 	}
 }
+
+
+
+
+MixerChannel* MixerChannel::multiOutputTarget(int bus) const
+{
+	if (bus <= 0
+		|| static_cast<std::size_t>(bus) > m_multiOutputTargets.size())
+	{
+		return nullptr;
+	}
+	return m_multiOutputTargets[static_cast<std::size_t>(bus - 1)];
+}
+
+
+
+
+int MixerChannel::multiOutputTargetIndex(int bus) const
+{
+	const auto* target = multiOutputTarget(bus);
+	return target != nullptr ? target->index() : -1;
+}
+
+
+
+
+void MixerChannel::clearMultiOutputTargets()
+{
+	for (int bus = 1; bus <= static_cast<int>(m_multiOutputTargets.size()); ++bus)
+	{
+		setMultiOutputTarget(bus, nullptr);
+	}
+}
+
+
 
 
 inline void MixerChannel::processed()
@@ -326,18 +357,31 @@ void MixerChannel::doProcessing()
 		if (!m_multiOutputSources.empty())
 		{
 			auto dst = m_buffer.groupBuffers(0);
-			for (MixerChannel* source : m_multiOutputSources)
+			for (const auto& [source, bus] : m_multiOutputSources)
 			{
-				auto src = source->m_secondaryOutputBuffer.groupBuffers(0);
-				const auto channels = std::min(dst.channels(), src.channels());
-				for (ch_cnt_t channel = 0; channel < channels; ++channel)
-				{
-					auto dstBuffer = dst.buffer(channel);
-					auto srcBuffer = src.buffer(channel);
-					for (f_cnt_t frame = 0; frame < fpp; ++frame)
+				auto addBuffer = [&](const AudioBuffer& buffer) {
+					auto src = buffer.groupBuffers(0);
+					const auto channels = std::min(dst.channels(), src.channels());
+					for (ch_cnt_t channel = 0; channel < channels; ++channel)
 					{
-						dstBuffer[frame] += srcBuffer[frame];
+						auto dstBuffer = dst.buffer(channel);
+						auto srcBuffer = src.buffer(channel);
+						for (f_cnt_t frame = 0; frame < fpp; ++frame)
+						{
+							dstBuffer[frame] += srcBuffer[frame];
+						}
 					}
+				};
+				if (bus == 1)
+				{
+					// Effect chains still expose one extra output on bus 1.
+					addBuffer(source->m_secondaryOutputBuffer);
+				}
+				if (bus >= 1
+					&& static_cast<std::size_t>(bus) <= source->m_inputSecondaryBuffers.size()
+					&& source->m_inputSecondaryBuffers[static_cast<std::size_t>(bus - 1)])
+				{
+					addBuffer(*source->m_inputSecondaryBuffers[static_cast<std::size_t>(bus - 1)]);
 				}
 			}
 			m_buffer.updateAllSilenceFlags();
@@ -349,7 +393,6 @@ void MixerChannel::doProcessing()
 			m_sidechainSource != nullptr ? &m_sidechainSource->m_buffer : nullptr);
 		m_fxChain.setSecondaryOutputBuffer(&m_secondaryOutputBuffer);
 		m_stillRunning = m_fxChain.processAudioBuffer(m_buffer);
-
 		const auto peakSamples = SampleFrame{m_buffer.absPeakValue(0), m_buffer.absPeakValue(1)};
 		m_peakLeft = std::max(m_peakLeft, peakSamples[0] * v);
 		m_peakRight = std::max(m_peakRight, peakSamples[1] * v);
@@ -485,9 +528,10 @@ int Mixer::channelSidechain(int channel) const
 
 
 
-bool Mixer::setChannelMultiOutput(int channel, int target)
+bool Mixer::setChannelMultiOutput(int channel, int bus, int target)
 {
-	if (channel <= 0 || static_cast<std::size_t>(channel) >= m_mixerChannels.size())
+	if (channel <= 0 || bus <= 0
+		|| static_cast<std::size_t>(channel) >= m_mixerChannels.size())
 	{
 		return false;
 	}
@@ -504,18 +548,22 @@ bool Mixer::setChannelMultiOutput(int channel, int target)
 	MixerChannel* source = m_mixerChannels[channel];
 	MixerChannel* targetChannel = target >= 0 ? m_mixerChannels[target] : nullptr;
 
-	// Reject cycles through the multi-output graph.
-	for (MixerChannel* current = targetChannel; current != nullptr;
-		current = current->multiOutputTarget())
+	// Reject cycles through every multi-output route of the graph.
+	std::vector<MixerChannel*> stack{targetChannel};
+	while (!stack.empty())
 	{
-		if (current == source)
+		auto* current = stack.back();
+		stack.pop_back();
+		if (current == nullptr) { continue; }
+		if (current == source) { return false; }
+		for (int route = 1; route <= current->multiOutputTargetCount(); ++route)
 		{
-			return false;
+			stack.push_back(current->multiOutputTarget(route));
 		}
 	}
 
 	Engine::audioEngine()->requestChangeInModel();
-	source->setMultiOutputTarget(targetChannel);
+	source->setMultiOutputTarget(bus, targetChannel);
 	Engine::audioEngine()->doneChangeInModel();
 	return true;
 }
@@ -523,17 +571,26 @@ bool Mixer::setChannelMultiOutput(int channel, int target)
 
 
 
-int Mixer::channelMultiOutput(int channel) const
+int Mixer::channelMultiOutput(int channel, int bus) const
 {
 	if (channel < 0 || static_cast<std::size_t>(channel) >= m_mixerChannels.size())
 	{
 		return -1;
 	}
-	return m_mixerChannels[channel]->multiOutputTargetIndex();
+	return m_mixerChannels[channel]->multiOutputTargetIndex(bus);
 }
 
 
 
+
+int Mixer::channelMultiOutputCount(int channel) const
+{
+	if (channel < 0 || static_cast<std::size_t>(channel) >= m_mixerChannels.size())
+	{
+		return 0;
+	}
+	return m_mixerChannels[channel]->multiOutputCount();
+}
 
 void Mixer::toggledSolo()
 {
@@ -623,16 +680,22 @@ void Mixer::deleteChannel( int index )
 
 	// Remove sidechain/multi-output edges that reference the deleted channel.
 	ch->setSidechainSource(nullptr);
-	ch->setMultiOutputTarget(nullptr);
+	ch->clearMultiOutputTargets();
 	for (MixerChannel* other : m_mixerChannels)
 	{
 		if (other != ch && other->sidechainSource() == ch)
 		{
 			other->setSidechainSource(nullptr);
 		}
-		if (other != ch && other->multiOutputTarget() == ch)
+		if (other != ch)
 		{
-			other->setMultiOutputTarget(nullptr);
+			for (int bus = 1; bus <= other->multiOutputTargetCount(); ++bus)
+			{
+				if (other->multiOutputTarget(bus) == ch)
+				{
+					other->setMultiOutputTarget(bus, nullptr);
+				}
+			}
 		}
 	}
 
@@ -900,19 +963,51 @@ FloatModel * Mixer::channelSendModel( mix_ch_t fromChannel, mix_ch_t toChannel )
 
 
 
-void Mixer::mixToChannel(const AudioBuffer& buffer, mix_ch_t dest)
+void Mixer::mixToChannel(const AudioBuffer& buffer,
+	const std::vector<AudioBuffer*>& secondaries, mix_ch_t dest)
 {
 	const auto channel = m_mixerChannels[dest];
 	if (!channel->m_muteModel.value())
 	{
 		channel->m_lock.lock();
 		MixHelpers::add(channel->m_buffer.groupBuffers(0), buffer.groupBuffers(0));
-
-		// Copy the planar buffer to the temporary interleaved buffer so they stay in sync
-		toInterleaved(channel->m_buffer.groupBuffers(0), channel->m_buffer.interleavedBuffer());
-
+		toInterleaved(channel->m_buffer.groupBuffers(0),
+			channel->m_buffer.interleavedBuffer());
 		channel->m_buffer.mixSilenceFlags(buffer);
+
+		while (channel->m_inputSecondaryBuffers.size() < secondaries.size())
+		{
+			auto extra = std::make_unique<AudioBuffer>(
+				Engine::audioEngine()->framesPerPeriod());
+			extra->allocateInterleavedBuffer();
+			channel->m_inputSecondaryBuffers.push_back(std::move(extra));
+		}
+		for (std::size_t index = 0; index < secondaries.size(); ++index)
+		{
+			if (secondaries[index] == nullptr) { continue; }
+			auto& target = channel->m_inputSecondaryBuffers[index];
+			MixHelpers::add(target->groupBuffers(0),
+				secondaries[index]->groupBuffers(0));
+			toInterleaved(target->groupBuffers(0),
+				target->interleavedBuffer());
+			target->mixSilenceFlags(*secondaries[index]);
+		}
 		channel->m_lock.unlock();
+	}
+}
+
+
+
+
+void Mixer::markChannelMultiOutput(mix_ch_t dest, int count)
+{
+	auto* channel = m_mixerChannels[dest];
+	const int previous = channel->m_sourceMultiOutputCount.load(
+		std::memory_order_relaxed);
+	if (count > previous)
+	{
+		channel->m_sourceMultiOutputCount.store(count,
+			std::memory_order_relaxed);
 	}
 }
 
@@ -922,6 +1017,14 @@ void Mixer::mixToChannel(const AudioBuffer& buffer, mix_ch_t dest)
 void Mixer::prepareMasterMix()
 {
 	m_mixerChannels[0]->m_buffer.silenceAllChannels();
+	for (MixerChannel* channel : m_mixerChannels)
+	{
+		channel->m_sourceMultiOutputCount.store(0, std::memory_order_relaxed);
+		for (auto& buffer : channel->m_inputSecondaryBuffers)
+		{
+			buffer->silenceAllChannels();
+		}
+	}
 }
 
 
@@ -1196,9 +1299,15 @@ void Mixer::saveSettings( QDomDocument & _doc, QDomElement & _this )
 		{
 			mixch.setAttribute("sidechain", ch->sidechainSource()->index());
 		}
-		if (ch->multiOutputTarget() != nullptr)
+		for (int bus = 1; bus <= ch->multiOutputTargetCount(); ++bus)
 		{
-			mixch.setAttribute("multioutput", ch->multiOutputTarget()->index());
+			if (ch->multiOutputTarget(bus) != nullptr)
+			{
+				const QString attribute = bus == 1 ? QStringLiteral("multioutput")
+					: QStringLiteral("multioutput%1").arg(bus);
+				mixch.setAttribute(attribute,
+					ch->multiOutputTarget(bus)->index());
+			}
 		}
 		if (const auto& color = ch->color()) { mixch.setAttribute("color", color->name()); }
 
@@ -1289,6 +1398,16 @@ void Mixer::loadSettings( const QDomElement & _this )
 			multiOutputs.emplace_back(num,
 				mixch.attribute("multioutput").toInt());
 		}
+		for (int bus = 2; bus < 16; ++bus)
+		{
+			const QString attribute = QStringLiteral("multioutput%1").arg(bus);
+			if (mixch.hasAttribute(attribute))
+			{
+				multiOutputs.emplace_back(
+					(num & 0xffff) | (bus << 16),
+					mixch.attribute(attribute).toInt());
+			}
+		}
 
 		// mixer sends
 		QDomNodeList chData = mixch.childNodes();
@@ -1332,17 +1451,19 @@ void Mixer::loadSettings( const QDomElement & _this )
 		}
 	}
 
-	for (const auto& [channel, target] : multiOutputs)
+	for (const auto& [packed, target] : multiOutputs)
 	{
 		if (target < 0)
 		{
 			continue;
 		}
+		const int channel = packed & 0xffff;
+		const int bus = std::max(1, packed >> 16);
 		allocateChannelsTo(target);
-		if (!setChannelMultiOutput(channel, target))
+		if (!setChannelMultiOutput(channel, bus, target))
 		{
 			qWarning() << "Ignoring invalid multi-output route" << channel
-				<< "->" << target;
+				<< "bus" << bus << "->" << target;
 		}
 	}
 

@@ -82,6 +82,8 @@ void LedCheckBox::paintEvent( QPaintEvent * pe )
 	{
 		paintLegacy(pe);
 	}
+
+	paintKeyboardFocusRing();
 }
 
 

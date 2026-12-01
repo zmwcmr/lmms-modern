@@ -234,7 +234,9 @@ QSize LcdWidget::labelSize(const QString& label) const
 
 void LcdWidget::drawLabel(QPainter& painter, const QRect& area, const QString& label) const
 {
-	painter.setFont(labelFont());
+	// The LCDs are narrow; without this the labels of adjacent LCDs run
+	// together at large desktop fonts ("SECMSEC").
+	painter.setFont(fitFontToWidth(labelFont(), label, area.width() - 2));
 	const auto metrics = painter.fontMetrics();
 	const int left = area.x() + (area.width() - metrics.horizontalAdvance(label)) / 2;
 	const int baseline = area.bottom() - metrics.descent() - 1;
@@ -250,6 +252,7 @@ void LcdWidget::drawLabel(QPainter& painter, const QRect& area, const QString& l
 void LcdWidget::setLabel( const QString& label )
 {
 	m_label = label;
+	if (accessibleName().isEmpty() && !label.isEmpty()) { setAccessibleName(label); }
 	updateSize();
 }
 

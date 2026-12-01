@@ -180,7 +180,7 @@ void Song::setTempo()
 
 	Engine::updateFramesPerTick();
 
-	m_vstSyncController.setTempo( tempo );
+	m_vstSyncController.setTempo( m_tempoModel.value() );
 
 	emit tempoChanged( tempo );
 }

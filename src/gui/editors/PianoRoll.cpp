@@ -5265,7 +5265,10 @@ PianoRollWindow::PianoRollWindow() :
 	// -- File ToolButton
 	m_fileToolsButton = new QToolButton(m_toolBar);
 	m_fileToolsButton->setIcon(embed::getIconPixmap("file"));
-	m_fileToolsButton->setPopupMode(QToolButton::InstantPopup);
+	// Same split-button shape as the quantize button: the icon opens the menu
+	// and the arrow segment is drawn by the menu role.
+	m_fileToolsButton->setPopupMode(QToolButton::MenuButtonPopup);
+	connect(m_fileToolsButton, &QToolButton::clicked, m_fileToolsButton, &QToolButton::showMenu);
 
 	// Import / export
 	auto importAction = new QAction(embed::getIconPixmap("project_import"), tr("Import clip"), m_fileToolsButton);
@@ -5304,7 +5307,8 @@ PianoRollWindow::PianoRollWindow() :
 	// -- Note modifier tools
 	auto noteToolsButton = new QToolButton(m_toolBar);
 	noteToolsButton->setIcon(embed::getIconPixmap("tool"));
-	noteToolsButton->setPopupMode(QToolButton::InstantPopup);
+	noteToolsButton->setPopupMode(QToolButton::MenuButtonPopup);
+	connect(noteToolsButton, &QToolButton::clicked, noteToolsButton, &QToolButton::showMenu);
 
 	auto glueAction = new QAction(embed::getIconPixmap("glue"), tr("Glue"), noteToolsButton);
 	connect(glueAction, SIGNAL(triggered()), m_editor, SLOT(glueNotes()));

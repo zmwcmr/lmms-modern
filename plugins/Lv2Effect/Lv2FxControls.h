@@ -49,6 +49,9 @@ public:
 	Lv2FxControls(Lv2Effect *effect, const QString &uri);
 	void reload();
 
+	bool hostedPluginBypassed() override;
+	void setHostedPluginBypassed(bool bypassed) override;
+
 	void saveSettings(QDomDocument &_doc, QDomElement &_parent) override;
 	void loadSettings(const QDomElement &that) override;
 	inline QString nodeName() const override

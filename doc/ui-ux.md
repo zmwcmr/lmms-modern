@@ -30,7 +30,7 @@
 | `UI-3` | 插件固定尺寸对话框 | 完成（布局子集，18pt 抽查） | 中至高，多 PR |
 | `UI-4` | 排版与文案收尾 | 完成（截图随 UI-5） | 低至中 |
 | `UI-5` | 主题、动画与无障碍 | 进行中 | 低 |
-| `UI-6` | 按钮规范与迁移 | 进行中 | 中 |
+| `UI-6` | 按钮规范与迁移 | 完成 | 低 |
 
 ---
 
@@ -38,7 +38,7 @@
 
 已完成的主要 UI/UX 改造：
 
-- 三档字号：标题 12 / 正文 10 / 辅助 8，QSS 与应用字体同步缩放。
+- 三档字号：标题 12 / 正文 12 / 辅助 10（标题与分组标题 600、正文 400，同字号靠字重区分层级），QSS 与应用字体同步缩放。
 - 轨道头宽高、混音器分隔条、效果器架滚动条、子窗口标题等核心布局具备弹性。
 - 文件浏览器与插件浏览器统一为标准的 `QTreeWidgetItem` 行，不再使用嵌入式 `PluginDescWidget`。
 - 侧栏列表使用内容式选中胶囊；分支/缩进区域保持透明；展开箭头有独立 hover；快速双击箭头可连续展开/收起。
@@ -82,23 +82,43 @@
 - 已完成 `GranularPitchShifter`：移除 305×180 固定尺寸，旋钮/LCD/按钮改为 4×4 网格布局，背景随窗口缩放。
 - 剩余中等：LOMM；DualFilter、DynamicsProcessor、FrequencyShifter、MultitapEcho、CrossoverEQ 已完成。
 - 复杂/自绘：SlicerT、AudioFileProcessor、Sf2Player、GigPlayer、Vestige；GranularPitchShifter 已完成布局。
-- 典型风险：`Sf2Player`/`GigPlayer` 文件名标签固定 11/14px 高、宽 156px；`Vestige` 文本按钮固定 200×24px；多个插件的下拉框使用固定坐标/高度。
+- 已处理：`Sf2Player`/`GigPlayer` 的文件名/音色两行改为按可用行高布局，字体过大时按行高收窄，不再被 11/14px 的固定高度裁切；两个视图固定为 artwork 的 250×250，tab 高度和窗口宽度随之钉住，背景不再平铺、面板右侧不再留白。
+- 已处理：`SlicerT` 底部六个标签按列宽收窄、采样名条按 14px 条高收窄，200% 下不再互相压字或被裁切。
+- 仍为固定坐标：`Vestige` 文本按钮 200×24px；多个插件的下拉框使用固定坐标/高度。
 
 ### 3.2 手势与主题的已知偏差
 
 | 控件 | 现状 |
 | --- | --- |
-| 主工具栏滑块 | `QSlider` 默认；滚轮一个 `singleStep`，忽略修饰键；中键未接入；双击就地输入整数；右键重置/复制/粘贴/控制器 |
+| 主工具栏滑块 | 滚轮与旋钮同一套步长（100 格扫全程，`Shift`/`Ctrl`/`Alt` 粗调与细调）；中键回默认值；双击就地输入整数；右键重置/复制/粘贴/控制器 |
 
-- 主工具栏滑块仍缺少中键归位和修饰键滚轮；统一前先评估行为变化。
+- 主工具栏滑块已与旋钮对齐：滚轮 100 格扫全程，`Shift` 粗调（10 格）、`Ctrl` 细调（1000 格）、`Alt` 更细（2000 格），`Alt` 下的横向滚轮已兼容；中键回到模型默认值（`initValue`，与右键 Reset 相同）。由 `AutomatableSliderTest` 覆盖。
 - 默认主题 `LmmsPalette::windowText` 仍是绿色 `#1de276`，但标签页已显式使用正文色；需在真实窗口核实所有状态。
-- `classic` 主题仍有 268 个 PNG，无 `@2x`，HiDPI 下会模糊；比 `default` 缺 29 个名字，会回退到 `default` 的 SVG，形成 PNG/SVG 混搭；22 个同名图标的标称尺寸与 `default` 不同。
 - 目前只有深色主题；需要浅色主题时，必须按 `ui-spec.md` §3.1/§3.2 重新设计明度和图标 tint。
-- 剩余 QSS 图标（滚动条、分支、slider/shadow）在浅色主题下仍需改成 style/delegate 绘制。
+- 200% 下时间签名曾出现 `4/4` 数字被裁切、标题偏低：`MeterDialog` 的 `/` 分隔符比 LCD 高，把整行撑高；已把分隔符限制在 LCD 高度内。
+- `LmmsPalette::windowText` 已从旧荧光绿改为正文色 `#d1d8e4`；旋钮的绿色弧线改由 `qproperty-lineActiveColor/arcActiveColor` 显式声明，不再依赖面板文字色。
+- `legacy` 主题只留在仓库做对比，已从安装规则里移除（`data/themes/CMakeLists.txt` 只安装 `default`），发布包不再包含它。
+- 树的分支箭头（`open_branch`/`closed_branch`）已改为 `LmmsStyle::drawPrimitive(PE_IndicatorBranch)` 绘制，跟随主题墨色，QSS 里不再引用这两个资产（截图：`ui-ux-shots/tree-branch-arrows.png`）。
+- 滚动条已由 `LmmsStyle` 接管 `CC_ScrollBar`：槽、两端按钮、箭头、handle 全部自绘，颜色来自调色板新增的 `scrollHandle` / `scrollHandleHover` / `scrollHandlePressed`（默认 `#5d6b77` / `#b8c4d1` / `#ffffff`），宽度与最小 handle 长度由 `PM_ScrollBarExtent`（12）和 `PM_ScrollBarSliderMin`（24）给出；`style.css` 里的 `QScrollBar…` 规则与 8 个 `sbarrow_*` 引用全部删除（资产保留给 legacy 快照）。`ScrollBarStyleTest` 覆盖度量、handle、箭头与"无范围不画 handle"。改完后 `sbarrow_*` 8 个、`open_branch`/`closed_branch` 共 10 个资产在 `default` 里已无引用，随本次删除（`legacy` 快照保留自己的一份）。
+- 其余 QSS 图标（slider/shadow、`menu_check_*` 指示器）在浅色主题下仍需处理。
 - 按钮材质已统一到角色薄板；`#btn-*` 实例样式已清零（仅保留子窗口关闭按钮这一 chrome 例外）。
+- 2026-11-30 后续：应用字体在启动时设为正文档（桌面字体只用来计算缩放系数），因此菜单、按钮、普通标签等未单独设字体的控件不再回退到桌面字号；`FontScaleTest` 改为显式调用 `setBaseFont()` 模拟桌面字体。子窗口标题恢复 DemiBold（§1.1 标题档）。截图：`ui-ux-shots/font-body-default.png`、`window-title-bold.png`。
+- 2026-12-01 后续：应用字体改到 `QApplication::setStyle()` **之后**设置。`setStyle()` 会用平台主题重新注册「按控件类」的字体（`QLabel`、`QMenu`、`QPushButton`、`QCheckBox`、`QListView` 等），之前这些控件因此始终拿桌面字号（控制器机架的 `Controller 1`、菜单项看起来比轨道名大一号）。现在所有控件类都跟随正文档。截图：`ui-ux-shots/controller-rack-body-font.png`、`main-window-body-font.png`。
+- 2026-11-30 后续：InstrumentTrackWindow 和 SampleTrackWindow 的 mute/solo 原先没有图标、也没走角色尺寸；现在和轨道头/混音台一致（`toggle` + `compact`、14px、`NeonIconLight`）。截图：`ui-ux-shots/mute-solo-buttons.png`。
 - 2026-11-30 按钮巡查补齐：`InstrumentMidiIOView` 的 MIDI 收/发按钮改为 `menu` 角色；`SideBarWidget` 关闭按钮、`PluginBrowser` 的 Rescan、`MicrotunerConfig` 的文本按钮补上 `action` 角色；侧栏 `nav` 图标从 16px 改为 24px；`SetupDialog` 的目录选择按钮图标 16px 改为 14px；`#subWindowCloseButton` 作为窗口 chrome 登记为例外。
+- 2026-12-01 后续：三档设计值从 12/10/8 调整为 **12/12/10**（11pt 桌面下为 15/15/12px）：正文此前固定在系统字号的 0.8×，菜单、对话框、按钮读起来偏小；辅助档同时从 8 提到 10，旋钮标签不再比正文小 2px 以上。标题与正文同为 12，层级改为纯字重：标题与分组/标签页 **600**、正文 **400**。QSS 中的 10px/8px 档位同步改为 12px/10px，`FontScaleTest` 改为按档位常量断言。
+- 2026-12-01 后续：修复按钮 hover 时圆角与按钮不一致：旧渐变 chrome 的 `QToolButton:hover:checked` 有两个伪类（specificity 33），高于角色薄板的单属性选择器（17），因此「已选中 + 悬停」的工具按钮会退回 2px 圆角和 `#48515c` 平边框。处理方式是彻底删掉旧渐变 chrome（原来的 `qlineargradient` 底板、`#48515c` 边框、`shadow_p.svg` 内阴影和 2px 圆角），无角色的 `QToolButton` 兜底改用同一块薄板；`QLineEdit` 内嵌的清除/搜索按钮单独设为透明无边框（hover 才出现淡底），因为它是输入框的一部分而不是按钮材质。现在全应用的按钮材质只有一种，悬停不再改变轮廓形状。
+- 2026-12-01 后续：UI-6 收尾为完成；固定画布插件的文本适配：`Sf2Player`/`GigPlayer` 的 FILE/PATCH 两行按可用行高布局（字体过大时收窄，不再裁切），`SlicerT` 底部标签按列宽、采样名按条高收窄；`Sf2Player`/`GigPlayer` 视图固定为 artwork 的 250×250，避免大字体下背景平铺。截图：`ui-ux-shots/effects-chain-checkbox.png`、`piano-roll-split-buttons.png`、`sf2-labels-200.png`、`slicert-bottom-200.png`。
+- 2026-12-01 后续：录制相关红色统一为 `#e5484d`（229,72,77）。原来的 `#ff4757`/`rgb(255,71,87)` 虽然 G/B 不为 0，但 R 仍在 255；纯红（`#ff0000`、`#ff1212`）在某些子像素渲染下会有可见色边和位置偏移。涉及 `record`、`record_accompany`、`record_step_on`、`recording_playpos_marker`、`clip_rec`、`led_red` 资产，`iconRecordColor`/`recordingColor`（QSS 与 `LmmsPalette`/`embed` 的默认值）、`PositionLine` 录制线、`NeonToolButtons` 录制光、`StepRecorderWidget` 步进录音参考线（原来是纯红 `QColor(255,0,0)`），以及子窗口关闭按钮的 hover 底色。截图：`ui-ux-shots/record-red-unified.png`。
+- 2026-12-01 后续：缩放/语言矩阵（§5.6）：按 100/125/150/200% 与 en/de_DE/zh_CN 生成 24 张截图；顺带把时间签名标题锚到 LCD 基线（`MeterDialog` 不再比普通 LCD 多留一条标题带），`LcdWidget`/`Knob` 的短标题在放不下时按宽度收窄而不是被裁切；`MeterDialog` 的 `/` 分隔符改为与 LCD 等高、同笔画粗细的绘制斜线，200% 下 `4/4` 不再被裁切、标题与相邻 LCD 同基线。
+- 2026-12-01 后续：图标机械收敛（B1）：10 个白色图标改 `currentColor`、2 个 `lfo_d100_*` 去渐变；并澄清上一轮引用的"44 渐变/22 底板/9 文字"是全主题统计，238 个图标集中只剩 28 个硬编码色，且分属 QSS `image:` / 语义色 / 品牌与皮肤三类，不能机械替换。截图：`ui-ux-shots/icon-ink-conversion.png`。
+- 2026-12-01 后续：勾选框资源统一到 `QCheckBox` 的绘制样式：`led_off.svg` 改为 10px 圆角薄板（`#1f272e` 填充、`#5d666f` 0.9 描边，与 style 绘制的未勾选指示器同尺寸同色），`led_green/yellow/red.svg` 改为同样的 10px 发光块（外圈 16% / 内圈 37% 辉光 + 径向渐变核心）。因此 `GroupBox` 标题勾选（如混音器 Effects chain）、`PixmapButton` LED、`LedCheckBox` 与普通 `QCheckBox` 现在完全一致。
+- 2026-11-30 后续：菜单勾选项改用 16px 指示器资源（`menu_check_on/off.svg`）：未勾选显示暗灰框、勾选显示发光块，并与菜单图标列对齐；勾选框未勾选态统一为同一暗灰框，选中仍是发光块。截图：`ui-ux-shots/menu-check-indicators.png`、`checkbox-16px.png`、`checkbox-led-compare.png`。
 - 2026-11-30 后续：`QCheckBox` / `QRadioButton` 的 indicator 改由 `LmmsStyle` 绘制（indicator 预留 20px：空态是 14px 描边框；选中时亮芯仍为 14px、外圈发光，整体比空框大一圈且不含对勾，和混音台效果器启用灯一致；两态占位相同，勾选不会移动文字）；`SubWindow` 标题栏按钮改为 compact 档（20px 盒 / 14px 图标）。截图见 `ui-ux-shots/checkbox-indicator.png`、`titlebar-buttons.png`。
-- `default` 已全部 SVG 化，但多数图标只是旧位图的矢量化：44 种标称尺寸、44 个 linearGradient 元素、9 个含文字、22 个自带底板，仍待按 `ui-spec.md` §3.2 迁移。
+- `default` 已全部 SVG 化。注意"44 个渐变 / 22 个底板 / 9 个含文字"是**整个主题目录**的统计，其中绝大多数是允许保留渐变的皮肤素材（`knob*`、`fader_knob`、`black_key*`、`lcd_*`、`cpuload_*`、`splash`、`*_graph` 等）。
+- 只统计 **238 个图标集 SVG**（排除上述皮肤素材）时：含渐变/滤镜 3 → **已清零**；含 `<text>` 0；自带整块底板 0；非 24 网格 0；未用 `currentColor` 38 → **28**（见下条）。
+- 2026-12-01 图标机械收敛：10 个白色图标（`arrow-*`×4、`combobox_arrow*`×2、`gear`、`headphones`、`speaker`、`speaker_slash`）改为 `currentColor`，跟主题墨色；`lfo_d100_active/inactive` 去掉渐变改为纯色面板。对应文件 lint 错误 34 → 22（减少的正是硬编码颜色），`IconTest` 7/7。对比图：`ui-ux-shots/icon-ink-conversion.png`。
+- 仍有 28 个图标带硬编码颜色，分三类，**不能机械替换**：① QSS 的 `image:` 图标（`sbarrow_*` 8 个、`open/closed_branch`）不走 `embed::getIconPixmap`，`currentColor` 不会解析，需要先改成 style/delegate 绘制；② 语义色（`record*` 的录制红、`lfo_*_active` 的强调绿、`receive/send_bg_arrow` 画在彩色底板上的白）；③ 品牌白（`lmms-plugin-logo`）与皮肤（`main_slider`、`shadow_p`）。
 - `clock`/`tempo_sync` 仍共用时钟 glyph，作为 tempo 的时间语义 alias 保留；`note_eight` 已删除，`recover`、`progression_linear` 已区分。
 
 ### 3.3 文案待处理
@@ -200,7 +220,7 @@
 
 图标迁移：
 
-- 按 [`ui-spec.md`](ui-spec.md) §3.2 迁移；`legacy` 冻结，`classic` 本轮不动。
+- 按 [`ui-spec.md`](ui-spec.md) §3.2 迁移；`legacy` 冻结。
 - 首批 18 个 pilot（已迁入 `default`）：`play`、`pause`、`stop`、`record`、`undo`、`redo`、`add`、`close`、`save`、`open`、`folder`、`project_file`、`sample_file`、`search`、`metronome`、`gear`、`mute`、`solo`。
 - 第二批 22 个基础图标（已迁入 `default`）：`instrument_track`、`sample_track`、`pattern_track`、`automation_track`、`master_volume`、`reload`、`clock`、`tempo_sync`、`edit_draw`、`edit_erase`、`edit_select`、`edit_cut`、`edit_copy`、`edit_paste`、`quantize`、`project_new`、`project_export`、`project_import`、`star`、`home`、`plugins`、`help`。
 - 第三批 24 个（已迁入 `default`）：文件类型 `file`、`midi_file`、`preset_file`、`soundfont_file`、`vst_plugin_file`、`project_open_recent`、`folder_locked`；设置页 `setup_general`、`setup_audio`、`setup_midi`、`setup_directories`、`setup_performance`；乐器页签 `plugin_tab`、`env_lfo_tab`、`func_tab`、`fx_tab`、`midi_tab`、`tuning_tab`；混音/控制器 `mixer`、`new_channel`、`muted`、`controller`；状态 `info`、`error`。
@@ -215,19 +235,25 @@
 - 工具：`buildtools/icon-template.svg`、`buildtools/icon-audit.py`（audit / lint / sheet / compare，已完成）。
 - 立即修：`sbarrow_left_d.svg`、`sbarrow_up_d.svg` 空文件；`sbarrow_*` 的 20%/0.01 透明度对比度（已完成）。
 - 运行时：tint + 尺寸 token + `IconTest`（已完成）；track-ops、LeftRightNav 和菜单勾选已改为 code/base style；QSS 静态图标（滚动条、combobox、插件 stepper、分支、send/receive 箭头、slider/shadow）保留为已知例外。
-- 迁移顺序：18 个 pilot → 40 个基础图标（工具栏、侧栏、文件类型、编辑器工具）→ 其余 UI；本轮 UI 图标迁移到此完成，共 207 个。皮肤/插件 logo 与 `classic` 不在本轮范围。
+- 迁移顺序：18 个 pilot → 40 个基础图标（工具栏、侧栏、文件类型、编辑器工具）→ 其余 UI；本轮 UI 图标迁移到此完成，共 207 个。皮肤/插件 logo 不在本轮范围。
 - 非图标主题素材保持现状，不计入图标迁移：黑白键（`black_key*`/`white_key*`）、旋钮/推子（`knob*`/`fader_knob`/`*_slider`）、LED/LCD/CPU 表（`led_*`/`lcd_*`/`cpuload_*`）、图形/封面（`envelope_graph`、`lfo_graph`、`output_graph`、`lfo_controller_artwork`、`effect_plugin`、`pr_no_clip`、`splash`、`icon`、`icon_small`、`clip_rec`）、播放头（`playpos_marker`、`recording_playpos_marker`）、轨道把手（`track_op_grip*`）、步进按钮底板（`step_btn_off*`/`step_btn_on_*`/`step_btn_highlight`）、LFO 倍率文字（`lfo_x1*`/`lfo_x100*`/`lfo_d100*`）、发送指示（`mixer_send_*`）、选择光标（`cursor_select_*`）。
 - 按旧版图形语义重新审视并重绘部分图标；实际桌面与小尺寸视觉验收仍需进行。
 - 新旧图标对照见 [`icon-migration.md`](icon-migration.md)；覆盖 208 个图标，剩余 52 个被引用的主题素材均为上列非图标资源或 QSS 静态资源。
 
 主题与无障碍：
 
-- 经典主题 PNG → SVG；默认主题已无 PNG。
+- `classic` 主题已删除（PNG、无 `@2x`、缺图标，已不再随包发布）；默认主题已无 PNG。
 - 按真实背景检查链接/正文/禁用/选中对比度，尤其是 About、Project Notes、侧栏。
-- 对比度抽查：default tooltip 14.2:1、菜单选中 10.5:1；classic 菜单选中 4.7:1、链接 7.7:1；两主题禁用菜单文字由 1.9/2.8:1 提到 3.2/3.5:1。
+- 对比度抽查：default tooltip 14.2:1、菜单选中 10.5:1；禁用菜单文字 3.2:1。
 - 补测 165 Hz/Wayland 下侧栏滑动和按钮反馈动画。
-- 检查键盘焦点、Tab 顺序、可访问名称；列表行的 tooltip 和省略文本要能访问完整内容。
-- 经典主题补齐按钮、树/列表/表格视图的键盘焦点轮廓（`#4afd85`，仅 outline，不改变布局）；默认主题已有对应规则。
+- 焦点环只在**键盘获得焦点**时出现：`KeyboardFocusTracker` 在 `FocusIn` 时按 `QFocusEvent::reason()` 给控件打 `lmmsKeyboardFocus` 属性，`LmmsStyle::PE_FrameFocusRect` 与 QSS 的 `QToolButton[lmmsKeyboardFocus="true"]:focus` 只在这时绘制。鼠标点击对话框按钮不再留下绿圈，和工具栏按钮一致。
+- 可聚焦性：`ToolButton`（工具条/传输条）改为 `Qt::TabFocus`（可用 Tab 到达，鼠标点击不聚焦）；`AutomatableButton`（含 `LedCheckBox`/`PixmapButton`）默认 `TabFocus`，但轨道头、混音台通道、乐器/采样轨窗口这些密集区域显式设回 `NoFocus`，避免 Tab 被几十个 LED/mute/solo 淹没。自绘按钮通过 `AutomatableButton::paintKeyboardFocusRing()` 画同一圈焦点环。
+- 输入框、列表/树仍保留 `:focus` 描边（表示"当前编辑目标"，点击也应可见）。
+- 可访问名称：`AutomatableSlider`、`ComboBox`、`LcdWidget`（取其 label）、`TrackLabelButton`（取完整轨道名，而不是被省略的显示文本）、`MixerChannelView`（通道名）都已显式设置；`AccessibleNameSync` 现在在 ToolTipChange / Show / Polish 时把 tooltip 补成名称（之前只在 tooltip 变化时），已有名称不会被覆盖。列表/树的行文本来自模型，省略只是绘制效果，读屏拿到的是完整文本。
+- 动画：自定义动画（按钮 hover、neon 光、`UiFeedback` flash/pulse、子窗口、侧栏、文件浏览器、`FadeButton`）统一走 `LmmsStyle::uiAnimationDuration()`，系统关闭动画时直接落到最终状态（`FadeButton` 本轮补齐）。
+- Tab 顺序：新增 `TabOrderTest`，覆盖 `AboutDialog`、`RenameDialog`、`ExportProjectDialog`、`SetupDialog`（`EffectSelectDialog` 已有单独测试）——断言"每个可 Tab 聚焦的控件都能到达、环里没有重复、从标签条能进入页面、从最后一个字段能到 OK、Tab 键不会停在数值框内部的 line edit 上"。
+- `SetupDialog` 的焦点环现在是"标签条 → 页面字段 → OK/Cancel"：之前页面先构建，标签条排在环尾，从最后一个选项按 Tab 要经过 5 个标签按钮；构造末尾按当前环序重排一次（`setTabOrder` 逐对应用），测试会断言"标签条在最前"和"最后一个字段一步到 OK"。
+- 仍需人工过一遍（需要完整 GUI 才能构造）：插件窗口与插件对话框、乐器/采样轨窗口、混音器通道、Project Notes、微调器。
 - 已完成键盘焦点第一批：`EffectSelectDialog` 的 Tab 顺序改为搜索框 → 插件列表 → 分类按钮 → Rescan → OK/Cancel；列表和分类按钮恢复键盘焦点，列表补可访问名称/描述，Enter 直接确认；新增 `EffectSelectDialogTest` 覆盖 Tab/Shift+Tab 与可访问名称。
 - 可访问名称：`FloatModelEditorBase`、`Knob`、`AutomatableButton` 从模型名或标签生成 accessible name；`CaptionWidgetsTest` 覆盖按钮名称。
 
@@ -249,6 +275,10 @@ QT_QPA_PLATFORM=offscreen ./SubWindowTest
 QT_QPA_PLATFORM=offscreen ./SideBarWorkspaceTest
 QT_QPA_PLATFORM=offscreen ./FileBrowserTest
 QT_QPA_PLATFORM=offscreen ./CompactItemDelegateTest
+QT_QPA_PLATFORM=offscreen ./AutomatableSliderTest
+QT_QPA_PLATFORM=offscreen ./ScrollBarStyleTest
+QT_QPA_PLATFORM=offscreen ./AccessibilityTest
+QT_QPA_PLATFORM=offscreen ./TabOrderTest
 QT_QPA_PLATFORM=offscreen ./InstrumentTrackTest
 ```
 
@@ -304,6 +334,20 @@ DISPLAY=:6 QT_QPA_PLATFORM=xcb QT_FONT_DPI=96 \
 
 ---
 
+### 5.6 缩放与语言矩阵（2026-12-01）
+
+`ui-ux-shots/scale-{100,125,150,200}-en-{main,sf2,slicert}.png` 与
+`ui-ux-shots/scale-{100,150}-{de,zh}-{main,sf2,slicert}.png`。
+每次启动前把桌面字体设为 9 / 11.25 / 13.5 / 18 pt 再构建 GUI，等价于
+100 / 125 / 150 / 200% 的真实启动（而不是启动后再改字体）。
+
+结论：
+
+- 125% 与 150%：主窗口、Sf2Player、SlicerT 均无裁切或重叠；德语/中文长文本在 150% 下正常。
+- 200%：轨道头 VOL/PAN 标题完整、乐器窗口完整、控制器机架正常；时间签名标题已与 TEMPO/MIN 同基线。
+- `SEC`/`MSEC` 在 200% 下相邻但不重叠。
+- 200% 下时间签名：`4/4` 数字完整、`TIME SIG` 与 TEMPO/MIN 同基线；`/` 分隔符改为按 LCD 高度绘制的斜线（原来是一个随字体变高的小字号标签，会把整行撑高、且比数字小一圈）。
+
 ### 5.5 缩放与窗口审计（2026-11-28）
 
 已实际检查：
@@ -357,7 +401,7 @@ Delay 回归：布局化提交只声明了 `resizeEvent()`/`updateBackground()` 
 - 固定画布插件（Eq、SlewDistortion、LOMM、SlicerT、AudioFileProcessor、Sf2/Gig/Vestige）保留原设计，优先用滚动/整体缩放而不是重排。
 - 插件面板的 200% 逐项验收仍有 backlog；当前以代码审计 + 抽查为准，不作为本轮发布阻塞项。
 
-### UI-6：按钮规范与迁移（进行中）
+### UI-6：按钮规范与迁移（完成）
 
 规范见 [`ui-spec.md`](ui-spec.md) §2.4。目标是把按钮从"按实例写样式"改成"按角色取样式"。
 
@@ -378,11 +422,16 @@ Delay 回归：布局化提交只声明了 `resizeEvent()`/`updateBackground()` 
 - [x] 插件面板 stepper 从 QSS `image:` 迁到代码图标。
 - [x] `buildtools/button-audit.py` 检查实例 ID 规则与角色/尺寸取值，例外集中在脚本里；当前 default 主题 0 违规。
 - [x] 出"角色 × 状态 × 尺寸"矩阵截图：`ui-ux-shots/button-matrix-{dark,track,mixer}.png`。
+- [x] 旧渐变 chrome 已删除（`qlineargradient` 底板、`shadow_p.svg` 内阴影、2px 圆角）：无角色的 `QToolButton` 也改用同一块薄板，`QLineEdit` 内嵌清除按钮改为透明图标。
+- [x] 分割按钮（`popupMode="1"`）补齐角色状态圆角：主导航面与箭头只在最外侧圆角，悬停/选中不再变形。
+
+状态：完成。`buildtools/button-audit.py` 在 `default` 主题 0 违规；唯一保留的实例样式是子窗口关闭按钮（窗口 chrome，已在脚本中登记为例外）。
 
 ---
 
 ## 6. 变更记录
 
+- 2026-11-30：删除 `classic` 主题（269 个 PNG、无 `@2x`、比 `default` 缺 29 个名字）；主题选择器只剩 `default` 与 `legacy` 快照。
 - 2026-11-29：新增 `ui-spec.md` §2.4 按钮规范并登记 UI-6；neon 光效已覆盖全部编辑器工具条、轨道头与混音台。
 - 2026-11-28：清理重复图标：`recover` 改为盾牌+勾，`progression_linear` 改为直线节点，删除未引用的 `note_eight`。
 - 2026-11-28：UI 图标迁移完成，共 207 个；剩余主题素材均为非图标资源或 QSS 静态资源。

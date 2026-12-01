@@ -25,6 +25,8 @@
 
 #include "AutomatableSlider.h"
 
+#include <algorithm>
+
 #include <QMouseEvent>
 #include <QStyleOptionSlider>
 #include <QToolTip>
@@ -47,6 +49,7 @@ AutomatableSlider::AutomatableSlider( QWidget * _parent,
 	m_showStatus( false )
 {
 	setWindowTitle( _name );
+	if (!_name.isEmpty()) { setAccessibleName(_name); }
 	setAttribute(Qt::WA_Hover);
 	setCursor(Qt::ArrowCursor);
 
@@ -107,6 +110,15 @@ void AutomatableSlider::contextMenuEvent( QContextMenuEvent * _me )
 
 void AutomatableSlider::mousePressEvent( QMouseEvent * _me )
 {
+	if ( _me->button() == Qt::MiddleButton )
+	{
+		// Same target as the context menu's "Reset": the value stored in the
+		// project, not zero or the centre of the range.
+		if (auto* thisModel = model()) { thisModel->reset(); }
+		_me->accept();
+		return;
+	}
+
 	if( _me->button() == Qt::LeftButton &&
 	   ! ( _me->modifiers() & Qt::ControlModifier ) )
 	{
@@ -161,7 +173,8 @@ void AutomatableSlider::enterEvent(QEvent* event)
 
 QString AutomatableSlider::statusHint() const
 {
-	return tr("Drag to adjust · Wheel steps · Double-click to type a value");
+	return tr("Drag to adjust · Wheel steps (Shift/Ctrl coarse or fine) · "
+		"Middle-click resets · Double-click to type a value");
 }
 
 
@@ -177,10 +190,40 @@ void AutomatableSlider::leaveEvent(QEvent* event)
 
 void AutomatableSlider::wheelEvent( QWheelEvent * _me )
 {
-	bool old_status = m_showStatus;
-	m_showStatus = true;
-	QSlider::wheelEvent( _me );
-	m_showStatus = old_status;
+	_me->accept();
+
+	int delta = _me->angleDelta().y();
+	if (delta == 0)
+	{
+		// Some systems report a horizontal delta while Alt is held down.
+		delta = _me->angleDelta().x();
+	}
+	if (delta == 0) { return; }
+
+	float direction = delta > 0 ? 1.f : -1.f;
+
+	auto* m = model();
+	if (!m) { return; }
+
+	// Same sweep length and modifier rules as the knobs, so a slider and a
+	// knob of the same model feel identical: 100 wheel notches cover the whole
+	// range, Shift coarsens it and Control/Alt refine it.
+	float numberOfStepsForFullSweep = 100.f;
+	const auto modifiers = _me->modifiers();
+	if (modifiers == Qt::ShiftModifier) { numberOfStepsForFullSweep = 10.f; }
+	else if (modifiers == Qt::ControlModifier) { numberOfStepsForFullSweep = 1000.f; }
+	else if (modifiers == Qt::AltModifier) { numberOfStepsForFullSweep = 2000.f; }
+
+	// Honour "natural" scrolling, which is common on trackpads.
+	if (_me->inverted()) { direction = -direction; }
+
+	const float step = m->step<float>();
+	const float currentValue = m->value();
+	const float valueOffset = m->range() / numberOfStepsForFullSweep;
+	const float scaledValueOffset = m->scaledValue(m->inverseScaledValue(currentValue) + valueOffset) - currentValue;
+	const float stepMult = std::max(scaledValueOffset / step, 1.f);
+
+	m->incValue(static_cast<int>(qRound(direction * stepMult)));
 }
 
 void AutomatableSlider::mouseDoubleClickEvent(QMouseEvent*) { enterValue(); }
@@ -196,6 +239,10 @@ void AutomatableSlider::enterValue()
 void AutomatableSlider::modelChanged()
 {
 	QSlider::setRange( model()->minValue(), model()->maxValue() );
+	if (accessibleName().isEmpty() && !model()->displayName().isEmpty())
+	{
+		setAccessibleName(model()->displayName());
+	}
 	updateSlider();
 	connect( model(), SIGNAL(dataChanged()),
 				this, SLOT(updateSlider()));

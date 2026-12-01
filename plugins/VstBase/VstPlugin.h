@@ -110,6 +110,11 @@ public:
 		return m_allParameterLabels;
 	}
 
+	const std::vector<QString>& allParameterNames() const
+	{
+		return m_allParameterNames;
+	}
+
 	const std::vector<QString>& allParameterDisplays() const
 	{
 		return m_allParameterDisplays;
@@ -169,10 +174,15 @@ public slots:
 	void setTempo( lmms::bpm_t _bpm );
 	void updateSampleRate();
 	void openPreset();
+	//! Loads a `.fxp`/`.fxb` file into the plugin
+	void loadPresetFile(const QString& path);
+	//! Saves the current program as a `.fxp`/`.fxb` file
+	void savePresetFile(const QString& path);
 	void setProgram( int index );
 	void rotateProgram( int offset );
 	void loadProgramNames();
 	void loadParameterLabels();
+	void loadParameterNames();
 	void loadParameterDisplays();
 	void updateParameterLabel(int index);
 	void updateParameterDisplay(int index);
@@ -207,6 +217,7 @@ private:
 	QString m_currentProgramName;
 	QString m_allProgramNames;
 	std::vector<QString> m_allParameterLabels;
+	std::vector<QString> m_allParameterNames;
 	std::vector<QString> m_allParameterDisplays;
 	QString m_uniqueID;
 	std::atomic<f_cnt_t> m_latency{0};

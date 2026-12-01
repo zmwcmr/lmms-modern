@@ -65,6 +65,8 @@ public:
 		const QString& classId = QString()) const;
 	void upsert(PluginScanEntry entry);
 	bool remove(const QString& path, const QString& classId = QString());
+	//! Toggle a cached entry without changing its scan result.
+	void setDisabled(const QString& path, const QString& classId, bool disabled);
 
 	bool isUpToDate(const QString& path, qint64 mtimeMs, qint64 size,
 		const QString& classId = QString()) const;

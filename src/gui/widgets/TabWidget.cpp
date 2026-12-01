@@ -81,8 +81,8 @@ void TabWidget::addTab(QWidget* w, const QString& name, const char* pixmap, int 
 		}
 	}
 
-	// Tab's width when it is a text tab. Reserve the semibold width used by
-	// the selected tab so selection does not clip the label.
+	// Tab's width when it is a text tab. Reserve the demibold width used by the
+	// selected tab so selection does not clip the label.
 	QFont metricsFont = font();
 	metricsFont.setWeight(QFont::DemiBold);
 	int tab_width = QFontMetrics(metricsFont).horizontalAdvance(name) + 10;

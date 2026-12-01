@@ -17,20 +17,72 @@
 
 #include <algorithm>
 
+#include <QApplication>
 #include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDirIterator>
+#include <QDropEvent>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QMimeData>
+#include <QUrl>
+#include <QDoubleSpinBox>
 #include <QFont>
 #include <QComboBox>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QMenu>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
 #include "AutomatableModel.h"
+#include "ConfigManager.h"
 #include "Controls.h"
 #include "Model.h"
+
+namespace
+{
+
+class PresetDropList : public QListWidget
+{
+public:
+	explicit PresetDropList(QWidget* parent) : QListWidget(parent)
+	{
+		setAcceptDrops(true);
+	}
+
+	std::function<void(const QStringList&)> onDrop;
+
+protected:
+	void dragEnterEvent(QDragEnterEvent* event) override
+	{
+		if (event->mimeData()->hasUrls()) { event->acceptProposedAction(); }
+	}
+
+	void dropEvent(QDropEvent* event) override
+	{
+		QStringList paths;
+		for (const auto& url : event->mimeData()->urls())
+		{
+			if (url.isLocalFile()) { paths.push_back(url.toLocalFile()); }
+		}
+		if (!paths.isEmpty())
+		{
+			event->acceptProposedAction();
+			if (onDrop) { onDrop(paths); }
+		}
+	}
+};
+
+} // namespace
+
 
 namespace lmms::gui
 {
@@ -55,7 +107,7 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	auto* infoRow = new QHBoxLayout();
 	m_title = new QLabel(this);
 	QFont titleFont = m_title->font();
-	titleFont.setBold(true);
+	titleFont.setWeight(QFont::DemiBold);
 	m_title->setFont(titleFont);
 	infoRow->addWidget(m_title, 1);
 	m_vendor = new QLabel(this);
@@ -68,12 +120,35 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	m_guiButton->setToolTip(tr(
 		"Open or close the plugin's own window."));
 	toolbar->addWidget(m_guiButton);
+	m_bypassButton = new LedCheckBox(tr("Bypass"), this, QString(),
+		LedCheckBox::LedColor::Red);
+	m_bypassButton->setToolTip(tr(
+		"Skip the plugin's DSP while keeping it and its state loaded."));
+	toolbar->addWidget(m_bypassButton);
+	m_routingButton = new QPushButton(tr("Routing..."), this);
+	m_routingButton->setToolTip(tr(
+		"Choose which plugin output bus feeds the extra mixer output."));
+	toolbar->addWidget(m_routingButton);
 	m_parametersButton = new QPushButton(tr("Parameters"), this);
 	m_parametersButton->setCheckable(true);
 	m_parametersButton->setToolTip(tr("Show or hide the automation parameters"));
 	toolbar->addWidget(m_parametersButton);
 	m_reloadButton = new QPushButton(tr("Reload"), this);
 	toolbar->addWidget(m_reloadButton);
+	m_snapshotA = new QPushButton(tr("A"), this);
+	m_snapshotA->setToolTip(tr("Recall A (Shift-click to store)"));
+	toolbar->addWidget(m_snapshotA);
+	m_snapshotB = new QPushButton(tr("B"), this);
+	m_snapshotB->setToolTip(tr("Recall B (Shift-click to store)"));
+	toolbar->addWidget(m_snapshotB);
+	m_portabilityButton = new QPushButton(tr("Portability..."), this);
+	m_portabilityButton->setToolTip(tr(
+		"Show plugin location and saved state size"));
+	toolbar->addWidget(m_portabilityButton);
+	m_defaultButton = new QPushButton(tr("Default"), this);
+	m_defaultButton->setToolTip(tr(
+		"Save the current state as the default for new instances"));
+	toolbar->addWidget(m_defaultButton);
 	m_helpButton = new QPushButton(tr("Help"), this);
 	m_helpButton->setCheckable(true);
 	toolbar->addWidget(m_helpButton);
@@ -98,6 +173,9 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	m_savePresetButton = new QPushButton(tr("Save..."), this);
 	m_savePresetButton->setToolTip(tr("Save the current state as a preset file"));
 	presetRow->addWidget(m_savePresetButton);
+	m_browsePresetButton = new QPushButton(tr("Browse..."), this);
+	m_browsePresetButton->setToolTip(tr("Browse and load plugin presets"));
+	presetRow->addWidget(m_browsePresetButton);
 	m_outerLayout->addLayout(presetRow);
 
 	m_parametersWidget = new QWidget(this);
@@ -135,6 +213,179 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		}
 		updateInfo();
 	});
+	connect(m_bypassButton, &LedCheckBox::toggled, this, [this](bool bypass) {
+		if (m_actions.setBypassed) { m_actions.setBypassed(bypass); }
+	});
+	connect(m_routingButton, &QPushButton::clicked, this, [this] {
+		if ((!m_actions.outputBuses || !m_actions.setSecondaryOutputBus)
+			&& (!m_actions.inputBuses || !m_actions.setSidechainBus))
+		{
+			return;
+		}
+		QDialog dialog(this);
+		dialog.setWindowTitle(tr("Plugin routing"));
+		auto* layout = new QVBoxLayout(&dialog);
+		auto* busBox = new QComboBox(&dialog);
+		if (m_actions.outputBuses && m_actions.setSecondaryOutputBus)
+		{
+			layout->addWidget(new QLabel(tr("Extra output:"), &dialog));
+			busBox->addItem(tr("None"), -1);
+			const auto buses = m_actions.outputBuses();
+			for (int index = 1; index < static_cast<int>(buses.size()); ++index)
+			{
+				const auto& bus = buses[static_cast<std::size_t>(index)];
+				busBox->addItem(tr("%1 (%2 ch)").arg(bus.name).arg(bus.channels),
+					index);
+			}
+			busBox->setCurrentIndex(std::max(0,
+				busBox->findData(m_actions.secondaryOutputBus
+					? m_actions.secondaryOutputBus() : -1)));
+			layout->addWidget(busBox);
+		}
+
+		layout->addWidget(new QLabel(tr("Output gain:"), &dialog));
+		auto* gain = new QDoubleSpinBox(&dialog);
+		gain->setRange(0.0, 4.0);
+		gain->setDecimals(2);
+		gain->setSingleStep(0.1);
+		gain->setSuffix(tr("x"));
+		gain->setValue(m_actions.secondaryOutputGain
+			? m_actions.secondaryOutputGain() : 1.0);
+		layout->addWidget(gain);
+
+		if (m_actions.inputBuses && m_actions.setSidechainBus)
+		{
+			const auto inputs = m_actions.inputBuses();
+			if (inputs.size() > 1)
+			{
+				layout->addWidget(new QLabel(tr("Sidechain input bus:"), &dialog));
+				auto* sidechainBox = new QComboBox(&dialog);
+				for (int index = 1; index < static_cast<int>(inputs.size()); ++index)
+				{
+					const auto& bus = inputs[static_cast<std::size_t>(index)];
+					sidechainBox->addItem(
+						tr("%1 (%2 ch)").arg(bus.name).arg(bus.channels), index);
+				}
+				sidechainBox->setCurrentIndex(std::max(0,
+					sidechainBox->findData(m_actions.sidechainBus
+						? m_actions.sidechainBus() : 1)));
+				connect(sidechainBox,
+					QOverload<int>::of(&QComboBox::currentIndexChanged),
+					this, [this, sidechainBox](int) {
+						if (m_actions.setSidechainBus)
+						{
+							m_actions.setSidechainBus(
+								sidechainBox->currentData().toInt());
+						}
+					});
+				layout->addWidget(sidechainBox);
+			}
+		}
+
+		auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close,
+			&dialog);
+		connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+		layout->addWidget(buttons);
+		connect(busBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
+			this, [this, busBox](int) {
+				if (m_actions.setSecondaryOutputBus)
+				{
+					m_actions.setSecondaryOutputBus(
+						busBox->currentData().toInt());
+				}
+			});
+		connect(gain, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+			this, [this](double value) {
+				if (m_actions.setSecondaryOutputGain)
+				{
+					m_actions.setSecondaryOutputGain(value);
+				}
+			});
+		dialog.exec();
+	});
+	for (int slot = 0; slot < 2; ++slot)
+	{
+		auto* button = slot == 0 ? m_snapshotA : m_snapshotB;
+		connect(button, &QPushButton::clicked, this, [this, slot] {
+			const bool store = QApplication::keyboardModifiers()
+				& Qt::ShiftModifier;
+			if (store)
+			{
+				if (m_actions.storeSnapshot)
+				{
+					m_actions.storeSnapshot(slot);
+				}
+			}
+			else if (m_actions.recallSnapshot)
+			{
+				m_actions.recallSnapshot(slot);
+			}
+			refresh();
+		});
+	}
+	connect(m_portabilityButton, &QPushButton::clicked, this, [this] {
+		if (!m_actions.portabilityReport) { return; }
+		QDialog dialog(this);
+		dialog.setWindowTitle(tr("Portability"));
+		dialog.resize(640, 420);
+		auto* layout = new QVBoxLayout(&dialog);
+		auto* report = new QLabel(m_actions.portabilityReport(), &dialog);
+		report->setWordWrap(true);
+		layout->addWidget(report);
+		QListWidget* missing = nullptr;
+		if (m_actions.missingResources && m_actions.relocateResource)
+		{
+			const auto files = m_actions.missingResources();
+			if (!files.isEmpty())
+			{
+				layout->addWidget(new QLabel(tr("Missing files:"), &dialog));
+				missing = new QListWidget(&dialog);
+				for (const auto& file : files)
+				{
+					new QListWidgetItem(file, missing);
+				}
+				layout->addWidget(missing, 1);
+				auto* relocate = new QPushButton(tr("Relocate..."), &dialog);
+				connect(relocate, &QPushButton::clicked, this,
+					[this, missing, &dialog, report] {
+						auto* item = missing->currentItem();
+						if (item == nullptr) { return; }
+						const auto oldPath = item->text();
+						const auto newPath = QFileDialog::getOpenFileName(
+							&dialog, tr("Locate missing file"),
+							QFileInfo(oldPath).absolutePath(),
+							QString(), nullptr, QFileDialog::DontUseNativeDialog);
+						if (newPath.isEmpty()) { return; }
+						QString error;
+						if (!m_actions.relocateResource(oldPath, newPath, &error))
+						{
+							QMessageBox::warning(&dialog, tr("Portability"),
+								error.isEmpty() ? tr("Could not relocate the file.")
+								: error);
+							return;
+						}
+						delete item;
+						report->setText(m_actions.portabilityReport());
+					});
+				layout->addWidget(relocate);
+			}
+		}
+		auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close,
+			&dialog);
+		connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+		layout->addWidget(buttons);
+		dialog.exec();
+	});
+	connect(m_defaultButton, &QPushButton::clicked, this, [this] {
+		if (!m_actions.saveAsDefault) { return; }
+		QString error;
+		if (!m_actions.saveAsDefault(&error))
+		{
+			QMessageBox::warning(this, tr("Default state"),
+				error.isEmpty() ? tr("Could not save the default state.")
+				: error);
+		}
+	});
 	connect(m_parametersButton, &QPushButton::toggled, this,
 		&HostedPluginPanel::setParametersVisible);
 	connect(m_reloadButton, &QPushButton::clicked, this, [this] {
@@ -151,6 +402,190 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	});
 	connect(m_savePresetButton, &QPushButton::clicked, this, [this] {
 		if (m_actions.savePreset) { m_actions.savePreset(this); }
+		refresh();
+	});
+	connect(m_browsePresetButton, &QPushButton::clicked, this, [this] {
+		if ((!m_actions.loadPresetAt || !m_actions.presetDirectories)
+			&& !m_actions.loadNamedPreset)
+		{
+			return;
+		}
+		QDialog dialog(this);
+		dialog.setWindowTitle(tr("Preset browser"));
+		dialog.resize(640, 480);
+		auto* layout = new QVBoxLayout(&dialog);
+		auto* search = new QLineEdit(&dialog);
+		search->setPlaceholderText(tr("Filter presets"));
+		layout->addWidget(search);
+		auto* list = new PresetDropList(&dialog);
+		QStringList files;
+		const auto named = m_actions.namedPresets
+			? m_actions.namedPresets() : QStringList();
+		const auto recent = ConfigManager::inst()->value(
+			QStringLiteral("plugin"), QStringLiteral("recentpresets"))
+			.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+		for (const auto& file : recent)
+		{
+			if (QFileInfo::exists(file)) { files.push_back(file); }
+		}
+		for (const auto& directory : m_actions.presetDirectories())
+		{
+			if (directory.isEmpty()) { continue; }
+			QDirIterator it(directory,
+				{QStringLiteral("*.vstpreset"), QStringLiteral("*.fxp"),
+					QStringLiteral("*.fxb")},
+				QDir::Files, QDirIterator::Subdirectories);
+			while (it.hasNext()) { files.push_back(it.next()); }
+		}
+		files.removeDuplicates();
+		files.sort(Qt::CaseInsensitive);
+		auto addHeader = [&](const QString& text) {
+			auto* header = new QListWidgetItem(text, list);
+			header->setFlags(Qt::NoItemFlags);
+			auto font = header->font();
+			font.setBold(true);
+			header->setFont(font);
+		};
+		if (!named.isEmpty()) { addHeader(tr("Plugin presets")); }
+		for (int index = 0; index < named.size(); ++index)
+		{
+			auto* item = new QListWidgetItem(
+				tr("Preset: %1").arg(named[index]), list);
+			item->setData(Qt::UserRole, QStringLiteral("preset:%1").arg(index));
+		}
+		auto favorites = ConfigManager::inst()->value(
+			QStringLiteral("plugin"), QStringLiteral("favoritepresets"))
+			.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+		if (!files.isEmpty() && !named.isEmpty())
+		{
+			addHeader(tr("Preset files"));
+		}
+		for (const auto& file : files)
+		{
+			auto* item = new QListWidgetItem(QFileInfo(file).fileName(), list);
+			item->setToolTip(file);
+			item->setData(Qt::UserRole, file);
+			if (favorites.contains(file)) { item->setText(QStringLiteral("\u2605 ")
+				+ item->text()); }
+		}
+		list->setContextMenuPolicy(Qt::CustomContextMenu);
+		connect(list, &QListWidget::customContextMenuRequested, this,
+			[list](const QPoint& pos) {
+				auto* item = list->itemAt(pos);
+				if (item == nullptr) { return; }
+				const QString path = item->data(Qt::UserRole).toString();
+				if (path.startsWith(QStringLiteral("preset:"))) { return; }
+				auto favorites = ConfigManager::inst()->value(
+					QStringLiteral("plugin"), QStringLiteral("favoritepresets"))
+					.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+				QMenu menu(list);
+				const bool isFavorite = favorites.contains(path);
+				menu.addAction(isFavorite ? tr("Remove from favorites")
+					: tr("Add to favorites"), [item, path, favorites,
+					isFavorite]() mutable {
+					if (isFavorite) { favorites.removeAll(path); }
+					else { favorites.push_front(path); }
+					ConfigManager::inst()->setValue(QStringLiteral("plugin"),
+						QStringLiteral("favoritepresets"),
+						favorites.join(QLatin1Char('|')));
+					auto text = item->text();
+					if (isFavorite && text.startsWith(QStringLiteral("\u2605 ")))
+					{
+						item->setText(text.mid(2));
+					}
+					else if (!isFavorite)
+					{
+						item->setText(QStringLiteral("\u2605 ") + text);
+					}
+				});
+				menu.addSeparator();
+				menu.addAction(tr("Rename..."), [item, path] {
+					bool ok = false;
+					const auto name = QInputDialog::getText(item->listWidget(),
+						tr("Rename preset"), tr("File name:"),
+						QLineEdit::Normal, QFileInfo(path).fileName(), &ok);
+					if (!ok || name.isEmpty()) { return; }
+					const auto target = QFileInfo(path).absolutePath()
+						+ QLatin1Char('/') + name;
+					if (QFile::rename(path, target))
+					{
+						item->setText(name);
+						item->setToolTip(target);
+						item->setData(Qt::UserRole, target);
+					}
+				});
+				menu.addAction(tr("Delete..."), [item, path] {
+					if (QMessageBox::question(item->listWidget(),
+						tr("Delete preset"),
+						tr("Delete \"%1\"?").arg(QFileInfo(path).fileName()))
+						!= QMessageBox::Yes)
+					{
+						return;
+					}
+					if (QFile::remove(path)) { delete item; }
+				});
+				menu.exec(list->viewport()->mapToGlobal(pos));
+			});
+		auto* dropList = static_cast<PresetDropList*>(list);
+		dropList->onDrop = [list](const QStringList& paths) {
+			const QString target = ConfigManager::inst()->userPresetsDir();
+			QDir().mkpath(target);
+			for (const auto& path : paths)
+			{
+				auto destination = target + QFileInfo(path).fileName();
+				if (QFileInfo::exists(destination)) { QFile::remove(destination); }
+				if (!QFile::copy(path, destination)) { continue; }
+				auto* item = new QListWidgetItem(
+					QFileInfo(destination).fileName(), list);
+				item->setToolTip(destination);
+				item->setData(Qt::UserRole, destination);
+			}
+		};
+		layout->addWidget(list, 1);
+		auto* buttons = new QDialogButtonBox(QDialogButtonBox::Open
+			| QDialogButtonBox::Close, &dialog);
+		layout->addWidget(buttons);
+		auto loadSelected = [this, list, &dialog, &recent] {
+			auto* item = list->currentItem();
+			if (item == nullptr || !m_actions.loadPresetAt) { return; }
+			QString error;
+			const QString path = item->data(Qt::UserRole).toString();
+			if (!m_actions.loadPresetAt(path, &error))
+			{
+				QMessageBox::warning(&dialog, tr("Preset"),
+					error.isEmpty() ? tr("Could not load the preset.") : error);
+				return;
+			}
+			QStringList updated{path};
+			for (const auto& previous : recent)
+			{
+				if (previous != path && updated.size() < 10)
+				{
+					updated.push_back(previous);
+				}
+			}
+			ConfigManager::inst()->setValue(QStringLiteral("plugin"),
+				QStringLiteral("recentpresets"), updated.join(QLatin1Char('|')));
+			dialog.accept();
+		};
+		connect(buttons, &QDialogButtonBox::accepted, this, loadSelected);
+		connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+		connect(list, &QListWidget::itemDoubleClicked, this,
+			[loadSelected](QListWidgetItem*) { loadSelected(); });
+		connect(search, &QLineEdit::textChanged, this,
+			[list](const QString& text) {
+				for (int index = 0; index < list->count(); ++index)
+				{
+					if (!(list->item(index)->flags() & Qt::ItemIsSelectable))
+					{
+						continue;
+					}
+					list->item(index)->setHidden(
+						!list->item(index)->text().contains(text,
+							Qt::CaseInsensitive));
+				}
+			});
+		dialog.exec();
 		refresh();
 	});
 	connect(m_helpButton, &QPushButton::toggled, this, [this](bool show) {
@@ -198,6 +633,34 @@ void HostedPluginPanel::updateInfo()
 	m_vendor->setText(vendor.isEmpty() ? QString() : tr("by %1").arg(vendor));
 	m_vendor->setVisible(!vendor.isEmpty());
 
+	const bool canRoute = (m_actions.outputBuses != nullptr
+		&& m_actions.outputBuses().size() > 1)
+		|| (m_actions.inputBuses != nullptr
+			&& m_actions.inputBuses().size() > 1);
+	m_routingButton->setVisible(canRoute);
+
+	m_defaultButton->setVisible(m_actions.saveAsDefault != nullptr);
+	m_portabilityButton->setVisible(
+		m_actions.portabilityReport != nullptr);
+
+	const bool canSnapshot = m_actions.storeSnapshot != nullptr;
+	m_snapshotA->setVisible(canSnapshot);
+	m_snapshotB->setVisible(canSnapshot);
+	if (canSnapshot && m_actions.hasSnapshot)
+	{
+		m_snapshotA->setEnabled(m_actions.hasSnapshot(0));
+		m_snapshotB->setEnabled(m_actions.hasSnapshot(1));
+	}
+
+	const bool canBypass = m_actions.setBypassed != nullptr;
+	m_bypassButton->setVisible(canBypass);
+	if (canBypass)
+	{
+		QSignalBlocker blocker(m_bypassButton);
+		m_bypassButton->setChecked(
+			m_actions.isBypassed && m_actions.isBypassed());
+	}
+
 	const bool hasEditor = m_actions.hasEditor && m_actions.hasEditor();
 	const bool editorVisible = hasEditor && m_actions.isEditorVisible
 		&& m_actions.isEditorVisible();
@@ -221,6 +684,8 @@ void HostedPluginPanel::updateInfo()
 	m_loadPresetButton->setVisible(canLoadPreset);
 	const bool canSavePreset = m_actions.canSavePreset && m_actions.canSavePreset();
 	m_savePresetButton->setVisible(canSavePreset);
+	m_browsePresetButton->setVisible(m_actions.loadPresetAt != nullptr
+		|| m_actions.loadNamedPreset != nullptr);
 	const bool hasHelp = m_actions.hasHelp && m_actions.hasHelp();
 	m_helpButton->setVisible(hasHelp);
 }
@@ -347,14 +812,22 @@ void HostedPluginPanel::rebuildParameters()
 		control->setModel(entry.model);
 		rowLayout->addWidget(control->topWidget(), 1);
 
+		const auto formatter = entry.format;
+		auto formatValue = [model = entry.model, formatter](double value)
+		{
+			const QString text = formatter ? formatter(value) : QString();
+			return text.isEmpty()
+				? model->displayValue(static_cast<float>(value)) : text;
+		};
 		auto* valueLabel = new QLabel(
-			entry.model->displayValue(entry.model->value<float>()), row);
+			formatValue(entry.model->value<float>()), row);
 		valueLabel->setMinimumWidth(70);
 		valueLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 		rowLayout->addWidget(valueLabel);
 		QObject::connect(entry.model, &Model::dataChanged, valueLabel,
-			[model = entry.model, valueLabel] {
-				valueLabel->setText(model->displayValue(model->value<float>()));
+			[model = entry.model, valueLabel, formatValue] {
+				valueLabel->setText(
+					formatValue(model->value<float>()));
 			});
 
 		auto* automatedLabel = new QLabel(entry.automated ? tr("A") : QString(),

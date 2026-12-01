@@ -22,6 +22,7 @@ private slots:
 		auto font = originalFont;
 		font.setPointSizeF(9.0);
 		QApplication::setFont(font);
+		setBaseFont(font);
 
 		QCOMPARE(scaledFontSize(BODY_FONT_SIZE), BODY_FONT_SIZE);
 		QCOMPARE(scaledFontSize(AUXILIARY_FONT_SIZE), AUXILIARY_FONT_SIZE);
@@ -43,12 +44,14 @@ private slots:
 
 		font.setPointSizeF(18.0);
 		QApplication::setFont(font);
+		setBaseFont(font);
 
 		QCOMPARE(scaledFontSize(BODY_FONT_SIZE), BODY_FONT_SIZE * 2);
 		QCOMPARE(scaledFontSize(AUXILIARY_FONT_SIZE), AUXILIARY_FONT_SIZE * 2);
 		QCOMPARE(scaledFontSize(TITLE_FONT_SIZE), TITLE_FONT_SIZE * 2);
 
 		QApplication::setFont(originalFont);
+		setBaseFont(originalFont);
 	}
 
 	void themeFontSizesScaleWithApplicationFont()
@@ -60,12 +63,16 @@ private slots:
 		auto font = originalFont;
 		font.setPointSizeF(18.0);
 		QApplication::setFont(font);
+		setBaseFont(font);
 
 		LmmsStyle style;
 		const auto css = qApp->styleSheet();
-		QVERIFY2(css.contains(QStringLiteral("font-size: 20px")), "10px design tier was not scaled to 20px");
-		QVERIFY2(css.contains(QStringLiteral("font-size: 24px")), "12px title tier was not scaled to 24px");
-		QVERIFY2(css.contains(QStringLiteral("font-size: 16px")), "8px design tier was not scaled to 16px");
+		const auto containsTier = [&css](int designSize) {
+			return css.contains(QStringLiteral("font-size: %1px").arg(scaledFontSize(designSize)));
+		};
+		QVERIFY2(containsTier(BODY_FONT_SIZE), "body tier was not scaled in the style sheet");
+		QVERIFY2(containsTier(TITLE_FONT_SIZE), "title tier was not scaled in the style sheet");
+		QVERIFY2(containsTier(AUXILIARY_FONT_SIZE), "auxiliary tier was not scaled in the style sheet");
 		LmmsPalette palette(nullptr, &style);
 		QCOMPARE(palette.palette().color(QPalette::Link), QColor(QStringLiteral("#8cfab6")));
 		const auto originalPalette = QApplication::palette();
@@ -91,6 +98,7 @@ private slots:
 		QApplication::setPalette(originalPalette);
 
 		QApplication::setFont(originalFont);
+		setBaseFont(originalFont);
 		QDir::setSearchPaths(QStringLiteral("resources"), {});
 	}
 

@@ -29,6 +29,8 @@
 #include <QFileSystemWatcher>
 #include <QProxyStyle>
 
+class QStyleOptionSlider;
+
 
 namespace lmms::gui
 {
@@ -44,6 +46,10 @@ public:
 	void polish(QWidget* widget) override;
 
 	QPalette standardPalette() const override;
+
+	//! Paints a scroll bar: groove, end buttons with the theme arrow and handle.
+	void drawScrollBar( const QStyleOptionSlider * bar, QPainter * painter,
+				const QWidget * widget ) const;
 
 	void drawComplexControl(
 				ComplexControl control,

@@ -24,9 +24,14 @@
 
 #include "Vst2InstrumentView.h"
 
+#include <memory>
+
+#include <QCoreApplication>
 #include <QDialog>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
+#include <QThread>
 #include <QVBoxLayout>
 
 #include "AudioEngine.h"
@@ -65,6 +70,26 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 		auto* p = plugin();
 		return p != nullptr && p->hasEditorSupport();
 	};
+	actions.canOpenPreset = [this] {
+		return m_instrument != nullptr && m_instrument->canUsePresetFiles();
+	};
+	actions.canSavePreset = [this] {
+		return m_instrument != nullptr && m_instrument->canUsePresetFiles();
+	};
+	actions.presetDirectories = [this] {
+		QStringList dirs;
+		dirs << ConfigManager::inst()->userPresetsDir();
+		if (m_instrument != nullptr && !m_instrument->file().isEmpty())
+		{
+			dirs << QFileInfo(m_instrument->file()).absolutePath();
+		}
+		return dirs;
+	};
+	actions.loadPresetAt = [this](const QString& path, QString* error) {
+		return m_instrument != nullptr && m_instrument->loadPresetFile(path, error);
+	};
+	actions.openPreset = [this](QWidget* parent) { openPresetFile(parent); };
+	actions.savePreset = [this](QWidget* parent) { savePresetFile(parent); };
 	actions.editorHint = [] {
 		// The child process needs an X11/XWayland window for the editor;
 		// otherwise a missing editor simply means the plugin has none
@@ -83,6 +108,83 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 	};
 	actions.isEditorVisible = [this] {
 		return m_instrument != nullptr && m_instrument->isEditorVisible();
+	};
+	actions.outputBuses = [this] {
+		std::vector<HostedOutputBus> result;
+		auto* host = m_instrument != nullptr
+			? m_instrument->HostedInstrument::host() : nullptr;
+		if (host != nullptr)
+		{
+			for (const auto& bus : host->outputBuses())
+			{
+				result.push_back(
+					{bus.name, bus.channels, bus.role == PluginBusRole::Main});
+			}
+		}
+		return result;
+	};
+	actions.secondaryOutputBus = [this] {
+		return m_instrument != nullptr ? m_instrument->secondaryOutputBus() : -1;
+	};
+	actions.setSecondaryOutputBus = [this](int bus) {
+		if (m_instrument != nullptr) { m_instrument->setSecondaryOutputBus(bus); }
+	};
+	actions.secondaryOutputGain = [this] {
+		return m_instrument != nullptr ? m_instrument->secondaryOutputGain() : 1.0;
+	};
+	actions.setSecondaryOutputGain = [this](double gain) {
+		if (m_instrument != nullptr) { m_instrument->setSecondaryOutputGain(gain); }
+	};
+	actions.missingResources = [this] {
+		return m_instrument != nullptr
+			? m_instrument->missingExternalResources() : QStringList();
+	};
+	actions.relocateResource = [this](const QString& oldPath,
+		const QString& newPath, QString* error) {
+		return m_instrument != nullptr
+			&& m_instrument->relocateExternalResource(oldPath, newPath, error);
+	};
+	actions.portabilityReport = [this] {
+		QString text;
+		auto* host = m_instrument != nullptr
+			? m_instrument->host() : nullptr;
+		if (host == nullptr) { return text; }
+		const auto state = host->saveState();
+		const auto size = state.primary.size() + state.secondary.size();
+		text = tr("Plugin: %1\nLocation: %2\nState size: %3 KiB")
+			.arg(m_instrument->displayName())
+			.arg(m_instrument->file())
+			.arg(QString::number(size / 1024.0, 'f', 1));
+		if (size > 4 * 1024 * 1024)
+		{
+			text += tr("\n\nWarning: the embedded state is large.");
+		}
+		const auto missing = m_instrument->missingExternalResources();
+		if (!missing.isEmpty())
+		{
+			text += tr("\n\nMissing external files:");
+			for (const auto& path : missing) { text += "\n  " + path; }
+		}
+		return text;
+	};
+	actions.saveAsDefault = [this](QString* error) {
+		return m_instrument != nullptr
+			&& m_instrument->saveAsDefault(error);
+	};
+	actions.storeSnapshot = [this](int slot) {
+		return m_instrument != nullptr && m_instrument->storeSnapshot(slot);
+	};
+	actions.recallSnapshot = [this](int slot) {
+		return m_instrument != nullptr && m_instrument->recallSnapshot(slot);
+	};
+	actions.hasSnapshot = [this](int slot) {
+		return m_instrument != nullptr && m_instrument->hasSnapshot(slot);
+	};
+	actions.isBypassed = [this] {
+		return m_instrument != nullptr && m_instrument->isBypassed();
+	};
+	actions.setBypassed = [this](bool bypassed) {
+		if (m_instrument != nullptr) { m_instrument->setBypassed(bypassed); }
 	};
 	actions.canReload = [this] {
 		return m_instrument != nullptr && !m_instrument->file().isEmpty();
@@ -120,6 +222,10 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 		{
 			return entries;
 		}
+		// One round trip for all display strings; the formatter below updates a
+		// single parameter when it changes
+		if (auto* p = plugin()) { p->loadParameterDisplays(); }
+
 		const auto& models = m_instrument->parameterModels();
 		for (int index = 0; index < models.count(); ++index)
 		{
@@ -129,8 +235,55 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 				continue;
 			}
 			const auto& info = models.parameter(index);
-			entries.push_back({info.name, info.unit, model,
-				model->isAutomatedOrControlled()});
+			HostedParameterEntry entry;
+			entry.name = info.name;
+			entry.unit = info.unit;
+			entry.model = model;
+			entry.automated = model->isAutomatedOrControlled();
+			const auto id = info.id;
+			VstPlugin* const vst = plugin();
+			auto cache = std::make_shared<QString>();
+			auto lastValue = std::make_shared<double>(0.0);
+			auto firstFormat = std::make_shared<bool>(true);
+			if (vst != nullptr)
+			{
+				const auto& displays = vst->allParameterDisplays();
+				if (id < displays.size()) { *cache = displays[id]; }
+				if (!info.unit.isEmpty())
+				{
+					if (!cache->isEmpty()) { *cache += ' '; }
+					*cache += info.unit;
+				}
+			}
+			entry.format = [vst, id, cache, lastValue, firstFormat,
+				unit = info.unit](double value)
+			{
+				if (vst == nullptr) { return QString(); }
+				if (*firstFormat)
+				{
+					*firstFormat = false;
+					*lastValue = value;
+					return *cache;
+				}
+				if (value == *lastValue) { return *cache; }
+				if (QThread::currentThread() == QCoreApplication::instance()
+						->thread())
+				{
+					// Cheap enough for a user gesture, never from audio
+					vst->updateParameterDisplay(static_cast<int>(id));
+				}
+				const auto& displays = vst->allParameterDisplays();
+				QString text = id < displays.size() ? displays[id] : QString();
+				if (!unit.isEmpty())
+				{
+					if (!text.isEmpty()) { text += ' '; }
+					text += unit;
+				}
+				*cache = text;
+				*lastValue = value;
+				return text;
+			};
+			entries.push_back(std::move(entry));
 		}
 		return entries;
 	}, this);
@@ -153,6 +306,96 @@ VstPlugin* Vst2InstrumentView::plugin() const
 void Vst2InstrumentView::modelChanged()
 {
 	if (m_panel != nullptr) { m_panel->refresh(); }
+}
+
+
+
+
+void Vst2InstrumentView::openPresetFile(QWidget* parent)
+{
+	if (m_instrument == nullptr)
+	{
+		return;
+	}
+
+	QString directory = ConfigManager::inst()->vstDir();
+	if (!m_instrument->file().isEmpty())
+	{
+		directory = QFileInfo(m_instrument->file()).absolutePath();
+	}
+
+	const QString file = FileDialog::getOpenFileName(
+			parent != nullptr ? parent : this, tr("Open VST2 preset"),
+			directory, tr("VST plugin presets (*.fxp *.fxb);;All files (*)"));
+	if (file.isEmpty())
+	{
+		return;
+	}
+
+	QString error;
+	if (!m_instrument->loadPresetFile(file, &error))
+	{
+		QMessageBox::warning(this, tr("VST2 preset"),
+				error.isEmpty()
+					? tr("The preset could not be loaded.")
+					: error);
+	}
+
+	if (m_panel != nullptr) { m_panel->refresh(); }
+}
+
+
+
+
+void Vst2InstrumentView::savePresetFile(QWidget* parent)
+{
+	if (m_instrument == nullptr)
+	{
+		return;
+	}
+
+	QString directory = ConfigManager::inst()->vstDir();
+	QString name;
+	if (auto* p = plugin())
+	{
+		name = p->currentProgramName();
+	}
+	if (name.isEmpty())
+	{
+		name = m_instrument->displayName();
+	}
+	if (!m_instrument->file().isEmpty())
+	{
+		directory = QFileInfo(m_instrument->file()).absolutePath();
+	}
+	if (!name.isEmpty())
+	{
+		directory += QLatin1Char('/') + name + QStringLiteral(".fxp");
+	}
+
+	const QString file = QFileDialog::getSaveFileName(
+			parent != nullptr ? parent : this, tr("Save VST2 preset"),
+			directory, tr("VST plugin presets (*.fxp *.fxb)"));
+	if (file.isEmpty())
+	{
+		return;
+	}
+
+	QString target = file;
+	if (!target.endsWith(QStringLiteral(".fxp"), Qt::CaseInsensitive)
+			&& !target.endsWith(QStringLiteral(".fxb"), Qt::CaseInsensitive))
+	{
+		target += QStringLiteral(".fxp");
+	}
+
+	QString error;
+	if (!m_instrument->savePresetFile(target, &error))
+	{
+		QMessageBox::warning(this, tr("VST2 preset"),
+				error.isEmpty()
+					? tr("The preset could not be saved.")
+					: error);
+	}
 }
 
 

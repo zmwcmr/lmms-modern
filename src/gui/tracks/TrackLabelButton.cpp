@@ -130,6 +130,7 @@ void TrackLabelButton::renameFinished()
 void TrackLabelButton::nameChanged()
 {
 	setText( elideName( m_trackView->getTrack()->name() ) );
+	setAccessibleName( m_trackView->getTrack()->name() );
 }
 
 
@@ -219,6 +220,8 @@ void TrackLabelButton::paintEvent(QPaintEvent* pe)
 void TrackLabelButton::resizeEvent(QResizeEvent *_re)
 {
 	setText( elideName( m_trackView->getTrack()->displayName() ) );
+	// The visible text is elided, so the accessible name carries the full name.
+	setAccessibleName( m_trackView->getTrack()->displayName() );
 }
 
 

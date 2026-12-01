@@ -38,7 +38,7 @@ PositionLine::PositionLine(QWidget* parent, Song::PlayMode playMode, const TimeL
 	m_timeline(timeline),
 	m_hasTailGradient(false),
 	m_lineColor(0, 0, 0, 0),
-	m_recordingColor(255, 71, 87)
+	m_recordingColor(229, 72, 77)
 {
 	resize(8, height());
 

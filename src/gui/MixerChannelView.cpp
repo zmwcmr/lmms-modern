@@ -101,6 +101,7 @@ MixerChannelView::MixerChannelView(QWidget* parent, MixerView* mixerView, int ch
 	const auto mixerChannel = Engine::mixer()->mixerChannel(channelIndex);
 	const auto mixerName = mixerChannel->m_name;
 	setToolTip(mixerName);
+	setAccessibleName(mixerName);
 
 	m_renameLineEdit = new QLineEdit{mixerName, nullptr};
 	m_renameLineEdit->setFixedWidth(scaledFontSize(65));
@@ -124,12 +125,14 @@ MixerChannelView::MixerChannelView(QWidget* parent, MixerView* mixerView, int ch
 	m_muteButton->setToolTip(tr("Mute this channel"));
 	m_muteButton->setCheckable(true);
 	m_muteButton->setModel(&mixerChannel->m_muteModel);
+	m_muteButton->setFocusPolicy(Qt::NoFocus);
 
 	m_soloButton = new AutomatableButton(this, tr("Solo"));
 	m_soloButton->setObjectName("btn-solo");
 	m_soloButton->setToolTip(tr("Solo this channel"));
 	m_soloButton->setCheckable(true);
 	m_soloButton->setModel(&mixerChannel->m_soloModel);
+	m_soloButton->setFocusPolicy(Qt::NoFocus);
 
 	// Icons and their neon light are drawn in code so they follow the theme ink
 	// and animate like the track head buttons.
@@ -253,44 +256,52 @@ void MixerChannelView::contextMenuEvent(QContextMenuEvent*)
 
 	if (!isMasterChannel())
 	{
-		const int currentMultiOutput = mixer->channelMultiOutput(m_channelIndex);
-		auto* multiOutputMenu = new QMenu{tr("Multi-output target"),
-			contextMenu};
-		auto* noneOutput = multiOutputMenu->addAction(tr("None"));
-		noneOutput->setCheckable(true);
-		noneOutput->setChecked(currentMultiOutput < 0);
-		connect(noneOutput, &QAction::triggered, this, [this, mixer] {
-			mixer->setChannelMultiOutput(m_channelIndex, -1);
-			m_mixerView->refreshDisplay();
-		});
-		for (int channel = 0; channel < mixer->numChannels(); ++channel)
+		const int busCount = std::max(1,
+			mixer->channelMultiOutputCount(m_channelIndex));
+		for (int bus = 1; bus <= busCount; ++bus)
 		{
-			if (channel == m_channelIndex)
+			const int currentMultiOutput =
+				mixer->channelMultiOutput(m_channelIndex, bus);
+			auto* multiOutputMenu = new QMenu{bus == 1
+				? tr("Multi-output target")
+				: tr("Output %1 target").arg(bus + 1), contextMenu};
+			auto* noneOutput = multiOutputMenu->addAction(tr("None"));
+			noneOutput->setCheckable(true);
+			noneOutput->setChecked(currentMultiOutput < 0);
+			connect(noneOutput, &QAction::triggered, this, [this, mixer, bus] {
+				mixer->setChannelMultiOutput(m_channelIndex, bus, -1);
+				m_mixerView->refreshDisplay();
+			});
+			for (int channel = 0; channel < mixer->numChannels(); ++channel)
 			{
-				continue;
+				if (channel == m_channelIndex)
+				{
+					continue;
+				}
+				auto* action = multiOutputMenu->addAction(
+					mixer->mixerChannel(channel)->m_name);
+				action->setCheckable(true);
+				action->setChecked(currentMultiOutput == channel);
+				connect(action, &QAction::triggered, this,
+					[this, mixer, channel, bus] {
+						if (!mixer->setChannelMultiOutput(
+							m_channelIndex, bus, channel))
+						{
+							QMessageBox::warning(this, tr("Multi-output"),
+								tr("This multi-output route would create a cycle."));
+						}
+						m_mixerView->refreshDisplay();
+					});
 			}
-			auto* action = multiOutputMenu->addAction(
-				mixer->mixerChannel(channel)->m_name);
-			action->setCheckable(true);
-			action->setChecked(currentMultiOutput == channel);
-			connect(action, &QAction::triggered, this,
-				[this, mixer, channel] {
-					if (!mixer->setChannelMultiOutput(m_channelIndex, channel))
-					{
-						QMessageBox::warning(this, tr("Multi-output"),
-							tr("This multi-output route would create a cycle."));
-					}
-					m_mixerView->refreshDisplay();
-				});
+			if (bus == 1
+				&& !mixer->mixerChannel(m_channelIndex)->hasMultiOutput())
+			{
+				auto* unsupported = multiOutputMenu->addAction(
+					tr("No plugin on this channel has a second output"));
+				unsupported->setEnabled(false);
+			}
+			contextMenu->addMenu(multiOutputMenu);
 		}
-		multiOutputMenu->addSeparator();
-		if (!mixer->mixerChannel(m_channelIndex)->hasMultiOutput())
-		{
-			auto* unsupported = multiOutputMenu->addAction(
-				tr("No effect on this channel has a second output"));
-			unsupported->setEnabled(false);
-		}
-		contextMenu->addMenu(multiOutputMenu);
 	}
 
 	contextMenu->exec(QCursor::pos());
@@ -389,6 +400,7 @@ void MixerChannelView::renameFinished()
 
 	m_renameLineEdit->setText(elideName(mc->m_name));
 	setToolTip(mc->m_name);
+	setAccessibleName(mc->m_name);
 }
 
 void MixerChannelView::resetColor()

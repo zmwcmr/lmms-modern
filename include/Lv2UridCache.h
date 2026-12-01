@@ -43,14 +43,26 @@ public:
 	enum class Id //!< ID for m_uridCache array
 	{
 		// keep it alphabetically (except "size" at the end)
+		atom_Double,
 		atom_Float,
 		atom_Int,
+		atom_Long,
+		atom_Object,
 		bufsz_minBlockLength,
 		bufsz_maxBlockLength,
 		bufsz_nominalBlockLength,
 		bufsz_sequenceSize,
 		midi_MidiEvent,
 		param_sampleRate,
+		time_Position,
+		time_bar,
+		time_barBeat,
+		time_beat,
+		time_beatUnit,
+		time_beatsPerBar,
+		time_beatsPerMinute,
+		time_frame,
+		time_speed,
 		// exception to alphabetic ordering - keep at the end:
 		size
 	};

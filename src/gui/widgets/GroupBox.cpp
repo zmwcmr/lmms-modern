@@ -28,8 +28,8 @@
 
 #include "GroupBox.h"
 #include "DeprecationHelper.h"
-#include "embed.h"
 #include "FontHelper.h"
+#include "LedCheckBox.h"
 
 namespace lmms::gui
 {
@@ -40,10 +40,7 @@ GroupBox::GroupBox( const QString & _caption, QWidget * _parent ) :
 	BoolModelView( nullptr, this ),
 	m_caption( _caption )
 {
-	m_led = new PixmapButton( this, _caption );
-	m_led->setCheckable( true );
-	m_led->setActiveGraphic( embed::getIconPixmap( "led_green" ) );
-	m_led->setInactiveGraphic( embed::getIconPixmap( "led_off" ) );
+	m_led = new LedCheckBox( QString(), this, _caption, LedCheckBox::LedColor::Green, false );
 
 	setModel( new BoolModel( false, nullptr, _caption, true ) );
 	setAutoFillBackground( true );

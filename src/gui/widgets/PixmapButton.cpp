@@ -60,6 +60,8 @@ void PixmapButton::paintEvent(QPaintEvent*)
 	{
 		p.drawPixmap(0, 0, *pixmapToDraw);
 	}
+
+	paintKeyboardFocusRing();
 }
 
 

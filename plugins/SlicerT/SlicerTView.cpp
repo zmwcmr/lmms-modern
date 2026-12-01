@@ -237,6 +237,14 @@ void SlicerTView::paintEvent(QPaintEvent* pe)
 	int y1_text = m_y1 + 27;
 
 	// --- left box
+	// The bottom row is a fixed artwork grid, so fit the labels to one column
+	// instead of letting large desktop fonts bleed into the next control.
+	QFont labelFont = auxiliaryFont(font());
+	for (const auto& label : {tr("Threshold"), tr("Fade out"), tr("Reset"), tr("MIDI"), tr("BPM"), tr("Snap")})
+	{
+		labelFont = fitFontToWidth(labelFont, label, s_textBoxWidth);
+	}
+	brush.setFont(labelFont);
 	brush.setPen(QColor(255, 255, 255));
 	brush.drawText(s_x1 - 25, y1_text, s_textBoxWidth, s_textBoxHeight, Qt::AlignCenter, tr("Threshold"));
 	brush.drawText(s_x2 - 25, y1_text, s_textBoxWidth, s_textBoxHeight, Qt::AlignCenter, tr("Fade out"));
@@ -273,7 +281,9 @@ void SlicerTView::paintEvent(QPaintEvent* pe)
 	brush.drawLine(width() - 24, boxTopY - s_sampleBoxHeight, width() - 24, boxTopY);
 
 	brush.setPen(QColor(255, 255, 255, 180));
-	brush.setFont(auxiliaryFont(brush.font()));
+	// The sample strip has a fixed 14 px height in the artwork; shrink the
+	// label instead of clipping its descenders at large desktop fonts.
+	brush.setFont(fitFontToHeight(auxiliaryFont(font()), s_sampleBoxHeight - 2));
 	QString sampleName = m_slicerTParent->getSampleName();
 	if (sampleName == "") { sampleName = "No sample loaded"; }
 

@@ -31,6 +31,7 @@
 
 #include "AudioEngine.h"
 #include "Engine.h"
+#include "Song.h"
 
 
 namespace lmms
@@ -50,6 +51,7 @@ VstSyncController::VstSyncController()
 	}
 
 	m_syncData->isPlaying = false;
+	m_syncData->isOffline = false;
 	m_syncData->bufferSize = Engine::audioEngine()->framesPerPeriod();
 	m_syncData->timeSigNumer = 4;
 	m_syncData->timeSigDenom = 4;
@@ -69,6 +71,7 @@ void VstSyncController::setAbsolutePosition(double ticks)
 #else
 	m_syncData->ppqPos = ((ticks + 0) / 48.0);
 #endif
+	m_syncData->samplePos = ticks * Engine::framesPerTick();
 }
 
 
@@ -82,7 +85,7 @@ void VstSyncController::setPlaybackState(bool enabled)
 
 
 
-void VstSyncController::setTempo(int newTempo)
+void VstSyncController::setTempo(double newTempo)
 {
 	if (!m_syncData) { return; }
 
@@ -140,6 +143,10 @@ void VstSyncController::update()
 	if (!m_syncData) { return; }
 
 	m_syncData->bufferSize = Engine::audioEngine()->framesPerPeriod();
+	if (auto* song = Engine::getSong())
+	{
+		m_syncData->isOffline = song->isExporting();
+	}
 
 #ifdef VST_SNC_LATENCY
 	m_syncData->latency = m_syncData->bufferSize * m_syncData->bpm / (static_cast<float>(m_syncData->sampleRate) * 60);
