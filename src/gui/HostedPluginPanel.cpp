@@ -20,12 +20,16 @@
 #include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDirIterator>
+#include <QFileInfo>
 #include <QDoubleSpinBox>
 #include <QFont>
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
@@ -110,6 +114,9 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	m_savePresetButton = new QPushButton(tr("Save..."), this);
 	m_savePresetButton->setToolTip(tr("Save the current state as a preset file"));
 	presetRow->addWidget(m_savePresetButton);
+	m_browsePresetButton = new QPushButton(tr("Browse..."), this);
+	m_browsePresetButton->setToolTip(tr("Browse and load plugin presets"));
+	presetRow->addWidget(m_browsePresetButton);
 	m_outerLayout->addLayout(presetRow);
 
 	m_parametersWidget = new QWidget(this);
@@ -255,6 +262,70 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		if (m_actions.savePreset) { m_actions.savePreset(this); }
 		refresh();
 	});
+	connect(m_browsePresetButton, &QPushButton::clicked, this, [this] {
+		if (!m_actions.loadPresetAt || !m_actions.presetDirectories)
+		{
+			return;
+		}
+		QDialog dialog(this);
+		dialog.setWindowTitle(tr("Preset browser"));
+		dialog.resize(640, 480);
+		auto* layout = new QVBoxLayout(&dialog);
+		auto* search = new QLineEdit(&dialog);
+		search->setPlaceholderText(tr("Filter presets"));
+		layout->addWidget(search);
+		auto* list = new QListWidget(&dialog);
+		QStringList files;
+		for (const auto& directory : m_actions.presetDirectories())
+		{
+			if (directory.isEmpty()) { continue; }
+			QDirIterator it(directory,
+				{QStringLiteral("*.vstpreset"), QStringLiteral("*.fxp"),
+					QStringLiteral("*.fxb")},
+				QDir::Files, QDirIterator::Subdirectories);
+			while (it.hasNext()) { files.push_back(it.next()); }
+		}
+		files.removeDuplicates();
+		files.sort(Qt::CaseInsensitive);
+		for (const auto& file : files)
+		{
+			auto* item = new QListWidgetItem(QFileInfo(file).fileName(), list);
+			item->setToolTip(file);
+			item->setData(Qt::UserRole, file);
+		}
+		layout->addWidget(list, 1);
+		auto* buttons = new QDialogButtonBox(QDialogButtonBox::Open
+			| QDialogButtonBox::Close, &dialog);
+		layout->addWidget(buttons);
+		auto loadSelected = [this, list, &dialog] {
+			auto* item = list->currentItem();
+			if (item == nullptr || !m_actions.loadPresetAt) { return; }
+			QString error;
+			if (!m_actions.loadPresetAt(item->data(Qt::UserRole).toString(),
+					&error))
+			{
+				QMessageBox::warning(&dialog, tr("Preset"),
+					error.isEmpty() ? tr("Could not load the preset.") : error);
+				return;
+			}
+			dialog.accept();
+		};
+		connect(buttons, &QDialogButtonBox::accepted, this, loadSelected);
+		connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+		connect(list, &QListWidget::itemDoubleClicked, this,
+			[loadSelected](QListWidgetItem*) { loadSelected(); });
+		connect(search, &QLineEdit::textChanged, this,
+			[list](const QString& text) {
+				for (int index = 0; index < list->count(); ++index)
+				{
+					list->item(index)->setHidden(
+						!list->item(index)->text().contains(text,
+							Qt::CaseInsensitive));
+				}
+			});
+		dialog.exec();
+		refresh();
+	});
 	connect(m_helpButton, &QPushButton::toggled, this, [this](bool show) {
 		if (m_actions.showHelp) { m_actions.showHelp(show); }
 	});
@@ -338,6 +409,7 @@ void HostedPluginPanel::updateInfo()
 	m_loadPresetButton->setVisible(canLoadPreset);
 	const bool canSavePreset = m_actions.canSavePreset && m_actions.canSavePreset();
 	m_savePresetButton->setVisible(canSavePreset);
+	m_browsePresetButton->setVisible(m_actions.loadPresetAt != nullptr);
 	const bool hasHelp = m_actions.hasHelp && m_actions.hasHelp();
 	m_helpButton->setVisible(hasHelp);
 }

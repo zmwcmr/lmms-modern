@@ -76,6 +76,18 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.canSavePreset = [this] {
 		return m_instrument != nullptr && m_instrument->canUsePresetFiles();
 	};
+	actions.presetDirectories = [this] {
+		QStringList dirs;
+		dirs << ConfigManager::inst()->userPresetsDir();
+		if (m_instrument != nullptr && !m_instrument->file().isEmpty())
+		{
+			dirs << QFileInfo(m_instrument->file()).absolutePath();
+		}
+		return dirs;
+	};
+	actions.loadPresetAt = [this](const QString& path, QString* error) {
+		return m_instrument != nullptr && m_instrument->loadPresetFile(path, error);
+	};
 	actions.openPreset = [this](QWidget* parent) { openPresetFile(parent); };
 	actions.savePreset = [this](QWidget* parent) { savePresetFile(parent); };
 	actions.editorHint = [] {

@@ -98,6 +98,9 @@ struct HostedPluginActions
 	std::function<void(QWidget*)> openPreset;
 	std::function<bool()> canSavePreset;
 	std::function<void(QWidget*)> savePreset;
+	//! Unified preset browser: directories to scan and a loader
+	std::function<QStringList()> presetDirectories;
+	std::function<bool(const QString&, QString*)> loadPresetAt;
 	std::function<bool()> hasHelp;
 	std::function<void(bool)> showHelp;
 };
@@ -152,6 +155,7 @@ private:
 	QPushButton* m_openButton = nullptr;
 	QPushButton* m_loadPresetButton = nullptr;
 	QPushButton* m_savePresetButton = nullptr;
+	QPushButton* m_browsePresetButton = nullptr;
 	QPushButton* m_helpButton = nullptr;
 	QLabel* m_presetLabel = nullptr;
 	QComboBox* m_presetBox = nullptr;
