@@ -27,6 +27,8 @@
 
 #ifdef LMMS_HAVE_ALSA
 
+#include <algorithm>
+
 #include "AudioEngine.h"
 #include "ConfigManager.h"
 #include "LmmsCommonMacros.h"
@@ -34,6 +36,21 @@
 
 namespace lmms
 {
+
+namespace
+{
+//! How long one write may poll for buffer space before we treat the device as
+//! stalled. Bounds the audio thread even when a server suspends the stream.
+constexpr int PlaybackPollTimeoutMs = 200;
+
+//! Consecutive polls without progress before the stream is restarted.
+//! 25 * 200 ms = 5 s, the same bail-out window Ardour's ALSA backend uses.
+constexpr int MaxConsecutiveStalls = 25;
+
+//! Number of underruns between progress messages, so a flapping stream does
+//! not flood the log while the counter still stays accurate.
+constexpr std::uint64_t UnderrunLogInterval = 50;
+} // namespace
 
 AudioAlsa::AudioAlsa( bool & _success_ful, AudioEngine*  _audioEngine ) :
 	AudioDevice(std::clamp<ch_cnt_t>(
@@ -174,20 +191,86 @@ AudioAlsa::DeviceInfoCollection AudioAlsa::getAvailableDevices()
 
 int AudioAlsa::writeFrames(const float* samples, snd_pcm_uframes_t frames)
 {
-	while (frames > 0 && AudioDevice::isRunning())
+	int stalledPolls = 0;
+
+	while (frames > 0)
 	{
+		if (!AudioDevice::isRunning()) { return -EINTR; }
+
 		const auto written = snd_pcm_writei(m_handle, samples, frames);
+		if (written > 0)
+		{
+			frames -= written;
+			samples += written * channels();
+			stalledPolls = 0;
+			continue;
+		}
 		if (written == -EINTR) { continue; }
-		if (written <= 0) { return written == 0 ? -EIO : static_cast<int>(written); }
-		frames -= written;
-		samples += written * channels();
+		if (written != -EAGAIN) { return written == 0 ? -EIO : static_cast<int>(written); }
+
+		// The buffer is full. Poll with a bound instead of letting
+		// snd_pcm_writei() block: a suspended server (PipeWire parks the stream
+		// and never drains it) would otherwise park this thread forever, and
+		// stopProcessing() would then wait for a thread that never returns.
+		const auto pollResult = snd_pcm_wait(m_handle, PlaybackPollTimeoutMs);
+		if (pollResult < 0) { return static_cast<int>(pollResult); }
+
+		// Count every retry, not only timeouts: a poll that reports readiness
+		// without any progress must not turn into a busy loop either.
+		if (++stalledPolls >= MaxConsecutiveStalls) { return -ETIMEDOUT; }
 	}
+
 	return 0;
 }
 
+
+
+int AudioAlsa::fillPlaybackBuffer(const float* silence)
+{
+	snd_pcm_uframes_t filled = 0;
+	int stalledPolls = 0;
+
+	while (filled < m_bufferSize)
+	{
+		if (!AudioDevice::isRunning()) { return -EINTR; }
+
+		const auto available = snd_pcm_avail_update(m_handle);
+		if (available < 0 && available != -EAGAIN) { return static_cast<int>(available); }
+
+		if (available > 0)
+		{
+			const auto frames = std::min(static_cast<snd_pcm_uframes_t>(available), m_bufferSize - filled);
+			const auto result = snd_pcm_writei(m_handle, silence + filled * channels(), frames);
+			if (result > 0)
+			{
+				filled += result;
+				stalledPolls = 0;
+				continue;
+			}
+			if (result < 0 && result != -EAGAIN && result != -EINTR) { return static_cast<int>(result); }
+		}
+
+		// The stream is prepared but stopped, so the driver cannot drain it:
+		// whatever the device accepted so far is all we get. One period is
+		// enough to start without immediately underrunning again, and stopping
+		// here keeps drivers that accept slightly less than the full buffer
+		// from failing the whole recovery.
+		if (filled >= m_periodSize) { break; }
+
+		if (snd_pcm_wait(m_handle, PlaybackPollTimeoutMs) < 0) { return -EIO; }
+		if (++stalledPolls >= MaxConsecutiveStalls) { return -ETIMEDOUT; }
+	}
+
+	return 0;
+}
+
+
+
 int AudioAlsa::recoverPlayback(int error, const float* silence)
 {
-	if (error == -EPIPE) { return prepareAndStartPlayback(silence); }
+	// A stalled device is recovered the same way as an underrun: rebuild the
+	// queue and restart the stream.
+	if (error == -EPIPE || error == -ETIMEDOUT) { return prepareAndStartPlayback(silence); }
 
 #ifdef ESTRPIPE
 	if (error == -ESTRPIPE)
@@ -205,6 +288,8 @@ int AudioAlsa::recoverPlayback(int error, const float* silence)
 	return error;
 }
 
+
+
 int AudioAlsa::prepareAndStartPlayback(const float* silence)
 {
 	if (const auto error = snd_pcm_prepare(m_handle); error < 0) { return error; }
@@ -221,14 +306,7 @@ int AudioAlsa::prepareAndStartPlayback(const float* silence)
 		return error;
 	}
 	int result = snd_pcm_sw_params(m_handle, recoveryParams);
-	if (result >= 0) { result = snd_pcm_nonblock(m_handle, 1); }
-	if (result >= 0)
-	{
-		// The stream is stopped, so a full prefill cannot wait for the device to consume data.
-		result = writeFrames(silence, m_bufferSize);
-		const auto restoreBlocking = snd_pcm_nonblock(m_handle, 0);
-		if (result >= 0) { result = restoreBlocking; }
-	}
+	if (result >= 0) { result = fillPlaybackBuffer(silence); }
 	if (result >= 0 && AudioDevice::isRunning()) { result = snd_pcm_start(m_handle); }
 
 	const auto restoreError = snd_pcm_sw_params(m_handle, m_swParams);
@@ -263,6 +341,15 @@ void AudioAlsa::run() noexcept LMMS_NONBLOCKING
 		qWarning("Could not configure ALSA playback: %s", snd_strerror(error));
 		return;
 	}
+
+	// Every write in this thread polls with a bound, so no call may block
+	// indefinitely on a stalled device.
+	if (const auto error = snd_pcm_nonblock(m_handle, 1); error < 0)
+	{
+		qWarning("Could not switch ALSA playback to non-blocking mode: %s", snd_strerror(error));
+		return;
+	}
+
 	const auto framesPerAudioBuffer = audioEngine()->framesPerAudioBuffer();
 	auto buf = std::vector<float>(framesPerAudioBuffer * channels());
 	const auto silence = std::vector<float>(m_bufferSize * channels(), 0.f);
@@ -270,16 +357,37 @@ void AudioAlsa::run() noexcept LMMS_NONBLOCKING
 	{
 		audioEngine()->renderNextBuffer({buf.data(), channels(), framesPerAudioBuffer});
 
-		if (const auto error = writeFrames(buf.data(), framesPerAudioBuffer); error < 0)
+		const auto error = writeFrames(buf.data(), framesPerAudioBuffer);
+		if (error >= 0) { continue; }
+
+		if (error == -EPIPE)
 		{
-			if (const auto recoveryError = recoverPlayback(error, silence.data()); recoveryError < 0)
+			const auto total = ++m_underrunCount;
+			if (total == 1 || total % UnderrunLogInterval == 0)
 			{
-				qWarning("ALSA playback stopped: %s", snd_strerror(recoveryError));
-				break;
+				qWarning("ALSA playback underrun (%llu total), restarting the stream",
+					static_cast<unsigned long long>(total));
 			}
+		}
+		else if (error == -ETIMEDOUT)
+		{
+			++m_stallCount;
+			qWarning("ALSA playback consumed no data, restarting the stream");
+		}
+
+		if (!AudioDevice::isRunning()) { break; }
+
+		if (const auto recoveryError = recoverPlayback(error, silence.data()); recoveryError < 0)
+		{
+			qWarning("ALSA playback stopped after %llu underruns and %llu stalls: %s",
+				static_cast<unsigned long long>(m_underrunCount.load()),
+				static_cast<unsigned long long>(m_stallCount.load()),
+				snd_strerror(recoveryError));
+			break;
 		}
 	}
 	snd_pcm_drop(m_handle);
+	snd_pcm_nonblock(m_handle, 0);
 }
 
 
