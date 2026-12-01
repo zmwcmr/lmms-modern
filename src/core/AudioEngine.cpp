@@ -337,7 +337,24 @@ void AudioEngine::renderStageMix()
 std::span<const SampleFrame> AudioEngine::renderNextPeriod()
 {
 	const auto lock = std::lock_guard{m_changeMutex};
+	return renderNextPeriodWithModelLocked();
+}
 
+
+bool AudioEngine::tryRenderNextPeriod()
+{
+	// Keep feeding the device while project loading or another model change
+	// holds the lock, even when plugin state restoration takes several periods.
+	const auto lock = std::unique_lock{m_changeMutex, std::try_to_lock};
+	if (!lock.owns_lock()) { return false; }
+
+	renderNextPeriodWithModelLocked();
+	return true;
+}
+
+
+std::span<const SampleFrame> AudioEngine::renderNextPeriodWithModelLocked()
+{
 	m_profiler.startPeriod();
 	s_renderingThread = true;
 

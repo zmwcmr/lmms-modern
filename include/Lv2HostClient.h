@@ -30,6 +30,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <chrono>
 #include <vector>
 
 #include "LmmsTypes.h"
@@ -149,13 +150,22 @@ public:
 	//! Process ID of the child, 0 when not running (used by tests).
 	qint64 processId() const { return m_supervisor.processId(); }
 
+	enum class ProcessingMode
+	{
+		Realtime,
+		Offline,
+	};
+
 	/*! Process one stereo block.
 	 *
 	 *  @a in and @a out point to lv2host::AudioSegment::channels planar
 	 *  buffers of @a frames samples each. A null array is treated as silence.
-	 *  Returns false when the child is not usable; the output is then silenced.
+	 *  Returns the previous block, or fills the output with silence if no
+	 *  previous block is ready. Offline processing waits for the previous
+	 *  block up to the host timeout, so fast exports do not drop blocks.
 	 */
-	bool processBlock(const float* const* in, float* const* out, f_cnt_t frames);
+	bool processBlock(const float* const* in, float* const* out, f_cnt_t frames,
+		ProcessingMode mode = ProcessingMode::Realtime);
 
 	bool processMessage(const message& m) override;
 
@@ -167,6 +177,7 @@ signals:
 
 private:
 	bool waitForReply(int messageId, int timeoutMs);
+	bool waitForBlock(std::chrono::microseconds budget);
 	//! Read messages that are already queued without blocking.
 	void drainMessages();
 	void markFailed(const QString& reason);

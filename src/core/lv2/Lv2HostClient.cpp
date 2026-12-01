@@ -32,6 +32,7 @@
 #include <QThread>
 #include <QUuid>
 
+#include <algorithm>
 #include <cstdio>
 #include <iterator>
 #include <cstdlib>
@@ -336,8 +337,10 @@ bool Lv2HostClient::isRunning() const
 
 
 
-bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cnt_t frames)
+bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cnt_t frames,
+	ProcessingMode mode)
 {
+	using namespace std::chrono;
 	// Never wait for a GUI-side transaction (state save/restore, preset load)
 	// on the audio thread: it can take seconds while a plugin reloads. Output
 	// silence for this block instead of stalling the audio device.
@@ -362,17 +365,15 @@ bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cn
 		return false;
 	}
 
-	// The host processes one block at a time and answers with
-	// IdProcessingDone. Waiting for that reply on the audio thread stalls the
-	// whole device when a plugin is slow (and made ALSA underrun until the
-	// kernel driver gave up). Instead, consume the result of the previous
-	// block and submit the next one: at most one request is in flight, so a
-	// slow host only costs this instrument the blocks it misses.
-	drainMessages();
-
-	if (m_blockPending && !m_blockDone)
+	// A device callback may render several engine periods back to back.
+	// Give a pending block a fraction of one period to arrive before
+	// substituting silence. Offline rendering can use the full host timeout.
+	const auto budget = mode == ProcessingMode::Offline
+		? microseconds{seconds{5}}
+		: microseconds{static_cast<int64_t>(frames) * 250000 / std::max(1, m_sampleRate)};
+	if (m_blockPending && !waitForBlock(budget))
 	{
-		if (++m_missedBlocks > m_maxMissedBlocks)
+		if (!m_failed && (mode == ProcessingMode::Offline || ++m_missedBlocks > m_maxMissedBlocks))
 		{
 			markFailed(tr("The LV2 host stopped responding"));
 		}
@@ -442,22 +443,45 @@ bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cn
 bool Lv2HostClient::waitForIdle(int timeoutMs)
 {
 	const CommGuard commGuard(m_commMutex);
-	QElapsedTimer timer;
-	timer.start();
-	while (m_blockPending && timer.elapsed() < timeoutMs)
+	if (!m_blockPending) { return true; }
+	if (!waitForBlock(std::chrono::milliseconds{timeoutMs})) { return false; }
+
+	m_blockDone = false;
+	m_blockPending = false;
+	m_missedBlocks = 0;
+	m_pendingMidiOutput.clear();
+	return true;
+}
+
+
+
+
+bool Lv2HostClient::waitForBlock(std::chrono::microseconds budget)
+{
+	using namespace std::chrono;
+	const auto deadline = steady_clock::now() + budget;
+
+	while (!m_failed && !isInvalid())
 	{
 		drainMessages();
-		if (m_blockDone)
-		{
-			m_blockDone = false;
-			m_blockPending = false;
-			m_missedBlocks = 0;
-			m_pendingMidiOutput.clear();
-			return true;
-		}
-		QThread::msleep(1);
+		if (m_failed) { break; }
+		if (m_blockDone) { return true; }
+		const auto remaining = duration_cast<microseconds>(deadline - steady_clock::now());
+		if (remaining <= microseconds::zero()) { break; }
+
+#if defined(LMMS_BUILD_LINUX) && !defined(SYNC_WITH_SHM_FIFO)
+		const auto wholeSeconds = duration_cast<seconds>(remaining);
+		const auto remainder = duration_cast<nanoseconds>(remaining - wholeSeconds);
+		const timespec timeout{static_cast<time_t>(wholeSeconds.count()),
+			static_cast<long>(remainder.count())};
+		pollfd socket{m_socket, POLLIN, 0};
+		if (::ppoll(&socket, 1, &timeout, nullptr) > 0 && !(socket.revents & POLLIN)) { break; }
+#else
+		QThread::usleep(static_cast<unsigned long>(std::min(remaining, microseconds{100}).count()));
+#endif
 	}
-	return !m_blockPending;
+
+	return false;
 }
 
 
@@ -566,7 +590,11 @@ bool Lv2HostClient::setControlValue(int portIndex, float value)
 void Lv2HostClient::setMidiEvents(std::vector<lv2host::MidiEventData> events)
 {
 	const CommGuard commGuard(m_commMutex);
-	m_pendingMidi = std::move(events);
+	// If the previous period could not be submitted, deliver its events at
+	// the start of the next one. Replacing the queue would lose note-offs.
+	for (auto& event : m_pendingMidi) { event.frame = 0; }
+	m_pendingMidi.insert(m_pendingMidi.end(), std::make_move_iterator(events.begin()),
+		std::make_move_iterator(events.end()));
 }
 
 

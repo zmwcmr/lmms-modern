@@ -65,6 +65,7 @@
 #include "MidiEventToByteSeq.h"
 #include "ModelVisitor.h"
 #include "NoCopyNoMove.h"
+#include "Song.h"
 
 
 namespace lmms
@@ -1555,7 +1556,10 @@ void Lv2Proc::runRemote(f_cnt_t frames)
 	if (outPorts().m_left) { output[0] = outPorts().m_left->data(); }
 	if (outPorts().m_right) { output[1] = outPorts().m_right->data(); }
 
-	m_remote->processBlock(input, output, frames);
+	const auto mode = Engine::getSong()->isExporting()
+		? Lv2HostClient::ProcessingMode::Offline
+		: Lv2HostClient::ProcessingMode::Realtime;
+	m_remote->processBlock(input, output, frames, mode);
 	m_latency.store(m_remote->latency(), std::memory_order_relaxed);
 
 	m_midiOutEvents.clear();

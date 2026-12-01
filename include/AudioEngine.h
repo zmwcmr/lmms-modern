@@ -285,6 +285,8 @@ public:
 	 * size, the remaining frames are partially rendered (an extra period may be rendered in such cases, which can
 	 * degrade performance).
 	 *
+	 * If a model change prevents rendering the next period, the remaining frames are filled with silence.
+	 *
 	 * If @a dst has 1 channel, the channels are averaged to mono.
 	 * If @a dst has 2 channels, the channels are directly copied.
 	 * If @a dst has more than 2 channels, the stereo channels are copied and the rest are zero-filled.
@@ -326,7 +328,17 @@ private:
 		for (auto frame = f_cnt_t{0}; frame < dst.frames(); ++frame)
 		{
 			if (m_outputBufferReadIndex == m_framesPerPeriod) { m_outputBufferReadIndex = 0; }
-			if (m_outputBufferReadIndex == 0) { renderNextPeriod(); }
+			if (m_outputBufferReadIndex == 0 && !tryRenderNextPeriod())
+			{
+				for (auto channel = ch_cnt_t{0}; channel < dst.channels(); ++channel)
+				{
+					for (auto remaining = frame; remaining < dst.frames(); ++remaining)
+					{
+						dst.sample(channel, remaining) = 0.f;
+					}
+				}
+				return;
+			}
 
 			switch (dst.channels())
 			{
@@ -363,6 +375,9 @@ private:
 
 	AudioDevice * tryAudioDevices();
 	MidiClient * tryMidiClients();
+
+	bool tryRenderNextPeriod();
+	std::span<const SampleFrame> renderNextPeriodWithModelLocked();
 
 	void renderStageNoteSetup();
 	void renderStageInstruments();
