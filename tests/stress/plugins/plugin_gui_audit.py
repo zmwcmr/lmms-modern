@@ -206,13 +206,15 @@ def child_windows(pid: int, env: dict) -> list[str]:
 
 
 def audit_plugin(binary: Path, plugin: dict, env: dict, run_dir: Path,
-                 hold: int) -> dict:
+                 hold: int, cycles: int = 0) -> dict:
     case_dir = Path(tempfile.mkdtemp(prefix="ui-", dir=run_dir))
     project = case_dir / "case.mmp"
     project.write_text(A.project_xml(plugin), encoding="utf-8")
     proc = subprocess.Popen(
         [str(binary), "--scenario", "plugin_ui", "--project", str(project)],
-        cwd=str(REPO_ROOT), env={**env, "LMMS_PLUGIN_UI_SECONDS": str(hold)},
+        cwd=str(REPO_ROOT),
+        env={**env, "LMMS_PLUGIN_UI_SECONDS": str(hold),
+             "LMMS_PLUGIN_UI_CYCLES": str(cycles)},
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
     record = {"format": plugin["format"], "name": plugin["name"],
@@ -380,6 +382,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--format", default="all")
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--hold", type=int, default=12)
+    parser.add_argument("--cycles", type=int, default=0,
+                        help="open/close the plugin editor this many times")
     parser.add_argument("--run-id", default="")
     parser.add_argument("--gui-stress", default=None)
     parser.add_argument("--plugin-dir", default=None)
@@ -421,7 +425,8 @@ def main(argv: list[str]) -> int:
     print(f"GUI audit of {len(plugins)} plugins on :0 ({authority})", flush=True)
     for index, plugin in enumerate(plugins, 1):
         try:
-            record = audit_plugin(binary, plugin, env, run_dir, args.hold)
+            record = audit_plugin(binary, plugin, env, run_dir, args.hold,
+                                  args.cycles)
         except Exception as exc:  # noqa: BLE001
             record = {"format": plugin["format"], "name": plugin["name"],
                       "role": plugin["role"], "status": "harness-error",

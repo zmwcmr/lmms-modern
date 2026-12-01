@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
@@ -247,6 +248,31 @@ def _dump_timeout_backtrace(pid: int, dest: Path) -> None:
             pass
 
 
+def _spawn_render(cmd: list[str], env: dict[str, str]) -> subprocess.Popen:
+    """Start the renderer, waiting out a concurrent relink.
+
+    Ninja links directly into the target path, so for a moment the binary is
+    either missing or not executable and exec fails with EACCES/ETXTBSY.
+    Without this retry a background rebuild turns every in-flight case into a
+    bogus "wav missing" failure.
+    """
+    deadline = time.monotonic() + 90.0
+    while True:
+        try:
+            return subprocess.Popen(
+                cmd,
+                cwd=str(REPO_ROOT),
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                start_new_session=True,
+            )
+        except OSError as exc:
+            if exc.errno not in (errno.EACCES, errno.ETXTBSY) or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.5)
+
+
 def _run_case_once(
     case: Case,
     *,
@@ -287,14 +313,7 @@ def _run_case_once(
     sampler: Sampler | None = None
     proc: subprocess.Popen | None = None
     try:
-        proc = subprocess.Popen(
-            cmd,
-            cwd=str(REPO_ROOT),
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            start_new_session=True,
-        )
+        proc = _spawn_render(cmd, env)
         sampler = Sampler(proc.pid)
         sampler.start()
         try:

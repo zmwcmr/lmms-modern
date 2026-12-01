@@ -36,6 +36,8 @@
 #include <cmath>
 #include <memory>
 #include <vector>
+#include <thread>
+#include <atomic>
 
 #include "Lv2HostClient.h"
 #include "Lv2HostProtocol.h"
@@ -108,6 +110,7 @@ class Lv2HostClientTest : public QObject
 private slots:
 	void echoesInputBlock();
 	void survivesChildKill();
+	void hostDeathWhileRenderingIsContained();
 	void matchesInProcessGain();
 	void forwardsMidiEvents();
 	void stateRoundTrip();
@@ -187,6 +190,61 @@ void Lv2HostClientTest::survivesChildKill()
 
 	QTRY_VERIFY_WITH_TIMEOUT(!client.isRunning(), 5000);
 	QVERIFY(!client.errorString().isEmpty());
+	client.stop();
+}
+
+
+void Lv2HostClientTest::hostDeathWhileRenderingIsContained()
+{
+#ifndef Q_OS_UNIX
+	QSKIP("The crash test needs POSIX signals");
+#endif
+	qputenv("LV2_PATH",
+		QFileInfo(QString::fromUtf8(LMMS_FAKE_LV2_GAIN_BUNDLE))
+			.absolutePath().toUtf8());
+
+	Lv2HostClient client;
+	QVERIFY2(client.start(QStringLiteral(LMMS_LV2_HOST_EXECUTABLE),
+		QStringLiteral("http://lmms.io/lv2/fake-gain"), 44100, BlockSize,
+		15000),
+		qPrintable(client.errorString()));
+
+	const qint64 pid = client.processId();
+	QVERIFY(pid > 0);
+
+	// Drive processBlock from a second thread like the audio engine does.
+	// The GUI thread keeps pumping events so QProcess notifiers are dispatched
+	// while the audio thread notices the dead host.
+	std::vector<float> input(BlockSize, 0.5f);
+	std::vector<float> left(BlockSize), right(BlockSize);
+	const float* in[2] = { input.data(), input.data() };
+	float* out[2] = { left.data(), right.data() };
+	std::atomic<bool> stop { false };
+	std::thread render([&] {
+		while (!stop.load(std::memory_order_relaxed))
+		{
+			if (!client.processBlock(in, out, BlockSize))
+			{
+				break;
+			}
+		}
+	});
+
+	QTest::qWait(50);
+	QCOMPARE(QProcess::execute(QStringLiteral("kill"),
+		{ QStringLiteral("-9"), QString::number(pid) }), 0);
+	for (int i = 0; i < 20; ++i)
+	{
+		QTest::qWait(10);
+	}
+	// Keep pumping events after the host is gone: this is where the GUI
+	// dispatcher used to crash on a QSocketNotifier the audio thread had
+	// corrupted.
+	QTest::qWait(150);
+	stop.store(true, std::memory_order_relaxed);
+	render.join();
+
+	QVERIFY(!client.isRunning());
 	client.stop();
 }
 
