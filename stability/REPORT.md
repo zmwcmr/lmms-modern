@@ -747,3 +747,11 @@ TSan 显示 `NotePlayHandle::isReleased/framesLeft` 在 render 与 worker 线程
   - 缺失插件重新保存工程时原始 `<vst3instrument file=...>` XML 被保留
     （`InstrumentTrackTest::unknownInstrumentDataSurvivesSave` 已覆盖此路径）。
 - 本轮无需改代码。
+
+## 2026-12-01 08:20 多 class / 多输出插件加载
+
+- 同一 bundle 的两个不同 class（LSP `Sampler Mono` + `Sampler Stereo`）放在同一工程：
+  rc=0，无 `Unable to create VST3 component`，说明按 class 独立实例化/模块共享正常。
+- 多输出乐器 `Multi-Sampler x12 Stereo`：rc=0，无崩溃（无采样内容故 peak=0）。
+- LSP 效果器（`Trigger Mono`）插入链路：rc=0、peak 32446，效果器总线路径正常。
+- 07:00 之后无新增失败；全部 lane 正常。
