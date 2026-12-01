@@ -113,7 +113,11 @@ void MeterDialog::updateCaptionLayout()
 {
 	const auto captionSize = m_numerator->labelSize(m_caption);
 	setMinimumWidth(captionSize.width());
-	layout()->setContentsMargins(0, 0, 0, captionSize.height());
+	// The inner LCD already reserves an empty caption band, so the caption is
+	// painted into that band instead of adding another one: otherwise the
+	// widget is one caption taller than a plain LCD and the toolbar, which
+	// centres its items, pushes the caption below the neighbouring labels.
+	layout()->setContentsMargins(0, 0, 0, 0);
 	update();
 }
 

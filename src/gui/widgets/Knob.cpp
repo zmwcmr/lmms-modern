@@ -541,10 +541,14 @@ void Knob::drawLabel(QPainter& p)
 {
 	if( !m_label.isEmpty() )
 	{
+		QFont labelFont = p.font();
 		if (fixedFontSizeLabelRendering())
 		{
-			p.setFont(adjustedToPixelSize(p.font(), SMALL_FONT_SIZE));
+			labelFont = adjustedToPixelSize(labelFont, SMALL_FONT_SIZE);
 		}
+		// A caption wider than the knob would be clipped on both sides (the
+		// track head shows "VOI"/"DAN" at 200%), so shrink it to fit instead.
+		p.setFont(fitFontToWidth(labelFont, m_label, width()));
 		auto fm = p.fontMetrics();
 		const auto x = (width() - fm.horizontalAdvance(m_label)) / 2;
 		const auto descent = fixedFontSizeLabelRendering() ? 2 : fm.descent();
