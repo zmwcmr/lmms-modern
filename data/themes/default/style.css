@@ -71,9 +71,9 @@ QSplitter::handle:horizontal:hover {
 	background: #5d6b77;
 }
 
-/* Group boxes use the body size with medium weight, like custom GroupBox titles. */
+/* Group boxes use the body size at the title weight, like custom GroupBox titles. */
 QGroupBox::title {
-	font-weight: 500;
+	font-weight: 600;
 }
 
 lmms--gui--FileBrowser QCheckBox

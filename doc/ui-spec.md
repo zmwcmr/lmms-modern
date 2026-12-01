@@ -46,7 +46,7 @@
 ### 1.2 层级使用规则
 
 - **窗口标题、侧栏页面标题、对话框主标题**：标题 12 + DemiBold（600），靠字重而非字号与正文区分。
-- **标签页、分组框标题**：正文 12 + Medium（500）；靠字重/选中态区分，不额外加字号。
+- **标签页、分组框标题**：正文 12 + DemiBold（600）；靠字重/选中态区分，不额外加字号。
 - **按钮、下拉框、设置项、轨道名、片段名、插件名**：正文 12。
 - **旋钮标签、单位、次要提示、LCD 标注**：辅助 10。
 - **缩放例外**：LCD 数字、钢琴键标记、时间线刻度按控件几何尺寸绘制，不强行套三档。
@@ -58,7 +58,7 @@
 | `include/FontHelper.h` | 三档常量、`TextRole`、`titleFont()` / `bodyFont()` / `auxiliaryFont()` / `groupTitleFont()` |
 | `src/gui/LmmsStyle.cpp` | 加载/重载主题时把 QSS 的 `font-size: Npx` 替换为 `scaledFontSize(N)px` |
 | `src/gui/widgets/GroupBox.cpp` | 分组标题使用 `groupTitleFont()` |
-| `src/gui/widgets/TabWidget.cpp` | 标签页使用正文，选中项 Medium |
+| `src/gui/widgets/TabWidget.cpp` | 标签页使用正文，选中项 DemiBold |
 | `src/gui/modals/AboutDialog.cpp` | 主标题使用 `titleFont()` |
 | `data/themes/*/style.css` | 正文 12px、辅助 10px、标题 12px（600） |
 

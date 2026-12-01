@@ -40,7 +40,7 @@ private slots:
 
 		const auto group = groupTitleFont(font);
 		QCOMPARE(group.pixelSize(), BODY_FONT_SIZE);
-		QCOMPARE(group.weight(), int(QFont::Medium));
+		QCOMPARE(group.weight(), int(QFont::DemiBold));
 
 		font.setPointSizeF(18.0);
 		QApplication::setFont(font);

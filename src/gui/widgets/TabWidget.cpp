@@ -81,10 +81,10 @@ void TabWidget::addTab(QWidget* w, const QString& name, const char* pixmap, int 
 		}
 	}
 
-	// Tab's width when it is a text tab. Reserve the medium width used by the
+	// Tab's width when it is a text tab. Reserve the demibold width used by the
 	// selected tab so selection does not clip the label.
 	QFont metricsFont = font();
-	metricsFont.setWeight(QFont::Medium);
+	metricsFont.setWeight(QFont::DemiBold);
 	int tab_width = QFontMetrics(metricsFont).horizontalAdvance(name) + 10;
 
 	// Register new tab
@@ -249,7 +249,7 @@ void TabWidget::paintEvent(QPaintEvent* pe)
 	QPainter p(this);
 	const QFont normalTabFont = font();
 	QFont selectedTabFont = normalTabFont;
-	selectedTabFont.setWeight(QFont::Medium);
+	selectedTabFont.setWeight(QFont::DemiBold);
 	p.setFont(normalTabFont);
 
 	// Draw background

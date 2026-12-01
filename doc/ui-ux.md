@@ -38,7 +38,7 @@
 
 已完成的主要 UI/UX 改造：
 
-- 三档字号：标题 12 / 正文 12 / 辅助 10（标题 600、分组标题 500、正文 400，同字号靠字重区分层级），QSS 与应用字体同步缩放。
+- 三档字号：标题 12 / 正文 12 / 辅助 10（标题与分组标题 600、正文 400，同字号靠字重区分层级），QSS 与应用字体同步缩放。
 - 轨道头宽高、混音器分隔条、效果器架滚动条、子窗口标题等核心布局具备弹性。
 - 文件浏览器与插件浏览器统一为标准的 `QTreeWidgetItem` 行，不再使用嵌入式 `PluginDescWidget`。
 - 侧栏列表使用内容式选中胶囊；分支/缩进区域保持透明；展开箭头有独立 hover；快速双击箭头可连续展开/收起。
@@ -99,7 +99,7 @@
 - 2026-12-01 后续：应用字体改到 `QApplication::setStyle()` **之后**设置。`setStyle()` 会用平台主题重新注册「按控件类」的字体（`QLabel`、`QMenu`、`QPushButton`、`QCheckBox`、`QListView` 等），之前这些控件因此始终拿桌面字号（控制器机架的 `Controller 1`、菜单项看起来比轨道名大一号）。现在所有控件类都跟随正文档。截图：`ui-ux-shots/controller-rack-body-font.png`、`main-window-body-font.png`。
 - 2026-11-30 后续：InstrumentTrackWindow 和 SampleTrackWindow 的 mute/solo 原先没有图标、也没走角色尺寸；现在和轨道头/混音台一致（`toggle` + `compact`、14px、`NeonIconLight`）。截图：`ui-ux-shots/mute-solo-buttons.png`。
 - 2026-11-30 按钮巡查补齐：`InstrumentMidiIOView` 的 MIDI 收/发按钮改为 `menu` 角色；`SideBarWidget` 关闭按钮、`PluginBrowser` 的 Rescan、`MicrotunerConfig` 的文本按钮补上 `action` 角色；侧栏 `nav` 图标从 16px 改为 24px；`SetupDialog` 的目录选择按钮图标 16px 改为 14px；`#subWindowCloseButton` 作为窗口 chrome 登记为例外。
-- 2026-12-01 后续：三档设计值从 12/10/8 调整为 **12/12/10**（11pt 桌面下为 15/15/12px）：正文此前固定在系统字号的 0.8×，菜单、对话框、按钮读起来偏小；辅助档同时从 8 提到 10，旋钮标签不再比正文小 2px 以上。标题与正文同为 12，层级改为纯字重：标题 **600**、分组/标签页 **500**、正文 **400**。QSS 中的 10px/8px 档位同步改为 12px/10px，`FontScaleTest` 改为按档位常量断言。
+- 2026-12-01 后续：三档设计值从 12/10/8 调整为 **12/12/10**（11pt 桌面下为 15/15/12px）：正文此前固定在系统字号的 0.8×，菜单、对话框、按钮读起来偏小；辅助档同时从 8 提到 10，旋钮标签不再比正文小 2px 以上。标题与正文同为 12，层级改为纯字重：标题与分组/标签页 **600**、正文 **400**。QSS 中的 10px/8px 档位同步改为 12px/10px，`FontScaleTest` 改为按档位常量断言。
 - 2026-12-01 后续：勾选框资源统一到 `QCheckBox` 的绘制样式：`led_off.svg` 改为 10px 圆角薄板（`#1f272e` 填充、`#5d666f` 0.9 描边，与 style 绘制的未勾选指示器同尺寸同色），`led_green/yellow/red.svg` 改为同样的 10px 发光块（外圈 16% / 内圈 37% 辉光 + 径向渐变核心）。因此 `GroupBox` 标题勾选（如混音器 Effects chain）、`PixmapButton` LED、`LedCheckBox` 与普通 `QCheckBox` 现在完全一致。
 - 2026-11-30 后续：菜单勾选项改用 16px 指示器资源（`menu_check_on/off.svg`）：未勾选显示暗灰框、勾选显示发光块，并与菜单图标列对齐；勾选框未勾选态统一为同一暗灰框，选中仍是发光块。截图：`ui-ux-shots/menu-check-indicators.png`、`checkbox-16px.png`、`checkbox-led-compare.png`。
 - 2026-11-30 后续：`QCheckBox` / `QRadioButton` 的 indicator 改由 `LmmsStyle` 绘制（indicator 预留 20px：空态是 14px 描边框；选中时亮芯仍为 14px、外圈发光，整体比空框大一圈且不含对勾，和混音台效果器启用灯一致；两态占位相同，勾选不会移动文字）；`SubWindow` 标题栏按钮改为 compact 档（20px 盒 / 14px 图标）。截图见 `ui-ux-shots/checkbox-indicator.png`、`titlebar-buttons.png`。

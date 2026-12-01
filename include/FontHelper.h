@@ -139,12 +139,12 @@ inline QFont titleFont(QFont font) { return fontForRole(font, TextRole::Title); 
 inline QFont bodyFont(QFont font) { return fontForRole(font, TextRole::Body); }
 inline QFont auxiliaryFont(QFont font) { return fontForRole(font, TextRole::Auxiliary); }
 
-//! Group box titles use the body size with medium weight, so tabs and section
-//! headers differ by weight rather than by an extra font size.
+//! Group box titles use the body size at the title weight, so tabs and section
+//! headers differ from body text by weight rather than by an extra font size.
 inline QFont groupTitleFont(QFont font)
 {
 	auto result = fontForRole(font, TextRole::Body);
-	result.setWeight(QFont::Medium);
+	result.setWeight(QFont::DemiBold);
 	return result;
 }
 
