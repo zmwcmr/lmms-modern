@@ -49,6 +49,7 @@ ComboBox::ComboBox( QWidget * _parent, const QString & _name ) :
 	m_menu( this ),
 	m_pressed( false )
 {
+	if (!_name.isEmpty()) { setAccessibleName(_name); }
 	setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 	resize(width(), sizeHint().height());
 
@@ -296,7 +297,11 @@ void ComboBox::paintEvent( QPaintEvent * _pe )
 		}
 		p.setFont(textFont);
 		p.setClipRect(QRect(4, 2, width() - CB_ARROW_BTN_WIDTH - 8, height() - 4));
-		QPixmap pm = model()->currentData() ?  model()->currentData()->pixmap() : QPixmap();
+		// Render the item icon at the height of the control instead of the old
+		// hard 16 px cap: the note glyphs were illegible at that size.
+		const auto* pixmapLoader = model()->currentData();
+		const int iconHeight = qBound(icon::Small, height() - 6, icon::Medium);
+		QPixmap pm = pixmapLoader ? pixmapLoader->pixmap(iconHeight, iconHeight) : QPixmap();
 		int tx = 5;
 		const auto prefix = fieldIcon.value<QPixmap>();
 		if (!prefix.isNull())
@@ -307,10 +312,6 @@ void ComboBox::paintEvent( QPaintEvent * _pe )
 		}
 		if( !pm.isNull() )
 		{
-			if( pm.height() > 16 )
-			{
-				pm = pm.scaledToHeight( 16, Qt::SmoothTransformation );
-			}
 			const auto size = embed::logicalSize(pm);
 			p.drawPixmap(tx, (height() - size.height()) / 2, pm);
 			tx += size.width() + 3;

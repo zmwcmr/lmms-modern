@@ -29,6 +29,8 @@
 
 #include "FadeButton.h"
 
+#include "LmmsStyle.h"
+
 
 namespace lmms::gui
 {
@@ -125,7 +127,15 @@ void FadeButton::paintEvent(QPaintEvent * _pe)
 {
 	QColor col = m_inactiveColor;
 
-	if(m_stateTimer.isValid() && m_stateTimer.elapsed() < FadeDuration)
+	// With animations disabled the button jumps straight to the target colour
+	// instead of running its own 20 ms fade loop.
+	const bool animate = LmmsStyle::uiAnimationDuration(this, FadeDuration) > 0;
+
+	if(!animate)
+	{
+		col = activeNotes > 0 ? m_holdColor : m_inactiveColor;
+	}
+	else if(m_stateTimer.isValid() && m_stateTimer.elapsed() < FadeDuration)
 	{
 		// The first part of the fade, when a note is triggered.
 		col = fadeToColor(activeColor(), m_holdColor, m_stateTimer, FadeDuration);

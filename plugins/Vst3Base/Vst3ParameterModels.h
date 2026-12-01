@@ -59,10 +59,9 @@ public:
 	//! Refresh all models from the host, e.g. after restoring state.
 	void refreshFromHost();
 
-	//! Applies a normalised value the plugin reported itself (editor or DSP)
-	void applyParameterValue(uint32_t id, double value);
-	//! Starts a parameter gesture; the beginning adds one undo checkpoint
-	void applyParameterGesture(uint32_t id, bool begin);
+	//! Apply a value the plugin changed itself (e.g. from its editor) without
+	//! queueing it back to the host.
+	void setValueFromHost(uint32_t id, double value);
 
 	void saveSettings(QDomDocument& doc, QDomElement& parent) const;
 	void loadSettings(const QDomElement& parent);
@@ -74,7 +73,6 @@ public:
 
 private:
 	static QString settingName(uint32_t id);
-	std::size_t indexOfParameter(uint32_t id) const;
 
 	Vst3HostBase* m_host = nullptr;
 	std::function<void(uint32_t, double, int)> m_queueCallback;

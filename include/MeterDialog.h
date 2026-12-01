@@ -52,6 +52,7 @@ protected:
 private:
 	void updateCaptionLayout();
 	QString m_caption;
+	QWidget* m_separator = nullptr;
 	LcdSpinBox * m_numerator;
 	LcdSpinBox * m_denominator;
 

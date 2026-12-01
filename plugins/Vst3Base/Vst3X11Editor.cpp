@@ -28,14 +28,13 @@
 #include <QMetaObject>
 
 #include "Vst3Host.h"
-#include "Vst3RemoteEditorClient.h"
 #include "X11EditorWindow.h"
 
 namespace lmms
 {
 
 Vst3X11Editor::Vst3X11Editor(Vst3HostBase* host, const QString& title,
-	std::function<void()> closed, QObject* parent, bool remoteEditor) :
+	std::function<void()> closed, QObject* parent) :
 	QObject(parent),
 	m_host(host),
 	m_closed(std::move(closed))
@@ -69,65 +68,27 @@ Vst3X11Editor::Vst3X11Editor(Vst3HostBase* host, const QString& title,
 		}, Qt::QueuedConnection);
 	};
 	m_window->resized = [this](int width, int height) {
-		if (m_remoteClient != nullptr)
-		{
-			m_remoteClient->sendResize(width, height);
-		}
-		else if (m_host != nullptr)
+		if (m_host != nullptr)
 		{
 			m_host->resizeEditor(width, height);
 		}
 	};
 
-	if (remoteEditor)
+	QString error;
+	if (!m_host->openEditor(
+		reinterpret_cast<void*>(m_window->window()), &error))
 	{
-		m_remoteClient = new Vst3RemoteEditorClient(m_host,
-			m_window->window(), this);
-		m_remoteClient->editorResized = [this](int width, int height) {
-			QMetaObject::invokeMethod(this, [this, width, height] {
-				if (m_window) { m_window->resize(width, height); }
-			}, Qt::QueuedConnection);
-		};
-		m_remoteClient->editorClosed = [this] {
-			QMetaObject::invokeMethod(this, [this] { close(); },
-				Qt::QueuedConnection);
-		};
-		// An editor host that reports an error leaves nothing to display, so the
-		// window is closed instead of showing an empty (black) frame.
-		m_remoteClient->editorError = [this](const QString& error) {
-			qWarning("VST3 remote editor: %s", error.toUtf8().constData());
-			QMetaObject::invokeMethod(this, [this] {
-				if (m_open) { close(); }
-			}, Qt::QueuedConnection);
-		};
-		QString error;
-		if (!m_remoteClient->start(title, &error))
-		{
-			qWarning("VST3 remote editor failed: %s", error.toUtf8().constData());
-			delete m_remoteClient;
-			m_remoteClient = nullptr;
-			m_window->close();
-			m_window.reset();
-			return;
-		}
+		qWarning("VST3 editor: %s", error.toUtf8().constData());
+		m_window->close();
+		m_window.reset();
+		return;
 	}
-	else
-	{
-		QString error;
-		if (!m_host->openEditor(
-			reinterpret_cast<void*>(m_window->window()), &error))
-		{
-			m_window->close();
-			m_window.reset();
-			return;
-		}
 
-		m_host->setEditorResizeCallback([this](int width, int height) {
-			QMetaObject::invokeMethod(this, [this, width, height] {
-				if (m_window) { m_window->resize(width, height); }
-			}, Qt::QueuedConnection);
-		});
-	}
+	m_host->setEditorResizeCallback([this](int width, int height) {
+		QMetaObject::invokeMethod(this, [this, width, height] {
+			if (m_window) { m_window->resize(width, height); }
+		}, Qt::QueuedConnection);
+	});
 
 	int width = 0;
 	int height = 0;
@@ -177,17 +138,7 @@ void Vst3X11Editor::activate()
 
 void Vst3X11Editor::close()
 {
-	if (m_remoteClient != nullptr)
-	{
-		m_remoteClient->editorResized = {};
-		m_remoteClient->editorClosed = {};
-		m_remoteClient->editorError = {};
-		m_remoteClient->stop();
-		delete m_remoteClient;
-		m_remoteClient = nullptr;
-		m_open = false;
-	}
-	else if (m_host != nullptr && m_open)
+	if (m_host != nullptr && m_open)
 	{
 		m_host->setEditorResizeCallback({});
 		m_host->closeEditor();

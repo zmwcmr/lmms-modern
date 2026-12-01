@@ -25,6 +25,7 @@
 #ifndef LMMS_GUI_INSTRUMENT_TRACK_WINDOW_H
 #define LMMS_GUI_INSTRUMENT_TRACK_WINDOW_H
 
+#include <QList>
 #include <QPointer>
 #include <QWidget>
 
@@ -32,6 +33,7 @@
 #include "ModelView.h"
 #include "SerializingObject.h"
 
+class QGridLayout;
 class QLabel;
 class QLineEdit;
 class QMdiSubWindow;
@@ -134,6 +136,10 @@ private:
 	//! required to keep the old look when using a variable sized tab widget
 	void adjustTabSize(QWidget *w);
 
+	//! Shrinks the control captions just enough for the control row to fit
+	//! \a maxWidth, so a fixed-size instrument view is not widened by them.
+	void fitControlRowToWidth(int maxWidth);
+
 	QMdiSubWindow* findSubWindowInParents();
 	void updateSubWindow();
 
@@ -152,6 +158,8 @@ private:
 	LcdSpinBox* m_pitchRangeSpinBox;
 	QLabel * m_pitchRangeLabel;
 	MixerChannelLcdSpinBox * m_mixerChannelNumber;
+	QGridLayout * m_basicControlsLayout = nullptr;
+	QList<QLabel *> m_controlLabels;
 
 
 

@@ -28,14 +28,49 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPainter>
+#include <algorithm>
 #include <QVBoxLayout>
 
 #include "MeterDialog.h"
+
+#include "FontHelper.h"
 #include "MeterModel.h"
 #include "LcdSpinBox.h"
 
 namespace lmms::gui
 {
+
+namespace
+{
+
+//! The time signature separator: a slash as tall as the LCD cells, so "4/4"
+//! reads as one display instead of a text glyph floating between two LCDs.
+class MeterSeparator : public QWidget
+{
+public:
+	explicit MeterSeparator(QWidget* parent) : QWidget(parent)
+	{
+		// Fixed width, but never taller than the row: the LCDs define the row
+		// height and a taller separator would push the caption down again.
+		setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+		setFixedWidth(std::max(8, scaledFontSize(8)));
+	}
+
+protected:
+	void paintEvent(QPaintEvent*) override
+	{
+		QPainter painter(this);
+		painter.setRenderHint(QPainter::Antialiasing, true);
+		const qreal penWidth = std::max(1.6, height() / 9.0);
+		painter.setPen(QPen(palette().color(QPalette::WindowText), penWidth,
+			Qt::SolidLine, Qt::RoundCap));
+		// Lean like a slash: bottom-left to top-right.
+		const qreal inset = penWidth;
+		painter.drawLine(QPointF(inset, height() - inset), QPointF(width() - inset, inset));
+	}
+};
+
+} // namespace
 
 
 MeterDialog::MeterDialog( QWidget * _parent, bool _simple ) :
@@ -59,7 +94,13 @@ MeterDialog::MeterDialog( QWidget * _parent, bool _simple ) :
 		digits->setSpacing(2);
 		digits->addStretch();
 		digits->addWidget(m_numerator);
-		digits->addWidget(new QLabel(QStringLiteral("/"), this));
+
+		// The separator must not be taller than the LCDs, otherwise the whole
+		// widget grows and the toolbar, which centres its items, pushes the
+		// caption below the labels of the neighbouring LCDs.
+		m_separator = new MeterSeparator(this);
+		digits->addWidget(m_separator);
+
 		digits->addWidget(m_denominator);
 		digits->addStretch();
 		layout->addLayout(digits);

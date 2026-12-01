@@ -168,7 +168,9 @@ QWidget* ToolButtonAction::createWidget(QWidget* parent)
 
 	auto* button = new ToolButton(toolbar);
 	button->setAutoRaise(true);
-	button->setFocusPolicy(Qt::NoFocus);
+	// Reachable with Tab for keyboard users, but not focused by a click, so the
+	// focus ring stays a keyboard affordance.
+	button->setFocusPolicy(Qt::TabFocus);
 	button->setIconSize(toolbar->iconSize());
 	button->setToolButtonStyle(toolbar->toolButtonStyle());
 	button->setDefaultAction(this);

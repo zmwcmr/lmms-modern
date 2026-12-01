@@ -28,10 +28,11 @@
 #include <QApplication>
 #include <QFont>
 #include <QFontInfo>
+#include <QFontMetrics>
 #include <QtGlobal>
 
-constexpr int BODY_FONT_SIZE = 10;
-constexpr int AUXILIARY_FONT_SIZE = 8;
+constexpr int BODY_FONT_SIZE = 12;
+constexpr int AUXILIARY_FONT_SIZE = 10;
 constexpr int TITLE_FONT_SIZE = 12;
 
 // Legacy names kept for call sites and out-of-tree plugins.
@@ -50,18 +51,18 @@ enum class TextRole
 	Auxiliary
 };
 
-//! The base sizes above are design pixels for the 9 pt font that corresponds
-//! to 12 px at 96 DPI. Scale them with the application font so that text in
-//! custom-painted widgets follows the desktop font setting instead of staying
-//! at a fixed pixel size. Sizes are never shrunk below the design size, so
-//! users who prefer a smaller system font still get the intended layout.
-inline qreal fontScaleFactor()
+namespace detail
+{
+
+//! The scale factor of \p font against the 9 pt design baseline. The factor
+//! is capped so that system fonts up to 200% keep a sane layout.
+inline qreal scaleFactorFor(const QFont& font)
 {
 	// Cover 200% system fonts. Fixed-size widgets still need their own
 	// elastic-layout work beyond this point.
 	constexpr qreal maxScaleFactor = 2.0;
 
-	const qreal pointSize = QApplication::font().pointSizeF();
+	const qreal pointSize = font.pointSizeF();
 	if (pointSize > 0.0)
 	{
 		return qBound<qreal>(1.0, pointSize / 9.0, maxScaleFactor);
@@ -69,12 +70,41 @@ inline qreal fontScaleFactor()
 
 	// Some platform themes specify the font in pixels, which has no point
 	// size. Fall back to the effective pixel size.
-	const int pixelSize = QFontInfo(QApplication::font()).pixelSize();
+	const int pixelSize = QFontInfo(font).pixelSize();
 	if (pixelSize > 0)
 	{
 		return qBound<qreal>(1.0, static_cast<qreal>(pixelSize) / 12.0, maxScaleFactor);
 	}
 	return 1.0;
+}
+
+inline qreal& fontScaleStorage()
+{
+	static qreal scale = -1.0;
+	return scale;
+}
+
+} // namespace detail
+
+//! Locks the scale factor to \p font. The application font is replaced by the
+//! body font at startup, so the desktop font has to be recorded before that
+//! happens; otherwise every later call would scale from an already scaled
+//! base.
+inline void setBaseFont(const QFont& font)
+{
+	detail::fontScaleStorage() = detail::scaleFactorFor(font);
+}
+
+//! The base sizes above are design pixels for the 9 pt font that corresponds
+//! to 12 px at 96 DPI. Scale them with the desktop font so that text in
+//! custom-painted widgets follows the desktop font setting instead of staying
+//! at a fixed pixel size. Sizes are never shrunk below the design size, so
+//! users who prefer a smaller system font still get the intended layout.
+inline qreal fontScaleFactor()
+{
+	auto& scale = detail::fontScaleStorage();
+	if (scale < 0.0) { scale = detail::scaleFactorFor(QApplication::font()); }
+	return scale;
 }
 
 //! Returns \a basePixelSize scaled to the current application font.
@@ -94,7 +124,7 @@ inline int designFontSize(TextRole role)
 	}
 }
 
-//! Returns \a font at the scaled pixel size for \a role. Titles are semibold;
+//! Returns \a font at the scaled pixel size for \a role. Titles are demibold;
 //! body and auxiliary text keep the caller's weight.
 inline QFont fontForRole(QFont font, TextRole role)
 {
@@ -110,8 +140,8 @@ inline QFont titleFont(QFont font) { return fontForRole(font, TextRole::Title); 
 inline QFont bodyFont(QFont font) { return fontForRole(font, TextRole::Body); }
 inline QFont auxiliaryFont(QFont font) { return fontForRole(font, TextRole::Auxiliary); }
 
-//! Group box titles use the body size with semibold weight, so tabs and
-//! section headers differ by weight rather than by an extra font size.
+//! Group box titles use the body size at the title weight, so tabs and section
+//! headers differ from body text by weight rather than by an extra font size.
 inline QFont groupTitleFont(QFont font)
 {
 	auto result = fontForRole(font, TextRole::Body);
@@ -126,6 +156,39 @@ inline QFont groupTitleFont(QFont font)
 inline QFont adjustedToPixelSize(QFont font, int size)
 {
 	font.setPixelSize(scaledFontSize(size));
+	return font;
+}
+
+//! Shrinks \a font until its line height fits \a maxHeight. Fixed-artwork
+//! panels (Sf2Player, GigPlayer, ...) have text rows that cannot grow with the
+//! desktop font; their labels are capped instead of being clipped.
+inline QFont fitFontToHeight(QFont font, int maxHeight)
+{
+	int pixelSize = font.pixelSize() > 0 ? font.pixelSize() : QFontInfo(font).pixelSize();
+	while (pixelSize > 6)
+	{
+		QFont candidate = font;
+		candidate.setPixelSize(pixelSize);
+		if (QFontMetrics(candidate).height() <= maxHeight) { return candidate; }
+		--pixelSize;
+	}
+	font.setPixelSize(pixelSize);
+	return font;
+}
+
+//! Shrinks \a font until \a text fits \a maxWidth. Used by hand-painted grids
+//! whose label columns cannot grow with the desktop font.
+inline QFont fitFontToWidth(QFont font, const QString& text, int maxWidth)
+{
+	int pixelSize = font.pixelSize() > 0 ? font.pixelSize() : QFontInfo(font).pixelSize();
+	while (pixelSize > 6)
+	{
+		QFont candidate = font;
+		candidate.setPixelSize(pixelSize);
+		if (QFontMetrics(candidate).horizontalAdvance(text) <= maxWidth) { return candidate; }
+		--pixelSize;
+	}
+	font.setPixelSize(pixelSize);
 	return font;
 }
 

@@ -137,10 +137,17 @@ void UiFeedback::flash(QWidget* target, int durationMs)
 		[effect](const QVariant& value) { effect->setStrength(value.toReal()); });
 	animation->start();
 
-	// Removing the effect deletes it together with the animation.
+	// Paint the final, untinted frame before the effect goes away. Removing it
+	// from a timer that races the animation left the last visible frame with a
+	// residual tint, so the icon jumped when the effect was dropped.
 	QPointer<QGraphicsColorizeEffect> guard{effect};
-	QTimer::singleShot(duration, target, [target, guard] {
-		if (guard && target->graphicsEffect() == guard) { target->setGraphicsEffect(nullptr); }
+	QObject::connect(animation, &QVariantAnimation::finished, target, [target, guard] {
+		if (!guard || target->graphicsEffect() != guard) { return; }
+		guard->setStrength(0.0);
+		target->repaint();
+		QTimer::singleShot(0, target, [target, guard] {
+			if (guard && target->graphicsEffect() == guard) { target->setGraphicsEffect(nullptr); }
+		});
 	});
 }
 

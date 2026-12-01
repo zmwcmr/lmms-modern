@@ -31,6 +31,7 @@
 #include <QColorDialog>
 #include <QComboBox>
 #include <QFontDatabase>
+#include <QFontInfo>
 #include <QLineEdit>
 #include <QMdiArea>
 #include <QPalette>
@@ -169,8 +170,10 @@ void ProjectNotes::setupActions()
 
 	connect(m_comboSize, &QComboBox::textActivated, this, &ProjectNotes::textSize);
 
-	m_comboSize->lineEdit()->setText( QString::number(
-					QApplication::font().pointSize() ) );
+	// The application font is set in pixels, so ask QFontInfo for the matching
+	// point size instead of reading a point size that is -1.
+	m_comboSize->lineEdit()->setText(QString::number(
+		qRound(QFontInfo(QApplication::font()).pointSizeF())));
 
 	m_actionTextBold = new QAction( embed::getIconPixmap( "text_bold" ),
 							tr( "&Bold" ), this );

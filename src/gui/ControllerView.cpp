@@ -34,6 +34,7 @@
 #include "ControllerView.h"
 
 #include "CaptionMenu.h"
+#include "FontHelper.h"
 #include "ControllerDialog.h"
 #include "embed.h"
 #include "GuiApplication.h"
@@ -59,7 +60,8 @@ ControllerView::ControllerView(Controller* model, QWidget* parent)
 	auto hBox = new QHBoxLayout();
 	vBoxLayout->addLayout(hBox);
 
-	auto label = new QLabel("<b>" + model->displayName() + "</b>", this);
+	auto label = new QLabel(model->displayName(), this);
+	label->setFont(groupTitleFont(label->font()));
 	QSizePolicy sizePolicy = label->sizePolicy();
 	sizePolicy.setHorizontalStretch(1);
 	label->setSizePolicy(sizePolicy);

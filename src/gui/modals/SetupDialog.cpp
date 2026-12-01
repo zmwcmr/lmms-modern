@@ -1043,6 +1043,33 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 	// Ensure that we cannot make the dialog smaller than it wants to be
 	setMinimumWidth(width());
 
+	// Keyboard order: the tab strip first, then the fields of the pages, then
+	// the dialog buttons. The pages are built before the strip, so otherwise
+	// Tab from the last option walks every tab button before reaching OK.
+	{
+		const auto tabButtons = m_tabBar->findChildren<TabButton*>();
+		QList<QWidget*> ring;
+		for (QWidget* widget = nextInFocusChain(); widget && widget != this;
+			widget = widget->nextInFocusChain())
+		{
+			if (!isAncestorOf(widget) || !(widget->focusPolicy() & Qt::TabFocus)) { continue; }
+			ring.append(widget);
+		}
+
+		QList<QWidget*> order;
+		QList<QWidget*> strips;
+		for (auto* button : tabButtons) { order.append(button); strips.append(button); }
+		for (auto* widget : ring)
+		{
+			if (strips.contains(widget) || widget == ok_btn || widget == cancel_btn) { continue; }
+			order.append(widget);
+		}
+		order.append(ok_btn);
+		order.append(cancel_btn);
+
+		for (int i = 0; i + 1 < order.size(); ++i) { setTabOrder(order[i], order[i + 1]); }
+	}
+
 	show();
 }
 

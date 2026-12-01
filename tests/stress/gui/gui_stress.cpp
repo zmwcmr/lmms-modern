@@ -707,6 +707,10 @@ int main(int argc, char** argv)
 		QDir::tempPath() + "/lmms-gui-stress");
 	QDir().mkpath(home + "/lmms");
 	ConfigManager* config = ConfigManager::inst();
+	// Keep the stress helper's configuration (which forces the dummy audio
+	// device) out of the user's ~/.lmmsrc.xml. Without this, running a GUI
+	// scenario silently leaves the real LMMS without an audio device.
+	config->loadConfigFile(home + "/lmmsrc.xml");
 	config->setWorkingDir(home + "/lmms/");
 	config->setValue("app", "configured", "1");
 	config->setValue("audioengine", "audiodev", "Dummy (no sound output)");

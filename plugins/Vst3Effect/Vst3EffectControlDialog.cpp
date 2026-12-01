@@ -121,10 +121,7 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 				return;
 			}
 			auto* window = Vst3EditorWindow::open(
-				controls->host(), this, controls->pluginName(),
-				[controls](uint32_t id, double value) {
-					controls->setParameterValue(id, value);
-				});
+				controls->host(), this, controls->pluginName());
 			m_editorWindow = window;
 			connect(window, &QObject::destroyed, this, [this] {
 				if (m_guiButton != nullptr)

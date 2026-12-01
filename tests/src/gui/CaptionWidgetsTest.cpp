@@ -25,6 +25,7 @@ private slots:
 		const auto originalFont = QApplication::font();
 		auto font = originalFont;
 		font.setPointSize(9);
+		setBaseFont(font);
 		QApplication::setFont(font);
 
 		QWidget host;
@@ -42,6 +43,7 @@ private slots:
 		const auto initialSize = combo.size();
 
 		font.setPointSize(16);
+		setBaseFont(font);
 		QApplication::setFont(font);
 		QCoreApplication::processEvents();
 		layout.activate();
@@ -52,6 +54,7 @@ private slots:
 		QCOMPARE(combo.model()->currentText(), option);
 		QCOMPARE(fixedCombo.size(), QSize(130, ComboBox::DEFAULT_HEIGHT));
 
+		setBaseFont(originalFont);
 		QApplication::setFont(originalFont);
 	}
 
@@ -62,6 +65,7 @@ private slots:
 		auto font = originalFont;
 		const QString caption = QStringLiteral("Base note frequency");
 		font.setPointSize(9);
+		setBaseFont(font);
 		QApplication::setFont(font);
 
 		LcdWidget integerLcd(3, nullptr);
@@ -74,6 +78,7 @@ private slots:
 		const auto basePixelSize = integerLcd.labelFont().pixelSize();
 
 		font.setPointSize(18);
+		setBaseFont(font);
 		QApplication::setFont(font);
 		QCoreApplication::processEvents();
 		const auto captionSize = integerLcd.labelSize(caption);
@@ -81,6 +86,7 @@ private slots:
 		const auto integerSize = integerLcd.size();
 		const auto fractionalSize = fractionalLcd.sizeHint();
 		const auto scaledDigitHeight = integerLcd.cellHeight();
+		setBaseFont(originalFont);
 		QApplication::setFont(originalFont);
 
 		QCOMPARE(basePixelSize, AUXILIARY_FONT_SIZE);
@@ -99,6 +105,7 @@ private slots:
 		const auto originalFont = QApplication::font();
 		auto appFont = originalFont;
 		appFont.setPointSize(9);
+		setBaseFont(appFont);
 		QApplication::setFont(appFont);
 
 		const QString title = QStringLiteral("ENABLE MIDI OUTPUT");
@@ -118,6 +125,7 @@ private slots:
 		const auto iconSize = icon->size();
 
 		appFont.setPointSize(16);
+		setBaseFont(appFont);
 		QApplication::setFont(appFont);
 		QCoreApplication::processEvents();
 		const QFontMetrics titleMetrics(adjustedToPixelSize(group.font(), DEFAULT_FONT_SIZE));
@@ -133,12 +141,14 @@ private slots:
 		QCOMPARE(icon->size(), iconSize);
 
 		appFont.setPointSize(9);
+		setBaseFont(appFont);
 		QApplication::setFont(appFont);
 		QCoreApplication::processEvents();
 		QCOMPARE(group.titleBarHeight(), initialTitleHeight);
 		QCOMPARE(layout->contentsMargins().top(), group.titleBarHeight() + spacing);
 		QCOMPARE(legacy->size(), initialLegacySize);
 		QCOMPARE(modern->size(), initialModernSize);
+		setBaseFont(originalFont);
 		QApplication::setFont(originalFont);
 	}
 

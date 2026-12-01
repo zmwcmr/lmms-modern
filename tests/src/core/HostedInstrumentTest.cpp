@@ -31,11 +31,13 @@
 
 #include "AudioEngine.h"
 #include "AutomatableModel.h"
+#include "DummyInstrument.h"
 #include "Engine.h"
 #include "FakePluginHost.h"
 #include "HostedInstrument.h"
 #include "MidiEvent.h"
 #include "Plugin.h"
+#include "RenderHealth.h"
 #include "SampleFrame.h"
 
 using namespace lmms;
@@ -114,6 +116,37 @@ private slots:
 		hostPtr->m_values[7] = 0.25;
 		instrument.loadSettings(root);
 		QCOMPARE(instrument.parameterModels().model(0)->value(), 0.25f);
+	}
+
+	void offlineWarmupDetectsSilentFirstNotes()
+	{
+		DummyInstrument instrument(nullptr);
+		auto& health = RenderHealth::instance();
+		const SampleFrame noise{5e-9f, -5e-9f};
+		const SampleFrame sound{0.0f, -0.25f};
+
+		health.beginPass();
+		health.record(&instrument, false, &noise, 1);
+		QVERIFY(health.warmupCandidates().empty());
+
+		health.record(&instrument, true, &noise, 1);
+		auto candidates = health.warmupCandidates();
+		QCOMPARE(candidates.size(), 1u);
+		QCOMPARE(candidates.front().instrument, &instrument);
+		QVERIFY(candidates.front().completelySilent);
+
+		health.record(&instrument, false, &noise, 1);
+		health.record(&instrument, true, &sound, 1);
+		candidates = health.warmupCandidates();
+		QCOMPARE(candidates.size(), 1u);
+		QVERIFY(!candidates.front().completelySilent);
+
+		health.beginPass();
+		health.record(&instrument, true, &noise, 1);
+		health.record(&instrument, true, &sound, 1);
+		health.record(&instrument, false, &noise, 1);
+		QVERIFY(health.warmupCandidates().empty());
+		health.beginPass();
 	}
 };
 

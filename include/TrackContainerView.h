@@ -25,6 +25,8 @@
 #ifndef LMMS_GUI_TRACK_CONTAINER_VIEW_H
 #define LMMS_GUI_TRACK_CONTAINER_VIEW_H
 
+#include <optional>
+
 #include <QVector>
 #include <QScrollArea>
 #include <QWidget>
@@ -32,6 +34,7 @@
 
 #include "JournallingObject.h"
 #include "ModelView.h"
+#include "Plugin.h"
 #include "Rubberband.h"
 #include "TimePos.h"
 
@@ -49,14 +52,15 @@ class InstrumentLoaderThread : public QThread
 {
 Q_OBJECT
 public:
-	InstrumentLoaderThread( QObject *parent = 0, InstrumentTrack *it = 0,
-		QString name = "" );
+	InstrumentLoaderThread(QObject* parent, InstrumentTrack* it, QString name,
+		std::optional<Plugin::Descriptor::SubPluginFeatures::Key> key = std::nullopt);
 
 	void run() override;
 
 private:
 	InstrumentTrack *m_it;
 	QString m_name;
+	std::optional<Plugin::Descriptor::SubPluginFeatures::Key> m_key;
 	QThread *m_containerThread;
 };
 

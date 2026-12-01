@@ -65,6 +65,13 @@ constexpr int RESIZE_GRIP_WIDTH = 8;
 //! @brief The maximum fraction of the clip width that the resize grip is allowed to take up
 constexpr float RESIZE_GRIP_MAX_WIDTH_FRACTION = 0.1f;
 
+//! @brief Longest width in pixels a clip view may request
+//!
+//! Qt widgets cannot be wider than 16777215 pixels, and a 24 hour clip at a
+//! high zoom maps to more than that. Painting is clamped; the clip length
+//! itself is unaffected.
+constexpr int MaxClipViewWidth = 16777215;
+
 TextFloat* ClipView::s_textFloat = nullptr;
 
 ClipView::ClipView( Clip * clip,
@@ -204,7 +211,12 @@ void ClipView::updateLength()
 	{
 		// this std::max function is needed for clips that do not start or end on the beat, otherwise, they "disappear" when zooming to min 
 		// 3 is the minimum width needed to make a clip visible
-		setFixedWidth(std::max(static_cast<int>(m_clip->length() * pixelsPerBar() / TimePos::ticksPerBar() + 1), 3));
+		// Compute in double: a long clip (up to 24 hours) can map to more
+		// pixels than an int or a Qt widget can hold.
+		const double width = static_cast<double>(m_clip->length().getTicks())
+			* pixelsPerBar() / TimePos::ticksPerBar() + 1;
+		setFixedWidth(std::max(static_cast<int>(std::clamp(width, 3.0,
+			static_cast<double>(MaxClipViewWidth))), 3));
 	}
 	m_trackView->trackContainerView()->update();
 }
@@ -274,8 +286,11 @@ void ClipView::setColor(const std::optional<QColor>& color)
 
 int ClipView::resizeGripWidth() const
 {
-	const int clipWidth = m_clip->length() * pixelsPerBar() / TimePos::ticksPerBar();
-	return std::clamp(static_cast<int>(std::round(RESIZE_GRIP_MAX_WIDTH_FRACTION * clipWidth)), 1, RESIZE_GRIP_WIDTH);
+	// Same overflow concern as updateLength(): compute in double and cap.
+	const double clipWidth = static_cast<double>(m_clip->length().getTicks())
+		* pixelsPerBar() / TimePos::ticksPerBar();
+	return std::clamp(static_cast<int>(std::round(RESIZE_GRIP_MAX_WIDTH_FRACTION
+		* std::min(clipWidth, static_cast<double>(MaxClipViewWidth)))), 1, RESIZE_GRIP_WIDTH);
 }
 
 
