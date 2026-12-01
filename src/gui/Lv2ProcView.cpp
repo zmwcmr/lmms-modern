@@ -442,6 +442,17 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 		return controls != nullptr
 			? dynamic_cast<HostedEffect*>(controls->effect()) : nullptr;
 	};
+	actions.missingResources = [this] {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		return instrument != nullptr
+			? instrument->missingExternalResources() : QStringList();
+	};
+	actions.relocateResource = [this](const QString& oldPath,
+		const QString& newPath, QString* error) {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		return instrument != nullptr
+			&& instrument->relocateExternalResource(oldPath, newPath, error);
+	};
 	actions.portabilityReport = [this] {
 		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
 		auto* host = instrument != nullptr ? instrument->host() : nullptr;

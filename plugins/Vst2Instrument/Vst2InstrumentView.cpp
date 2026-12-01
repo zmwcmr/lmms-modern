@@ -135,6 +135,15 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.setSecondaryOutputGain = [this](double gain) {
 		if (m_instrument != nullptr) { m_instrument->setSecondaryOutputGain(gain); }
 	};
+	actions.missingResources = [this] {
+		return m_instrument != nullptr
+			? m_instrument->missingExternalResources() : QStringList();
+	};
+	actions.relocateResource = [this](const QString& oldPath,
+		const QString& newPath, QString* error) {
+		return m_instrument != nullptr
+			&& m_instrument->relocateExternalResource(oldPath, newPath, error);
+	};
 	actions.portabilityReport = [this] {
 		QString text;
 		auto* host = m_instrument != nullptr

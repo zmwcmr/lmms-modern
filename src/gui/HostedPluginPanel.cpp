@@ -23,6 +23,7 @@
 #include <QDialogButtonBox>
 #include <QDirIterator>
 #include <QDropEvent>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QMimeData>
 #include <QUrl>
@@ -323,11 +324,57 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		});
 	}
 	connect(m_portabilityButton, &QPushButton::clicked, this, [this] {
-		if (m_actions.portabilityReport)
+		if (!m_actions.portabilityReport) { return; }
+		QDialog dialog(this);
+		dialog.setWindowTitle(tr("Portability"));
+		dialog.resize(640, 420);
+		auto* layout = new QVBoxLayout(&dialog);
+		auto* report = new QLabel(m_actions.portabilityReport(), &dialog);
+		report->setWordWrap(true);
+		layout->addWidget(report);
+		QListWidget* missing = nullptr;
+		if (m_actions.missingResources && m_actions.relocateResource)
 		{
-			QMessageBox::information(this, tr("Portability"),
-				m_actions.portabilityReport());
+			const auto files = m_actions.missingResources();
+			if (!files.isEmpty())
+			{
+				layout->addWidget(new QLabel(tr("Missing files:"), &dialog));
+				missing = new QListWidget(&dialog);
+				for (const auto& file : files)
+				{
+					new QListWidgetItem(file, missing);
+				}
+				layout->addWidget(missing, 1);
+				auto* relocate = new QPushButton(tr("Relocate..."), &dialog);
+				connect(relocate, &QPushButton::clicked, this,
+					[this, missing, &dialog, report] {
+						auto* item = missing->currentItem();
+						if (item == nullptr) { return; }
+						const auto oldPath = item->text();
+						const auto newPath = QFileDialog::getOpenFileName(
+							&dialog, tr("Locate missing file"),
+							QFileInfo(oldPath).absolutePath(),
+							QString(), nullptr, QFileDialog::DontUseNativeDialog);
+						if (newPath.isEmpty()) { return; }
+						QString error;
+						if (!m_actions.relocateResource(oldPath, newPath, &error))
+						{
+							QMessageBox::warning(&dialog, tr("Portability"),
+								error.isEmpty() ? tr("Could not relocate the file.")
+								: error);
+							return;
+						}
+						delete item;
+						report->setText(m_actions.portabilityReport());
+					});
+				layout->addWidget(relocate);
+			}
 		}
+		auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close,
+			&dialog);
+		connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+		layout->addWidget(buttons);
+		dialog.exec();
 	});
 	connect(m_defaultButton, &QPushButton::clicked, this, [this] {
 		if (!m_actions.saveAsDefault) { return; }

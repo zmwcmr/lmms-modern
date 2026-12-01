@@ -111,6 +111,9 @@ struct HostedPluginActions
 	std::function<bool(QString*)> saveAsDefault;
 	//! Human-readable state/portability report
 	std::function<QString()> portabilityReport;
+	std::function<QStringList()> missingResources;
+	std::function<bool(const QString&, const QString&, QString*)>
+		relocateResource;
 	std::function<bool()> hasHelp;
 	std::function<void(bool)> showHelp;
 };

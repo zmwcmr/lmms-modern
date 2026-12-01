@@ -487,6 +487,29 @@ QStringList HostedInstrument::missingExternalResources() const
 
 
 
+bool HostedInstrument::relocateExternalResource(const QString& oldPath,
+	const QString& newPath, QString* error)
+{
+	if (m_host == nullptr || !m_host->isLoaded() || oldPath.isEmpty()
+		|| newPath.isEmpty())
+	{
+		return false;
+	}
+	auto state = m_host->saveState();
+	state.primary.replace(oldPath.toUtf8(), newPath.toUtf8());
+	state.secondary.replace(oldPath.toUtf8(), newPath.toUtf8());
+	if (!m_host->loadState(state))
+	{
+		if (error) { *error = tr("The plugin could not load the relocated state."); }
+		return false;
+	}
+	m_models.refreshFromHost();
+	return true;
+}
+
+
+
+
 bool HostedInstrument::handleMidiEvent(const MidiEvent& event,
 	const TimePos& time, f_cnt_t offset)
 {

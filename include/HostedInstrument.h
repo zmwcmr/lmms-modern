@@ -95,6 +95,9 @@ public:
 	bool applyDefaultState();
 	//! Absolute paths found in the state that no longer exist (heuristic).
 	QStringList missingExternalResources() const;
+	//! Replace an absolute path in the saved state and reload it.
+	bool relocateExternalResource(const QString& oldPath,
+		const QString& newPath, QString* error = nullptr);
 
 	PluginHost* host() const { return m_host.get(); }
 	HostedPluginModels& parameterModels() { return m_models; }
