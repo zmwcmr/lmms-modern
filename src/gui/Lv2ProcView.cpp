@@ -68,8 +68,10 @@
 #include "Controls.h"
 #include "embed.h"
 #include "EditorPlatform.h"
+#include "EffectControls.h"
 #include "Engine.h"
 #include "GuiApplication.h"
+#include "HostedEffect.h"
 #include "HostedInstrument.h"
 #include "HostedPluginPanel.h"
 #include "lmms_math.h"
@@ -434,6 +436,32 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 		{
 			instrument->setSecondaryOutputGain(gain);
 		}
+	};
+	auto hostedEffect = [this]() -> HostedEffect* {
+		auto* controls = dynamic_cast<EffectControls*>(m_proc);
+		return controls != nullptr
+			? dynamic_cast<HostedEffect*>(controls->effect()) : nullptr;
+	};
+	actions.inputBuses = [this, hostedEffect] {
+		std::vector<HostedOutputBus> result;
+		auto* effect = hostedEffect();
+		auto* host = effect != nullptr ? effect->host() : nullptr;
+		if (host != nullptr)
+		{
+			for (const auto& bus : host->inputBuses())
+			{
+				result.push_back(
+					{bus.name, bus.channels, bus.role == PluginBusRole::Main});
+			}
+		}
+		return result;
+	};
+	actions.sidechainBus = [hostedEffect] {
+		auto* effect = hostedEffect();
+		return effect != nullptr ? effect->sidechainBus() : 1;
+	};
+	actions.setSidechainBus = [hostedEffect](int bus) {
+		if (auto* effect = hostedEffect()) { effect->setSidechainBus(bus); }
 	};
 	actions.setBypassed = [this](bool bypassed) {
 		if (m_proc != nullptr) { m_proc->setHostedPluginBypassed(bypassed); }

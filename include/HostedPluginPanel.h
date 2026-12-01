@@ -83,6 +83,10 @@ struct HostedPluginActions
 	std::function<void(int)> setSecondaryOutputBus;
 	std::function<double()> secondaryOutputGain;
 	std::function<void(double)> setSecondaryOutputGain;
+	//! Input buses and the bus receiving the mixer sidechain
+	std::function<std::vector<HostedOutputBus>()> inputBuses;
+	std::function<int()> sidechainBus;
+	std::function<void(int)> setSidechainBus;
 	std::function<int()> presetCount;
 	std::function<QString(int)> presetName;
 	std::function<int()> currentPreset;

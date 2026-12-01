@@ -151,27 +151,31 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		if (m_actions.setBypassed) { m_actions.setBypassed(bypass); }
 	});
 	connect(m_routingButton, &QPushButton::clicked, this, [this] {
-		if (!m_actions.outputBuses || !m_actions.setSecondaryOutputBus)
+		if ((!m_actions.outputBuses || !m_actions.setSecondaryOutputBus)
+			&& (!m_actions.inputBuses || !m_actions.setSidechainBus))
 		{
 			return;
 		}
 		QDialog dialog(this);
 		dialog.setWindowTitle(tr("Plugin routing"));
 		auto* layout = new QVBoxLayout(&dialog);
-		layout->addWidget(new QLabel(tr("Extra output:"), &dialog));
 		auto* busBox = new QComboBox(&dialog);
-		busBox->addItem(tr("None"), -1);
-		const auto buses = m_actions.outputBuses();
-		for (int index = 1; index < static_cast<int>(buses.size()); ++index)
+		if (m_actions.outputBuses && m_actions.setSecondaryOutputBus)
 		{
-			const auto& bus = buses[static_cast<std::size_t>(index)];
-			busBox->addItem(tr("%1 (%2 ch)").arg(bus.name).arg(bus.channels),
-				index);
+			layout->addWidget(new QLabel(tr("Extra output:"), &dialog));
+			busBox->addItem(tr("None"), -1);
+			const auto buses = m_actions.outputBuses();
+			for (int index = 1; index < static_cast<int>(buses.size()); ++index)
+			{
+				const auto& bus = buses[static_cast<std::size_t>(index)];
+				busBox->addItem(tr("%1 (%2 ch)").arg(bus.name).arg(bus.channels),
+					index);
+			}
+			busBox->setCurrentIndex(std::max(0,
+				busBox->findData(m_actions.secondaryOutputBus
+					? m_actions.secondaryOutputBus() : -1)));
+			layout->addWidget(busBox);
 		}
-		busBox->setCurrentIndex(std::max(0,
-			busBox->findData(m_actions.secondaryOutputBus
-				? m_actions.secondaryOutputBus() : -1)));
-		layout->addWidget(busBox);
 
 		layout->addWidget(new QLabel(tr("Output gain:"), &dialog));
 		auto* gain = new QDoubleSpinBox(&dialog);
@@ -182,6 +186,35 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		gain->setValue(m_actions.secondaryOutputGain
 			? m_actions.secondaryOutputGain() : 1.0);
 		layout->addWidget(gain);
+
+		if (m_actions.inputBuses && m_actions.setSidechainBus)
+		{
+			const auto inputs = m_actions.inputBuses();
+			if (inputs.size() > 1)
+			{
+				layout->addWidget(new QLabel(tr("Sidechain input bus:"), &dialog));
+				auto* sidechainBox = new QComboBox(&dialog);
+				for (int index = 1; index < static_cast<int>(inputs.size()); ++index)
+				{
+					const auto& bus = inputs[static_cast<std::size_t>(index)];
+					sidechainBox->addItem(
+						tr("%1 (%2 ch)").arg(bus.name).arg(bus.channels), index);
+				}
+				sidechainBox->setCurrentIndex(std::max(0,
+					sidechainBox->findData(m_actions.sidechainBus
+						? m_actions.sidechainBus() : 1)));
+				connect(sidechainBox,
+					QOverload<int>::of(&QComboBox::currentIndexChanged),
+					this, [this, sidechainBox](int) {
+						if (m_actions.setSidechainBus)
+						{
+							m_actions.setSidechainBus(
+								sidechainBox->currentData().toInt());
+						}
+					});
+				layout->addWidget(sidechainBox);
+			}
+		}
 
 		auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close,
 			&dialog);
@@ -267,8 +300,10 @@ void HostedPluginPanel::updateInfo()
 	m_vendor->setText(vendor.isEmpty() ? QString() : tr("by %1").arg(vendor));
 	m_vendor->setVisible(!vendor.isEmpty());
 
-	const bool canRoute = m_actions.outputBuses != nullptr
-		&& m_actions.outputBuses().size() > 1;
+	const bool canRoute = (m_actions.outputBuses != nullptr
+		&& m_actions.outputBuses().size() > 1)
+		|| (m_actions.inputBuses != nullptr
+			&& m_actions.inputBuses().size() > 1);
 	m_routingButton->setVisible(canRoute);
 
 	const bool canBypass = m_actions.setBypassed != nullptr;
