@@ -93,6 +93,10 @@ Lv2HostClient::Lv2HostClient(QObject* parent) :
 		this, [this] {
 			m_lastExitCode = m_supervisor.exitCode();
 			m_lastExitStatus = static_cast<int>(m_supervisor.exitStatus());
+			if (!m_stopping)
+			{
+				markFailed(tr("The LV2 host process died"));
+			}
 		}, Qt::DirectConnection);
 
 	// Writing to a child that has just died must not raise SIGPIPE and take
@@ -270,6 +274,14 @@ bool Lv2HostClient::start(const QString& hostExecutable, const QString& pluginUr
 		return false;
 	}
 
+	m_blockPending = false;
+	m_blockDone = false;
+	m_missedBlocks = 0;
+	m_pendingMidiOutput.clear();
+	// Match the old five second reply timeout before declaring the host dead.
+	m_maxMissedBlocks = std::max(1, static_cast<int>(
+		5.0 * sampleRate / static_cast<double>(std::max<f_cnt_t>(1, framesPerBlock))));
+
 	m_failed = false;
 	return true;
 }
@@ -305,6 +317,10 @@ void Lv2HostClient::stop()
 	m_stopping = false;
 	m_failed = true;
 	m_uiOpen = false;
+	m_blockPending = false;
+	m_blockDone = false;
+	m_missedBlocks = 0;
+	m_pendingMidiOutput.clear();
 	clearAudioSegment();
 }
 
@@ -325,8 +341,42 @@ bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cn
 	if (m_failed || !m_audio || frames == 0 || frames != m_framesPerBlock)
 	{
 		silenceOutput(out, frames);
+		m_midiOutput.clear();
 		return false;
 	}
+	if (!m_stopping && !m_supervisor.isRunning())
+	{
+		markFailed(tr("The LV2 host process is not running"));
+		silenceOutput(out, frames);
+		m_midiOutput.clear();
+		return false;
+	}
+
+	// The host processes one block at a time and answers with
+	// IdProcessingDone. Waiting for that reply on the audio thread stalls the
+	// whole device when a plugin is slow (and made ALSA underrun until the
+	// kernel driver gave up). Instead, consume the result of the previous
+	// block and submit the next one: at most one request is in flight, so a
+	// slow host only costs this instrument the blocks it misses.
+	drainMessages();
+
+	if (m_blockPending && !m_blockDone)
+	{
+		if (++m_missedBlocks > m_maxMissedBlocks)
+		{
+			markFailed(tr("The LV2 host stopped responding"));
+		}
+		silenceOutput(out, frames);
+		m_midiOutput.clear();
+		return false;
+	}
+
+	const bool hadResult = m_blockDone;
+	m_blockPending = false;
+	m_blockDone = false;
+	m_missedBlocks = 0;
+	m_midiOutput = std::move(m_pendingMidiOutput);
+	m_pendingMidiOutput.clear();
 
 	float* const data = m_audio.get();
 	float* const input = data + lv2host::AudioSegment::inputOffset();
@@ -335,6 +385,23 @@ bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cn
 	const auto channelSamples = static_cast<std::size_t>(frames);
 	const std::size_t planeBytes = channelSamples * sizeof(float);
 
+	if (hadResult)
+	{
+		for (int ch = 0; ch < lv2host::AudioSegment::channels; ++ch)
+		{
+			if (out != nullptr && out[ch] != nullptr)
+			{
+				std::memcpy(out[ch], output + ch * channelSamples, planeBytes);
+			}
+		}
+	}
+	else
+	{
+		silenceOutput(out, frames);
+	}
+
+	// Submit this block. The output area is left untouched: it still holds the
+	// result the host will overwrite for this request.
 	for (int ch = 0; ch < lv2host::AudioSegment::channels; ++ch)
 	{
 		if (in != nullptr && in[ch] != nullptr)
@@ -345,10 +412,8 @@ bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cn
 		{
 			std::memset(input + ch * channelSamples, 0, planeBytes);
 		}
-		std::memset(output + ch * channelSamples, 0, planeBytes);
 	}
 
-	m_midiOutput.clear();
 	if (!m_pendingMidi.empty())
 	{
 		sendMessage(message(lv2host::IdMidiEvents)
@@ -357,23 +422,53 @@ bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cn
 	}
 
 	sendMessage(message(IdStartProcessing));
-
-	if (!waitForReply(IdProcessingDone, 5000))
-	{
-		silenceOutput(out, frames);
-		return false;
-	}
-
-	for (int ch = 0; ch < lv2host::AudioSegment::channels; ++ch)
-	{
-		if (out != nullptr && out[ch] != nullptr)
-		{
-			std::memcpy(out[ch], output + ch * channelSamples, planeBytes);
-		}
-	}
-	return true;
+	m_blockPending = true;
+	return hadResult;
 }
 
+
+
+
+bool Lv2HostClient::waitForIdle(int timeoutMs)
+{
+	const CommGuard commGuard(m_commMutex);
+	QElapsedTimer timer;
+	timer.start();
+	while (m_blockPending && timer.elapsed() < timeoutMs)
+	{
+		drainMessages();
+		if (m_blockDone)
+		{
+			m_blockDone = false;
+			m_blockPending = false;
+			m_missedBlocks = 0;
+			m_pendingMidiOutput.clear();
+			return true;
+		}
+		QThread::msleep(1);
+	}
+	return !m_blockPending;
+}
+
+
+
+
+void Lv2HostClient::drainMessages()
+{
+	while (!isInvalid() && messagesLeft())
+	{
+		const auto m = fetchAndProcessNextMessage();
+		if (m.id == IdUndefined)
+		{
+			break;
+		}
+		if (m.id == lv2host::IdFailed)
+		{
+			markFailed(m.getQString(0));
+			break;
+		}
+	}
+}
 
 
 
@@ -407,11 +502,15 @@ bool Lv2HostClient::processMessage(const message& m)
 		case lv2host::IdMidiOut:
 		{
 			auto events = lv2host::decodeMidiEvents(m.getString(0));
-			m_midiOutput.insert(m_midiOutput.end(),
+			m_pendingMidiOutput.insert(m_pendingMidiOutput.end(),
 				std::make_move_iterator(events.begin()),
 				std::make_move_iterator(events.end()));
 			break;
 		}
+
+		case IdProcessingDone:
+			m_blockDone = true;
+			break;
 
 		case lv2host::IdUiClosed:
 			m_uiOpen = false;

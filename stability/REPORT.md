@@ -1118,3 +1118,31 @@ peak 4446。
 顺带加固：`GuiStress` 之前把 `audiodev=Dummy` 写进 `ConfigManager`（虽然是
 `std::_Exit`，不会落盘，但在未来改动下是隐患），现在改为把配置重定向到压力
 测试目录。
+
+## 2026-12-01 22:05 LV2：音频线程不再等待插件宿主（异步双缓冲）
+
+根因链：`Lv2HostClient::processBlock()` 在音频线程里
+`waitForReply(IdProcessingDone, 5000)`；宿主（Pianoteq）忙时每块最多等 5 秒
+→ ALSA 持续欠载 → Intel SOF 驱动的恢复路径（`snd_pcm_prepare`）反复失败
+（PipeWire 日志里 `snd_pcm_avail after recover: EPIPE`）→ 整个 PipeWire 音频图
+停止调度，所有应用都没声、LMMS 播放条不走。
+
+改动：
+
+- `processBlock()` 改为“消费上一块结果 + 提交下一块”，最多一个请求在途；
+  宿主未及时回复时该块输出静音，不阻塞、不排队；
+- 连续错过约 5 秒的块数才标记宿主失联（保留原先的失败语义），宿主进程死亡
+  时立即标记；
+- 新增 `IdProcessingDone` 的异步处理与 MIDI 输出暂存；多出的一块延迟计入
+  `latency()` 供混音补偿；
+- 新增 `waitForIdle()` 诊断接口；测试改为“提交 + 等结果”的异步语义。
+
+验证：
+
+- release ctest **62/62**（含 `Lv2HostClientTest`、`Lv2PluginHostTestRemote`、
+  `Lv2ProcTest`）；
+- 真实 LV2 工程（`~/文档/lmms/projects/2026.11.25.mmpz`）渲染完成、有音频
+  （peak 20445），日志中没有“宿主停止响应”。
+
+后续：VST2（`RemotePlugin::process` 的 5 秒等待）与 VST3
+（`Vst3RemoteHostClient::transferBlock` 的无超时 `sem_wait`）按同一模式处理。
