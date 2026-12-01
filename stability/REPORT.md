@@ -880,3 +880,25 @@ LMMS 退出（包括 SIGKILL）后连接断开，Xvfb 自动退出。找不到 X
 - 非 VST2 工程（OB-Xf）：不启动 Xvfb；
 - `kill -9` 渲染中的 LMMS：5s 内 Xvfb 自行退出，无残留。
 release ctest 62/62；build-asan/build-tsan 已同步重建。
+
+## 2026-12-01 13:25 Xvfb：DISPLAY 已设置但不可用时回退
+
+`HeadlessXServer` 不再只看 `DISPLAY` 是否非空：工程含 VST2 时先用
+`XOpenDisplay()` 探测一次。
+
+- 可用 → 直接用现有 X11/XWayland，不启动 Xvfb；
+- 不可用（典型：XWayland cookie 过期）→ 警告并改走 Xvfb；找不到 Xvfb 时
+  给出区分过的错误（“DISPLAY 不可用 / 未设置”），退出码 1；
+- 非 VST2 工程不探测、不启动；
+- `LMMS_HEADLESS_XVFB=0` 仍可禁用自动启动。
+
+验证（`QT_QPA_PLATFORM=offscreen`）：
+| 场景 | 结果 |
+|---|---|
+| `DISPLAY=:1234` + VST2 | 警告 `:1234` 不可用，启动 `:99`，peak 3484 |
+| 有效 `DISPLAY=:0` + VST2 | 不启动 Xvfb，peak 4115 |
+| `DISPLAY=:1234` + 非 VST2 | 不探测/不启动，正常渲染 |
+| `DISPLAY=:1234` + VST2 + 无 Xvfb | rc=1，提示修复 DISPLAY 或安装 Xvfb |
+| 无 DISPLAY + VST2 + 无 Xvfb | rc=1，提示安装 Xvfb 或设置 DISPLAY |
+
+release ctest 62/62；build-asan/build-tsan 同步重建；无残留 Xvfb。

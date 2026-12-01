@@ -156,10 +156,21 @@ bool HeadlessXServer::ensureForProject(const QString& projectFile,
 		return true;
 	}
 
-	if (!qEnvironmentVariableIsEmpty("DISPLAY"))
+	const bool displayWasSet = !qEnvironmentVariableIsEmpty("DISPLAY");
+#if defined(Q_OS_LINUX)
+	if (displayWasSet)
 	{
-		return true; // desktop session: X11/XWayland is already there
+		// A stale cookie or a dead server leaves DISPLAY set but unusable.
+		Display* probe = XOpenDisplay(nullptr);
+		if (probe != nullptr)
+		{
+			XCloseDisplay(probe);
+			return true; // desktop session: X11/XWayland is already there
+		}
+		qWarning("The X display '%s' is not usable; trying Xvfb for VST2 "
+			"plugins", qPrintable(qEnvironmentVariable("DISPLAY")));
 	}
+#endif
 
 	if (!autoStartEnabled())
 	{
@@ -174,10 +185,16 @@ bool HeadlessXServer::ensureForProject(const QString& projectFile,
 	{
 		if (error != nullptr)
 		{
-			*error = QStringLiteral(
-				"This project contains VST2 plugins, which need an X server "
-				"even for headless rendering. Install Xvfb "
-				"(e.g. 'apt install xvfb') or set DISPLAY to an X server.");
+			*error = displayWasSet
+				? QStringLiteral(
+					"The DISPLAY environment variable does not point to a "
+					"usable X server, and this project contains VST2 "
+					"plugins. Fix DISPLAY or install Xvfb "
+					"(e.g. 'apt install xvfb').")
+				: QStringLiteral(
+					"This project contains VST2 plugins, which need an X "
+					"server even for headless rendering. Install Xvfb "
+					"(e.g. 'apt install xvfb') or set DISPLAY to an X server.");
 		}
 		return false;
 	}
