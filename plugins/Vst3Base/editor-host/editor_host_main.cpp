@@ -28,6 +28,7 @@
 #endif
 
 #include <csignal>
+#include <cstdio>
 #include <QApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -167,6 +168,12 @@ int main(int argc, char* argv[])
 		}
 		lastComponentState = component;
 		lastControllerState = controller;
+		if (qEnvironmentVariableIsSet("LMMS_VST3_DEBUG_STATE"))
+		{
+			std::fprintf(stderr, "[state-send] %lld/%lld\n",
+				static_cast<long long>(component.size()),
+				static_cast<long long>(controller.size()));
+		}
 		QJsonObject message;
 		message.insert(QStringLiteral("type"), QStringLiteral("state"));
 		message.insert(QStringLiteral("component"),

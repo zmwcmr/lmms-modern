@@ -32,6 +32,8 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QProcess>
+#include <cstdio>
+
 #include <QProcessEnvironment>
 #include <QTimer>
 
@@ -364,6 +366,13 @@ void Vst3RemoteEditorClient::handleMessage(const QJsonObject& message)
 		}
 		m_stateComponent = component;
 		m_stateController = controller;
+		if (qEnvironmentVariableIsSet("LMMS_VST3_DEBUG_STATE"))
+		{
+			std::fprintf(stderr, "[state-recv] %lld/%lld cb=%d\n",
+				static_cast<long long>(component.size()),
+				static_cast<long long>(controller.size()),
+				stateChanged ? 1 : 0);
+		}
 		if (stateChanged)
 		{
 			stateChanged(component, controller);

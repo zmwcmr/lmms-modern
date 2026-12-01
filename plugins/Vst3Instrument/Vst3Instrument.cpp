@@ -285,7 +285,14 @@ void Vst3Instrument::showEditor(QWidget* parent)
 			// end up in the saved project.
 			if (m_host != nullptr)
 			{
-				m_host->setState(component, controller);
+				const bool ok = m_host->setState(component, controller);
+				if (qEnvironmentVariableIsSet("LMMS_VST3_DEBUG_STATE"))
+				{
+					std::fprintf(stderr,
+						"[instrument] apply state %lld/%lld ok=%d\n",
+						static_cast<long long>(component.size()),
+						static_cast<long long>(controller.size()), ok ? 1 : 0);
+				}
 				m_parameterModels.refreshFromHost();
 			}
 		});
