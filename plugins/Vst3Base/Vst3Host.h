@@ -193,6 +193,12 @@ public:
 	using ParameterGestureCallback = std::function<void(uint32_t, bool)>;
 	virtual void setParameterGestureCallback(ParameterGestureCallback) {}
 
+	//! Human readable value of a parameter, as the plugin displays it.
+	virtual QString parameterDisplayValue(uint32_t, double normalised)
+	{
+		return QString::number(normalised, 'f', 3);
+	}
+
 	virtual QByteArray componentState() const = 0;
 	virtual QByteArray controllerState() const = 0;
 	virtual bool setState(const QByteArray& componentState,
@@ -235,6 +241,7 @@ public:
 	void setParameterChangeCallback(std::function<void(uint32_t, double)> callback)
 		override;
 	void setParameterGestureCallback(ParameterGestureCallback callback) override;
+	QString parameterDisplayValue(uint32_t id, double normalised) override;
 
 	const std::vector<Parameter>& parameters() const override;
 	std::vector<BusInfo> inputBuses() const override;
