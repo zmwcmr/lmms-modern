@@ -519,11 +519,6 @@ lmms--gui--TrackOperationsWidget QPushButton::menu-indicator {
 
 /* font sizes */
 
-lmms--gui--InstrumentTrackWindow QLabel#trackSettingsLabel,
-lmms--gui--SampleTrackWindow QLabel#trackSettingsLabel {
-	font-size: 10px;
-}
-
 lmms--gui--Sf2InstrumentView > QLabel {
 	font-size:10px;
 }

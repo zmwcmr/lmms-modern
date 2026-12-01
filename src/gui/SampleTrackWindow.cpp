@@ -24,6 +24,8 @@
 
 #include "SampleTrackWindow.h"
 
+#include "FontHelper.h"
+
 #include <QCloseEvent>
 #include <QGridLayout>
 #include <QLabel>
@@ -159,6 +161,11 @@ SampleTrackWindow::SampleTrackWindow(SampleTrackView* stv)
 	label->setObjectName("trackSettingsLabel");
 	basicControlsLayout->addWidget(label, 1, 4);
 	basicControlsLayout->setAlignment(label, labelAlignment);
+
+	for (auto* controlLabel : findChildren<QLabel*>(QStringLiteral("trackSettingsLabel")))
+	{
+		controlLabel->setFont(auxiliaryFont(controlLabel->font()));
+	}
 
 	generalSettingsLayout->addLayout(basicControlsLayout);
 
