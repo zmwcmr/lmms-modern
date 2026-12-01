@@ -48,7 +48,20 @@ X11EditorWindow::~X11EditorWindow()
 
 bool X11EditorWindow::isAvailable()
 {
-	return !qEnvironmentVariableIsEmpty("DISPLAY");
+	// DISPLAY being set is not enough: a stale XAUTHORITY makes
+	// XOpenDisplay() fail with "Authorization required", and callers use this
+	// probe to decide whether to skip X11-only work.
+	if (qEnvironmentVariableIsEmpty("DISPLAY"))
+	{
+		return false;
+	}
+	Display* display = XOpenDisplay(nullptr);
+	if (display == nullptr)
+	{
+		return false;
+	}
+	XCloseDisplay(display);
+	return true;
 }
 
 

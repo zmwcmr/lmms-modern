@@ -351,7 +351,6 @@
 
 - `data/themes/legacy` 是 2026-11-28 改造前 `default` 的完整快照，可在设置中切换查看，但不再修改。
 - `data/themes/default` 是唯一接收新图标的主题。
-- `classic` 保持现状；其 PNG、HiDPI 和缺失图标问题由 [`ui-ux.md`](ui-ux.md) 的 UI-5 跟踪。
 
 ---
 

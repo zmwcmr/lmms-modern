@@ -24,6 +24,7 @@
 
 #include <cstdio>
 #include <filesystem>
+#include <vector>
 
 #include <QCoreApplication>
 #include <QDir>
@@ -128,11 +129,11 @@ QJsonObject bundleToJson(const lmms::Vst3BundleInfo& bundle)
 	return object;
 }
 
-int printBundle(const QString& path)
+int printBundle(const QString& path, const QString& classId = QString())
 {
 	lmms::Vst3BundleInfo bundle;
 	QString error;
-	lmms::Vst3Scanner::scanBundle(toPath(path), bundle, &error);
+	lmms::Vst3Scanner::scanBundle(toPath(path), bundle, &error, classId);
 
 	QJsonObject root;
 	root.insert(QStringLiteral("version"), lmms::vst3::scannerProtocolVersion);
@@ -142,6 +143,21 @@ int printBundle(const QString& path)
 		root.insert(QStringLiteral("error"), error);
 	}
 
+	return writeDocument(QJsonDocument(root)) ? 0 : 1;
+}
+
+int printClassIds(const QString& path)
+{
+	std::vector<QString> classIds;
+	QString error;
+	lmms::Vst3Scanner::listClassIds(toPath(path), classIds, &error);
+
+	QJsonArray array;
+	for (const auto& id : classIds) { array.append(id); }
+	QJsonObject root;
+	root.insert(QStringLiteral("version"), lmms::vst3::scannerProtocolVersion);
+	root.insert(QStringLiteral("classIds"), array);
+	if (!error.isEmpty()) { root.insert(QStringLiteral("error"), error); }
 	return writeDocument(QJsonDocument(root)) ? 0 : 1;
 }
 
@@ -201,6 +217,8 @@ void printUsage()
 	QTextStream err(stderr);
 	err << "Usage:\n"
 		<< "  lmms-vst3-scanner --json <bundle.vst3> [--output <file>]\n"
+		<< "  lmms-vst3-scanner --class-ids <bundle.vst3> [--output <file>]\n"
+		<< "  lmms-vst3-scanner --class-id <id> <bundle.vst3> [--output <file>]\n"
 		<< "  lmms-vst3-scanner --list [--rescan]\n";
 }
 
@@ -233,6 +251,18 @@ int main(int argc, char* argv[])
 		|| arguments.contains(QStringLiteral("--rescan")))
 	{
 		return printList(arguments.contains(QStringLiteral("--rescan")));
+	}
+
+	const int idsIndex = arguments.indexOf(QStringLiteral("--class-ids"));
+	if (idsIndex >= 0 && idsIndex + 1 < arguments.size())
+	{
+		return printClassIds(arguments.at(idsIndex + 1));
+	}
+
+	const int classIndex = arguments.indexOf(QStringLiteral("--class-id"));
+	if (classIndex >= 0 && classIndex + 2 < arguments.size())
+	{
+		return printBundle(arguments.at(classIndex + 2), arguments.at(classIndex + 1));
 	}
 
 	const int jsonIndex = arguments.indexOf(QStringLiteral("--json"));

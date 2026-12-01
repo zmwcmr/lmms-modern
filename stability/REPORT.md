@@ -572,3 +572,215 @@ GUI lane 覆盖；其余 8 个场景在 Xephyr 上全部通过。
 - 恢复方式：删除 `stability/STOP`，重新 `nohup bash stability/supervise.sh &`，
   并恢复巡检自动化。
 
+
+## 2026-12-01 00:20 环境失效导致的假失败（已修）
+
+**现象**：00:00–00:15 期间 units 每轮固定失败 `X11EditorWindowTest`（3 例）与
+`Lv2HostClientTest::uiCrashIsContained`；x11 lane 全部场景 `signal 6`，12/12 失败。
+
+**根因**：会话的 Xwayland auth cookie 轮换（`.mutter-Xwaylandauth.HKFCZ3` →
+`F483Y3`），supervisor 环境里仍是旧 `XAUTHORITY`。于是：
+- `X11EditorWindow::isAvailable()` 只判断 `DISPLAY` 非空，测试继续执行，
+  `XOpenDisplay()` 失败后 `open()` 返回 false；
+- LV2 崩溃 UI 子进程无法连 X，`uiCrashIsContained` 等不到子进程退出；
+- x11 lane 的 Xephyr 打不开宿主 display，`start_xephyr` 却仍记为已启动，
+  12 个场景全部在没有 display 的情况下 abort。
+
+**修复**（低风险，仅测试基础设施 + 一个可用性探测）：
+1. `stability/lib.sh` 新增 `ensure_display()`：先用 `xdpyinfo` 验证 DISPLAY；
+   失败则依次尝试 `$XDG_RUNTIME_DIR`、`/run/user/$UID`、`$HOME` 下的
+   `.mutter-Xwaylandauth.*` / `.Xauthority`；仍不可用则 unset DISPLAY，
+   让 X11-only 测试干净跳过而不是崩溃/失败。
+2. `lane_units.sh`、`lane_asan.sh` 的 ctest 用
+   `env -u DISPLAY -u WAYLAND_DISPLAY`，保持这两条 lane 纯无头。
+3. `lane_x11.sh`：启动前验证宿主 display 可用；Xephyr 启动后再用
+   `xdpyinfo` 确认，失败则记录原因并跳过本轮（不再产生 12 条假失败）。
+4. `X11EditorWindow::isAvailable()` 现在真正尝试 `XOpenDisplay()` 并在
+   成功时关闭，与“是否可用”的语义一致。
+
+**回归**：release ctest 62/62 通过；重启发病 lane 后 units 62/62、asan 60/60、
+x11 全部 rc=0。期间 gui lane 在重建 lmms 的瞬间出现一次
+`PermissionError: .../lmms`（链接过程中二进制短暂不可执行），属重建竞态，
+不作为 bug。
+
+## 2026-12-01 00:25 重建竞态与编辑器可用性
+
+**render lane 的 28 条 `wav missing`**：00:20 那轮 tiny 用例 73–100 全部
+`harness error: [Errno 13] Permission denied: build-release/lmms`。原因是本次
+修复期间我在 lane 运行中重新链接了 `lmms`：ninja 直接写目标文件，链接窗口期
+二进制不可执行。**不是 LMMS bug**，但会污染失败语料。
+
+**修复**：
+- `tests/stress/runner.py` 新增 `_spawn_render()`：遇到 `EACCES`/`ETXTBSY`
+  时等待重试（最多 90s），把并发重建导致的假失败挡掉。已用“先 0644、
+  2s 后 chmod +x”的临时脚本验证会等待后成功。
+- 以后重建仍按规范：先 `touch stability/STOP` 停 supervisor，重建完删除
+  STOP 再启动，避免其它 lane（gui/x11/plugins）产生同类噪声。
+
+**EditorPlatform 可用性**：`hasXWayland()` 之前同样只检查 `DISPLAY` 非空。
+改为真正 `XOpenDisplay()` 探测（成功即关闭）；stale cookie 时
+`preferredPresentation()` 返回 `Unavailable`，编辑器提示区分为
+“DISPLAY 未设置 / 已设置但连不上 X server”，而不是宣称能开窗口后失败。
+
+## 2026-12-01 00:35 插件编辑器反复开关探针
+
+给 GuiStress `plugin_ui` 增加 `LMMS_PLUGIN_UI_CYCLES`（audit 脚本对应
+`--cycles`）：打开编辑器后反复关闭/重开并隐藏/显示宿主窗口。覆盖 X11 嵌入与
+独立 editor-host 的销毁重建路径，只影响显式设置该变量的测试。
+实测 8 个 VST3 合成器（Surge XT、OB-Xf、Dussek、DecentSampler、Podolski、
+TyrellN6、Odin2、Weidinger）全部 rc=0，无崩溃、无残留 host 进程。
+
+## 2026-12-01 00:45 截图边界确认
+
+验证了 Numa Player 编辑器：`xwd` 单窗口、`xwd -root`、`ffmpeg x11grab` 均只能
+得到黑图，`xdotool search --name Numa` 找不到该顶层窗口。说明 XWayland 下
+GL/EGL 表面无法经 X 回读，`plugin_gui_audit.py` 的 black/uniform 判定对
+GL 插件不可靠（已写入 `PLUGIN-AUDIT.md`）。这解释了此前 Numa
+“89.5% black”、MT-PowerDrumKit “uniform” 的疑点，暂不改宿主代码。
+
+## 2026-12-01 01:30 大问题定位结论
+
+- **Dussek / Weidinger 无音频**：逐块追踪证实 NoteOn 已送达、插件 active、输出 bus 正确，
+  但插件无音色内容时输出恒 0；本地/远程宿主结果一致。插件字符串要求
+  `DUSSEK_INSTRUMENTS` / `instrument.json` + `data.bin`，属“缺音色包”而非宿主 bug。
+- **MT-PowerDrumKit 扫描缺失**：`~/.vst3` 副本可正常扫描/打开，只有 `/usr/lib/vst3`
+  重复副本在实例化时崩溃；维持“崩溃 class 不列出”的安全策略。
+- 期间临时加的 `LMMS_VST3_TRACE_FILE` 探针已移除，release ctest 62/62 通过。
+
+## 2026-12-01 01:45 修复 Dussek/Weidinger 离线渲染静音
+
+上一条“缺音色包”的结论是错的：本机 `~/.local/share/dussek/instruments` 已安装
+grand_a 等 30+ 个音色，且 `dussek render` CLI 0.21s 内就能用同一音色输出
+-20.2 dBFS。继续逐块实验发现：
+
+- 第一次 `process()` 前等待 ≥600ms，Dussek/Weidinger 就正常出声（peak 1401/2610）；
+- 插件在工作线程里异步构建引擎，而离线导出远快于实时，整首歌在引擎就绪前
+  就渲染完毕；
+- 普通无状态工程（不手动设置音色）等待后也发声，确认与 `componentstate` 无关。
+
+**修复**：`ProjectRenderer::run()` 在导出开始时，若工程含 hosted 插件
+（vst3/vst2/vestige/lv2/carla），做 1s 有界墙钟等待；`LMMS_EXPORT_WARMUP_MS`
+可覆盖，0 关闭。纯内建工程不等待。本地宿主与远程 DSP 宿主都验证通过
+（Dussek 1401、Weidinger 2610、OB-Xf 不受影响）。
+
+同时修正审计夹具：`audit_cache.project_xml()` 现在把插件专属节点放在 `<key>`
+之前。LMMS 用 `firstChildElement()` 恢复插件设置，之前的顺序导致 VST3/LV2
+夹具的 `program`/`componentstate` 从未被加载（早期 program 0–3 测试因此无效）。
+
+回归：release ctest 62/62；build-asan/build-tsan 的 lmms 已增量重建。
+
+复核：修复后用 `audit_cache.py --build build-release --name Dussek/Weidinger`
+重跑音频审计，两个插件都从 `fail/silent` 变为 `pass`（peak>0）。
+
+## 2026-12-01 02:20 加固导出 warmup
+
+负载实验（8 lane 并行，loadavg≈9）发现 1s 等待仍有 1/3 概率静音；
+1.5s/2s/2.5s 各 3/3 正常。默认值改为 **2s**（`LMMS_EXPORT_WARMUP_MS` 可覆盖）。
+检测范围仍为 hosted 乐器（vst3/vst2/vestige/lv2/carla）；仅含 hosted 效果器的
+工程暂不等待（EffectChain 的 effect 列表是私有成员，不为此改动核心 API）。
+同时验证：内建工程即使设置 `LMMS_EXPORT_WARMUP_MS=5000` 也不会等待。
+release ctest 62/62；build-asan/build-tsan 的 lmms 已同步重建；8 条 lane 已重启。
+
+## 2026-12-01 03:20 原生 Wayland 手动补测
+
+`gui_scenarios.py --wayland` 依赖 `mutter --headless`，但本机只有
+`mutter-restart-helper`，没有 `mutter` 可执行文件，因此自动私有 Wayland lane
+不可用（已记录）。
+
+改用真实 GNOME Wayland 会话手动运行 GuiStress（`QT_QPA_PLATFORM=wayland`，
+`WAYLAND_DISPLAY=wayland-0`，保留 DISPLAY/XAUTHORITY 代表真实环境）：
+- `startup_quit`、`editors`、`subwindows`、`mixer_effects`、`plugin_browser`、
+  `resize`、`undo_redo` 全部 rc=0、failures=0。
+- VST3（OB-Xf）：`Plugin GUI` 按钮可用，XWayland 窗口正常出现
+  （`xwininfo` 见 `OB-Xf` 1044x918 + 800x600 子窗口，父窗口为 mutter-x11-frames），
+  关闭后 GuiStress 正常退出、无残留 editor-host。
+- LV2（Surge XT）：`lv2 host: UI created (window=..., size=2054x1280)`，
+  rc=0，说明 Wayland 下 LV2 X11 UI 路径可用。
+- 若在 Wayland 下 unset DISPLAY，`Plugin GUI` 按钮会禁用（符合设计），
+  真实会话中 DISPLAY 指向 XWayland，因此不受影响。
+
+无新增 bug，本轮仅补测试覆盖并记录。
+
+## 2026-12-01 04:30 sfizz 偶发非确定性：定位为并行音符状态竞态
+
+plugins lane 报 `Standard_Bass_V2_Slap non-deterministic render (max delta 1665)`。
+复现：15 次渲染约 1–2 次不同，差异集中在同一音的 release 段（0.5s）。
+已排除音色随机 opcode、预加载差异、导出器本身（内建乐器 10/10 一致）。
+TSan 显示 `NotePlayHandle::isReleased/framesLeft` 在 render 与 worker 线程间
+竞争，release 样本的 group choke 时机因此可能不同。属音符状态与渲染调度的
+架构级竞态，修复面大，按要求只记录在 PLUGIN-AUDIT 第 8 节，不在测试期盲改。
+
+同时修了测试噪声：`uses_random_selection()` 现在也识别 `*_random=` opcode，
+并在失败信息里报告首次差异时间。已用 Big_Rusty_Drums `01-full` 验证。
+
+## 2026-12-01 05:20 插件导出补充覆盖
+
+- **多实例 VST3 导出**：4 个 OB-Xf 轨道同时导出，rc=0、6s 完成、peak 32767，
+  无 host 错误；2s warmup 是全局一次，覆盖所有实例。
+- **VST3 效果器链路**：Surge XT Effects 作为插入效果导出，rc=0、peak 27676，
+  效果器宿主/总线路径正常。
+- **状态保存/加载**：GuiStress `load_play_save` 保存的工程里
+  `<vst3instrument>` 带 `componentstate`（~2.9KB）、`program`、`unit`，且位于
+  `<key>` 之前，符合宿主读取顺序；重新导出 peak 与原始接近。
+  注意 OB-Xf 本身是模拟合成器，**每次渲染波形都不同**（3 次渲染哈希全不同），
+  因此音频审计只能用 peak/非静音判定，不能比较波形——已记入 PLUGIN-AUDIT。
+- 诊断改进：`sfizz_real.py` 在确定性失败时保留第一遍渲染（`first.wav`），
+  失败目录现在同时有两次输出，便于定位 release 段差异。
+
+## 2026-12-01 06:20 编辑器宿主崩溃恢复复核
+
+- GuiStress 打开 Surge XT 编辑器后 `SIGKILL` editor-host：约 2s 内 watchdog 重启新 host，
+  LMMS 继续运行，编辑器窗口仍是同一个 X11 窗口（2054x1280），没有重复窗口/窗口泄漏。
+- 插件自身的编辑器尺寸提示生效（`xdotool windowsize` 被拒绝），属插件行为，不是宿主 bug。
+- 04:00 之后无新增失败；asan 日志无 sanitizer 报告；磁盘与日志量正常。
+
+## 2026-12-01 07:20 扫描缓存与缺失插件健壮性
+
+- **缓存损坏**：在隔离 `XDG_CACHE_HOME` 下分别用截断 JSON、`{}`、随机字节、
+  字段类型错误（`entries:42`）破坏 VST3/LV2 扫描缓存，再渲染 OB-Xf：
+  4 种情况全部 rc=0、正常重建缓存并出声（peak 1.5–1.8 万），无崩溃。
+  日志里的 `Process error / Remote plugin crashed` 是 VST2 扫描时插件自身崩溃的
+  正常隔离行为（已有崩溃隔离）。
+- **缺失/错误插件**：
+  - 指向不存在 `.vst3` 的工程：rc=0、静音、明确报“加载错误”，不崩溃；
+  - class id 不匹配：rc=0、静默失败并记录 `Unable to create VST3 component`；
+  - 缺失插件重新保存工程时原始 `<vst3instrument file=...>` XML 被保留
+    （`InstrumentTrackTest::unknownInstrumentDataSurvivesSave` 已覆盖此路径）。
+- 本轮无需改代码。
+
+## 2026-12-01 08:20 多 class / 多输出插件加载
+
+- 同一 bundle 的两个不同 class（LSP `Sampler Mono` + `Sampler Stereo`）放在同一工程：
+  rc=0，无 `Unable to create VST3 component`，说明按 class 独立实例化/模块共享正常。
+- 多输出乐器 `Multi-Sampler x12 Stereo`：rc=0，无崩溃（无采样内容故 peak=0）。
+- LSP 效果器（`Trigger Mono`）插入链路：rc=0、peak 32446，效果器总线路径正常。
+- 07:00 之后无新增失败；全部 lane 正常。
+
+## 2026-12-01 09:40 修复 LV2 宿主死亡时 GUI 崩溃（SIGSEGV）
+
+**现象**：打开 Surge XT LV2 编辑器后 `kill -9 lmms-lv2-host`，LMMS 进程
+SIGSEGV（手工复现 3 次中 2–3 次崩溃）。gdb 栈：
+
+```
+Thread 1 "GuiStress" received signal SIGSEGV
+#0 QSocketNotifier::type() const
+#1 ... libglib-2.0
+#4 g_main_context_iteration
+#7 QTest::qWait
+```
+
+**根因**：`Lv2HostClient::waitForReply()` 在音频线程运行；检测到传输失效时
+调用 `m_supervisor.process()->waitForFinished(500)` 并读取 `state/exitCode`。
+QProcess 归 GUI 线程所有，音频线程调用会把它的 QSocketNotifier 在错误线程
+enable/disable（日志 `Socket notifiers cannot be enabled or disabled from
+another thread`），随后 GUI 的 GLib dispatcher 访问已损坏的 notifier 崩溃。
+
+**修复**（`src/core/lv2/Lv2HostClient.cpp`）：
+- 传输失效分支不再调用任何 QProcess 方法，只记录一行“host process died”并
+  `markFailed()`；退出码由 `crashed()` 信号在 GUI 线程记录，保留成员供诊断。
+- 新增回归测试 `Lv2HostClientTest::hostDeathWhileRenderingIsContained`：
+  后台线程持续 `processBlock`，GUI 线程在 kill 宿主后继续泵事件，验证不崩溃。
+
+**验证**：修复前手工 3 次崩溃 2–3 次；修复后 3/3 rc=0、无 QSocketNotifier
+告警；新测试连跑 5/5 通过；release ctest **62/62**；build-asan/build-tsan
+全量重建完成。

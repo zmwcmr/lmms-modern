@@ -98,3 +98,124 @@ python3 tests/stress/plugins/plugin_gui_audit.py --build build-release \
 3. **Dussek/Weidinger VST3 音频**：检查输入总线与 MIDI 事件投递，比较 OB-Xf 与它们的 `process()` 输出。
 4. **黑屏 UI（Numa/MT）**：确认是否 OpenGL/X11 子窗口嵌入问题；可对比 Carla/JUCE 宿主中的表现，再决定是宿主修复还是插件侧渲染限制。
 5. GUI 自动化：对“通用参数面板”改为定位具体控件，而不是盲点击，以降低误判。
+
+## 6. 修复进展（2026-12-01）
+
+### 已修：VST3 扫描器崩溃隔离
+
+- `lmms-vst3-scanner` 新增 `--class-ids` 与 `--class-id <id>`：先只枚举 class，再逐个 class 在独立进程中扫描。
+- `Vst3List` 在扫描器崩溃时自动回退：保留能扫描的 class，失败的 class 记录到 `warning`；只有全部失败才报 `Scanner crashed`。
+- 回归：release ctest 62/62 通过。
+- `MT-PowerDrumKit (/usr/lib)` 仍不列出：它在**实例化阶段**崩溃（单 class），列出后加载会拖垮进程内 VST3 宿主；当前以 `Scanner crashed` 明确拒绝是安全行为。
+
+### 未修（记录为较大的/第三方问题）
+
+1. **无显示环境的 VST2**：Dexed/Obxd 等插件在 `effOpen` 阶段自行连接 X（消息由插件内含的 JUCE 打印），宿主无法阻止；需要 Xvfb 或真实显示。建议无头渲染前启动 Xvfb。
+2. **Dussek / Weidinger VST3 无音频**：已排除采样率（44.1/48k）、渲染长度（40s+）、program 选择（0–3）、GUI/状态加载；UI 正常、事件路径与 OB-Xf 相同。需要进一步在 VST3 宿主内记录 `process()` 输出与输入事件，或对比官方 SDK validator。
+3. **Numa Player 黑屏 / MT-PowerDrumKit 空白编辑器**：软件 OpenGL 无变化；xwd 不能抓取 GL 表面，需用合成器截图确认，再判断是插件渲染还是 X11 嵌入问题。
+
+### 2026-12-01：编辑器反复开关探针
+
+GuiStress `plugin_ui` 新增可选环境变量 `LMMS_PLUGIN_UI_CYCLES=N`：在打开编辑器后
+反复执行“关闭编辑器 → 重新打开 → 隐藏/显示宿主窗口” N 次（`plugin_gui_audit.py`
+对应新增 `--cycles`）。用于覆盖 X11 嵌入与独立 editor-host 的销毁/重建路径。
+
+实测（:0，XWayland，3 轮）：Surge XT、OB-Xf、Dussek、DecentSampler 均 rc=0；
+2 轮：Podolski、TyrellN6、Odin2、Weidinger 均 rc=0。无崩溃、无 editor host 残留。
+LV2/VeSTige 没有 “Plugin GUI” 面板，该探针不适用。
+
+### 截图能力的边界（重要）
+
+本会话是 Wayland/GNOME，插件编辑器跑在 XWayland 上。实测：
+- `xwd -id <editor>`、`xwd -root`、`ffmpeg -f x11grab` 对 Numa Player 的编辑器
+  都只能得到纯黑图（root 抓帧 2048×1280 仅 8.5 KB）；`xdotool search --name`
+  也找不到该 editor 顶层窗口（只有 LMMS 自己的窗口）。
+- 这符合“GL/EGL 表面不经 X 合成器回读”的行为，因此
+  `plugin_gui_audit.py` 对使用 GL 渲染的插件（Numa、MT-PowerDrumKit 等）
+  给出的 “black/uniform” 结论**不能证明 UI 真的黑屏**，需要 GNOME 合成器
+  截图或纯 Xvfb + llvmpipe 才能确认。
+- 纯软件渲染（`LIBGL_ALWAYS_SOFTWARE=1`）不变，因为内容仍在 EGL 表面。
+
+## 7. 大问题的根因结论（2026-12-01 01:30）
+
+### Dussek / Weidinger 无音频：异步建引擎 + 离线渲染过快（已修）
+
+逐块追踪确认事件已送达、插件 active、输出 bus 正确，但 peak 恒 0；本地与远程 DSP 宿主一致。
+插件字符串显示它会从 `~/.local/share/dussek/instruments` 读取音色（本机已安装
+`grand_a` 等 30+ 个音色），并且工作线程异步构建音频引擎。
+
+关键实验：
+- 在第一次 `process()` 前插入 0/100/250/400/600/800ms 的墙钟等待，峰值从
+  `0 → 0 → 0 → 0 → 1401`：约 0.5–0.6s 后引擎才就绪。
+- 插件自带的 `dussek render` CLI 用同一音色 0.21s 加载并输出 -20.2 dBFS，
+  说明引擎与音色本身正常。
+- 普通（无状态）工程等待 1.5s 后即可发声；因此根因是**离线导出远快于实时**，
+  整首歌在引擎工作线程完成前就渲染完了。
+
+**修复**：`ProjectRenderer::run()` 在开始导出时，若工程含 hosted 乐器
+（vst3/vst2/vestige/lv2/carla），先做 2s 有界墙钟等待（`LMMS_EXPORT_WARMUP_MS`
+可覆盖，设为 0 关闭）。实测 Dussek/Weidinger 本地与远程宿主均从 peak 0 变为
+1401/2610，OB-Xf 不受影响。纯内建工程不等待。
+
+在 8 条 lane 并行（loadavg≈9）时，1s 等待仍有 1/3 次静音，1.5–2.5s 均 3/3 正常，
+因此默认取 2s。仅含 hosted 效果器（无 hosted 乐器）的工程目前不触发等待，
+如后续发现异步初始化的效果器再扩展。
+
+### MT-PowerDrumKit 扫描缺失：/usr/lib 的重复副本本身崩溃
+
+- `~/.vst3/MT-PowerDrumKit.vst3` 可正常扫描并出现在列表里，编辑器也能打开。
+- 只有 `/usr/lib/vst3/MT-PowerDrumKit.vst3` 在实例化阶段 SIGSEGV；这是同一插件的重复安装，
+  不是“扫描器漏掉了这个插件”。保留“崩溃 class 不列出”的策略，避免把会拖垮宿主的
+  副本提供给用户。
+
+### 截图“黑屏”结论不可靠
+
+见上一节：XWayland 下 GL/EGL 表面无法用 xwd/x11grab 回读，Numa 的“黑屏”无法据此确认；
+MT 的“单色”很可能同因。需要 GNOME 合成器截图或纯 Xvfb + llvmpipe 复核。
+
+### 测试夹具问题：`<key>` 必须放在插件节点之后
+
+LMMS 真正保存的顺序是 `<instrument><vst3instrument 设置.../><key/></instrument>`，
+`InstrumentTrack` 用 `firstChildElement()` 调用插件 `restoreState()`。审计脚本
+`audit_cache.project_xml()` 之前把 `<key>` 放在最前，导致 VST3/LV2 夹具的
+`program`/`componentstate` 等设置永远不会被加载（这也解释了早期 program 0–3
+全部“无效”）。已调整为插件专属节点在前、`<key>` 在后。
+
+## 8. SFZ 离线渲染偶发非确定性（2026-12-01 04:30）
+
+**现象**：plugins lane 的 `sfizz real` 在
+`UI/Ui_Standard_Bass_V2/Standard_Bass_V2_Slap` 上偶发
+`non-deterministic render (max delta 1665)`。手工重渲该用例：
+15 次中约 1–2 次与其余不同，差异集中在同一音的 release 段（约 0.5s，
+出现在 4.4–4.6s），diff RMS 与信号 RMS 同量级。
+
+**已排除**：
+- 非音色随机选择：该库没有 `lorand/hirand`，也没有 `*_random` 这类 opcode。
+- 非磁盘预加载：`preloadkb=0` 与 `preloadkb=4096` 都会偶发，且两者多数渲染
+  字节完全一致（同一哈希）。
+- 内建 audiofileprocessor 同模式渲染 10/10 完全一致，说明不是导出器本身。
+
+**TSan 证据**（informational，但线索一致）：
+- `sfz::Synth::renderBlock` 与另一 worker 线程上的 `playNote → hdNoteOff`
+  访问同一 Synth 内 `callbackBreakdown_`（QMutex 保护下 TSan 仍报，需甄别）；
+- 更关键的是 `NotePlayHandle::isReleased/framesLeft` 等状态在 render 线程与
+  worker 线程间存在数据竞争，而 LMMS 的 `InstrumentPlayHandle` 依赖这些状态
+  决定 note-off 的块内偏移。release 样本的 group choke 时机因此可能变化，
+  产生“同一音 release 段不同”的 0.5s 差异。
+
+**结论**：这是音符状态与音频渲染并行调度的架构级竞态，不是 sfizz 库或导出器
+的单点 bug。修复需要串行化同一 instrument 的 note 处理与渲染阶段（或重新设计
+play-handle 依赖图），属于大改动，按活动规则只记录、不在测试期间盲改。
+
+**测试侧改进**（低风险，已提交）：
+- `uses_random_selection()` 现在同时识别 `lorand/hirand` 与任意
+  `*_random=` opcode（`offset_random`、`delay_random`、`pitch_random` 等），
+  避免把合法的随机采样库误判为失败；已用 Big_Rusty_Drums `01-full`
+  验证会标记为 `random-selection`。
+- 非确定性失败信息现在附带首次差异时间点，便于判断是 release 段还是全程漂移。
+
+### 音频审计的判定口径
+
+部分 VST3 合成器（如 OB-Xf）每次渲染的波形都不同（模拟漂移/随机相位），
+因此 `audit_cache.py` 与 render 测试只比较 peak/非静音，不做波形相等判定。
+SFZ 采样器的确定性检查另见第 8 节。
