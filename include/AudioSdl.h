@@ -83,10 +83,10 @@ private:
 	void sdlInputAudioCallback( Uint8 * _buf, int _len );
 
 	SDL_AudioSpec m_audioHandle;
-	SDL_AudioDeviceID m_outputDevice;
+	SDL_AudioDeviceID m_outputDevice = 0;
 
 	SDL_AudioSpec m_inputAudioHandle;
-	SDL_AudioDeviceID m_inputDevice;
+	SDL_AudioDeviceID m_inputDevice = 0;
 } ;
 
 
