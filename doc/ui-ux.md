@@ -82,7 +82,9 @@
 - 已完成 `GranularPitchShifter`：移除 305×180 固定尺寸，旋钮/LCD/按钮改为 4×4 网格布局，背景随窗口缩放。
 - 剩余中等：LOMM；DualFilter、DynamicsProcessor、FrequencyShifter、MultitapEcho、CrossoverEQ 已完成。
 - 复杂/自绘：SlicerT、AudioFileProcessor、Sf2Player、GigPlayer、Vestige；GranularPitchShifter 已完成布局。
-- 典型风险：`Sf2Player`/`GigPlayer` 文件名标签固定 11/14px 高、宽 156px；`Vestige` 文本按钮固定 200×24px；多个插件的下拉框使用固定坐标/高度。
+- 已处理：`Sf2Player`/`GigPlayer` 的文件名/音色两行改为按可用行高布局，字体过大时按行高收窄，不再被 11/14px 的固定高度裁切；两个视图同时固定为 250×250（artwork 尺寸），窗口变大时不再平铺背景图。
+- 已处理：`SlicerT` 底部六个标签按列宽收窄、采样名条按 14px 条高收窄，200% 下不再互相压字或被裁切。
+- 仍为固定坐标：`Vestige` 文本按钮 200×24px；多个插件的下拉框使用固定坐标/高度。
 
 ### 3.2 手势与主题的已知偏差
 

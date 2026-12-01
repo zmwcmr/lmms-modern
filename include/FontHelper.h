@@ -28,6 +28,7 @@
 #include <QApplication>
 #include <QFont>
 #include <QFontInfo>
+#include <QFontMetrics>
 #include <QtGlobal>
 
 constexpr int BODY_FONT_SIZE = 12;
@@ -155,6 +156,39 @@ inline QFont groupTitleFont(QFont font)
 inline QFont adjustedToPixelSize(QFont font, int size)
 {
 	font.setPixelSize(scaledFontSize(size));
+	return font;
+}
+
+//! Shrinks \a font until its line height fits \a maxHeight. Fixed-artwork
+//! panels (Sf2Player, GigPlayer, ...) have text rows that cannot grow with the
+//! desktop font; their labels are capped instead of being clipped.
+inline QFont fitFontToHeight(QFont font, int maxHeight)
+{
+	int pixelSize = font.pixelSize() > 0 ? font.pixelSize() : QFontInfo(font).pixelSize();
+	while (pixelSize > 6)
+	{
+		QFont candidate = font;
+		candidate.setPixelSize(pixelSize);
+		if (QFontMetrics(candidate).height() <= maxHeight) { return candidate; }
+		--pixelSize;
+	}
+	font.setPixelSize(pixelSize);
+	return font;
+}
+
+//! Shrinks \a font until \a text fits \a maxWidth. Used by hand-painted grids
+//! whose label columns cannot grow with the desktop font.
+inline QFont fitFontToWidth(QFont font, const QString& text, int maxWidth)
+{
+	int pixelSize = font.pixelSize() > 0 ? font.pixelSize() : QFontInfo(font).pixelSize();
+	while (pixelSize > 6)
+	{
+		QFont candidate = font;
+		candidate.setPixelSize(pixelSize);
+		if (QFontMetrics(candidate).horizontalAdvance(text) <= maxWidth) { return candidate; }
+		--pixelSize;
+	}
+	font.setPixelSize(pixelSize);
 	return font;
 }
 
