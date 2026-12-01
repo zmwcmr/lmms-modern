@@ -194,10 +194,12 @@ private slots:
 		}
 		QVERIFY(lastField);
 
+		// The tab strip now sits before the page, so the last field must lead to
+		// OK in a single Tab instead of walking every tab button.
 		QWidget* current = lastField;
 		QSet<QWidget*> visited;
 		bool reached = false;
-		for (int step = 0; step < 8 && !reached; ++step)
+		for (int step = 0; step < 2 && !reached; ++step)
 		{
 			current->setFocus();
 			QTest::keyClick(current, Qt::Key_Tab);
@@ -208,6 +210,32 @@ private slots:
 		}
 		QVERIFY2(reached, qPrintable(QStringLiteral("Tab from %1 must reach OK")
 			.arg(describe(lastField))));
+	}
+
+	void setupDialogStartsWithTheTabStrip()
+	{
+		SetupDialog dialog(nullptr);
+		dialog.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+
+		const QList<QWidget*> chain = focusChain(&dialog);
+		QVERIFY(!chain.isEmpty());
+		QVERIFY2(QString::fromLatin1(chain.first()->metaObject()->className())
+			.contains(QStringLiteral("TabButton")),
+			"the tab strip has to come first in the focus ring");
+
+		// And every tab button precedes every page field.
+		int lastTab = -1;
+		for (int i = 0; i < chain.size(); ++i)
+		{
+			if (QString::fromLatin1(chain.at(i)->metaObject()->className())
+				.contains(QStringLiteral("TabButton")))
+			{
+				lastTab = i;
+			}
+		}
+		QVERIFY(lastTab >= 0);
+		QVERIFY2(lastTab < chain.size() - 3, "the page fields must follow the tab strip");
 	}
 
 	void spinBoxTabsStraightToTheNextSpinBox()
