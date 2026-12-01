@@ -465,7 +465,7 @@ void PluginBrowser::openInNewInstrumentTrack(const PluginKey& key)
 {
 	auto* trackContainer = Engine::getSong();
 	auto* track = dynamic_cast<InstrumentTrack*>(Track::create(Track::Type::Instrument, trackContainer));
-	auto* loader = new InstrumentLoaderThread(this, track, QString::fromUtf8(key.desc->name));
+	auto* loader = new InstrumentLoaderThread(this, track, QString::fromUtf8(key.desc->name), key);
 	loader->start();
 }
 

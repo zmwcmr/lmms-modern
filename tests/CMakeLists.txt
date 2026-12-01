@@ -448,7 +448,7 @@ if(LMMS_BUILD_LINUX AND WANT_VST3 AND TARGET fake-vst3 AND TARGET vst3instrument
 	# Plugins resolve LMMS core symbols from the loading executable, as they
 	# do when loaded by the lmms binary.
 	set_target_properties(Vst3ProjectTest PROPERTIES ENABLE_EXPORTS TRUE)
-	add_dependencies(Vst3ProjectTest fake-vst3 vst3instrument)
+	add_dependencies(Vst3ProjectTest fake-vst3 vst3instrument lmms-vst3-host)
 	add_test(NAME Vst3ProjectTest COMMAND Vst3ProjectTest)
 endif()
 

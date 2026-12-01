@@ -32,6 +32,8 @@
 #include <QDomDocument>
 #include <QDomElement>
 #include <QFile>
+#include <QProcess>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 
 #include "Engine.h"
@@ -39,6 +41,7 @@
 #include "InstrumentTrack.h"
 #include "Song.h"
 #include "Track.h"
+#include "TrackContainerView.h"
 
 namespace
 {
@@ -68,7 +71,7 @@ QDomElement makeInstrumentTrackElement(QDomDocument& document)
 	{
 		QDomElement attribute = document.createElement(QStringLiteral("attribute"));
 		attribute.setAttribute(QStringLiteral("name"), QString::fromLatin1(name));
-		attribute.setAttribute(QStringLiteral("value"), QString::fromLatin1(value));
+		attribute.setAttribute(QStringLiteral("value"), QString::fromUtf8(value));
 		key.appendChild(attribute);
 	}
 	plugin.appendChild(key);
@@ -222,6 +225,52 @@ private slots:
 			loadedTrack, loadedDocument);
 		QVERIFY(readStateGain(loadedTrackElement, restoredGain));
 		QVERIFY(std::abs(restoredGain - kTestGain) < 0.001f);
+	}
+
+	void newTrackKeepsRemoteStateAccessAfterLoading()
+	{
+		using namespace lmms;
+
+		const QByteArray host = QDir(QStringLiteral(VST3_PLUGIN_DIR))
+			.filePath(QStringLiteral("lmms-vst3-host")).toLocal8Bit();
+		qputenv("LMMS_VST3_HOST", host);
+		qputenv("LMMS_VST3_REMOTE_DSP", "1");
+		qputenv("LMMS_VST3_REMOTE_RESTART", "0");
+		const auto restoreMode = qScopeGuard([] {
+			qputenv("LMMS_VST3_REMOTE_DSP", "0");
+			qunsetenv("LMMS_VST3_HOST");
+			qunsetenv("LMMS_VST3_REMOTE_RESTART");
+		});
+
+		auto* const song = Engine::getSong();
+		song->clearProject();
+		const auto clearProject = qScopeGuard([song] { song->clearProject(); });
+		auto* const track = new InstrumentTrack(song);
+
+		QDomDocument document;
+		const auto element = makeInstrumentTrackElement(document);
+		const Plugin::Descriptor::SubPluginFeatures::Key key(
+			savedVst3Element(element).firstChildElement(QStringLiteral("key")));
+		InstrumentLoaderThread loader(nullptr, track, QStringLiteral("vst3instrument"), key);
+		loader.start();
+		QVERIFY(loader.wait(30000));
+
+		auto* const instrument = track->instrument();
+		QVERIFY(instrument != nullptr);
+		auto* const process = instrument->findChild<QProcess*>();
+		QVERIFY(process != nullptr);
+		QCOMPARE(process->thread(), QThread::currentThread());
+
+		auto plugin = savedVst3Element(element);
+		plugin.setAttribute(QStringLiteral("componentstate"), encodeGain(kTestGain));
+		plugin.setAttribute(QStringLiteral("controllerstate"), encodeGain(kTestGain));
+		instrument->restoreState(plugin);
+
+		QDomDocument savedDocument;
+		const auto savedTrack = saveInstrumentTrack(track, savedDocument);
+		float gain = 0.0f;
+		QVERIFY(readStateGain(savedTrack, gain));
+		QVERIFY(std::abs(gain - kTestGain) < 0.001f);
 	}
 };
 

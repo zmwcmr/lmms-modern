@@ -25,13 +25,11 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <cstdio>
+#include <cerrno>
 #include <cmath>
 #include <csignal>
-
-#if defined(__linux__)
-#	include <sys/prctl.h>
-#endif
+#include <cstdio>
+#include <cstdlib>
 #include <thread>
 
 #include <QCoreApplication>
@@ -42,7 +40,10 @@
 #include <QSharedMemory>
 #include <QTextStream>
 
+#include <fcntl.h>
+#include <poll.h>
 #include <semaphore.h>
+#include <unistd.h>
 
 #include "Vst3Host.h"
 #include "Vst3SharedAudio.h"
@@ -61,6 +62,32 @@ void stopHandler(int)
 	{
 		sem_post(g_request);
 	}
+}
+
+void watchClientDisconnect(const QLocalSocket& socket)
+{
+	// The launching thread can exit when a new track finishes loading.
+	// The control connection stays open for the lifetime of the client.
+	const int fd = fcntl(static_cast<int>(socket.socketDescriptor()), F_DUPFD_CLOEXEC, 0);
+	if (fd < 0)
+	{
+		return;
+	}
+	std::thread([fd] {
+		pollfd client{fd, POLLRDHUP, 0};
+		int result;
+		do
+		{
+			result = poll(&client, 1, -1);
+		}
+		while (result < 0 && errno == EINTR);
+		close(fd);
+		if (result > 0 && (client.revents & (POLLRDHUP | POLLHUP | POLLERR)))
+		{
+			// Exit even if the plugin is blocking the main thread.
+			std::_Exit(EXIT_SUCCESS);
+		}
+	}).detach();
 }
 
 void sendMessage(QLocalSocket& socket, const QJsonObject& message)
@@ -107,9 +134,6 @@ int main(int argc, char* argv[])
 	std::signal(SIGINT, SIG_IGN);
 #endif
 	QCoreApplication application(argc, argv);
-#if defined(__linux__)
-	prctl(PR_SET_PDEATHSIG, SIGKILL);
-#endif
 	const auto arguments = application.arguments();
 	if (arguments.size() < 9)
 	{
@@ -156,6 +180,7 @@ int main(int argc, char* argv[])
 		QTextStream(stderr) << "Unable to connect to the DSP client\n";
 		return 1;
 	}
+	watchClientDisconnect(socket);
 
 	QByteArray readBuffer;
 	QJsonObject stateMessage;

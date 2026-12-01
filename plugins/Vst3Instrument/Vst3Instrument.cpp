@@ -128,6 +128,8 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 	if (remoteDsp)
 	{
 		auto remote = std::make_unique<Vst3RemoteHostClient>();
+		// The loader thread moves the instrument and its children to the GUI thread.
+		remote->setParent(this);
 		QString remoteError;
 		if (remote->load(file, classId, sampleRate, blockSize, &remoteError))
 		{
