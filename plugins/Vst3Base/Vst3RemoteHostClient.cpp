@@ -557,6 +557,9 @@ bool Vst3RemoteHostClient::setState(
 		QString::fromLatin1(controllerState.toBase64()));
 	sendMessage(message);
 	m_stateValid = false;
+	// A file/component state is not a program selection.
+	m_currentProgram = -1;
+	m_currentUnit = -1;
 	return requestState();
 }
 

@@ -2886,6 +2886,12 @@ bool Vst3Host::setState(
 			m_impl->controller, componentStreamPtr);
 	}
 
+	if (m_impl->hasProgramParameter)
+	{
+		// A saved state is independent of the program list.
+		m_impl->parameterValues.erase(m_impl->programParameterId);
+	}
+
 	if (m_impl->controller != nullptr && !controllerState.isEmpty())
 	{
 		MemoryStream controllerStream;
