@@ -299,6 +299,14 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		}
 		files.removeDuplicates();
 		files.sort(Qt::CaseInsensitive);
+		auto addHeader = [&](const QString& text) {
+			auto* header = new QListWidgetItem(text, list);
+			header->setFlags(Qt::NoItemFlags);
+			auto font = header->font();
+			font.setBold(true);
+			header->setFont(font);
+		};
+		if (!named.isEmpty()) { addHeader(tr("Plugin presets")); }
 		for (int index = 0; index < named.size(); ++index)
 		{
 			auto* item = new QListWidgetItem(
@@ -308,6 +316,10 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		auto favorites = ConfigManager::inst()->value(
 			QStringLiteral("plugin"), QStringLiteral("favoritepresets"))
 			.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+		if (!files.isEmpty() && !named.isEmpty())
+		{
+			addHeader(tr("Preset files"));
+		}
 		for (const auto& file : files)
 		{
 			auto* item = new QListWidgetItem(QFileInfo(file).fileName(), list);
@@ -383,6 +395,10 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 			[list](const QString& text) {
 				for (int index = 0; index < list->count(); ++index)
 				{
+					if (!(list->item(index)->flags() & Qt::ItemIsSelectable))
+					{
+						continue;
+					}
 					list->item(index)->setHidden(
 						!list->item(index)->text().contains(text,
 							Qt::CaseInsensitive));

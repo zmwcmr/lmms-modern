@@ -26,8 +26,11 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QGridLayout>
 #include <QLabel>
+#include <QListWidget>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
@@ -189,6 +192,36 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 		connect(programBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
 			this, [controls](int index) { controls->setProgram(index); });
 		layout->addWidget(programBox);
+
+		auto* browse = new QPushButton(tr("Browse programs..."), this);
+		connect(browse, &QPushButton::clicked, this, [this, controls, host] {
+			QDialog dialog(this);
+			dialog.setWindowTitle(tr("Preset browser"));
+			dialog.resize(420, 360);
+			auto* dialogLayout = new QVBoxLayout(&dialog);
+			auto* list = new QListWidget(&dialog);
+			for (int index = 0; index < host->programCount(); ++index)
+			{
+				new QListWidgetItem(host->programName(index), list);
+			}
+			dialogLayout->addWidget(list, 1);
+			auto* buttons = new QDialogButtonBox(QDialogButtonBox::Open
+				| QDialogButtonBox::Close, &dialog);
+			dialogLayout->addWidget(buttons);
+			auto load = [controls, list, &dialog] {
+				const int index = list->currentRow();
+				if (index < 0) { return; }
+				controls->setProgram(index);
+				dialog.accept();
+			};
+			connect(buttons, &QDialogButtonBox::accepted, this, load);
+			connect(buttons, &QDialogButtonBox::rejected, &dialog,
+				&QDialog::reject);
+			connect(list, &QListWidget::itemDoubleClicked, this,
+				[load](QListWidgetItem*) { load(); });
+			dialog.exec();
+		});
+		layout->addWidget(browse);
 	}
 
 	if (auto* host = controls->host(); host != nullptr && host->units().size() > 1)
