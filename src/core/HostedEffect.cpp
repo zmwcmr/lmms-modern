@@ -90,6 +90,8 @@ void HostedEffectControls::saveSettings(
 	{
 		element.setAttribute(QStringLiteral("bypassed"),
 			hosted->isBypassed() ? QStringLiteral("1") : QStringLiteral("0"));
+		element.setAttribute(QStringLiteral("sidechainbus"),
+			QString::number(hosted->sidechainBus()));
 	}
 }
 
@@ -114,6 +116,11 @@ void HostedEffectControls::loadSettings(const QDomElement& element)
 	{
 		hosted->setBypassed(element.attribute(QStringLiteral("bypassed"))
 			== QLatin1String("1"));
+		if (element.hasAttribute(QStringLiteral("sidechainbus")))
+		{
+			hosted->setSidechainBus(element.attribute(
+				QStringLiteral("sidechainbus")).toInt());
+		}
 	}
 }
 
@@ -163,6 +170,8 @@ Effect::ProcessStatus HostedEffect::processImpl(
 	m_inputRight.resize(count);
 	m_sidechainLeft.resize(count);
 	m_sidechainRight.resize(count);
+	m_silenceLeft.assign(count, 0.0f);
+	m_silenceRight.assign(count, 0.0f);
 	m_outputLeft.resize(count);
 	m_outputRight.resize(count);
 	m_output2Left.resize(count);
@@ -203,12 +212,18 @@ Effect::ProcessStatus HostedEffect::processImpl(
 
 	float* inputs[2] = { m_inputLeft.data(), m_inputRight.data() };
 	float* sidechain[2] = { m_sidechainLeft.data(), m_sidechainRight.data() };
+	float* silence[2] = { m_silenceLeft.data(), m_silenceRight.data() };
 	float* outputs[2] = { m_outputLeft.data(), m_outputRight.data() };
 	float* outputs2[2] = { m_output2Left.data(), m_output2Right.data() };
-	PluginBusBlock inputBuses[2] = {
-		PluginBusBlock{ inputs, 2 },
-		PluginBusBlock{ sidechain, 2 },
-	};
+	std::vector<PluginBusBlock> inputBusBlocks;
+	inputBusBlocks.push_back(PluginBusBlock{ inputs, 2 });
+	const auto inputInfos = m_host->inputBuses();
+	const int inputBusCount = std::max(2, static_cast<int>(inputInfos.size()));
+	for (int bus = 1; bus < inputBusCount; ++bus)
+	{
+		inputBusBlocks.push_back(PluginBusBlock{
+			bus == m_sidechainBus ? sidechain : silence, 2 });
+	}
 	PluginBusBlock outputBuses[2] = {
 		PluginBusBlock{ outputs, 2 },
 		PluginBusBlock{ outputs2, 2 },
@@ -219,10 +234,10 @@ Effect::ProcessStatus HostedEffect::processImpl(
 	block.inputChannels = 2;
 	block.outputChannels = 2;
 	block.frames = frames;
-	if (m_host->inputBuses().size() > 1)
+	if (inputInfos.size() > 1)
 	{
-		block.inputBuses = inputBuses;
-		block.inputBusCount = 2;
+		block.inputBuses = inputBusBlocks.data();
+		block.inputBusCount = static_cast<int>(inputBusBlocks.size());
 	}
 	const bool hasSecondOutput = m_host->outputBuses().size() > 1
 		&& secondaryOutputBuffer() != nullptr;

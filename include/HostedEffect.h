@@ -88,6 +88,9 @@ public:
 	{
 		return m_host != nullptr && m_host->inputBuses().size() > 1;
 	}
+	//! Plugin input bus (1-based) that receives the mixer sidechain.
+	int sidechainBus() const { return m_sidechainBus; }
+	void setSidechainBus(int bus) { m_sidechainBus = bus; }
 	bool supportsMultiOutput() const override
 	{
 		return m_host != nullptr && m_host->outputBuses().size() > 1;
@@ -109,6 +112,9 @@ private:
 	std::vector<float> m_inputRight;
 	std::vector<float> m_sidechainLeft;
 	std::vector<float> m_sidechainRight;
+	std::vector<float> m_silenceLeft;
+	std::vector<float> m_silenceRight;
+	int m_sidechainBus = 1;
 	std::vector<float> m_outputLeft;
 	std::vector<float> m_outputRight;
 	std::vector<float> m_output2Left;

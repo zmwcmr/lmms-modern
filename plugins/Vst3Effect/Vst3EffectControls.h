@@ -66,6 +66,8 @@ public:
 	Vst3HostBase* host() const;
 	bool isBypassed() const;
 	void setBypassed(bool bypassed);
+	int sidechainBus() const;
+	void setSidechainBus(int bus);
 	bool setProgram(int index);
 	bool setUnit(int unitId);
 	void setParameterValue(uint32_t id, double value);

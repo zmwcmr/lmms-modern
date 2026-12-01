@@ -62,6 +62,26 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 		layout->addWidget(new QLabel(tr("Vendor: %1").arg(controls->pluginVendor()), this));
 	}
 
+	if (controls->host() != nullptr && controls->host()->inputBuses().size() > 1)
+	{
+		layout->addWidget(new QLabel(tr("Sidechain input bus"), this));
+		auto* sidechainBox = new QComboBox(this);
+		for (int bus = 1;
+			bus < static_cast<int>(controls->host()->inputBuses().size()); ++bus)
+		{
+			sidechainBox->addItem(tr("Input %1").arg(bus + 1), bus);
+		}
+		sidechainBox->setCurrentIndex(std::max(0,
+			sidechainBox->findData(controls->sidechainBus())));
+		connect(sidechainBox,
+			QOverload<int>::of(&QComboBox::currentIndexChanged),
+			controls, [controls, sidechainBox](int) {
+				controls->setSidechainBus(
+					sidechainBox->currentData().toInt());
+			});
+		layout->addWidget(sidechainBox);
+	}
+
 	auto* bypass = new QCheckBox(tr("Bypass"), this);
 	bypass->setToolTip(tr(
 		"Skip the plugin's DSP while keeping it and its state loaded."));
