@@ -82,6 +82,10 @@ lmms--gui--FileBrowser QCheckBox
 }
 
 lmms--gui--Knob {
+	/* The lines used to inherit the palette's window text, which is the old
+	   neon green. Keep that accent explicit so the window text can be text. */
+	qproperty-lineActiveColor: #1de276;
+	qproperty-arcActiveColor: rgba(29, 226, 118, 70);
 	qproperty-lineInactiveColor: rgb(120, 120, 120);
 	qproperty-arcInactiveColor: rgba(120, 120, 120, 70);
 }
@@ -1325,7 +1329,7 @@ lmms--gui--LmmsPalette {
 	qproperty-titleText: #404040;
 	qproperty-frameInner: #000000;
 	qproperty-background: #262b30;
-	qproperty-windowText: #1de276;
+	qproperty-windowText: #d1d8e4;
 	qproperty-base: #101213;
 	qproperty-text: #d1d8e4;
 	qproperty-button: #3f4750;
