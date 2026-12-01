@@ -98,7 +98,9 @@
 - 200% 下时间签名曾出现 `4/4` 数字被裁切、标题偏低：`MeterDialog` 的 `/` 分隔符比 LCD 高，把整行撑高；已把分隔符限制在 LCD 高度内。
 - `LmmsPalette::windowText` 已从旧荧光绿改为正文色 `#d1d8e4`；旋钮的绿色弧线改由 `qproperty-lineActiveColor/arcActiveColor` 显式声明，不再依赖面板文字色。
 - `legacy` 主题只留在仓库做对比，已从安装规则里移除（`data/themes/CMakeLists.txt` 只安装 `default`），发布包不再包含它。
-- 剩余 QSS 图标（滚动条、分支、slider/shadow，以及菜单的 `menu_check_*` 指示器）在浅色主题下仍需改成 style/delegate 绘制。
+- 树的分支箭头（`open_branch`/`closed_branch`）已改为 `LmmsStyle::drawPrimitive(PE_IndicatorBranch)` 绘制，跟随主题墨色，QSS 里不再引用这两个资产（截图：`ui-ux-shots/tree-branch-arrows.png`）。
+- 滚动条箭头仍用 QSS `image:`（`sbarrow_*` 8 个）：带样式表的滚动条由 `QStyleSheetStyle` 整体绘制，箭头子控件拿不到 `PE_IndicatorArrow*`，要改必须由 `LmmsStyle` 接管整个 `CC_ScrollBar`，属于更大的改动。
+- 其余 QSS 图标（slider/shadow、`menu_check_*` 指示器）在浅色主题下仍需处理。
 - 按钮材质已统一到角色薄板；`#btn-*` 实例样式已清零（仅保留子窗口关闭按钮这一 chrome 例外）。
 - 2026-11-30 后续：应用字体在启动时设为正文档（桌面字体只用来计算缩放系数），因此菜单、按钮、普通标签等未单独设字体的控件不再回退到桌面字号；`FontScaleTest` 改为显式调用 `setBaseFont()` 模拟桌面字体。子窗口标题恢复 DemiBold（§1.1 标题档）。截图：`ui-ux-shots/font-body-default.png`、`window-title-bold.png`。
 - 2026-12-01 后续：应用字体改到 `QApplication::setStyle()` **之后**设置。`setStyle()` 会用平台主题重新注册「按控件类」的字体（`QLabel`、`QMenu`、`QPushButton`、`QCheckBox`、`QListView` 等），之前这些控件因此始终拿桌面字号（控制器机架的 `Controller 1`、菜单项看起来比轨道名大一号）。现在所有控件类都跟随正文档。截图：`ui-ux-shots/controller-rack-body-font.png`、`main-window-body-font.png`。

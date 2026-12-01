@@ -95,6 +95,39 @@ QColor styleColor(const char* key, const QColor& fallback)
 	return color.isValid() ? color : fallback;
 }
 
+
+//! Triangle used by the scroll bar arrows and the tree branch indicators.
+//! Drawn here instead of as a QSS image so it follows the theme ink, which a
+//! stylesheet SVG cannot do (Qt's SVG loader has no currentColor).
+void drawThemeTriangle(QPainter* painter, const QRectF& rect, Qt::ArrowType direction,
+	const QColor& color)
+{
+	QPolygonF triangle;
+	switch (direction)
+	{
+	case Qt::UpArrow:
+		triangle << QPointF(rect.center().x(), rect.top()) << rect.bottomLeft() << rect.bottomRight();
+		break;
+	case Qt::DownArrow:
+		triangle << rect.topLeft() << rect.topRight() << QPointF(rect.center().x(), rect.bottom());
+		break;
+	case Qt::LeftArrow:
+		triangle << QPointF(rect.left(), rect.center().y()) << rect.topRight() << rect.bottomRight();
+		break;
+	case Qt::RightArrow:
+	default:
+		triangle << rect.topLeft() << rect.bottomLeft() << QPointF(rect.right(), rect.center().y());
+		break;
+	}
+
+	painter->save();
+	painter->setRenderHint(QPainter::Antialiasing, true);
+	painter->setPen(Qt::NoPen);
+	painter->setBrush(color);
+	painter->drawPolygon(triangle);
+	painter->restore();
+}
+
 //! Paints the lit check indicator: a bright core plus a glow ring inside
 //! \p slot. Shared by check boxes, radio buttons and checkable menu items so
 //! they always look identical.
@@ -380,6 +413,24 @@ void LmmsStyle::drawPrimitive( PrimitiveElement element,
 		const QStyleOption *option, QPainter *painter,
 		const QWidget *widget) const
 {
+	// Tree branch indicators keep the same shape the stylesheet image had, but
+	// are painted in the muted ink so a light theme can flip them.
+	if (element == QStyle::PE_IndicatorBranch && (option->state & QStyle::State_Children))
+	{
+		const bool open = option->state & QStyle::State_Open;
+		const qreal side = std::min(option->rect.width(), option->rect.height());
+		if (side > 2)
+		{
+			const QRectF centre(option->rect.center().x() - side * 0.21,
+				option->rect.center().y() - side * 0.21, side * 0.42, side * 0.42);
+			QColor color = styleColor("_lmms_iconColor",
+				QApplication::palette().color(QPalette::WindowText));
+			color.setAlphaF(option->state & QStyle::State_Enabled ? 0.75 : 0.45);
+			drawThemeTriangle(painter, centre, open ? Qt::DownArrow : Qt::RightArrow, color);
+			return;
+		}
+	}
+
 	if (element == QStyle::PE_IndicatorRadioButton || element == QStyle::PE_IndicatorCheckBox)
 	{
 		// Themed check/radio indicators. A checked control reads as "lit" like
