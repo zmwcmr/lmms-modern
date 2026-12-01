@@ -27,12 +27,13 @@
 #include "Vst3PluginHost.h"
 
 #include <algorithm>
+#include <cmath>
+#include <vector>
 
 #include <QDomElement>
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QThread>
-#include <vector>
 
 #include "AudioEngine.h"
 #include "Engine.h"
@@ -190,8 +191,20 @@ bool Vst3Instrument::prewarmForOfflineRender()
 	// it exists. Play one note (discarded with the first pass) while giving
 	// that worker wall-clock time, then silence it again.
 	constexpr int frames = 4096;
+	constexpr float silenceFloor = 1e-5f;
 	std::vector<float> left(frames, 0.0f);
 	std::vector<float> right(frames, 0.0f);
+	float* channels[2] = { left.data(), right.data() };
+	const std::vector<Vst3HostBase::ProcessOutputBus> outputs = {{ channels, 2 }};
+	const auto processPeak = [&] {
+		m_host->processBuses({}, outputs, frames);
+		float peak = 0.0f;
+		for (int i = 0; i < frames; ++i)
+		{
+			peak = std::max({peak, std::abs(left[i]), std::abs(right[i])});
+		}
+		return peak;
+	};
 
 	Vst3HostBase::MidiEvent note;
 	note.type = Vst3HostBase::MidiType::NoteOn;
@@ -220,22 +233,7 @@ bool Vst3Instrument::prewarmForOfflineRender()
 			m_host->queueMidi(note);
 		}
 		++block;
-		std::fill(left.begin(), left.end(), 0.0f);
-		std::fill(right.begin(), right.end(), 0.0f);
-		float* channels[2] = { left.data(), right.data() };
-		m_host->processBuses({},
-			{ { channels, 2 } }, frames);
-		float blockPeak = 0.0f;
-		for (int i = 0; i < frames; ++i)
-		{
-			blockPeak = std::max(blockPeak,
-				std::max(std::fabs(left[i]), std::fabs(right[i])));
-		}
-		// Tiny numerical dirt is not a sign of a loaded engine.
-		if (blockPeak > 1e-5f)
-		{
-			heard = true;
-		}
+		heard = processPeak() > silenceFloor;
 		if (!heard)
 		{
 			QThread::msleep(10);
@@ -251,13 +249,14 @@ bool Vst3Instrument::prewarmForOfflineRender()
 	allSoundOff.data1 = 120;
 	allSoundOff.data2 = 0;
 	m_host->queueMidi(allSoundOff);
-	for (int block = 0; block < 2; ++block)
+	// A released test note can still have a tail. Drain it before exporting.
+	constexpr int maxTailBlocks = 128;
+	for (int block = 0; block < maxTailBlocks; ++block)
 	{
-		std::fill(left.begin(), left.end(), 0.0f);
-		std::fill(right.begin(), right.end(), 0.0f);
-		float* channels[2] = { left.data(), right.data() };
-		m_host->processBuses({},
-			{ { channels, 2 } }, frames);
+		if (processPeak() <= silenceFloor)
+		{
+			break;
+		}
 	}
 	return heard;
 }

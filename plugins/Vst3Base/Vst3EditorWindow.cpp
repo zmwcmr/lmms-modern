@@ -71,14 +71,17 @@ Vst3EditorWindow::Vst3EditorWindow(
 			QMetaObject::invokeMethod(this, [this] { deleteLater(); },
 				Qt::QueuedConnection);
 		};
-		m_x11Editor = new Vst3X11Editor(host, title, closed, this, true,
-			x11StateHandler);
-		if (m_x11Editor->isOpen())
+		if (qEnvironmentVariableIsEmpty("LMMS_VST3_EDITOR_LOCAL"))
 		{
-			return;
+			m_x11Editor = new Vst3X11Editor(host, title, closed, this, true,
+				x11StateHandler);
+			if (m_x11Editor->isOpen())
+			{
+				return;
+			}
+			delete m_x11Editor;
+			m_x11Editor = nullptr;
 		}
-		delete m_x11Editor;
-		m_x11Editor = nullptr;
 
 		m_x11Editor = new Vst3X11Editor(host, title, closed, this, false);
 		if (m_x11Editor->isOpen())

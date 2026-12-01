@@ -26,6 +26,7 @@
 #define LMMS_RENDER_HEALTH_H
 
 #include <atomic>
+#include <cmath>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
@@ -37,8 +38,8 @@ namespace lmms
 
 class Instrument;
 
-/*! Records, for one offline render pass, which instruments received notes but
- *  never produced any non-zero sample.
+/*! Detects instruments that are silent during an offline render or only
+ *  start producing audio after missing the first group of notes.
  *
  *  Some hosted plugins build their DSP engine on a worker thread and output
  *  silence (dropping the incoming notes) until it exists. Offline renders can
@@ -49,6 +50,12 @@ class Instrument;
 class RenderHealth
 {
 public:
+	struct WarmupCandidate
+	{
+		Instrument* instrument;
+		bool completelySilent;
+	};
+
 	static RenderHealth& instance()
 	{
 		static RenderHealth health;
@@ -73,7 +80,8 @@ public:
 			std::lock_guard<std::mutex> lock(m_mutex);
 			entry = &m_entries[instrument];
 		}
-		if (hadNotes)
+		const bool hadNotesEarlier = entry->hadNotes.load(std::memory_order_relaxed);
+		if (hadNotes && !hadNotesEarlier)
 		{
 			entry->hadNotes.store(true, std::memory_order_relaxed);
 		}
@@ -81,27 +89,34 @@ public:
 		{
 			return;
 		}
+		// A plugin can emit low-level noise while its instrument is still loading.
+		constexpr float silenceFloor = 1e-7f;
 		for (int frame = 0; frame < frames; ++frame)
 		{
-			if (buffer[frame].left() != 0.0f || buffer[frame].right() != 0.0f)
+			if (std::abs(buffer[frame].left()) > silenceFloor
+				|| std::abs(buffer[frame].right()) > silenceFloor)
 			{
 				entry->hadSound.store(true, std::memory_order_relaxed);
 				return;
 			}
 		}
+		if (hadNotesEarlier && !hadNotes)
+		{
+			entry->missedStart.store(true, std::memory_order_relaxed);
+		}
 	}
 
-	//! Instruments that saw notes in this pass but stayed completely silent.
-	std::vector<Instrument*> silentInstruments() const
+	std::vector<WarmupCandidate> warmupCandidates() const
 	{
-		std::vector<Instrument*> result;
+		std::vector<WarmupCandidate> result;
 		std::lock_guard<std::mutex> lock(m_mutex);
 		for (const auto& [instrument, entry] : m_entries)
 		{
-			if (entry.hadNotes.load(std::memory_order_relaxed)
-				&& !entry.hadSound.load(std::memory_order_relaxed))
+			const bool silent = !entry.hadSound.load(std::memory_order_relaxed);
+			if ((silent && entry.hadNotes.load(std::memory_order_relaxed))
+				|| entry.missedStart.load(std::memory_order_relaxed))
 			{
-				result.push_back(instrument);
+				result.push_back({instrument, silent});
 			}
 		}
 		return result;
@@ -114,6 +129,7 @@ private:
 	{
 		std::atomic<bool> hadNotes { false };
 		std::atomic<bool> hadSound { false };
+		std::atomic<bool> missedStart { false };
 	};
 
 	mutable std::mutex m_mutex;

@@ -68,18 +68,15 @@ void RenderManager::renderNextTrack()
 
 	if (m_tracksToRender.empty())
 	{
-		// A hosted plugin that was still building its DSP engine can drop all
-		// of its notes, leaving a silent instrument. Detect that, let it warm
-		// up and render the project once more; healthy exports never pay for
-		// this. The output file is truncated by the new renderer.
+		// A hosted plugin can drop notes while its DSP engine is loading.
+		// Warm it up if the first notes were silent, then render again.
 		if (m_projectRender && m_projectRetries < 1)
 		{
-			const auto silent =
-				RenderHealth::instance().silentInstruments();
+			const auto candidates = RenderHealth::instance().warmupCandidates();
 			bool warmedUp = false;
-			for (auto* instrument : silent)
+			for (const auto& candidate : candidates)
 			{
-				if (instrument != nullptr && instrument->prewarmForOfflineRender())
+				if (candidate.instrument->prewarmForOfflineRender())
 				{
 					warmedUp = true;
 				}
@@ -91,11 +88,13 @@ void RenderManager::renderNextTrack()
 				render(m_projectOutput);
 				return;
 			}
-			for (auto* instrument : silent)
+			for (const auto& candidate : candidates)
 			{
-				qWarning("Render: instrument '%s' received notes but produced "
-					"no audio", instrument != nullptr
-						? qPrintable(instrument->displayName()) : "?");
+				if (candidate.completelySilent)
+				{
+					qWarning("Render: instrument '%s' received notes but produced no audio",
+						qPrintable(candidate.instrument->displayName()));
+				}
 			}
 		}
 
