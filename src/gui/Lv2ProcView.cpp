@@ -456,9 +456,23 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 					name = QString::fromUtf8(lilv_node_as_string(symbol));
 				}
 			}
-			entries.push_back({name, QString(),
-				control->m_connectedModel.get(),
-				control->m_connectedModel->isAutomatedOrControlled()});
+			HostedParameterEntry entry;
+			entry.name = name;
+			entry.unit = control->unit();
+			entry.model = control->m_connectedModel.get();
+			entry.automated =
+				control->m_connectedModel->isAutomatedOrControlled();
+			if (!entry.unit.isEmpty())
+			{
+				auto* model = entry.model;
+				const QString unit = entry.unit;
+				entry.format = [model, unit](double value)
+				{
+					return model->displayValue(static_cast<float>(value))
+						+ ' ' + unit;
+				};
+			}
+			entries.push_back(std::move(entry));
 		});
 		return entries;
 	}, meAsWidget);

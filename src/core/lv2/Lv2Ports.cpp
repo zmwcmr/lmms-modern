@@ -29,6 +29,7 @@
 
 #include <lv2/atom/atom.h>
 #include <lv2/port-props/port-props.h>
+#include <lv2/units/units.h>
 
 #include "Engine.h"
 #include "Lv2Basics.h"
@@ -39,6 +40,57 @@
 
 namespace lmms::Lv2Ports
 {
+
+
+
+
+QString PortBase::unit() const
+{
+	if (m_plugin == nullptr || m_port == nullptr)
+	{
+		return {};
+	}
+	Lv2Manager* mgr = Engine::getLv2Manager();
+	if (mgr == nullptr)
+	{
+		return {};
+	}
+	AutoLilvNodes units(lilv_port_get_value(m_plugin, m_port,
+		mgr->uri(LV2_UNITS__unit).get()));
+	if (!units || lilv_nodes_size(units.get()) == 0)
+	{
+		return {};
+	}
+	const LilvNode* unit = lilv_nodes_get_first(units.get());
+	if (unit == nullptr)
+	{
+		return {};
+	}
+	if (!lilv_node_is_uri(unit))
+	{
+		return QString::fromUtf8(lilv_node_as_string(unit)).trimmed();
+	}
+
+	auto objectString = [&](const char* predicate) -> QString
+	{
+		AutoLilvNode node(lilv_world_get(mgr->world(), unit,
+			mgr->uri(predicate).get(), nullptr));
+		return node && lilv_node_is_string(node.get())
+			? QString::fromUtf8(lilv_node_as_string(node.get())).trimmed()
+			: QString();
+	};
+	QString symbol = objectString(LV2_UNITS__symbol);
+	if (symbol.isEmpty())
+	{
+		symbol = objectString(LV2_UNITS__name);
+	}
+	if (symbol.isEmpty())
+	{
+		const QString uri = QString::fromUtf8(lilv_node_as_uri(unit));
+		symbol = uri.section('/', -1).section('#', -1);
+	}
+	return symbol;
+}
 
 
 

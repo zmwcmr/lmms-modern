@@ -2191,6 +2191,26 @@ QString Vst3Host::classId() const
 	return m_impl->classId;
 }
 
+QString Vst3Host::parameterDisplayValue(uint32_t id,
+	double normalised)
+{
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	if (m_impl->controller != nullptr)
+	{
+		v3_str_128 text = {};
+		if (v3_cpp_obj(m_impl->controller)->get_parameter_string_for_value(
+				m_impl->controller, id, normalised, text) == V3_OK
+			&& text[0] != '\0')
+		{
+			return fromStr128(text);
+		}
+	}
+	return Vst3HostBase::parameterDisplayValue(id, normalised);
+}
+
+
+
+
 void Vst3Host::setParameterGestureCallback(
 	ParameterGestureCallback callback)
 {
@@ -2515,6 +2535,16 @@ void Vst3Host::process(const float* leftIn,
 				static_cast<uint8_t>(std::clamp(midi.data1, 0, 127)),
 			};
 			m_impl->inputEvents.addMidiData(offset, bytes, sizeof(bytes));
+			break;
+		}
+		case MidiType::SysEx:
+		{
+			if (!midi.sysex.isEmpty())
+			{
+				m_impl->inputEvents.addMidiData(offset,
+					reinterpret_cast<const uint8_t*>(midi.sysex.constData()),
+					static_cast<uint32_t>(midi.sysex.size()));
+			}
 			break;
 		}
 		}

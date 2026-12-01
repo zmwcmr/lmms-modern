@@ -347,14 +347,22 @@ void HostedPluginPanel::rebuildParameters()
 		control->setModel(entry.model);
 		rowLayout->addWidget(control->topWidget(), 1);
 
+		const auto formatter = entry.format;
+		auto formatValue = [model = entry.model, formatter](double value)
+		{
+			const QString text = formatter ? formatter(value) : QString();
+			return text.isEmpty()
+				? model->displayValue(static_cast<float>(value)) : text;
+		};
 		auto* valueLabel = new QLabel(
-			entry.model->displayValue(entry.model->value<float>()), row);
+			formatValue(entry.model->value<float>()), row);
 		valueLabel->setMinimumWidth(70);
 		valueLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 		rowLayout->addWidget(valueLabel);
 		QObject::connect(entry.model, &Model::dataChanged, valueLabel,
-			[model = entry.model, valueLabel] {
-				valueLabel->setText(model->displayValue(model->value<float>()));
+			[model = entry.model, valueLabel, formatValue] {
+				valueLabel->setText(
+					formatValue(model->value<float>()));
 			});
 
 		auto* automatedLabel = new QLabel(entry.automated ? tr("A") : QString(),

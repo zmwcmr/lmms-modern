@@ -31,7 +31,7 @@ namespace lmms::vst3
 {
 
 inline constexpr uint32_t sharedMagic = 0x56334453; // "V3DS"
-inline constexpr uint32_t sharedVersion = 2;
+inline constexpr uint32_t sharedVersion = 3;
 inline constexpr int maxBlockSize = 4096;
 inline constexpr int maxMidiEvents = 128;
 inline constexpr int maxParameterEvents = 64;
@@ -48,6 +48,9 @@ struct SharedMidiEvent
 	int32_t data2 = 0;
 	int32_t sampleOffset = 0;
 	float value = 0.0f;
+	//! System exclusive payload; other events leave this at zero
+	int32_t sysexSize = 0;
+	uint8_t sysex[512] = {};
 };
 
 struct SharedParameterEvent

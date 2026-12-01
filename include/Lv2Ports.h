@@ -140,6 +140,8 @@ struct PortBase : public Meta
 
 	QString name() const;
 	QString uri() const;
+	//! Measurement unit symbol (e.g. "Hz"), empty when the port has none
+	QString unit() const;
 
 	virtual ~PortBase() = default;
 };

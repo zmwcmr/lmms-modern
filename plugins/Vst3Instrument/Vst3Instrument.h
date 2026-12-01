@@ -73,6 +73,8 @@ public:
 	bool reloadPlugin();
 	//! Whether native `.vstpreset` files can be used for the loaded plugin
 	bool canUsePresetFiles() const;
+	//! Parameter value as the plugin displays it (e.g. "1.2 kHz")
+	QString parameterDisplayString(uint32_t id, double normalised);
 	//! Replaces the plugin state with the content of a `.vstpreset` file
 	bool loadPresetFile(const QString& path, QString* error = nullptr);
 	//! Stores the current plugin state in a `.vstpreset` file

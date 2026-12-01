@@ -196,8 +196,10 @@ bool HostedInstrument::handleMidiEvent(const MidiEvent& event,
 			midi.data1 = event.param(0);
 			break;
 		case MidiSysEx:
-			// The generic event has no length accessor for SysEx yet.
-			return false;
+			midi.type = PluginMidiEvent::Type::SysEx;
+			midi.sysex = QByteArray(event.sysExData(),
+				static_cast<int>(event.sysExDataLen()));
+			break;
 		default:
 			return false;
 	}

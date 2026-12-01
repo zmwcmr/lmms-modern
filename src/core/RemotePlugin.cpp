@@ -386,6 +386,19 @@ bool RemotePlugin::process( const SampleFrame* _in_buf, SampleFrame* _out_buf )
 void RemotePlugin::processMidiEvent( const MidiEvent & _e,
 							const f_cnt_t _offset )
 {
+	if (_e.type() == MidiSysEx)
+	{
+		// Encoding a system exclusive message through the fixed-size event
+		// fields would truncate it, so it gets its own binary safe message.
+		message m( IdMidiSysEx );
+		m.addString( std::string( _e.sysExData(), _e.sysExDataLen() ) );
+		m.addInt( _offset );
+		lock();
+		sendMessage( m );
+		unlock();
+		return;
+	}
+
 	message m( IdMidiEvent );
 	m.addInt( _e.type() );
 	m.addInt( _e.channel() );

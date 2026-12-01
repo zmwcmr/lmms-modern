@@ -24,6 +24,8 @@
 
 #include "MidiEventToByteSeq.h"
 
+#include <cstring>
+
 #include <QtGlobal>
 
 #include "MidiEvent.h"
@@ -100,6 +102,18 @@ std::size_t writeToByteSeq(
 			data[2] = ev.pitchBend() >> 7;
 			size    = 3;
 			break;
+
+		case MidiSysEx:
+		{
+			const std::size_t len = ev.sysExDataLen();
+			if (len < 1 || len > bufsize)
+			{
+				break;
+			}
+			std::memcpy(data, ev.sysExData(), len);
+			size = len;
+			break;
+		}
 
 		default:
 			// unhandled

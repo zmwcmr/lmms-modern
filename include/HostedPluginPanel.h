@@ -47,6 +47,9 @@ struct HostedParameterEntry
 	QString unit;
 	AutomatableModel* model = nullptr;
 	bool automated = false;
+	//! Formats the model value the way the plugin displays it; empty falls
+	//! back to the plain model value
+	std::function<QString(double)> format;
 };
 
 //! Format-specific actions used by the shared panel.

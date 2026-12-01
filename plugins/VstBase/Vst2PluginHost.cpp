@@ -131,6 +131,8 @@ bool Vst2PluginHost::load(const PluginLoadRequest& request, QString* error)
 	}
 
 	m_plugin->loadParameterLabels();
+	m_plugin->loadParameterNames();
+	m_plugin->loadParameterDisplays();
 	m_plugin->loadProgramNames();
 	const QStringList names = m_plugin->allProgramNames().split('|',
 		Qt::SkipEmptyParts);
@@ -202,15 +204,18 @@ void Vst2PluginHost::rebuildParameters()
 
 	const auto& dump = m_plugin->parameterDump();
 	const auto& labels = m_plugin->allParameterLabels();
+	const auto& names = m_plugin->allParameterNames();
 	const int count = dump.size();
 	for (int index = 0; index < count; ++index)
 	{
 		PluginParameterInfo info;
 		info.id = static_cast<uint32_t>(index);
-		info.name = index < static_cast<int>(labels.size())
-			&& !labels[static_cast<std::size_t>(index)].isEmpty()
-			? labels[static_cast<std::size_t>(index)]
+		info.name = index < static_cast<int>(names.size())
+			&& !names[static_cast<std::size_t>(index)].isEmpty()
+			? names[static_cast<std::size_t>(index)]
 			: QStringLiteral("param%1").arg(index);
+		info.unit = index < static_cast<int>(labels.size())
+			? labels[static_cast<std::size_t>(index)] : QString();
 		info.min = 0.0;
 		info.max = 1.0;
 		info.defaultValue = dumpValue(dump, index);
@@ -295,8 +300,17 @@ void Vst2PluginHost::sendMidi(const PluginMidiEvent& event)
 		case PluginMidiEvent::Type::ProgramChange:
 			type = MidiProgramChange; break;
 		case PluginMidiEvent::Type::SysEx:
-			// The remote VST2 protocol only carries three-byte events.
-			return;
+			type = MidiSysEx;
+			break;
+	}
+
+	if (event.type == PluginMidiEvent::Type::SysEx)
+	{
+		m_plugin->processMidiEvent(
+			MidiEvent(MidiSysEx, event.sysex.constData(),
+				static_cast<std::size_t>(event.sysex.size())),
+			event.sampleOffset);
+		return;
 	}
 
 	m_plugin->processMidiEvent(

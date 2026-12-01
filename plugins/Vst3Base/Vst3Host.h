@@ -25,7 +25,10 @@
 #ifndef LMMS_VST3_HOST_H
 #define LMMS_VST3_HOST_H
 
+#include <cmath>
 #include <cstdint>
+
+#include <QByteArray>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -85,6 +88,7 @@ public:
 		ChannelPressure,
 		PolyPressure,
 		ProgramChange,
+		SysEx,
 	};
 
 	struct ProcessInputBus
@@ -107,6 +111,8 @@ public:
 		int data1 = 0;
 		int data2 = 0;
 		float value = 0.0f;
+		//! Raw system exclusive message, including F0/F7 framing
+		QByteArray sysex;
 	};
 
 	virtual ~Vst3HostBase() = default;
@@ -182,6 +188,34 @@ public:
 
 	virtual int latencySamples() const = 0;
 
+	//! Human readable value of a parameter, as the plugin displays it.
+	//! The default formats the normalised value with the unit and step count
+	//! for host implementations which cannot ask the plugin.
+	virtual QString parameterDisplayValue(uint32_t id,
+		double normalised)
+	{
+		for (const auto& parameter : parameters())
+		{
+			if (parameter.id != id)
+			{
+				continue;
+			}
+			if (parameter.stepCount > 0)
+			{
+				const int step = static_cast<int>(
+					std::lround(normalised * parameter.stepCount));
+				return parameter.unit.isEmpty()
+					? QString::number(step)
+					: QStringLiteral("%1 %2").arg(step).arg(parameter.unit);
+			}
+			const QString number = QString::number(normalised, 'f', 3);
+			return parameter.unit.isEmpty()
+				? number : QStringLiteral("%1 %2").arg(number,
+					parameter.unit);
+		}
+		return QString::number(normalised, 'f', 3);
+	}
+
 	virtual bool hasEditor() const = 0;
 	virtual bool openEditor(void* parentWindow, QString* error = nullptr) = 0;
 	virtual void closeEditor() = 0;
@@ -235,6 +269,8 @@ public:
 	//! Called when the plugin itself changes a parameter (e.g. from its UI).
 	void setParameterChangeCallback(ParameterChangeCallback callback) override;
 	void setParameterGestureCallback(ParameterGestureCallback callback) override;
+	QString parameterDisplayValue(uint32_t id,
+		double normalised) override;
 
 	const std::vector<Parameter>& parameters() const override;
 	std::vector<BusInfo> inputBuses() const override;

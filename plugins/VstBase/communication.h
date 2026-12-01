@@ -71,6 +71,7 @@ enum VstRemoteMessageIDs
 	IdVstIdleUpdate,
 	IdVstLoadAllParameterDisplays,
 	IdVstLoadAllParameterLabels,
+	IdVstLoadAllParameterNames,
 	IdVstUpdateParameterDisplay,
 	IdVstUpdateParameterLabel,
 

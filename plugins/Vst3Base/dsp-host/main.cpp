@@ -318,12 +318,19 @@ int main(int argc, char* argv[])
 				const auto& source = audio->midi[i];
 				lmms::Vst3Host::MidiEvent event;
 				event.type = static_cast<lmms::Vst3Host::MidiType>(
-					std::clamp(source.type, 0, 6));
+					std::clamp(source.type, 0, 7));
 				event.sampleOffset = source.sampleOffset;
 				event.channel = source.channel;
 				event.data1 = source.data1;
 				event.data2 = source.data2;
 				event.value = source.value;
+				if (source.sysexSize > 0)
+				{
+					event.sysex = QByteArray(
+						reinterpret_cast<const char*>(source.sysex),
+						std::min<int32_t>(source.sysexSize,
+							static_cast<int32_t>(sizeof(source.sysex))));
+				}
 				host.queueMidi(event);
 			}
 			std::vector<lmms::Vst3HostBase::ProcessInputBus> inputs;
@@ -392,6 +399,20 @@ int main(int argc, char* argv[])
 					QString::fromLatin1(host.controllerState().toBase64()));
 				message.insert(QStringLiteral("values"), values);
 				sendMessage(socket, message);
+			}
+			else if (type == QLatin1String("parameter-string"))
+			{
+				const auto id = static_cast<uint32_t>(
+					message.value(QStringLiteral("id")).toDouble());
+				QJsonObject reply;
+				reply.insert(QStringLiteral("type"),
+					QStringLiteral("parameter-string"));
+				reply.insert(QStringLiteral("id"),
+					static_cast<double>(id));
+				reply.insert(QStringLiteral("text"),
+					host.parameterDisplayValue(id,
+						message.value(QStringLiteral("value")).toDouble()));
+				sendMessage(socket, reply);
 			}
 			else if (type == QLatin1String("program"))
 			{

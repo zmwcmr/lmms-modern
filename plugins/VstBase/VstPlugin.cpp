@@ -506,6 +506,19 @@ bool VstPlugin::processMessage( const message & _m )
 			break;
 		}
 
+		case IdVstLoadAllParameterNames:
+		{
+			const auto names = _m.getQString();
+			m_allParameterNames.clear();
+			for (int i = 0; i < names.size();)
+			{
+				const int length = names[i].digitValue();
+				m_allParameterNames.push_back(names.mid(i + 1, length));
+				i += length + 1;
+			}
+			break;
+		}
+
 		case IdVstLoadAllParameterDisplays:
 		{
 			const auto displays = _m.getQString();
@@ -665,6 +678,17 @@ void VstPlugin::loadParameterLabels()
 	lock();
 	sendMessage(message(IdVstLoadAllParameterLabels));
 	waitForMessage(IdVstLoadAllParameterLabels, true);
+	unlock();
+}
+
+
+
+
+void VstPlugin::loadParameterNames()
+{
+	lock();
+	sendMessage(message(IdVstLoadAllParameterNames));
+	waitForMessage(IdVstLoadAllParameterNames, true);
 	unlock();
 }
 

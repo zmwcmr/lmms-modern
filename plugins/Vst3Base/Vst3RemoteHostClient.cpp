@@ -661,6 +661,14 @@ bool Vst3RemoteHostClient::transferBlock(int frames)
 			target.data2 = source.data2;
 			target.sampleOffset = source.sampleOffset;
 			target.value = source.value;
+			target.sysexSize = std::min<int32_t>(
+				static_cast<int32_t>(source.sysex.size()),
+				static_cast<int32_t>(sizeof(target.sysex)));
+			if (target.sysexSize > 0)
+			{
+				std::memcpy(target.sysex, source.sysex.constData(),
+					static_cast<size_t>(target.sysexSize));
+			}
 		}
 		const int parameterCount = std::min(
 			static_cast<int>(m_pendingParameters.size()),
@@ -965,6 +973,55 @@ bool Vst3RemoteHostClient::requestState()
 		m_readBuffer += m_socket->readAll();
 	}
 }
+
+QString Vst3RemoteHostClient::parameterDisplayValue(uint32_t id,
+	double normalised)
+{
+	std::lock_guard<std::mutex> lock(m_transportMutex);
+	if (m_socket == nullptr
+		|| m_socket->state() != QLocalSocket::ConnectedState)
+	{
+		return Vst3HostBase::parameterDisplayValue(id, normalised);
+	}
+
+	QJsonObject request;
+	request.insert(QStringLiteral("type"), QStringLiteral("parameter-string"));
+	request.insert(QStringLiteral("id"), static_cast<double>(id));
+	request.insert(QStringLiteral("value"), normalised);
+	sendMessage(request);
+
+	while (true)
+	{
+		const int newline = m_readBuffer.indexOf('\n');
+		if (newline >= 0)
+		{
+			const auto document = QJsonDocument::fromJson(
+				m_readBuffer.left(newline));
+			m_readBuffer.remove(0, newline + 1);
+			if (!document.isObject()) { continue; }
+			const auto message = document.object();
+			if (message.value(QStringLiteral("type")).toString()
+					!= QLatin1String("parameter-string"))
+			{
+				continue;
+			}
+			if (static_cast<uint32_t>(
+					message.value(QStringLiteral("id")).toDouble()) != id)
+			{
+				continue;
+			}
+			return message.value(QStringLiteral("text")).toString();
+		}
+		if (!m_socket->waitForReadyRead(1000))
+		{
+			return Vst3HostBase::parameterDisplayValue(id, normalised);
+		}
+		m_readBuffer += m_socket->readAll();
+	}
+}
+
+
+
 
 void Vst3RemoteHostClient::sendMessage(const QJsonObject& message)
 {

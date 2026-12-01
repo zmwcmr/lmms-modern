@@ -715,7 +715,7 @@ void Lv2Proc::copyModelsFromCore()
 				ev.time.frames(Engine::framesPerTick()) + ev.offset;
 			uint32_t type = Engine::getLv2Manager()->
 				uridCache()[Lv2UridCache::Id::midi_MidiEvent];
-			auto buf = std::array<uint8_t, 4>{};
+			std::array<uint8_t, 4096> buf;
 			std::size_t bufsize = writeToByteSeq(ev.ev, buf.data(), buf.size());
 			if(bufsize)
 			{
@@ -1698,7 +1698,7 @@ void Lv2Proc::copyModelsToRemote()
 			const MidiInputEvent ev = m_midiInputReader.read(1)[0];
 			const uint32_t stamp =
 				ev.time.frames(Engine::framesPerTick()) + ev.offset;
-			std::array<uint8_t, 4> buffer{};
+			std::array<uint8_t, 4096> buffer;
 			const std::size_t size = writeToByteSeq(ev.ev, buffer.data(), buffer.size());
 			if (size > 0)
 			{

@@ -295,6 +295,15 @@ bool RemotePluginClient::processMessage( const message & _m )
 							_m.getInt( 4 ) );
 			break;
 
+		case IdMidiSysEx:
+		{
+			const std::string payload = _m.getString( 0 );
+			processMidiEvent(
+				MidiEvent( MidiSysEx, payload.data(), payload.size() ),
+					static_cast<f_cnt_t>( _m.getInt( 1 ) ) );
+			break;
+		}
+
 		case IdStartProcessing:
 			doProcessing();
 			reply_message.id = IdProcessingDone;

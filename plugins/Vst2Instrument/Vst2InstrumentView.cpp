@@ -24,10 +24,14 @@
 
 #include "Vst2InstrumentView.h"
 
+#include <memory>
+
+#include <QCoreApplication>
 #include <QDialog>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
+#include <QThread>
 #include <QVBoxLayout>
 
 #include "AudioEngine.h"
@@ -129,6 +133,10 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 		{
 			return entries;
 		}
+		// One round trip for all display strings; the formatter below updates a
+		// single parameter when it changes
+		if (auto* p = plugin()) { p->loadParameterDisplays(); }
+
 		const auto& models = m_instrument->parameterModels();
 		for (int index = 0; index < models.count(); ++index)
 		{
@@ -138,8 +146,55 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 				continue;
 			}
 			const auto& info = models.parameter(index);
-			entries.push_back({info.name, info.unit, model,
-				model->isAutomatedOrControlled()});
+			HostedParameterEntry entry;
+			entry.name = info.name;
+			entry.unit = info.unit;
+			entry.model = model;
+			entry.automated = model->isAutomatedOrControlled();
+			const auto id = info.id;
+			VstPlugin* const vst = plugin();
+			auto cache = std::make_shared<QString>();
+			auto lastValue = std::make_shared<double>(0.0);
+			auto firstFormat = std::make_shared<bool>(true);
+			if (vst != nullptr)
+			{
+				const auto& displays = vst->allParameterDisplays();
+				if (id < displays.size()) { *cache = displays[id]; }
+				if (!info.unit.isEmpty())
+				{
+					if (!cache->isEmpty()) { *cache += ' '; }
+					*cache += info.unit;
+				}
+			}
+			entry.format = [vst, id, cache, lastValue, firstFormat,
+				unit = info.unit](double value)
+			{
+				if (vst == nullptr) { return QString(); }
+				if (*firstFormat)
+				{
+					*firstFormat = false;
+					*lastValue = value;
+					return *cache;
+				}
+				if (value == *lastValue) { return *cache; }
+				if (QThread::currentThread() == QCoreApplication::instance()
+						->thread())
+				{
+					// Cheap enough for a user gesture, never from audio
+					vst->updateParameterDisplay(static_cast<int>(id));
+				}
+				const auto& displays = vst->allParameterDisplays();
+				QString text = id < displays.size() ? displays[id] : QString();
+				if (!unit.isEmpty())
+				{
+					if (!text.isEmpty()) { text += ' '; }
+					text += unit;
+				}
+				*cache = text;
+				*lastValue = value;
+				return text;
+			};
+			entries.push_back(std::move(entry));
 		}
 		return entries;
 	}, this);
