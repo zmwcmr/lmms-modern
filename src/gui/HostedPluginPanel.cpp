@@ -27,6 +27,7 @@
 #include <QFont>
 #include <QComboBox>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -398,6 +399,32 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 					{
 						item->setText(QStringLiteral("\u2605 ") + text);
 					}
+				});
+				menu.addSeparator();
+				menu.addAction(tr("Rename..."), [item, path] {
+					bool ok = false;
+					const auto name = QInputDialog::getText(item->listWidget(),
+						tr("Rename preset"), tr("File name:"),
+						QLineEdit::Normal, QFileInfo(path).fileName(), &ok);
+					if (!ok || name.isEmpty()) { return; }
+					const auto target = QFileInfo(path).absolutePath()
+						+ QLatin1Char('/') + name;
+					if (QFile::rename(path, target))
+					{
+						item->setText(name);
+						item->setToolTip(target);
+						item->setData(Qt::UserRole, target);
+					}
+				});
+				menu.addAction(tr("Delete..."), [item, path] {
+					if (QMessageBox::question(item->listWidget(),
+						tr("Delete preset"),
+						tr("Delete \"%1\"?").arg(QFileInfo(path).fileName()))
+						!= QMessageBox::Yes)
+					{
+						return;
+					}
+					if (QFile::remove(path)) { delete item; }
 				});
 				menu.exec(list->viewport()->mapToGlobal(pos));
 			});
