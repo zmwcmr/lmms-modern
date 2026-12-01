@@ -31,6 +31,8 @@
 #include <QVBoxLayout>
 
 #include "MeterDialog.h"
+
+#include "FontHelper.h"
 #include "MeterModel.h"
 #include "LcdSpinBox.h"
 
@@ -59,7 +61,14 @@ MeterDialog::MeterDialog( QWidget * _parent, bool _simple ) :
 		digits->setSpacing(2);
 		digits->addStretch();
 		digits->addWidget(m_numerator);
-		digits->addWidget(new QLabel(QStringLiteral("/"), this));
+
+		// The separator must not be taller than the LCDs, otherwise the whole
+		// widget grows and the toolbar, which centres its items, pushes the
+		// caption below the labels of the neighbouring LCDs.
+		auto* slash = new QLabel(QStringLiteral("/"), this);
+		slash->setFont(fitFontToHeight(slash->font(), m_numerator->sizeHint().height()));
+		digits->addWidget(slash);
+
 		digits->addWidget(m_denominator);
 		digits->addStretch();
 		layout->addLayout(digits);
@@ -113,11 +122,7 @@ void MeterDialog::updateCaptionLayout()
 {
 	const auto captionSize = m_numerator->labelSize(m_caption);
 	setMinimumWidth(captionSize.width());
-	// The inner LCD already reserves an empty caption band, so the caption is
-	// painted into that band instead of adding another one: otherwise the
-	// widget is one caption taller than a plain LCD and the toolbar, which
-	// centres its items, pushes the caption below the neighbouring labels.
-	layout()->setContentsMargins(0, 0, 0, 0);
+	layout()->setContentsMargins(0, 0, 0, captionSize.height());
 	update();
 }
 
