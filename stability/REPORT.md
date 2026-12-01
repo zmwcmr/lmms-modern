@@ -1146,3 +1146,28 @@ peak 4446。
 
 后续：VST2（`RemotePlugin::process` 的 5 秒等待）与 VST3
 （`Vst3RemoteHostClient::transferBlock` 的无超时 `sem_wait`）按同一模式处理。
+
+## 2026-12-01 22:30 打开 2026.11.25.mmpz 导致整机音频停摆：定位到 ZynAddSubFX LV2
+
+现象：用 GUI 打开 `/home/jonas/文档/lmms/projects/2026.11.25.mmpz` 后，
+`pw-play` 也挂住（整个 PipeWire 图停摆）；杀掉该 LMMS 后立刻恢复。
+
+二分（把工程按插件拆成变体）：
+
+| 变体 | 结果 |
+|---|---|
+| 仅 Pianoteq 8 STAGE（2 轨） | 音频正常 |
+| 仅 ZynAddSubFX（2 轨） | **音频停摆** |
+| 该工程离线渲染 | 正常，peak 16401 |
+
+现场：`/proc/asound/card0/pcm0p/sub0/status` 为 `XRUN`，PipeWire 的
+`data-loop.0` 卡在 `snd_pcm_prepare()`，journal 刷
+`spa.alsa: hw:sofhdadspp: snd_pcm_avail after recover: 断开的管道`。
+即 **Zyn 触发的欠载让 SOF 驱动的恢复路径卡死**，与 LMMS 主进程无关；插件宿主
+没有占用 PCM 设备（仅 `/dev/snd/seq`）。
+
+LMMS 侧加固：`Lv2HostClient::processBlock()` 现在用 `try_lock` 获取通信锁，
+GUI 线程在保存/恢复状态时音频线程直接输出静音，不再等待。
+
+缓冲大小实验（同一变体，各 2 次）：`framesperaudiobuffer=256` → 1 次停摆；
+`1024` → 2 次均正常。可作为规避手段，但根因仍是 SOF 驱动恢复失败。

@@ -38,6 +38,7 @@
 #include <cstring>
 #include <csignal>
 #include <exception>
+#include <mutex>
 
 #ifndef SYNC_WITH_SHM_FIFO
 #include <poll.h>
@@ -337,7 +338,16 @@ bool Lv2HostClient::isRunning() const
 
 bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cnt_t frames)
 {
-	const CommGuard commGuard(m_commMutex);
+	// Never wait for a GUI-side transaction (state save/restore, preset load)
+	// on the audio thread: it can take seconds while a plugin reloads. Output
+	// silence for this block instead of stalling the audio device.
+	std::unique_lock<QRecursiveMutex> commLock(m_commMutex, std::try_to_lock);
+	if (!commLock.owns_lock())
+	{
+		silenceOutput(out, frames);
+		m_midiOutput.clear();
+		return false;
+	}
 	if (m_failed || !m_audio || frames == 0 || frames != m_framesPerBlock)
 	{
 		silenceOutput(out, frames);
