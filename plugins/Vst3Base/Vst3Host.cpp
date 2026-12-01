@@ -2400,6 +2400,16 @@ void Vst3Host::process(const float* leftIn,
 			m_impl->inputEvents.addMidiData(offset, bytes, sizeof(bytes));
 			break;
 		}
+		case MidiType::SysEx:
+		{
+			if (!midi.sysex.isEmpty())
+			{
+				m_impl->inputEvents.addMidiData(offset,
+					reinterpret_cast<const uint8_t*>(midi.sysex.constData()),
+					static_cast<uint32_t>(midi.sysex.size()));
+			}
+			break;
+		}
 		}
 	}
 

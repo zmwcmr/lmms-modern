@@ -84,6 +84,7 @@ public:
 		ChannelPressure,
 		PolyPressure,
 		ProgramChange,
+		SysEx,
 	};
 
 	struct ProcessInputBus
@@ -106,6 +107,8 @@ public:
 		int data1 = 0;
 		int data2 = 0;
 		float value = 0.0f;
+		//! Raw system exclusive message, including F0/F7 framing
+		QByteArray sysex;
 	};
 
 	virtual ~Vst3HostBase() = default;
