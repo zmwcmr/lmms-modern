@@ -46,7 +46,7 @@
 | 参数分组/单元树 | — | 部分（unit 列表） | — | B3 |
 | 多输出（第二立体声总线） | **有**（乐器通道对） | **有**（乐器 + 效果） | **有**（乐器 + 效果） | C4 |
 | 侧链输入 | 无 | **有**（效果链） | **有**（效果链） | C4 |
-| 通道/端口映射 UI | 无 | 通道级 multi-output 目标 | 通道级 multi-output 目标 | C4 |
+| 通道/端口映射 UI | 额外输出总线 + 增益 | 额外输出总线 + 增益 | 额外输出总线 + 增益 | C4 剩余 |
 | 扫描管理 UI/黑名单 | 无 | 无 | 无 | D1/D2 |
 | 预设浏览器/分类 | 无 | 无 | 无 | E1 |
 | A/B、设为默认 | 无 | 无 | 无 | E2 |
@@ -155,6 +155,17 @@ pin/通道映射 UI（C4）仍未实现。
 VST3、LV2 乐器与 LV2 效果使用，VST3 效果对话框有独立复选框。状态保存在
 工程 XML 中（`bypassed` 属性），LV2 走 `Lv2Proc::saveSettings/loadSettings`。
 VST2 旧效果仍沿用效果链的启用开关。
+
+### 3.10 额外输出总线选择（已实现）
+
+`HostedInstrument::secondaryOutputBus()` 决定哪个插件输出总线写入
+`AudioBusHandle` 的第二输出缓冲，`secondaryOutputGain()` 在该处应用
+0–4x 增益。共享面板的 Routing 对话框列出所有输出总线并保存
+`outputbus` / `outputgain` 属性；VST2、VST3、LV2 乐器均已接入。
+LV2 在没有 `HostedInstrument` 的路径下不显示该对话框。
+
+目前一次只路由一条额外立体声总线；同时路由多条总线与每总线独立目标
+仍属于 C4 剩余部分。
 
 ## 4. 与 Carla/Ardour 的结构性差异
 

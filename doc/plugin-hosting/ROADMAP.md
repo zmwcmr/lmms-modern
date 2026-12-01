@@ -132,10 +132,13 @@ SysEx 的插件收到消息。
   - VST2 的 `numOutputs` 按立体声对分组：第一对为主输出，第二对进入
     multi-output 路由。`RemotePlugin::processChannels` 直接读写远程共享
     缓冲的任意通道数，不再截断到双声道。
-- **C4 端口/通道映射 UI**
-  - 目前混音通道右键菜单可选 sidechain 输入与 multi-output 目标；
-    仍缺 Ardour 式每插件 pin management（启用哪些总线、通道映射与
-    增益、超过两条输出总线）。
+- **C4 端口/通道映射 UI**（部分完成 2026-12-01）
+  - 插件面板新增 Routing 对话框：选择哪个插件输出总线作为 LMMS 的
+    额外输出（None 关闭），并设置 0–4x 增益；选择随工程保存/恢复。
+    VST2/VST3/LV2 乐器均已接入。
+  - 混音通道右键菜单继续负责 sidechain 输入与 multi-output 目标。
+  - 仍缺：同时路由多条额外总线、每总线独立目标/增益、输入总线选择
+    与 Ardour 式任意端口映射。
 - **C5 轨道间侧链路由**（已完成 2026-12-01）
   - 混音器发送/接收 UI 已提供 sidechain 源选择，并带环路检测。
 
