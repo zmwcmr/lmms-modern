@@ -36,7 +36,7 @@
 | VST2（20 个，有效 XAUTHORITY） | 4 | 16 | Dexed、Obxd 恢复；其余是采样器/Carla 模块，需要内容或配置 |
 | VST3（24 个） | 7 | 17 | 15 个是采样器类（DecentSampler/Numa/drumlabooh/sforzando 等，需要音色）；Dussek、Weidinger 例外 |
 
-### 2.1 系统性问题 A：无 X 时 VST2 全部加载失败
+### 2.1 系统性问题 A：无 X 时 VST2 全部加载失败（审计已适配 Xvfb）
 
 无 `DISPLAY` 的离屏渲染：
 
@@ -48,10 +48,15 @@ Could not load the VST2 plugin '/usr/lib/vst/Dexed.so'
 
 `QT_QPA_PLATFORM=offscreen` 已设置，但 VST2 远程宿主/插件在加载阶段仍尝试连接 X，导致整个插件加载失败、输出静音。给子进程有效的 `XAUTHORITY` 后 Dexed（peak 4115）、Obxd（peak 10366）立即恢复。
 
+**审计适配（2026-12-01）**：`audit_cache.py` 现在优先使用已有 `DISPLAY`；
+否则自动启动私有 Xvfb（`tests/stress/xvfb.py`）；没有 Xvfb 时把 VST2 条目标为
+`skipped` 并提示安装/设置 DISPLAY，不再误报 silent。本机安装 Xvfb 后，
+无 DISPLAY 的 VST2 审计 Dexed/Obxd 均为 pass。
+
 **影响**：命令行/服务器/无头批量渲染中的全部 VST2 乐器；桌面会话通常不受影响（除非 X 认证失效）。
 **建议修复**：VST2 宿主在仅有音频时不应初始化 GUI/X；把 `XOpenDisplay` 延迟到真正请求编辑器时并对空指针做保护；或宿主自行拉起 Xvfb。优先级最高。
 
-### 2.2 系统性问题 B：Dussek / Weidinger VST3 无音频
+### 2.2 系统性问题 B：Dussek / Weidinger VST3 无音频（已修，见第 7 节）
 
 - 两者 UI 正常（编辑器 1800×1248、点击有响应），VST3 状态加载成功，但渲染峰值恒为 0（release 与 ASan 一致）。
 - 扫描信息：Dussek 有 **2 个输入通道**，Weidinger 0 输入、2 输出；OB-Xf（正常发声）0 输入。
@@ -71,7 +76,7 @@ Could not load the VST2 plugin '/usr/lib/vst/Dexed.so'
 | OB-Xf（LV2/VST3） | 编辑器正常渲染，点击/拖拽有像素变化（交互正常） |
 | Dussek / Weidinger（VST3） | 深色主题但非黑屏；点击有 14–22% 像素变化 |
 | DecentSampler（VST3） | 正常渲染（195 色），非黑屏 |
-| **Numa Player（VST3）** | **89.5% 像素接近黑色，60% 分块为纯黑 → 黑屏** |
+| **Numa Player（VST3）** | 用户确认：**打开后先黑一会，随后正常加载出来**；xwd 对 GL 表面只能抓到黑图，因此早先的“黑屏”是慢加载 + 截图限制，不是 bug |
 | **MT-PowerDrumKit（VST3）** | **编辑器单一颜色（std=0，unique=1）→ 空白窗口** |
 | LV2 内置/通用面板 | 前 6 个样本均非黑屏；JC303 对盲点击无反应（面板控件需要精确拖拽，属自动化误判） |
 
@@ -108,11 +113,30 @@ python3 tests/stress/plugins/plugin_gui_audit.py --build build-release \
 - 回归：release ctest 62/62 通过。
 - `MT-PowerDrumKit (/usr/lib)` 仍不列出：它在**实例化阶段**崩溃（单 class），列出后加载会拖垮进程内 VST3 宿主；当前以 `Scanner crashed` 明确拒绝是安全行为。
 
-### 未修（记录为较大的/第三方问题）
+### 仍开放的问题（2026-12-01 12:00 更新）
 
-1. **无显示环境的 VST2**：Dexed/Obxd 等插件在 `effOpen` 阶段自行连接 X（消息由插件内含的 JUCE 打印），宿主无法阻止；需要 Xvfb 或真实显示。建议无头渲染前启动 Xvfb。
-2. **Dussek / Weidinger VST3 无音频**：已排除采样率（44.1/48k）、渲染长度（40s+）、program 选择（0–3）、GUI/状态加载；UI 正常、事件路径与 OB-Xf 相同。需要进一步在 VST3 宿主内记录 `process()` 输出与输入事件，或对比官方 SDK validator。
-3. **Numa Player 黑屏 / MT-PowerDrumKit 空白编辑器**：软件 OpenGL 无变化；xwd 不能抓取 GL 表面，需用合成器截图确认，再判断是插件渲染还是 X11 嵌入问题。
+1. **无显示环境的 VST2**（未修）：Dexed/Obxd 等插件在 `effOpen` 阶段自行连接 X
+   （消息由插件内含的 JUCE 打印），宿主无法阻止；需要 Xvfb 或真实显示。
+   建议无头渲染前启动 Xvfb，或上游插件把 `XOpenDisplay` 延迟到真正请求编辑器时。
+2. **Dussek / Weidinger VST3 无音频**：**已修**，根因与修复见第 7 节
+   （异步建引擎 + 离线渲染过快，`ProjectRenderer` 增加 2s 有界等待）。
+3. **VST2 加载期 SIGINT**（2026-12-01 15:00 复核）：8/8 干净退出，未复现。
+4. **Numa Player 无声 / MT-PowerDrumKit 空白编辑器**（2026-12-01 14:50 更新）：
+   - Numa：**已定位并修复**。Wayland 会话实际使用 `Vst3X11Editor`，这条
+     路径的远程编辑器客户端从未接 `stateChanged`；选音色库只改变编辑器实例
+     的组件状态（3947 B → 9102 B），DSP 实例收不到，因此一直静音、保存也丢失。
+     修复后 Xephyr 实测：选择 “Model D 1983” 后 peak 从 1.25e-9 变为 0.0494。
+     载入工程时还有第二个坑：`loadSettings()` 先 `setState()` 再 `setUnit(0)`，
+     Numa 把 unit 选择当成换音色而清空状态 → 整轨静音。已改为先选
+     program/unit、再恢复状态（原工程 peak 从 0 变为 4446）。
+     另修：离线导出时 process context 的 `playing` 恒为 0（REPORT 14:50），
+     以及激活 VST3 event bus。
+   - MT：即使把编辑器放进独立宿主进程、给它自己的 X11 窗口（视觉 0x368，
+     GLX 可用），内容区仍然全黑且 stderr 没有任何 GL/EGL 报错；插件内是
+     VSTGUI `COpenGLView`，其 `platformOpenGLView` 创建失败只会得到空视图。
+     目前判断为插件侧渲染限制（Linux/XWayland 下的 GL 视图），不是 LMMS
+     的窗口嵌入错误；如后续在 Carla/Reaper 中同样黑，可直接定案。
+4. **SFZ 偶发非确定性**（未修，架构级）：见第 8 节。
 
 ### 2026-12-01：编辑器反复开关探针
 
@@ -152,14 +176,12 @@ LV2/VeSTige 没有 “Plugin GUI” 面板，该探针不适用。
 - 普通（无状态）工程等待 1.5s 后即可发声；因此根因是**离线导出远快于实时**，
   整首歌在引擎工作线程完成前就渲染完了。
 
-**修复**：`ProjectRenderer::run()` 在开始导出时，若工程含 hosted 乐器
-（vst3/vst2/vestige/lv2/carla），先做 2s 有界墙钟等待（`LMMS_EXPORT_WARMUP_MS`
-可覆盖，设为 0 关闭）。实测 Dussek/Weidinger 本地与远程宿主均从 peak 0 变为
-1401/2610，OB-Xf 不受影响。纯内建工程不等待。
-
-在 8 条 lane 并行（loadavg≈9）时，1s 等待仍有 1/3 次静音，1.5–2.5s 均 3/3 正常，
-因此默认取 2s。仅含 hosted 效果器（无 hosted 乐器）的工程目前不触发等待，
-如后续发现异步初始化的效果器再扩展。
+**修复（最终方案）**：不再使用固定等待。导出时记录每个乐器“收到音符但整遍
+静音”（`RenderHealth`）；若出现这种情况，先调用
+`Instrument::prewarmForOfflineRender()`（测试音符 + 周期重触发，直到有效输出或
+2.5s 超时，随后 CC120 清音），预热成功才重渲一遍。健康工程一遍完成、零等待；
+预热失败的插件（如缺音色内容）只警告，不重渲。
+实测 Dussek peak 1401、Weidinger 2323、OB-Xf 不受影响（无 prewarm）。
 
 ### MT-PowerDrumKit 扫描缺失：/usr/lib 的重复副本本身崩溃
 
@@ -219,3 +241,17 @@ play-handle 依赖图），属于大改动，按活动规则只记录、不在�
 部分 VST3 合成器（如 OB-Xf）每次渲染的波形都不同（模拟漂移/随机相位），
 因此 `audit_cache.py` 与 render 测试只比较 peak/非静音，不做波形相等判定。
 SFZ 采样器的确定性检查另见第 8 节。
+
+### Xvfb 下的 Numa / MT 复核（2026-12-01）
+
+本机安装 Xvfb 后，用 `Xvfb :101/:102 -screen 0 1280x800x24` + `glxinfo`
+确认 GLX/llvmpipe 可用（Mesa 25.0.7，core 4.5）。在此环境运行 GuiStress
+`plugin_ui` 并抓 `xwd -root`：
+
+- Numa Player / MT-PowerDrumKit 的编辑器窗口都只有 **640×480**（默认宿主窗口
+  尺寸；在 XWayland 下 Numa 的自然尺寸是 2048×1536），且窗口区域 **纯黑**
+  （mean=0, std=0, unique=1）；同一 root 抓图里 LMMS 窗口和 OB-Xf 区域有正常内容。
+- 说明这两个插件在 Xvfb 下 **UI 创建失败并回退到空窗口**（很可能需要 EGL 或
+  特定 GL 特性，Xvfb 只有 GLX/llvmpipe），而不是“桌面黑屏”的直接证据。
+- 因此“Numa/MT 黑屏”仍未确认：需要真实 GNOME 合成器截图（或允许短暂把窗口
+  显示在桌面上抓屏），Xvfb 无法替代。

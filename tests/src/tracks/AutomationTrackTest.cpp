@@ -22,6 +22,8 @@
  *
  */
 
+#include <limits>
+
 #include <QtTest>
 
 
@@ -170,6 +172,32 @@ private slots:
 		QCOMPARE(clip->valueAt(TimePos(1, 0)), 0.25f);
 		QCOMPARE(clip->valueAt(TimePos(2, 0)), 0.5f);
 		QCOMPARE(clip->valueAt(TimePos(4, 0)), 1.0f);
+	}
+
+	//! Corrupted projects can carry clip lengths and positions near INT_MAX.
+	//! They must be clamped to the song's 24 hour limit instead of producing a
+	//! days-long render.
+	void testGarbageLengthAndPositionAreClamped()
+	{
+		using namespace lmms;
+
+		auto song = Engine::getSong();
+		AutomationTrack track(song);
+		AutomationClip clip(&track);
+
+		const tick_t limit = song->maxLengthTicks();
+		QVERIFY(limit > 0);
+		QVERIFY(limit < std::numeric_limits<tick_t>::max());
+
+		clip.changeLength(TimePos(std::numeric_limits<tick_t>::max()));
+		QCOMPARE(clip.length().getTicks(), limit);
+
+		clip.movePosition(TimePos(std::numeric_limits<tick_t>::max()));
+		QCOMPARE(clip.startPosition().getTicks(), limit);
+
+		// A length within the limit is kept as is.
+		clip.changeLength(TimePos(TimePos::ticksPerBar() * 4));
+		QCOMPARE(clip.length().getTicks(), TimePos::ticksPerBar() * 4);
 	}
 
 	void testPatternTrack()

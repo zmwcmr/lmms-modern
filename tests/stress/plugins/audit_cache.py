@@ -12,6 +12,7 @@ plugin does not sound.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
@@ -30,6 +31,7 @@ REPO_ROOT = STRESS_ROOT.parents[1]
 sys.path.insert(0, str(STRESS_ROOT))
 
 from runner import SANITIZER_MARKERS, default_env  # noqa: E402
+import xvfb  # noqa: E402
 
 CACHE_DIR = Path.home() / ".cache" / "lmms"
 FAILURES = STRESS_ROOT / "failures"
@@ -184,11 +186,13 @@ def synth_project() -> dict:
 
 
 def run_case(binary: Path, case_dir: Path, plugin: dict, effect: dict | None,
-             timeout: float) -> dict:
+             timeout: float, extra_env: dict | None = None) -> dict:
     project = case_dir / "case.mmp"
     project.write_text(project_xml(plugin, effect), encoding="utf-8")
     wav = case_dir / "out.wav"
     env = default_env(case_dir)
+    if extra_env:
+        env.update(extra_env)
     started = time.monotonic()
     proc = subprocess.Popen(
         [str(binary), "render", str(project), "-o", str(wav), "-f", "wav"],
@@ -274,27 +278,58 @@ def main(argv: list[str]) -> int:
     counts: dict[str, int] = {}
     print(f"auditing {len(plugins)} plugins with {binary}", flush=True)
 
-    for index, plugin in enumerate(plugins, 1):
-        case_dir = Path(tempfile.mkdtemp(prefix="case-", dir=run_dir))
-        effect = plugin if plugin["role"] == "effect" else None
-        instrument = synth if effect else plugin
-        try:
-            result = run_case(binary, case_dir, instrument, effect, args.timeout)
-        except Exception as exc:  # noqa: BLE001
-            result = {"status": "harness-error", "problems": [str(exc)],
-                      "peak": 0, "rms": 0, "frames": 0, "wall_s": 0}
-        record = {"index": index, **{k: plugin.get(k) for k in
-                  ("format", "name", "path", "class", "uri", "role", "vendor")}}
-        record.update(result)
-        counts[result["status"]] = counts.get(result["status"], 0) + 1
-        metrics.write(json.dumps(record) + "\n")
-        metrics.flush()
-        if result["status"] != "pass":
-            print(f"[{index}/{len(plugins)}] {plugin['format']:4s} "
-                  f"{plugin['name'][:40]:40s} {result['status']:10s} "
-                  f"peak={result.get('peak')} {result.get('problems')}", flush=True)
-        elif index % 10 == 0:
-            print(f"[{index}/{len(plugins)}] ... {counts}", flush=True)
+    # VST2/JUCE plugins call XOpenDisplay() while opening; with no X server
+    # they fail to load even though only audio is needed.  Run them under a
+    # private Xvfb when available, and skip them with a clear message when it
+    # is not installed instead of reporting a bogus "silent" result.
+    needs_x = any(plugin["format"] == "vst2" for plugin in plugins)
+    vst2_skip_reason = ""
+    with contextlib.ExitStack() as stack:
+        extra_env: dict[str, str] = {}
+        if needs_x and not xvfb.display_available():
+            if xvfb.xvfb_binary():
+                extra_env = stack.enter_context(xvfb.xvfb_session())
+                print(f"using Xvfb on {extra_env['DISPLAY']} for VST2",
+                      flush=True)
+            else:
+                vst2_skip_reason = (
+                    "no X server: install xvfb or set DISPLAY; "
+                    "VST2 plugins are skipped")
+                print(f"warning: {vst2_skip_reason}", file=sys.stderr,
+                      flush=True)
+        have_display = bool(extra_env) or xvfb.display_available()
+
+        for index, plugin in enumerate(plugins, 1):
+            case_dir = Path(tempfile.mkdtemp(prefix="case-", dir=run_dir))
+            effect = plugin if plugin["role"] == "effect" else None
+            instrument = synth if effect else plugin
+            if plugin["format"] == "vst2" and not have_display:
+                result = {"status": "skipped",
+                          "problems": [vst2_skip_reason],
+                          "peak": 0, "rms": 0, "frames": 0, "wall_s": 0}
+            else:
+                try:
+                    result = run_case(binary, case_dir, instrument, effect,
+                                      args.timeout, extra_env)
+                except Exception as exc:  # noqa: BLE001
+                    result = {"status": "harness-error", "problems": [str(exc)],
+                              "peak": 0, "rms": 0, "frames": 0, "wall_s": 0}
+            record = {"index": index, **{k: plugin.get(k) for k in
+                      ("format", "name", "path", "class", "uri", "role", "vendor")}}
+            record.update(result)
+            counts[result["status"]] = counts.get(result["status"], 0) + 1
+            metrics.write(json.dumps(record) + "\n")
+            metrics.flush()
+            if result["status"] == "skipped":
+                print(f"[{index}/{len(plugins)}] {plugin['format']:4s} "
+                      f"{plugin['name'][:40]:40s} skipped    "
+                      f"({vst2_skip_reason})", flush=True)
+            elif result["status"] != "pass":
+                print(f"[{index}/{len(plugins)}] {plugin['format']:4s} "
+                      f"{plugin['name'][:40]:40s} {result['status']:10s} "
+                      f"peak={result.get('peak')} {result.get('problems')}", flush=True)
+            elif index % 10 == 0:
+                print(f"[{index}/{len(plugins)}] ... {counts}", flush=True)
 
     print(json.dumps({"run_dir": str(run_dir), "total": len(plugins),
                       "counts": counts}, indent=2))

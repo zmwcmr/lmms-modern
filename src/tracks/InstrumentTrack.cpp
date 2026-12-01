@@ -43,8 +43,7 @@
 #include "Pitch.h"
 #include "Song.h"
 
-#include <QCoreApplication>
-#include <QPointer>
+#include <QMetaObject>
 #include <QTimer>
 
 namespace lmms
@@ -1158,13 +1157,9 @@ Instrument * InstrumentTrack::loadInstrument(const QString & _plugin_name,
 		&& !Engine::getSong()->isLoadingProject())
 	{
 		emit requestInstrumentWindow();
-		if (auto* app = QCoreApplication::instance())
-		{
-			QMetaObject::invokeMethod(app,
-				[instrument = QPointer<Instrument>(m_instrument)] {
-					if (instrument != nullptr) { instrument->requestShowEditor(); }
-				}, Qt::QueuedConnection);
-		}
+		QMetaObject::invokeMethod(m_instrument, [instrument = m_instrument] {
+			instrument->requestShowEditor();
+		}, Qt::QueuedConnection);
 	}
 
 	return m_instrument;

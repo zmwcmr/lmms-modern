@@ -1,0 +1,292 @@
+/*
+ * HeadlessXServer.cpp - private Xvfb for headless VST2 renders
+ *
+ * Copyright (c) 2026 LMMS contributors
+ *
+ * This file is part of LMMS - https://lmms.io
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public
+ * License as published by the Free Software Foundation; either
+ * version 2 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this program (see COPYING); if not, write to the
+ * Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+ * Boston, MA 02110-1301 USA.
+ *
+ */
+
+#include "HeadlessXServer.h"
+
+#include <cstdio>
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QThread>
+
+#if defined(Q_OS_LINUX)
+#	include <X11/Xlib.h>
+#endif
+
+namespace lmms
+{
+
+namespace
+{
+
+constexpr int kFirstDisplay = 99;
+constexpr int kLastDisplay = 199;
+
+QString displayName(int number)
+{
+	return QStringLiteral(":%1").arg(number);
+}
+
+bool displaySocketExists(int number)
+{
+	return QFileInfo::exists(
+		QStringLiteral("/tmp/.X11-unix/X%1").arg(number))
+		|| QFileInfo::exists(QStringLiteral("/tmp/.X%1-lock").arg(number));
+}
+
+int freeDisplayNumber()
+{
+	for (int number = kFirstDisplay; number <= kLastDisplay; ++number)
+	{
+		if (!displaySocketExists(number))
+		{
+			return number;
+		}
+	}
+	return -1;
+}
+
+QString findXvfb()
+{
+	const QString override = qEnvironmentVariable("LMMS_XVFB");
+	if (!override.isEmpty() && QFileInfo(override).isExecutable())
+	{
+		return override;
+	}
+	return QStandardPaths::findExecutable(QStringLiteral("Xvfb"));
+}
+
+bool autoStartEnabled()
+{
+	const QByteArray value = qgetenv("LMMS_HEADLESS_XVFB");
+	return value.isEmpty() || (value != "0" && value.toLower() != "false"
+		&& value.toLower() != "no");
+}
+
+} // namespace
+
+class HeadlessXServer::Private
+{
+public:
+	QProcess process;
+	int displayNumber = -1;
+#if defined(Q_OS_LINUX)
+	Display* display = nullptr;
+
+	void closeDisplay()
+	{
+		if (display != nullptr)
+		{
+			XCloseDisplay(display);
+			display = nullptr;
+		}
+	}
+#endif
+
+	void stop()
+	{
+#if defined(Q_OS_LINUX)
+		closeDisplay();
+#endif
+		if (process.state() != QProcess::NotRunning)
+		{
+			process.terminate();
+			if (!process.waitForFinished(3000))
+			{
+				process.kill();
+				process.waitForFinished(3000);
+			}
+		}
+	}
+};
+
+HeadlessXServer::HeadlessXServer() : d(new Private)
+{
+}
+
+HeadlessXServer::~HeadlessXServer()
+{
+	d->stop();
+	delete d;
+}
+
+bool HeadlessXServer::projectNeedsX11(const QString& projectFile)
+{
+	QFile file(projectFile);
+	if (!file.open(QFile::ReadOnly))
+	{
+		return false;
+	}
+	// A project is XML; the two historical VST2 element names are "vestige"
+	// (VeSTige) and "vst2instrument". Reading the whole file is fine here:
+	// it happens once, before the project is parsed.
+	const QByteArray data = file.readAll();
+	return data.contains("vestige") || data.contains("vst2");
+}
+
+bool HeadlessXServer::ensureForProject(const QString& projectFile,
+	QString* error)
+{
+	if (!projectNeedsX11(projectFile))
+	{
+		return true;
+	}
+
+	const bool displayWasSet = !qEnvironmentVariableIsEmpty("DISPLAY");
+#if defined(Q_OS_LINUX)
+	if (displayWasSet)
+	{
+		// A stale cookie or a dead server leaves DISPLAY set but unusable.
+		Display* probe = XOpenDisplay(nullptr);
+		if (probe != nullptr)
+		{
+			XCloseDisplay(probe);
+			return true; // desktop session: X11/XWayland is already there
+		}
+		qWarning("The X display '%s' is not usable; trying Xvfb for VST2 "
+			"plugins", qPrintable(qEnvironmentVariable("DISPLAY")));
+	}
+#endif
+
+	if (!autoStartEnabled())
+	{
+		qWarning("VST2 plugins need an X server, but LMMS_HEADLESS_XVFB "
+			"disables the automatic Xvfb start");
+		return true;
+	}
+
+#ifdef Q_OS_LINUX
+	const QString xvfb = findXvfb();
+	if (xvfb.isEmpty())
+	{
+		if (error != nullptr)
+		{
+			*error = displayWasSet
+				? QStringLiteral(
+					"The DISPLAY environment variable does not point to a "
+					"usable X server, and this project contains VST2 "
+					"plugins. Fix DISPLAY or install Xvfb "
+					"(e.g. 'apt install xvfb').")
+				: QStringLiteral(
+					"This project contains VST2 plugins, which need an X "
+					"server even for headless rendering. Install Xvfb "
+					"(e.g. 'apt install xvfb') or set DISPLAY to an X server.");
+		}
+		return false;
+	}
+
+	for (int attempt = 0; attempt < 3; ++attempt)
+	{
+		const int number = freeDisplayNumber();
+		if (number < 0)
+		{
+			break;
+		}
+		const QString display = displayName(number);
+		d->process.setProgram(xvfb);
+		d->process.setArguments({
+			display,
+			QStringLiteral("-screen"), QStringLiteral("0"),
+			QStringLiteral("1280x800x24"),
+			QStringLiteral("-nolisten"), QStringLiteral("tcp"),
+			QStringLiteral("-ac"),
+			QStringLiteral("-terminate"),
+		});
+		d->process.setProcessChannelMode(QProcess::MergedChannels);
+		d->process.start();
+		if (!d->process.waitForStarted(5000))
+		{
+			continue;
+		}
+
+		bool ready = false;
+		for (int waited = 0; waited < 8000; waited += 50)
+		{
+			if (d->process.state() == QProcess::NotRunning)
+			{
+				break;
+			}
+			if (QFileInfo::exists(
+					QStringLiteral("/tmp/.X11-unix/X%1").arg(number)))
+			{
+				ready = true;
+				break;
+			}
+			QThread::msleep(50);
+		}
+		if (!ready)
+		{
+			d->stop();
+			continue;
+		}
+
+		// Keep one client connection open for the lifetime of the server: if
+		// LMMS dies, the kernel closes it and -terminate lets Xvfb exit once
+		// the plugin hosts are gone, while a plugin-host crash during normal
+		// operation cannot take the server down.
+		Display* xdisplay = XOpenDisplay(display.toLatin1().constData());
+		if (xdisplay == nullptr)
+		{
+			d->stop();
+			continue;
+		}
+		d->display = xdisplay;
+
+		qputenv("DISPLAY", display.toLatin1());
+		qunsetenv("XAUTHORITY"); // -ac: no cookie needed
+		d->displayNumber = number;
+		std::fprintf(stderr,
+			"Starting Xvfb on %s for this project's VST2 plugins\n",
+			qPrintable(display));
+		return true;
+	}
+
+	if (error != nullptr)
+	{
+		const QString detail = QString::fromLocal8Bit(
+			d->process.readAll()).trimmed();
+		*error = QStringLiteral(
+			"Could not start Xvfb for the VST2 plugins in this project.");
+		if (!detail.isEmpty())
+		{
+			*error += QStringLiteral(" ") + detail.right(400);
+		}
+	}
+	return false;
+#else
+	Q_UNUSED(error)
+	return true; // VST2 hosting on other platforms does not use this path
+#endif
+}
+
+bool HeadlessXServer::isRunning() const
+{
+	return d->displayNumber >= 0
+		&& d->process.state() != QProcess::NotRunning;
+}
+
+} // namespace lmms

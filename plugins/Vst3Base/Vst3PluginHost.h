@@ -76,7 +76,6 @@ public:
 	int latencySamples() const override;
 	void setTempo(double bpm) override;
 	void setPlaying(bool playing) override;
-	void setTransport(const PluginTransportInfo& info) override;
 
 	int programCount() const override;
 	int currentProgram() const override;

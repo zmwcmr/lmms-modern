@@ -8,14 +8,13 @@ TARGET_INCLUDE_DIRECTORIES(lmms-vst3-host
 	PRIVATE
 		../
 		../travesty
-		"${CMAKE_SOURCE_DIR}/include"
 		"${CMAKE_CURRENT_BINARY_DIR}/../vst3base"
 )
 
 TARGET_COMPILE_DEFINITIONS(lmms-vst3-host PRIVATE VST3BASE_STATIC_DEFINE)
 
 TARGET_LINK_LIBRARIES(lmms-vst3-host
-	Qt${QT_VERSION_MAJOR}::Core
+	Qt${QT_VERSION_MAJOR}::Widgets
 	Qt${QT_VERSION_MAJOR}::Network
 )
 

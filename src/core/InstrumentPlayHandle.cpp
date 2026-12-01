@@ -28,6 +28,8 @@
 #include "InstrumentTrack.h"
 #include "Engine.h"
 #include "AudioEngine.h"
+#include "RenderHealth.h"
+#include "Song.h"
 
 namespace lmms
 {
@@ -62,20 +64,27 @@ void InstrumentPlayHandle::play(SampleFrame* working_buffer)
 	}
 	while (nphsLeft);
 
-	if (auto* bus = audioBusHandle())
+	// Track whether this instrument ever made a sound while notes were
+	// active.  Offline renders use it to retry plugins that were still
+	// initialising; real-time playback does not pay for the scan.
+	bool hadNotes = false;
+	if (Engine::getSong() != nullptr && Engine::getSong()->isExporting())
 	{
-		const int count = m_instrument->outputBusCount();
-		bus->setSecondaryOutputCount(std::max(0, count - 1));
-		for (int index = 1; index < count; ++index)
+		for (const auto& handle : nphv)
 		{
-			m_instrument->setOutputBusBuffer(index,
-				bus->secondaryOutputBuffer(index));
+			if (!handle->isFinished()) { hadNotes = true; break; }
 		}
 	}
+
 	m_instrument->play(working_buffer);
 
 	// Process the audio buffer that the instrument has just worked on...
 	const f_cnt_t frames = Engine::audioEngine()->framesPerPeriod();
+	if (Engine::getSong() != nullptr && Engine::getSong()->isExporting())
+	{
+		RenderHealth::instance().record(m_instrument, hadNotes,
+			working_buffer, static_cast<int>(frames));
+	}
 	instrumentTrack->processAudioBuffer(working_buffer, frames, nullptr);
 }
 

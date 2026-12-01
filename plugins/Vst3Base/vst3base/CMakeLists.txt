@@ -17,8 +17,6 @@ BUILD_PLUGIN(vst3base
 	../Vst3EditorWidget.cpp ../Vst3EditorWidget.h
 	../Vst3EditorWindow.cpp ../Vst3EditorWindow.h
 	../Vst3X11Editor.cpp ../Vst3X11Editor.h
-	../Vst3RemoteEditorClient.cpp ../Vst3RemoteEditorClient.h
-	../Vst3RemoteEditorWidget.cpp ../Vst3RemoteEditorWidget.h
 	${VST3_REMOTE_HOST_SRC} ../Vst3RemoteHostClient.h
 	../Vst3SharedAudio.h
 	../Vst3Protocol.h

@@ -22,12 +22,15 @@
  *
  */
 
+#include <QDebug>
 #include <QDir>
 #include <QRegularExpression>
 
 #include "RenderManager.h"
 
+#include "Instrument.h"
 #include "PatternStore.h"
+#include "RenderHealth.h"
 #include "Song.h"
 
 
@@ -65,6 +68,36 @@ void RenderManager::renderNextTrack()
 
 	if (m_tracksToRender.empty())
 	{
+		// A hosted plugin can drop notes while its DSP engine is loading.
+		// Warm it up if the first notes were silent, then render again.
+		if (m_projectRender && m_projectRetries < 1)
+		{
+			const auto candidates = RenderHealth::instance().warmupCandidates();
+			bool warmedUp = false;
+			for (const auto& candidate : candidates)
+			{
+				if (candidate.instrument->prewarmForOfflineRender())
+				{
+					warmedUp = true;
+				}
+			}
+			if (warmedUp)
+			{
+				++m_projectRetries;
+				RenderHealth::instance().beginPass();
+				render(m_projectOutput);
+				return;
+			}
+			for (const auto& candidate : candidates)
+			{
+				if (candidate.completelySilent)
+				{
+					qWarning("Render: instrument '%s' received notes but produced no audio",
+						qPrintable(candidate.instrument->displayName()));
+				}
+			}
+		}
+
 		// nothing left to render
 		restoreMutedState();
 		emit finished();
@@ -129,6 +162,10 @@ void RenderManager::renderTracks()
 // Render the song into a single track
 void RenderManager::renderProject()
 {
+	m_projectRender = true;
+	m_projectRetries = 0;
+	m_projectOutput = m_outputPath;
+	RenderHealth::instance().beginPass();
 	render( m_outputPath );
 }
 
