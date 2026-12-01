@@ -97,6 +97,9 @@ STYLECOLOR(iconRecordColor, setIconRecordColor, "_lmms_iconRecordColor", QColor(
 STYLECOLOR(iconWarningColor, setIconWarningColor, "_lmms_iconWarningColor", QColor(245, 166, 35))
 STYLECOLOR(iconErrorColor, setIconErrorColor, "_lmms_iconErrorColor", QColor(255, 92, 92))
 STYLECOLOR(iconInfoColor, setIconInfoColor, "_lmms_iconInfoColor", QColor(89, 176, 255))
+STYLECOLOR(scrollHandle, setScrollHandle, "_lmms_scrollHandle", QColor(93, 107, 119))
+STYLECOLOR(scrollHandleHover, setScrollHandleHover, "_lmms_scrollHandleHover", QColor(184, 196, 209))
+STYLECOLOR(scrollHandlePressed, setScrollHandlePressed, "_lmms_scrollHandlePressed", QColor(255, 255, 255))
 #undef STYLECOLOR
 
 

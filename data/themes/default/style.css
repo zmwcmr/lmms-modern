@@ -332,131 +332,8 @@ lmms--gui--CPULoadWidget {
 
 /* scrollbar: trough */
 
-QScrollBar:horizontal {
-	border-top: 3px solid #262b30;
-	background: #262b30;
-	height: 12px;
-	margin: 0px 12px;
-}
-QScrollBar:vertical {
-	border-left: 3px solid #262b30;
-	background: #262b30;
-	width: 12px;
-	margin: 12px 0px;
-}
-
-/* scrollbar: trough clicky things */
-
-QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal,
-QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
-	background: none;
-}
-
-QScrollBar::add-page:horizontal:pressed, QScrollBar::sub-page:horizontal:pressed,
-QScrollBar::add-page:vertical:pressed, QScrollBar::sub-page:vertical:pressed {
-	background: rgba(0,0,0,50);
-}
-
-/* scrollbar: handles (sliders) */
-
-QScrollBar::handle:horizontal {
-	background: #5d6b77;
-	border: none;
-	border-radius: 4px;
-	min-width: 24px;
-}
-
-QScrollBar::handle:horizontal:hover {
-	background: #b8c4d1;
-}
-
-QScrollBar::handle:horizontal:pressed {
-	background: #ffffff;
-}
-
-QScrollBar::handle:vertical {
-	background: #5d6b77;
-	border: none;
-	border-radius: 4px;
-	min-height: 24px;
-}
-
-QScrollBar::handle:vertical:hover {
-	background: #b8c4d1;
-}
-
-QScrollBar::handle:vertical:pressed {
-	background: #ffffff;
-}
-
-QScrollBar::handle:horizontal:disabled, QScrollBar::handle:vertical:disabled  {
-	background: #262b30;
-	border-radius: 1px;
-	border: none;
-}
-
-lmms--gui--EffectRackView QScrollBar::handle:vertical:disabled  {
-	background: #3f4750;
-	border: none;
-	border-radius: 4px;
-}
-
-/* arrow buttons */
-
-QScrollBar::add-line, QScrollBar::sub-line {
-	background: #262b30;
-	border-radius: 0px;
-	border: none;
-	subcontrol-origin: margin;
-}
-
-QScrollBar::add-line:horizontal 	{  	subcontrol-position: right; width: 12px;}
-QScrollBar::sub-line:horizontal 	{ 	subcontrol-position: left; width: 12px;}
-QScrollBar::add-line:vertical 		{ 	subcontrol-position: bottom; height: 12px;}
-QScrollBar::sub-line:vertical 		{ 	subcontrol-position: top; height: 12px;}
-
-QScrollBar::add-line:hover, QScrollBar::sub-line:hover {
-	background: #262b30;
-}
-
-QScrollBar::add-line:pressed, QScrollBar::sub-line:pressed {
-	background: #262b30;
-}
-
-QScrollBar::add-line:disabled, QScrollBar::sub-line:disabled {
-	background: #262b30;
-}
-
-/* arrow button arrows */
-
-QScrollBar::left-arrow:horizontal, QScrollBar::right-arrow:horizontal,
-QScrollBar::up-arrow:vertical, QScrollBar::down-arrow:vertical {
-	border: none;
-	background-color: none;
-	width: 5px;
-	height: 5px;
-}
-
-QScrollBar::left-arrow:horizontal, QScrollBar::right-arrow:horizontal {
-	margin-top: 3px;
-}
-
-QScrollBar::up-arrow:vertical, QScrollBar::down-arrow:vertical {
-	margin-left: 3px;
-}
-
-/* Styled scroll bars are drawn entirely by QStyleSheetStyle, so these arrows
-   stay QSS images until LmmsStyle takes over CC_ScrollBar. */
-QScrollBar::left-arrow:horizontal { image: url("resources:sbarrow_left.svg");}
-QScrollBar::right-arrow:horizontal { image: url("resources:sbarrow_right.svg");}
-QScrollBar::up-arrow:vertical { image: url("resources:sbarrow_up.svg");}
-QScrollBar::down-arrow:vertical { image: url("resources:sbarrow_down.svg");}
-QScrollBar::left-arrow:horizontal:disabled { image: url("resources:sbarrow_left_d.svg");}
-QScrollBar::right-arrow:horizontal:disabled { image: url("resources:sbarrow_right_d.svg");}
-QScrollBar::up-arrow:vertical:disabled { image: url("resources:sbarrow_up_d.svg");}
-QScrollBar::down-arrow:vertical:disabled { image: url("resources:sbarrow_down_d.svg");}
-lmms--gui--EffectRackView QScrollBar::up-arrow:vertical:disabled { image: url("resources:sbarrow_up.svg");}
-lmms--gui--EffectRackView QScrollBar::down-arrow:vertical:disabled { image: url("resources:sbarrow_down.svg");}
+/* Scroll bars are painted by LmmsStyle (CC_ScrollBar), so the colours come from
+   the palette block at the bottom of this file instead of rules here. */
 
 /* background for song editor and pattern editor */
 
@@ -1343,4 +1220,7 @@ lmms--gui--LmmsPalette {
 	qproperty-iconWarningColor: #f5a623;
 	qproperty-iconErrorColor: #ff5c5c;
 	qproperty-iconInfoColor: #59b0ff;
+	qproperty-scrollHandle: #5d6b77;
+	qproperty-scrollHandleHover: #b8c4d1;
+	qproperty-scrollHandlePressed: #ffffff;
 }

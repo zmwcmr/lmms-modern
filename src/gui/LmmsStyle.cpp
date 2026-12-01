@@ -41,8 +41,10 @@
 #include <QFontMetrics>
 #include <QMdiSubWindow>
 #include <QRegularExpression>
+#include <QScrollBar>
 #include <QStyleFactory>
 #include <QStyleOption>
+#include <QStyleOptionSlider>
 #include <QVariant>
 
 #include "ConfigManager.h"
@@ -397,13 +399,110 @@ void LmmsStyle::drawComplexControl( ComplexControl control,
 		drawControl(SC_MdiMinButton, "minimize");
 		return;
 	}
-/*	else if( control == CC_ScrollBar )
+	else if( control == CC_ScrollBar )
 	{
-		painter->fillRect( option->rect, QApplication::palette().color( QPalette::Active,
-							QPalette::Window ) );
-
-	}*/
+		if( const auto * bar = qstyleoption_cast<const QStyleOptionSlider *>( option ) )
+		{
+			drawScrollBar( bar, painter, widget );
+			return;
+		}
+	}
 	QProxyStyle::drawComplexControl( control, option, painter, widget );
+}
+
+
+
+void LmmsStyle::drawScrollBar( const QStyleOptionSlider * bar, QPainter * painter,
+				const QWidget * widget ) const
+{
+	const bool enabled = bar->state & QStyle::State_Enabled;
+	const bool sunken = bar->state & QStyle::State_Sunken;
+	const bool horizontal = bar->orientation == Qt::Horizontal;
+
+	const QColor background = QApplication::palette().color(QPalette::Window);
+	const QColor ink = styleColor("_lmms_iconColor", QApplication::palette().color(QPalette::WindowText));
+
+	painter->save();
+
+	// Groove, including the two button cells. The theme keeps a 3 px strip on
+	// one side (it used to be a border of the same colour), which is where the
+	// handle starts.
+	const QRect track = horizontal ? bar->rect.adjusted(0, 3, 0, 0)
+		: bar->rect.adjusted(3, 0, 0, 0);
+	painter->fillRect(bar->rect, background);
+
+	// A pressed page darkens the groove, like the stylesheet used to.
+	if (sunken && (bar->activeSubControls & (QStyle::SC_ScrollBarSubPage | QStyle::SC_ScrollBarAddPage)))
+	{
+		const QRect page = subControlRect(QStyle::CC_ScrollBar, bar,
+			(bar->activeSubControls & QStyle::SC_ScrollBarSubPage) ? QStyle::SC_ScrollBarSubPage
+				: QStyle::SC_ScrollBarAddPage, widget);
+		painter->fillRect(page.intersected(track), QColor(0, 0, 0, 50));
+	}
+
+	// End buttons: a small triangle in the ink colour.
+	const struct { QStyle::SubControl control; Qt::ArrowType direction; } buttons[] = {
+		{QStyle::SC_ScrollBarSubLine, horizontal ? Qt::LeftArrow : Qt::UpArrow},
+		{QStyle::SC_ScrollBarAddLine, horizontal ? Qt::RightArrow : Qt::DownArrow},
+	};
+	QColor arrow = ink;
+	arrow.setAlphaF(enabled ? 0.6 : 0.35);
+	for (const auto& button : buttons)
+	{
+		// Same proportions as the arrow asset that was replaced (4x3 for the
+		// vertical ones, 3x4 for the horizontal ones), centred in the 12 px
+		// button cell at each end.
+		const qreal w = horizontal ? 3.0 : 4.0;
+		const qreal h = horizontal ? 4.0 : 3.0;
+		const QRect& r = bar->rect;
+		const QPointF centre = horizontal
+			? QPointF(button.direction == Qt::LeftArrow ? r.left() + 6 : r.right() - 4, r.center().y())
+			: QPointF(r.center().x(), button.direction == Qt::UpArrow ? r.top() + 6 : r.bottom() - 4);
+		const QRectF box(centre.x() - w / 2, centre.y() - h / 2, w, h);
+		drawThemeTriangle(painter, box, button.direction, arrow);
+	}
+
+	// Handle. The theme asks for a 24 px minimum; enforce it here because the
+	// base style rounds the length to device pixels and can end up just under.
+	QRect slider = subControlRect(QStyle::CC_ScrollBar, bar, QStyle::SC_ScrollBarSlider, widget);
+	if (horizontal)
+	{
+		if (slider.width() < 24) { slider.setLeft(slider.center().x() - 12); slider.setWidth(24); }
+		slider = slider.intersected(bar->rect);
+	}
+	else
+	{
+		if (slider.height() < 24) { slider.setTop(slider.center().y() - 12); slider.setHeight(24); }
+		slider = slider.intersected(bar->rect);
+	}
+	const bool sliderActive = bar->activeSubControls & QStyle::SC_ScrollBarSlider;
+	QColor handle = styleColor("_lmms_scrollHandle", QColor(93, 107, 119));
+	qreal radius = 4.0;
+	if (!enabled)
+	{
+		handle = background;
+		radius = 1.0;
+	}
+	else if (sliderActive && sunken)
+	{
+		handle = styleColor("_lmms_scrollHandlePressed", QColor(255, 255, 255));
+	}
+	else if (sliderActive && (bar->state & QStyle::State_MouseOver))
+	{
+		handle = styleColor("_lmms_scrollHandleHover", QColor(184, 196, 209));
+	}
+
+	const QRectF handleRect = QRectF(slider).intersected(track);
+	// A scroll bar without a range draws no handle, like the stylesheet did.
+	if (bar->minimum != bar->maximum && !handleRect.isEmpty())
+	{
+		painter->setRenderHint(QPainter::Antialiasing, true);
+		painter->setPen(Qt::NoPen);
+		painter->setBrush(handle);
+		painter->drawRoundedRect(handleRect, radius, radius);
+	}
+
+	painter->restore();
 }
 
 
@@ -633,6 +732,12 @@ int LmmsStyle::pixelMetric( PixelMetric _metric, const QStyleOption * _option,
 
 		case QStyle::PM_ButtonIconSize:
 			return 20;
+
+		case QStyle::PM_ScrollBarExtent:
+			return 12;
+
+		case QStyle::PM_ScrollBarSliderMin:
+			return 24;
 
 		case QStyle::PM_IndicatorWidth:
 		case QStyle::PM_IndicatorHeight:
