@@ -18,6 +18,9 @@
 #include <algorithm>
 
 #include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QFont>
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -73,6 +76,10 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	m_bypassButton->setToolTip(tr(
 		"Skip the plugin's DSP while keeping it and its state loaded."));
 	toolbar->addWidget(m_bypassButton);
+	m_routingButton = new QPushButton(tr("Routing..."), this);
+	m_routingButton->setToolTip(tr(
+		"Choose which plugin output bus feeds the extra mixer output."));
+	toolbar->addWidget(m_routingButton);
 	m_parametersButton = new QPushButton(tr("Parameters"), this);
 	m_parametersButton->setCheckable(true);
 	m_parametersButton->setToolTip(tr("Show or hide the automation parameters"));
@@ -143,6 +150,60 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	connect(m_bypassButton, &LedCheckBox::toggled, this, [this](bool bypass) {
 		if (m_actions.setBypassed) { m_actions.setBypassed(bypass); }
 	});
+	connect(m_routingButton, &QPushButton::clicked, this, [this] {
+		if (!m_actions.outputBuses || !m_actions.setSecondaryOutputBus)
+		{
+			return;
+		}
+		QDialog dialog(this);
+		dialog.setWindowTitle(tr("Plugin routing"));
+		auto* layout = new QVBoxLayout(&dialog);
+		layout->addWidget(new QLabel(tr("Extra output:"), &dialog));
+		auto* busBox = new QComboBox(&dialog);
+		busBox->addItem(tr("None"), -1);
+		const auto buses = m_actions.outputBuses();
+		for (int index = 1; index < static_cast<int>(buses.size()); ++index)
+		{
+			const auto& bus = buses[static_cast<std::size_t>(index)];
+			busBox->addItem(tr("%1 (%2 ch)").arg(bus.name).arg(bus.channels),
+				index);
+		}
+		busBox->setCurrentIndex(std::max(0,
+			busBox->findData(m_actions.secondaryOutputBus
+				? m_actions.secondaryOutputBus() : -1)));
+		layout->addWidget(busBox);
+
+		layout->addWidget(new QLabel(tr("Output gain:"), &dialog));
+		auto* gain = new QDoubleSpinBox(&dialog);
+		gain->setRange(0.0, 4.0);
+		gain->setDecimals(2);
+		gain->setSingleStep(0.1);
+		gain->setSuffix(tr("x"));
+		gain->setValue(m_actions.secondaryOutputGain
+			? m_actions.secondaryOutputGain() : 1.0);
+		layout->addWidget(gain);
+
+		auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close,
+			&dialog);
+		connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+		layout->addWidget(buttons);
+		connect(busBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
+			this, [this, busBox](int) {
+				if (m_actions.setSecondaryOutputBus)
+				{
+					m_actions.setSecondaryOutputBus(
+						busBox->currentData().toInt());
+				}
+			});
+		connect(gain, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+			this, [this](double value) {
+				if (m_actions.setSecondaryOutputGain)
+				{
+					m_actions.setSecondaryOutputGain(value);
+				}
+			});
+		dialog.exec();
+	});
 	connect(m_parametersButton, &QPushButton::toggled, this,
 		&HostedPluginPanel::setParametersVisible);
 	connect(m_reloadButton, &QPushButton::clicked, this, [this] {
@@ -205,6 +266,10 @@ void HostedPluginPanel::updateInfo()
 	m_title->setToolTip(location);
 	m_vendor->setText(vendor.isEmpty() ? QString() : tr("by %1").arg(vendor));
 	m_vendor->setVisible(!vendor.isEmpty());
+
+	const bool canRoute = m_actions.outputBuses != nullptr
+		&& m_actions.outputBuses().size() > 1;
+	m_routingButton->setVisible(canRoute);
 
 	const bool canBypass = m_actions.setBypassed != nullptr;
 	m_bypassButton->setVisible(canBypass);

@@ -101,16 +101,33 @@ void HostedInstrument::initializeModels()
 
 void HostedInstrument::refreshOutputBusLayout()
 {
-	m_secondaryOutputChannels = 0;
+	m_outputBusCount = 1;
+	m_outputBusStorage.clear();
+	m_outputBusBlocks.clear();
 	m_outputBusLayoutKnown = true;
 	if (m_host == nullptr || !m_host->isLoaded())
 	{
+		m_secondaryBusIndex = -1;
 		return;
 	}
+
 	const auto buses = m_host->outputBuses();
-	if (buses.size() > 1 && !buses[1].optional)
+	const int count = std::max(1, static_cast<int>(buses.size()));
+	m_outputBusCount = count;
+	m_outputBusStorage.resize(static_cast<std::size_t>(count - 1));
+	m_outputBusBlocks.resize(static_cast<std::size_t>(count));
+	for (int bus = 1; bus < count; ++bus)
 	{
-		m_secondaryOutputChannels = std::min(buses[1].channels, 2);
+		auto& storage = m_outputBusStorage[static_cast<std::size_t>(bus - 1)];
+		storage.channelCount = std::clamp(buses[static_cast<std::size_t>(bus)].channels,
+			1, 2);
+		storage.channels.resize(static_cast<std::size_t>(storage.channelCount));
+		storage.pointers.resize(static_cast<std::size_t>(storage.channelCount));
+	}
+
+	if (m_secondaryBusIndex < 0 || m_secondaryBusIndex >= count)
+	{
+		m_secondaryBusIndex = count > 1 ? 1 : -1;
 	}
 }
 
@@ -148,6 +165,11 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 	{
 		refreshOutputBusLayout();
 	}
+	if (m_secondaryBusIndex < 0 || m_secondaryBusIndex >= m_outputBusCount)
+	{
+		m_secondaryBusIndex = m_outputBusCount > 1 ? 1 : -1;
+	}
+
 	m_outputLeft.resize(static_cast<std::size_t>(frames));
 	m_outputRight.resize(static_cast<std::size_t>(frames));
 
@@ -161,38 +183,41 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 
 	m_models.queueChanges(frames);
 
-	const bool hasSecondOutput = m_secondaryOutputChannels > 0;
-	const int secondChannels = m_secondaryOutputChannels;
-	if (hasSecondOutput)
+	float* outputs[2] = { m_outputLeft.data(), m_outputRight.data() };
+	m_outputBusBlocks[0] = PluginBusBlock{ outputs, 2 };
+	for (int bus = 1; bus < m_outputBusCount; ++bus)
 	{
-		m_secondaryLeft.resize(static_cast<std::size_t>(frames));
-		m_secondaryRight.resize(static_cast<std::size_t>(frames));
+		auto& storage = m_outputBusStorage[static_cast<std::size_t>(bus - 1)];
+		for (int channel = 0; channel < storage.channelCount; ++channel)
+		{
+			auto& data = storage.channels[static_cast<std::size_t>(channel)];
+			data.resize(static_cast<std::size_t>(frames));
+			storage.pointers[static_cast<std::size_t>(channel)] = data.data();
+		}
+		m_outputBusBlocks[static_cast<std::size_t>(bus)] = PluginBusBlock{
+			storage.pointers.data(), storage.channelCount };
 	}
 
-	float* outputs[2] = { m_outputLeft.data(), m_outputRight.data() };
-	float* secondary[2] = { m_secondaryLeft.data(), m_secondaryRight.data() };
-	PluginBusBlock outputBusesBlock[2] = {
-		PluginBusBlock{ outputs, 2 },
-		PluginBusBlock{ secondary, secondChannels },
-	};
 	PluginProcessBlock block;
 	block.outputs = outputs;
 	block.outputChannels = 2;
 	block.frames = frames;
-	if (hasSecondOutput)
+	if (m_outputBusCount > 1)
 	{
-		block.outputBuses = outputBusesBlock;
-		block.outputBusCount = 2;
+		block.outputBuses = m_outputBusBlocks.data();
+		block.outputBusCount = m_outputBusCount;
 	}
 
 	if (!m_host->process(block))
 	{
 		std::fill(m_outputLeft.begin(), m_outputLeft.end(), 0.0f);
 		std::fill(m_outputRight.begin(), m_outputRight.end(), 0.0f);
-		if (hasSecondOutput)
+		for (auto& storage : m_outputBusStorage)
 		{
-			std::fill(m_secondaryLeft.begin(), m_secondaryLeft.end(), 0.0f);
-			std::fill(m_secondaryRight.begin(), m_secondaryRight.end(), 0.0f);
+			for (auto& channel : storage.channels)
+			{
+				std::fill(channel.begin(), channel.end(), 0.0f);
+			}
 		}
 	}
 
@@ -206,18 +231,27 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 		&& m_secondaryOutputBuffer->frames() >= frames)
 	{
 		auto group = m_secondaryOutputBuffer->groupBuffers(0);
-		if (hasSecondOutput)
+		const int selected = m_secondaryBusIndex;
+		if (selected > 0 && selected < m_outputBusCount)
 		{
-			if (group.channels() > 0)
+			auto& storage = m_outputBusStorage[static_cast<std::size_t>(selected - 1)];
+			const float gain = static_cast<float>(m_secondaryGain);
+			for (int channel = 0; channel < group.channels(); ++channel)
 			{
-				std::copy_n(m_secondaryLeft.data(),
-					static_cast<std::size_t>(frames), group.buffer(0).begin());
-			}
-			if (group.channels() > 1)
-			{
-				std::copy_n(secondChannels >= 2 ? m_secondaryRight.data()
-					: m_secondaryLeft.data(),
-					static_cast<std::size_t>(frames), group.buffer(1).begin());
+				const int sourceChannel = std::min(channel,
+					std::max(0, storage.channelCount - 1));
+				if (storage.channelCount <= 0)
+				{
+					continue;
+				}
+				const auto& source =
+					storage.channels[static_cast<std::size_t>(sourceChannel)];
+				auto destination = group.buffer(channel);
+				for (f_cnt_t frame = 0; frame < frames; ++frame)
+				{
+					destination[frame] = source[static_cast<std::size_t>(frame)]
+						* gain;
+				}
 			}
 		}
 		else
@@ -237,13 +271,57 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 
 
 
+int HostedInstrument::outputBusCount() const
+{
+	if (!m_outputBusLayoutKnown)
+	{
+		const_cast<HostedInstrument*>(this)->refreshOutputBusLayout();
+	}
+	return m_outputBusCount;
+}
+
+
+
+
+int HostedInstrument::secondaryOutputBus() const
+{
+	if (!m_outputBusLayoutKnown)
+	{
+		const_cast<HostedInstrument*>(this)->refreshOutputBusLayout();
+	}
+	return m_secondaryBusIndex;
+}
+
+
+
+
+void HostedInstrument::setSecondaryOutputBus(int bus)
+{
+	if (!m_outputBusLayoutKnown)
+	{
+		refreshOutputBusLayout();
+	}
+	m_secondaryBusIndex = (bus > 0 && bus < m_outputBusCount) ? bus : -1;
+}
+
+
+
+
+void HostedInstrument::setSecondaryOutputGain(double gain)
+{
+	m_secondaryGain = std::clamp(gain, 0.0, 4.0);
+}
+
+
+
+
 bool HostedInstrument::supportsMultiOutput() const
 {
 	if (!m_outputBusLayoutKnown)
 	{
 		const_cast<HostedInstrument*>(this)->refreshOutputBusLayout();
 	}
-	return m_secondaryOutputChannels > 0;
+	return m_secondaryBusIndex > 0;
 }
 
 
@@ -330,6 +408,10 @@ void HostedInstrument::saveSettings(
 	saveHostState(doc, parent);
 	parent.setAttribute(QStringLiteral("bypassed"),
 		m_bypassed ? QStringLiteral("1") : QStringLiteral("0"));
+	parent.setAttribute(QStringLiteral("outputbus"),
+		QString::number(m_secondaryBusIndex));
+	parent.setAttribute(QStringLiteral("outputgain"),
+		QString::number(m_secondaryGain));
 }
 
 
@@ -341,6 +423,16 @@ void HostedInstrument::loadSettings(const QDomElement& parent)
 	loadHostState(parent);
 	m_bypassed = parent.attribute(QStringLiteral("bypassed"))
 		== QLatin1String("1");
+	if (parent.hasAttribute(QStringLiteral("outputbus")))
+	{
+		setSecondaryOutputBus(parent.attribute(
+			QStringLiteral("outputbus")).toInt());
+	}
+	if (parent.hasAttribute(QStringLiteral("outputgain")))
+	{
+		setSecondaryOutputGain(parent.attribute(
+			QStringLiteral("outputgain")).toDouble());
+	}
 	if (m_host != nullptr)
 	{
 		m_models.refreshFromHost();

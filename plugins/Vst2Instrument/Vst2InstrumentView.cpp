@@ -97,6 +97,32 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.isEditorVisible = [this] {
 		return m_instrument != nullptr && m_instrument->isEditorVisible();
 	};
+	actions.outputBuses = [this] {
+		std::vector<HostedOutputBus> result;
+		auto* host = m_instrument != nullptr
+			? m_instrument->HostedInstrument::host() : nullptr;
+		if (host != nullptr)
+		{
+			for (const auto& bus : host->outputBuses())
+			{
+				result.push_back(
+					{bus.name, bus.channels, bus.role == PluginBusRole::Main});
+			}
+		}
+		return result;
+	};
+	actions.secondaryOutputBus = [this] {
+		return m_instrument != nullptr ? m_instrument->secondaryOutputBus() : -1;
+	};
+	actions.setSecondaryOutputBus = [this](int bus) {
+		if (m_instrument != nullptr) { m_instrument->setSecondaryOutputBus(bus); }
+	};
+	actions.secondaryOutputGain = [this] {
+		return m_instrument != nullptr ? m_instrument->secondaryOutputGain() : 1.0;
+	};
+	actions.setSecondaryOutputGain = [this](double gain) {
+		if (m_instrument != nullptr) { m_instrument->setSecondaryOutputGain(gain); }
+	};
 	actions.isBypassed = [this] {
 		return m_instrument != nullptr && m_instrument->isBypassed();
 	};

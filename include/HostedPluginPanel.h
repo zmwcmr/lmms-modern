@@ -53,6 +53,14 @@ struct HostedParameterEntry
 };
 
 //! Format-specific actions used by the shared panel.
+//! One plugin output bus shown by the routing dialog.
+struct HostedOutputBus
+{
+	QString name;
+	int channels = 0;
+	bool main = false;
+};
+
 struct HostedPluginActions
 {
 	std::function<QString()> name;
@@ -69,6 +77,12 @@ struct HostedPluginActions
 	//! Per-plugin DSP bypass, keeping the plugin state loaded
 	std::function<bool()> isBypassed;
 	std::function<void(bool)> setBypassed;
+	//! Per-plugin output routing of the extra mixer output
+	std::function<std::vector<HostedOutputBus>()> outputBuses;
+	std::function<int()> secondaryOutputBus;
+	std::function<void(int)> setSecondaryOutputBus;
+	std::function<double()> secondaryOutputGain;
+	std::function<void(double)> setSecondaryOutputGain;
 	std::function<int()> presetCount;
 	std::function<QString(int)> presetName;
 	std::function<int()> currentPreset;
@@ -128,6 +142,7 @@ private:
 	QLabel* m_vendor = nullptr;
 	LedCheckBox* m_guiButton = nullptr;
 	LedCheckBox* m_bypassButton = nullptr;
+	QPushButton* m_routingButton = nullptr;
 	QPushButton* m_parametersButton = nullptr;
 	QPushButton* m_reloadButton = nullptr;
 	QPushButton* m_openButton = nullptr;

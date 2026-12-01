@@ -70,6 +70,7 @@
 #include "EditorPlatform.h"
 #include "Engine.h"
 #include "GuiApplication.h"
+#include "HostedInstrument.h"
 #include "HostedPluginPanel.h"
 #include "lmms_math.h"
 #include "Lv2Manager.h"
@@ -399,6 +400,40 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 	actions.isEditorVisible = [this] { return m_uiVisible; };
 	actions.isBypassed = [this] {
 		return m_proc != nullptr && m_proc->hostedPluginBypassed();
+	};
+	actions.outputBuses = [this] {
+		std::vector<HostedOutputBus> result;
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		auto* host = instrument != nullptr ? instrument->host() : nullptr;
+		if (host != nullptr)
+		{
+			for (const auto& bus : host->outputBuses())
+			{
+				result.push_back(
+					{bus.name, bus.channels, bus.role == PluginBusRole::Main});
+			}
+		}
+		return result;
+	};
+	actions.secondaryOutputBus = [this] {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		return instrument != nullptr ? instrument->secondaryOutputBus() : -1;
+	};
+	actions.setSecondaryOutputBus = [this](int bus) {
+		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
+		{
+			instrument->setSecondaryOutputBus(bus);
+		}
+	};
+	actions.secondaryOutputGain = [this] {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		return instrument != nullptr ? instrument->secondaryOutputGain() : 1.0;
+	};
+	actions.setSecondaryOutputGain = [this](double gain) {
+		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
+		{
+			instrument->setSecondaryOutputGain(gain);
+		}
 	};
 	actions.setBypassed = [this](bool bypassed) {
 		if (m_proc != nullptr) { m_proc->setHostedPluginBypassed(bypassed); }

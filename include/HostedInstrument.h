@@ -74,6 +74,15 @@ public:
 	bool isBypassed() const { return m_bypassed; }
 	void setBypassed(bool bypassed) { m_bypassed = bypassed; }
 
+	//! Number of output buses reported by the plugin (>= 1).
+	int outputBusCount() const;
+	//! Plugin output bus routed to the track's second mixer output.
+	//! -1 disables the extra output.
+	int secondaryOutputBus() const;
+	void setSecondaryOutputBus(int bus);
+	double secondaryOutputGain() const { return m_secondaryGain; }
+	void setSecondaryOutputGain(double gain);
+
 	PluginHost* host() const { return m_host.get(); }
 	HostedPluginModels& parameterModels() { return m_models; }
 	const HostedPluginModels& parameterModels() const { return m_models; }
@@ -87,14 +96,22 @@ protected:
 private:
 	std::unique_ptr<PluginHost> m_host;
 	HostedPluginModels m_models;
+	struct OutputBusStorage
+	{
+		std::vector<std::vector<float>> channels;
+		std::vector<float*> pointers;
+		int channelCount = 0;
+	};
 	std::vector<float> m_outputLeft;
 	std::vector<float> m_outputRight;
-	std::vector<float> m_secondaryLeft;
-	std::vector<float> m_secondaryRight;
+	//! Storage for buses 1..N-1; bus 0 uses m_outputLeft/Right.
+	std::vector<OutputBusStorage> m_outputBusStorage;
+	std::vector<PluginBusBlock> m_outputBusBlocks;
 	AudioBuffer* m_secondaryOutputBuffer = nullptr;
 	bool m_bypassed = false;
-	//! Channels of the second output bus, zero when there is none
-	mutable int m_secondaryOutputChannels = 0;
+	mutable int m_outputBusCount = 1;
+	int m_secondaryBusIndex = -1;
+	double m_secondaryGain = 1.0;
 	mutable bool m_outputBusLayoutKnown = false;
 	PluginTransportInfo m_lastTransport;
 	bool m_transportKnown = false;

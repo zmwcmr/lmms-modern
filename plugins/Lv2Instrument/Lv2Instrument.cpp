@@ -148,6 +148,10 @@ void Lv2Instrument::onSampleRateChanged()
 void Lv2Instrument::saveSettings(QDomDocument &doc, QDomElement &that)
 {
 	Lv2Proc::saveSettings(doc, that);
+	that.setAttribute(QStringLiteral("outputbus"),
+		QString::number(secondaryOutputBus()));
+	that.setAttribute(QStringLiteral("outputgain"),
+		QString::number(secondaryOutputGain()));
 }
 
 
@@ -156,6 +160,16 @@ void Lv2Instrument::saveSettings(QDomDocument &doc, QDomElement &that)
 void Lv2Instrument::loadSettings(const QDomElement &that)
 {
 	Lv2Proc::loadSettings(that);
+	if (that.hasAttribute(QStringLiteral("outputbus")))
+	{
+		setSecondaryOutputBus(that.attribute(
+			QStringLiteral("outputbus")).toInt());
+	}
+	if (that.hasAttribute(QStringLiteral("outputgain")))
+	{
+		setSecondaryOutputGain(that.attribute(
+			QStringLiteral("outputgain")).toDouble());
+	}
 }
 
 
