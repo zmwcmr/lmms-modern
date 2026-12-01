@@ -99,7 +99,7 @@
 - `LmmsPalette::windowText` 已从旧荧光绿改为正文色 `#d1d8e4`；旋钮的绿色弧线改由 `qproperty-lineActiveColor/arcActiveColor` 显式声明，不再依赖面板文字色。
 - `legacy` 主题只留在仓库做对比，已从安装规则里移除（`data/themes/CMakeLists.txt` 只安装 `default`），发布包不再包含它。
 - 树的分支箭头（`open_branch`/`closed_branch`）已改为 `LmmsStyle::drawPrimitive(PE_IndicatorBranch)` 绘制，跟随主题墨色，QSS 里不再引用这两个资产（截图：`ui-ux-shots/tree-branch-arrows.png`）。
-- 滚动条已由 `LmmsStyle` 接管 `CC_ScrollBar`：槽、两端按钮、箭头、handle 全部自绘，颜色来自调色板新增的 `scrollHandle` / `scrollHandleHover` / `scrollHandlePressed`（默认 `#5d6b77` / `#b8c4d1` / `#ffffff`），宽度与最小 handle 长度由 `PM_ScrollBarExtent`（12）和 `PM_ScrollBarSliderMin`（24）给出；`style.css` 里的 `QScrollBar…` 规则与 8 个 `sbarrow_*` 引用全部删除（资产保留给 legacy 快照）。`ScrollBarStyleTest` 覆盖度量、handle、箭头与"无范围不画 handle"。
+- 滚动条已由 `LmmsStyle` 接管 `CC_ScrollBar`：槽、两端按钮、箭头、handle 全部自绘，颜色来自调色板新增的 `scrollHandle` / `scrollHandleHover` / `scrollHandlePressed`（默认 `#5d6b77` / `#b8c4d1` / `#ffffff`），宽度与最小 handle 长度由 `PM_ScrollBarExtent`（12）和 `PM_ScrollBarSliderMin`（24）给出；`style.css` 里的 `QScrollBar…` 规则与 8 个 `sbarrow_*` 引用全部删除（资产保留给 legacy 快照）。`ScrollBarStyleTest` 覆盖度量、handle、箭头与"无范围不画 handle"。改完后 `sbarrow_*` 8 个、`open_branch`/`closed_branch` 共 10 个资产在 `default` 里已无引用，随本次删除（`legacy` 快照保留自己的一份）。
 - 其余 QSS 图标（slider/shadow、`menu_check_*` 指示器）在浅色主题下仍需处理。
 - 按钮材质已统一到角色薄板；`#btn-*` 实例样式已清零（仅保留子窗口关闭按钮这一 chrome 例外）。
 - 2026-11-30 后续：应用字体在启动时设为正文档（桌面字体只用来计算缩放系数），因此菜单、按钮、普通标签等未单独设字体的控件不再回退到桌面字号；`FontScaleTest` 改为显式调用 `setBaseFont()` 模拟桌面字体。子窗口标题恢复 DemiBold（§1.1 标题档）。截图：`ui-ux-shots/font-body-default.png`、`window-title-bold.png`。
