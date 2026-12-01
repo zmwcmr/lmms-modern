@@ -64,8 +64,13 @@ void InstrumentPlayHandle::play(SampleFrame* working_buffer)
 
 	if (auto* bus = audioBusHandle())
 	{
-		m_instrument->setSecondaryOutputBuffer(bus->secondaryOutputBuffer());
-		bus->setSecondaryOutputEnabled(m_instrument->supportsMultiOutput());
+		const int count = m_instrument->outputBusCount();
+		bus->setSecondaryOutputCount(std::max(0, count - 1));
+		for (int index = 1; index < count; ++index)
+		{
+			m_instrument->setOutputBusBuffer(index,
+				bus->secondaryOutputBuffer(index));
+		}
 	}
 	m_instrument->play(working_buffer);
 

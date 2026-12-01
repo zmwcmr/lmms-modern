@@ -56,7 +56,7 @@ public:
 
 	void play(SampleFrame* workingBuffer) override;
 	bool supportsMultiOutput() const override;
-	void setSecondaryOutputBuffer(AudioBuffer* buffer) override;
+	void setOutputBusBuffer(int bus, AudioBuffer* buffer) override;
 	bool handleMidiEvent(const MidiEvent& event,
 		const TimePos& time = TimePos(), f_cnt_t offset = 0) override;
 
@@ -107,7 +107,8 @@ private:
 	//! Storage for buses 1..N-1; bus 0 uses m_outputLeft/Right.
 	std::vector<OutputBusStorage> m_outputBusStorage;
 	std::vector<PluginBusBlock> m_outputBusBlocks;
-	AudioBuffer* m_secondaryOutputBuffer = nullptr;
+	//! [bus] -> buffer owned by the track's AudioBusHandle
+	std::vector<AudioBuffer*> m_outputBusBuffers;
 	bool m_bypassed = false;
 	mutable int m_outputBusCount = 1;
 	int m_secondaryBusIndex = -1;

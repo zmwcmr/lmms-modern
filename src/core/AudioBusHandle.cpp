@@ -46,7 +46,6 @@ AudioBusHandle::AudioBusHandle(const QString& name, bool hasEffectChain,
 	BoolModel* mutedModel) :
 	m_bufferUsage(false),
 	m_buffer(Engine::audioEngine()->framesPerPeriod()),
-	m_secondaryOutputBuffer(Engine::audioEngine()->framesPerPeriod()),
 	m_extOutputEnabled(false),
 	m_nextMixerChannel(0),
 	m_name(name),
@@ -56,7 +55,6 @@ AudioBusHandle::AudioBusHandle(const QString& name, bool hasEffectChain,
 	m_mutedModel(mutedModel)
 {
 	m_buffer.allocateInterleavedBuffer();
-	m_secondaryOutputBuffer.allocateInterleavedBuffer();
 
 	Engine::audioEngine()->addAudioBusHandle(this);
 	setExtOutputEnabled(true);
@@ -125,10 +123,13 @@ f_cnt_t AudioBusHandle::latency() const
 void AudioBusHandle::applyDelay(f_cnt_t frames)
 {
 	m_delayLine.process(m_buffer.groupBuffers(0), frames);
-	if (secondaryOutputEnabled())
+	const int count = std::min(secondaryOutputCount(),
+		static_cast<int>(m_secondaryDelayLines.size()));
+	for (int index = 0; index < count; ++index)
 	{
-		m_secondaryDelayLine.process(
-			m_secondaryOutputBuffer.groupBuffers(0), frames);
+		m_secondaryDelayLines[static_cast<std::size_t>(index)]->process(
+			m_secondaryBuffers[static_cast<std::size_t>(index)]->groupBuffers(0),
+			frames);
 	}
 }
 
@@ -305,11 +306,51 @@ void AudioBusHandle::doProcessing()
 	{
 		// TODO: improve the flow here - convert to pull model
 		Engine::mixer()->mixToChannel(m_buffer,
-			secondaryOutputEnabled() ? &m_secondaryOutputBuffer : nullptr,
+			secondaryOutputEnabled() ? secondaryOutputBuffer(1) : nullptr,
 			m_nextMixerChannel); // send output to mixer
 		m_bufferUsage = false;
 	}
 }
+
+
+AudioBuffer* AudioBusHandle::secondaryOutputBuffer(int bus)
+{
+	if (bus <= 0 || bus > secondaryOutputCount())
+	{
+		return nullptr;
+	}
+	return m_secondaryBuffers[static_cast<std::size_t>(bus - 1)];
+}
+
+
+
+
+void AudioBusHandle::setSecondaryOutputCount(int count)
+{
+	count = std::max(0, count);
+	if (static_cast<int>(m_secondaryStorage.size()) < count)
+	{
+		const auto fpp = Engine::audioEngine()->framesPerPeriod();
+		while (static_cast<int>(m_secondaryStorage.size()) < count)
+		{
+			auto buffer = std::make_unique<AudioBuffer>(fpp);
+			buffer->allocateInterleavedBuffer();
+			m_secondaryStorage.push_back(std::move(buffer));
+			auto line = std::make_unique<DelayLine>();
+			line->setDelayFrames(m_delayFrames);
+			m_secondaryDelayLines.push_back(std::move(line));
+		}
+	}
+	m_secondaryBuffers.resize(static_cast<std::size_t>(count));
+	for (int index = 0; index < count; ++index)
+	{
+		m_secondaryBuffers[static_cast<std::size_t>(index)] =
+			m_secondaryStorage[static_cast<std::size_t>(index)].get();
+	}
+	m_secondaryOutputCount.store(count, std::memory_order_relaxed);
+}
+
+
 
 
 void AudioBusHandle::addPlayHandle(PlayHandle* handle)

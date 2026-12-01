@@ -28,6 +28,7 @@
 
 #include <atomic>
 #include <memory>
+#include <vector>
 
 #include <QString>
 #include <QMutex>
@@ -81,24 +82,25 @@ public:
 	//! Additional delay needed to align this bus with its mixer channel
 	void setDelayFrames(f_cnt_t delay)
 	{
+		m_delayFrames = delay;
 		m_delayLine.setDelayFrames(delay);
-		m_secondaryDelayLine.setDelayFrames(delay);
+		for (auto& line : m_secondaryDelayLines)
+		{
+			line->setDelayFrames(delay);
+		}
 	}
 
 	EffectChain* effects() { return m_effects.get(); }
 	bool processEffects();
 
-	//! Second stereo output produced by a multi-output instrument.
-	AudioBuffer* secondaryOutputBuffer() { return &m_secondaryOutputBuffer; }
-	//! Whether the instrument feeding this bus can produce a second output.
-	void setSecondaryOutputEnabled(bool enabled)
+	//! Extra stereo outputs produced by a multi-output instrument.
+	int secondaryOutputCount() const
 	{
-		m_secondaryOutputEnabled.store(enabled, std::memory_order_relaxed);
+		return m_secondaryOutputCount.load(std::memory_order_relaxed);
 	}
-	bool secondaryOutputEnabled() const
-	{
-		return m_secondaryOutputEnabled.load(std::memory_order_relaxed);
-	}
+	AudioBuffer* secondaryOutputBuffer(int bus);
+	void setSecondaryOutputCount(int count);
+	bool secondaryOutputEnabled() const { return secondaryOutputCount() > 0; }
 
 	// ThreadableJob stuff
 	void doProcessing() override;
@@ -116,8 +118,9 @@ private:
 	volatile bool m_bufferUsage;
 
 	AudioBuffer m_buffer;
-	AudioBuffer m_secondaryOutputBuffer;
-	std::atomic<bool> m_secondaryOutputEnabled{false};
+	std::vector<std::unique_ptr<AudioBuffer>> m_secondaryStorage;
+	std::vector<AudioBuffer*> m_secondaryBuffers;
+	std::atomic<int> m_secondaryOutputCount{0};
 
 	bool m_extOutputEnabled;
 	mix_ch_t m_nextMixerChannel;
@@ -143,7 +146,8 @@ private:
 
 	std::atomic<f_cnt_t> m_sourceLatency{0};
 	DelayLine m_delayLine;
-	DelayLine m_secondaryDelayLine;
+	std::vector<std::unique_ptr<DelayLine>> m_secondaryDelayLines;
+	f_cnt_t m_delayFrames = 0;
 
 	friend class AudioEngine;
 	friend class AudioEngineWorkerThread;

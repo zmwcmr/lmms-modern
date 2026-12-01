@@ -116,6 +116,7 @@ void HostedInstrument::refreshOutputBusLayout()
 	m_outputBusCount = count;
 	m_outputBusStorage.resize(static_cast<std::size_t>(count - 1));
 	m_outputBusBlocks.resize(static_cast<std::size_t>(count));
+	m_outputBusBuffers.assign(static_cast<std::size_t>(count), nullptr);
 	for (int bus = 1; bus < count; ++bus)
 	{
 		auto& storage = m_outputBusStorage[static_cast<std::size_t>(bus - 1)];
@@ -149,10 +150,12 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 			workingBuffer[frame][0] = 0.0f;
 			workingBuffer[frame][1] = 0.0f;
 		}
-		if (m_secondaryOutputBuffer != nullptr
-			&& m_secondaryOutputBuffer->frames() >= frames)
+		for (auto* buffer : m_outputBusBuffers)
 		{
-			m_secondaryOutputBuffer->silenceAllChannels();
+			if (buffer != nullptr && buffer->frames() >= frames)
+			{
+				buffer->silenceAllChannels();
+			}
 		}
 		if (auto* track = instrumentTrack())
 		{
@@ -227,38 +230,33 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 		workingBuffer[frame][1] = m_outputRight[static_cast<std::size_t>(frame)];
 	}
 
-	if (m_secondaryOutputBuffer != nullptr
-		&& m_secondaryOutputBuffer->frames() >= frames)
+	for (int bus = 1; bus < m_outputBusCount
+		&& bus < static_cast<int>(m_outputBusBuffers.size()); ++bus)
 	{
-		auto group = m_secondaryOutputBuffer->groupBuffers(0);
-		const int selected = m_secondaryBusIndex;
-		if (selected > 0 && selected < m_outputBusCount)
+		auto* buffer = m_outputBusBuffers[static_cast<std::size_t>(bus)];
+		if (buffer == nullptr || buffer->frames() < frames)
 		{
-			auto& storage = m_outputBusStorage[static_cast<std::size_t>(selected - 1)];
-			const float gain = static_cast<float>(m_secondaryGain);
-			for (int channel = 0; channel < group.channels(); ++channel)
+			continue;
+		}
+		auto& storage = m_outputBusStorage[static_cast<std::size_t>(bus - 1)];
+		auto group = buffer->groupBuffers(0);
+		const float gain = bus == m_secondaryBusIndex
+			? static_cast<float>(m_secondaryGain) : 1.0f;
+		for (int channel = 0; channel < group.channels(); ++channel)
+		{
+			if (storage.channelCount <= 0) { continue; }
+			const int sourceChannel = std::min(channel,
+				storage.channelCount - 1);
+			const auto& source =
+				storage.channels[static_cast<std::size_t>(sourceChannel)];
+			auto destination = group.buffer(channel);
+			for (f_cnt_t frame = 0; frame < frames; ++frame)
 			{
-				const int sourceChannel = std::min(channel,
-					std::max(0, storage.channelCount - 1));
-				if (storage.channelCount <= 0)
-				{
-					continue;
-				}
-				const auto& source =
-					storage.channels[static_cast<std::size_t>(sourceChannel)];
-				auto destination = group.buffer(channel);
-				for (f_cnt_t frame = 0; frame < frames; ++frame)
-				{
-					destination[frame] = source[static_cast<std::size_t>(frame)]
-						* gain;
-				}
+				destination[frame] = source[static_cast<std::size_t>(frame)]
+					* gain;
 			}
 		}
-		else
-		{
-			m_secondaryOutputBuffer->silenceAllChannels();
-		}
-		m_secondaryOutputBuffer->updateAllSilenceFlags();
+		buffer->updateAllSilenceFlags();
 	}
 
 	if (auto* track = instrumentTrack())
@@ -327,9 +325,17 @@ bool HostedInstrument::supportsMultiOutput() const
 
 
 
-void HostedInstrument::setSecondaryOutputBuffer(AudioBuffer* buffer)
+void HostedInstrument::setOutputBusBuffer(int bus, AudioBuffer* buffer)
 {
-	m_secondaryOutputBuffer = buffer;
+	if (bus <= 0)
+	{
+		return;
+	}
+	if (m_outputBusBuffers.size() <= static_cast<std::size_t>(bus))
+	{
+		m_outputBusBuffers.resize(static_cast<std::size_t>(bus + 1));
+	}
+	m_outputBusBuffers[static_cast<std::size_t>(bus)] = buffer;
 }
 
 
