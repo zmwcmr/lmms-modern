@@ -110,6 +110,23 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.setSecondaryOutputGain = [this](double gain) {
 		if (m_instrument != nullptr) { m_instrument->setSecondaryOutputGain(gain); }
 	};
+	actions.portabilityReport = [this] {
+		QString text;
+		auto* host = m_instrument != nullptr
+			? m_instrument->HostedInstrument::host() : nullptr;
+		if (host == nullptr) { return text; }
+		const auto state = host->saveState();
+		const auto size = state.primary.size() + state.secondary.size();
+		text = tr("Plugin: %1\nLocation: %2\nState size: %3 KiB")
+			.arg(m_instrument->displayName())
+			.arg(m_instrument->file())
+			.arg(QString::number(size / 1024.0, 'f', 1));
+		if (size > 4 * 1024 * 1024)
+		{
+			text += tr("\n\nWarning: the embedded state is large.");
+		}
+		return text;
+	};
 	actions.saveAsDefault = [this](QString* error) {
 		return m_instrument != nullptr
 			&& m_instrument->saveAsDefault(error);

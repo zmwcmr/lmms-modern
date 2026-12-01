@@ -109,6 +109,8 @@ struct HostedPluginActions
 	std::function<bool(int)> recallSnapshot;
 	std::function<bool(int)> hasSnapshot;
 	std::function<bool(QString*)> saveAsDefault;
+	//! Human-readable state/portability report
+	std::function<QString()> portabilityReport;
 	std::function<bool()> hasHelp;
 	std::function<void(bool)> showHelp;
 };
@@ -167,6 +169,7 @@ private:
 	QPushButton* m_snapshotA = nullptr;
 	QPushButton* m_snapshotB = nullptr;
 	QPushButton* m_defaultButton = nullptr;
+	QPushButton* m_portabilityButton = nullptr;
 	QPushButton* m_helpButton = nullptr;
 	QLabel* m_presetLabel = nullptr;
 	QComboBox* m_presetBox = nullptr;

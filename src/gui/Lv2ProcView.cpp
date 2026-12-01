@@ -442,6 +442,22 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 		return controls != nullptr
 			? dynamic_cast<HostedEffect*>(controls->effect()) : nullptr;
 	};
+	actions.portabilityReport = [this] {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		auto* host = instrument != nullptr ? instrument->host() : nullptr;
+		if (host == nullptr) { return QString(); }
+		const auto state = host->saveState();
+		const auto size = state.primary.size() + state.secondary.size();
+		auto text = QObject::tr("Plugin: %1\nLocation: %2\nState size: %3 KiB")
+			.arg(instrument->displayName())
+			.arg(m_proc->pluginUri())
+			.arg(QString::number(size / 1024.0, 'f', 1));
+		if (size > 4 * 1024 * 1024)
+		{
+			text += QObject::tr("\n\nWarning: the embedded state is large.");
+		}
+		return text;
+	};
 	actions.saveAsDefault = [this](QString* error) {
 		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
 		return instrument != nullptr && instrument->saveAsDefault(error);

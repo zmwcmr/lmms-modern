@@ -140,6 +140,10 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	m_snapshotB = new QPushButton(tr("B"), this);
 	m_snapshotB->setToolTip(tr("Recall B (Shift-click to store)"));
 	toolbar->addWidget(m_snapshotB);
+	m_portabilityButton = new QPushButton(tr("Portability..."), this);
+	m_portabilityButton->setToolTip(tr(
+		"Show plugin location and saved state size"));
+	toolbar->addWidget(m_portabilityButton);
 	m_defaultButton = new QPushButton(tr("Default"), this);
 	m_defaultButton->setToolTip(tr(
 		"Save the current state as the default for new instances"));
@@ -318,6 +322,13 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 			refresh();
 		});
 	}
+	connect(m_portabilityButton, &QPushButton::clicked, this, [this] {
+		if (m_actions.portabilityReport)
+		{
+			QMessageBox::information(this, tr("Portability"),
+				m_actions.portabilityReport());
+		}
+	});
 	connect(m_defaultButton, &QPushButton::clicked, this, [this] {
 		if (!m_actions.saveAsDefault) { return; }
 		QString error;
@@ -582,6 +593,8 @@ void HostedPluginPanel::updateInfo()
 	m_routingButton->setVisible(canRoute);
 
 	m_defaultButton->setVisible(m_actions.saveAsDefault != nullptr);
+	m_portabilityButton->setVisible(
+		m_actions.portabilityReport != nullptr);
 
 	const bool canSnapshot = m_actions.storeSnapshot != nullptr;
 	m_snapshotA->setVisible(canSnapshot);
