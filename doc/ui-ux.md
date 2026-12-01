@@ -108,7 +108,7 @@
 - 2026-12-01 后续：修复按钮 hover 时圆角与按钮不一致：旧渐变 chrome 的 `QToolButton:hover:checked` 有两个伪类（specificity 33），高于角色薄板的单属性选择器（17），因此「已选中 + 悬停」的工具按钮会退回 2px 圆角和 `#48515c` 平边框。处理方式是彻底删掉旧渐变 chrome（原来的 `qlineargradient` 底板、`#48515c` 边框、`shadow_p.svg` 内阴影和 2px 圆角），无角色的 `QToolButton` 兜底改用同一块薄板；`QLineEdit` 内嵌的清除/搜索按钮单独设为透明无边框（hover 才出现淡底），因为它是输入框的一部分而不是按钮材质。现在全应用的按钮材质只有一种，悬停不再改变轮廓形状。
 - 2026-12-01 后续：UI-6 收尾为完成；固定画布插件的文本适配：`Sf2Player`/`GigPlayer` 的 FILE/PATCH 两行按可用行高布局（字体过大时收窄，不再裁切），`SlicerT` 底部标签按列宽、采样名按条高收窄；`Sf2Player`/`GigPlayer` 视图固定为 artwork 的 250×250，避免大字体下背景平铺。截图：`ui-ux-shots/effects-chain-checkbox.png`、`piano-roll-split-buttons.png`、`sf2-labels-200.png`、`slicert-bottom-200.png`。
 - 2026-12-01 后续：录制相关红色统一为 `#e5484d`（229,72,77）。原来的 `#ff4757`/`rgb(255,71,87)` 虽然 G/B 不为 0，但 R 仍在 255；纯红（`#ff0000`、`#ff1212`）在某些子像素渲染下会有可见色边和位置偏移。涉及 `record`、`record_accompany`、`record_step_on`、`recording_playpos_marker`、`clip_rec`、`led_red` 资产，`iconRecordColor`/`recordingColor`（QSS 与 `LmmsPalette`/`embed` 的默认值）、`PositionLine` 录制线、`NeonToolButtons` 录制光、`StepRecorderWidget` 步进录音参考线（原来是纯红 `QColor(255,0,0)`），以及子窗口关闭按钮的 hover 底色。截图：`ui-ux-shots/record-red-unified.png`。
-- 2026-12-01 后续：缩放/语言矩阵（§5.6）：按 100/125/150/200% 与 en/de_DE/zh_CN 生成 24 张截图；顺带把时间签名标题锚到 LCD 基线（`MeterDialog` 不再比普通 LCD 多留一条标题带），`LcdWidget`/`Knob` 的短标题在放不下时按宽度收窄而不是被裁切；`MeterDialog` 的 `/` 分隔符高度限制在 LCD 内，200% 下 `4/4` 不再被裁切、标题与相邻 LCD 同基线。
+- 2026-12-01 后续：缩放/语言矩阵（§5.6）：按 100/125/150/200% 与 en/de_DE/zh_CN 生成 24 张截图；顺带把时间签名标题锚到 LCD 基线（`MeterDialog` 不再比普通 LCD 多留一条标题带），`LcdWidget`/`Knob` 的短标题在放不下时按宽度收窄而不是被裁切；`MeterDialog` 的 `/` 分隔符改为与 LCD 等高、同笔画粗细的绘制斜线，200% 下 `4/4` 不再被裁切、标题与相邻 LCD 同基线。
 - 2026-12-01 后续：勾选框资源统一到 `QCheckBox` 的绘制样式：`led_off.svg` 改为 10px 圆角薄板（`#1f272e` 填充、`#5d666f` 0.9 描边，与 style 绘制的未勾选指示器同尺寸同色），`led_green/yellow/red.svg` 改为同样的 10px 发光块（外圈 16% / 内圈 37% 辉光 + 径向渐变核心）。因此 `GroupBox` 标题勾选（如混音器 Effects chain）、`PixmapButton` LED、`LedCheckBox` 与普通 `QCheckBox` 现在完全一致。
 - 2026-11-30 后续：菜单勾选项改用 16px 指示器资源（`menu_check_on/off.svg`）：未勾选显示暗灰框、勾选显示发光块，并与菜单图标列对齐；勾选框未勾选态统一为同一暗灰框，选中仍是发光块。截图：`ui-ux-shots/menu-check-indicators.png`、`checkbox-16px.png`、`checkbox-led-compare.png`。
 - 2026-11-30 后续：`QCheckBox` / `QRadioButton` 的 indicator 改由 `LmmsStyle` 绘制（indicator 预留 20px：空态是 14px 描边框；选中时亮芯仍为 14px、外圈发光，整体比空框大一圈且不含对勾，和混音台效果器启用灯一致；两态占位相同，勾选不会移动文字）；`SubWindow` 标题栏按钮改为 compact 档（20px 盒 / 14px 图标）。截图见 `ui-ux-shots/checkbox-indicator.png`、`titlebar-buttons.png`。
@@ -330,7 +330,7 @@ DISPLAY=:6 QT_QPA_PLATFORM=xcb QT_FONT_DPI=96 \
 - 125% 与 150%：主窗口、Sf2Player、SlicerT 均无裁切或重叠；德语/中文长文本在 150% 下正常。
 - 200%：轨道头 VOL/PAN 标题完整、乐器窗口完整、控制器机架正常；时间签名标题已与 TEMPO/MIN 同基线。
 - `SEC`/`MSEC` 在 200% 下相邻但不重叠。
-- 200% 下时间签名：`4/4` 数字完整、`TIME SIG` 与 TEMPO/MIN 同基线（斜杠分隔符限制在 LCD 高度内，不再把整行撑高）。
+- 200% 下时间签名：`4/4` 数字完整、`TIME SIG` 与 TEMPO/MIN 同基线；`/` 分隔符改为按 LCD 高度绘制的斜线（原来是一个随字体变高的小字号标签，会把整行撑高、且比数字小一圈）。
 
 ### 5.5 缩放与窗口审计（2026-11-28）
 
