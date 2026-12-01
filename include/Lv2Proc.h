@@ -208,6 +208,10 @@ public:
 	//! @param frames The number of frames to run
 	void run(f_cnt_t frames);
 
+	//! Hosted plugin bypass, overridden by the instrument/effect wrappers.
+	virtual bool hostedPluginBypassed() { return false; }
+	virtual void setHostedPluginBypassed(bool /* bypassed */) {}
+
 	void handleMidiInputEvent(const MidiEvent &event,
 		const TimePos &time, f_cnt_t offset);
 

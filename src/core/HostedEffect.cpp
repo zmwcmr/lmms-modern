@@ -86,6 +86,11 @@ void HostedEffectControls::saveSettings(
 		saveStateAttribute(element, "hoststate", state.primary);
 		saveStateAttribute(element, "hoststate2", state.secondary);
 	}
+	if (auto* hosted = dynamic_cast<HostedEffect*>(effect()))
+	{
+		element.setAttribute(QStringLiteral("bypassed"),
+			hosted->isBypassed() ? QStringLiteral("1") : QStringLiteral("0"));
+	}
 }
 
 
@@ -104,6 +109,11 @@ void HostedEffectControls::loadSettings(const QDomElement& element)
 			m_host->loadState(state);
 		}
 		m_models.refreshFromHost();
+	}
+	if (auto* hosted = dynamic_cast<HostedEffect*>(effect()))
+	{
+		hosted->setBypassed(element.attribute(QStringLiteral("bypassed"))
+			== QLatin1String("1"));
 	}
 }
 
@@ -134,7 +144,7 @@ Effect::ProcessStatus HostedEffect::processImpl(
 	SampleFrame* buffer, const f_cnt_t frames)
 {
 	if (buffer == nullptr || frames <= 0 || m_host == nullptr
-		|| !m_host->isLoaded())
+		|| !m_host->isLoaded() || m_bypassed)
 	{
 		return ProcessStatus::Continue;
 	}
@@ -257,7 +267,7 @@ Effect::ProcessStatus HostedEffect::processImpl(
 
 f_cnt_t HostedEffect::latency() const
 {
-	return m_host != nullptr ? static_cast<f_cnt_t>(
+	return m_host != nullptr && !m_bypassed ? static_cast<f_cnt_t>(
 		m_host->latencySamples()) : 0;
 }
 

@@ -70,6 +70,10 @@ public:
 	//! Build the parameter models; call after the host is loaded.
 	void initializeModels();
 
+	//! Skip DSP while keeping the plugin and its state loaded.
+	bool isBypassed() const { return m_bypassed; }
+	void setBypassed(bool bypassed) { m_bypassed = bypassed; }
+
 	PluginHost* host() const { return m_host.get(); }
 	HostedPluginModels& parameterModels() { return m_models; }
 	const HostedPluginModels& parameterModels() const { return m_models; }
@@ -88,6 +92,7 @@ private:
 	std::vector<float> m_secondaryLeft;
 	std::vector<float> m_secondaryRight;
 	AudioBuffer* m_secondaryOutputBuffer = nullptr;
+	bool m_bypassed = false;
 	//! Channels of the second output bus, zero when there is none
 	mutable int m_secondaryOutputChannels = 0;
 	mutable bool m_outputBusLayoutKnown = false;

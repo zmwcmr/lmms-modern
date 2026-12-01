@@ -95,6 +95,10 @@ public:
 
 	void initializeModels();
 
+	//! Skip DSP while keeping the plugin and its state loaded.
+	bool isBypassed() const { return m_bypassed; }
+	void setBypassed(bool bypassed) { m_bypassed = bypassed; }
+
 	PluginHost* host() const { return m_host.get(); }
 	HostedEffectControls& hostedControls() { return m_controls; }
 
@@ -111,6 +115,7 @@ private:
 	std::vector<float> m_output2Right;
 	PluginTransportInfo m_lastTransport;
 	bool m_transportKnown = false;
+	bool m_bypassed = false;
 };
 
 } // namespace lmms

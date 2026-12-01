@@ -68,6 +68,11 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	m_guiButton->setToolTip(tr(
 		"Open or close the plugin's own window."));
 	toolbar->addWidget(m_guiButton);
+	m_bypassButton = new LedCheckBox(tr("Bypass"), this, QString(),
+		LedCheckBox::LedColor::Red);
+	m_bypassButton->setToolTip(tr(
+		"Skip the plugin's DSP while keeping it and its state loaded."));
+	toolbar->addWidget(m_bypassButton);
 	m_parametersButton = new QPushButton(tr("Parameters"), this);
 	m_parametersButton->setCheckable(true);
 	m_parametersButton->setToolTip(tr("Show or hide the automation parameters"));
@@ -135,6 +140,9 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		}
 		updateInfo();
 	});
+	connect(m_bypassButton, &LedCheckBox::toggled, this, [this](bool bypass) {
+		if (m_actions.setBypassed) { m_actions.setBypassed(bypass); }
+	});
 	connect(m_parametersButton, &QPushButton::toggled, this,
 		&HostedPluginPanel::setParametersVisible);
 	connect(m_reloadButton, &QPushButton::clicked, this, [this] {
@@ -197,6 +205,15 @@ void HostedPluginPanel::updateInfo()
 	m_title->setToolTip(location);
 	m_vendor->setText(vendor.isEmpty() ? QString() : tr("by %1").arg(vendor));
 	m_vendor->setVisible(!vendor.isEmpty());
+
+	const bool canBypass = m_actions.setBypassed != nullptr;
+	m_bypassButton->setVisible(canBypass);
+	if (canBypass)
+	{
+		QSignalBlocker blocker(m_bypassButton);
+		m_bypassButton->setChecked(
+			m_actions.isBypassed && m_actions.isBypassed());
+	}
 
 	const bool hasEditor = m_actions.hasEditor && m_actions.hasEditor();
 	const bool editorVisible = hasEditor && m_actions.isEditorVisible

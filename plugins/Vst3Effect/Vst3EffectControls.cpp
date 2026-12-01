@@ -24,6 +24,7 @@
 
 #include "Vst3EffectControls.h"
 
+#include <QDomElement>
 #include <QMutexLocker>
 
 #include "Vst3Effect.h"
@@ -42,12 +43,16 @@ Vst3EffectControls::Vst3EffectControls(Vst3Effect* effect) :
 void Vst3EffectControls::saveSettings(QDomDocument& doc, QDomElement& parent)
 {
 	m_parameterModels.saveSettings(doc, parent);
+	parent.setAttribute(QStringLiteral("bypassed"),
+		isBypassed() ? QStringLiteral("1") : QStringLiteral("0"));
 }
 
 void Vst3EffectControls::loadSettings(const QDomElement& parent)
 {
 	m_parameterModels.loadSettings(parent);
 	m_parameterModels.refreshFromHost();
+	setBypassed(parent.attribute(QStringLiteral("bypassed"))
+		== QLatin1String("1"));
 }
 
 gui::EffectControlDialog* Vst3EffectControls::createView()
@@ -82,6 +87,25 @@ void Vst3EffectControls::refreshParameters()
 {
 	m_parameterModels.refreshFromHost();
 }
+
+bool Vst3EffectControls::isBypassed() const
+{
+	return m_effect != nullptr && m_effect->isBypassed();
+}
+
+
+
+
+void Vst3EffectControls::setBypassed(bool bypassed)
+{
+	if (m_effect != nullptr)
+	{
+		m_effect->setBypassed(bypassed);
+	}
+}
+
+
+
 
 Vst3HostBase* Vst3EffectControls::host() const
 {

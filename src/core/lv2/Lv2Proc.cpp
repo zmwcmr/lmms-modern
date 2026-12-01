@@ -985,6 +985,8 @@ void Lv2Proc::saveSettings(QDomDocument& doc, QDomElement& that)
 {
 	ModelGroup::saveSettings(doc, that);
 	saveState(doc, that);
+	that.setAttribute(QStringLiteral("bypassed"),
+		hostedPluginBypassed() ? QStringLiteral("1") : QStringLiteral("0"));
 }
 
 
@@ -994,6 +996,8 @@ void Lv2Proc::loadSettings(const QDomElement& that)
 {
 	ModelGroup::loadSettings(that);
 	loadState(that);
+	setHostedPluginBypassed(that.attribute(QStringLiteral("bypassed"))
+		== QLatin1String("1"));
 }
 
 

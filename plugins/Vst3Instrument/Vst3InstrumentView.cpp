@@ -84,6 +84,12 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.isEditorVisible = [this] {
 		return m_instrument != nullptr && m_instrument->isEditorVisible();
 	};
+	actions.isBypassed = [this] {
+		return m_instrument != nullptr && m_instrument->isBypassed();
+	};
+	actions.setBypassed = [this](bool bypassed) {
+		if (m_instrument != nullptr) { m_instrument->setBypassed(bypassed); }
+	};
 	actions.canReload = [this] {
 		return m_instrument != nullptr && !m_instrument->file().isEmpty();
 	};

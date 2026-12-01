@@ -124,12 +124,30 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 		return;
 	}
 
+	const f_cnt_t frames = Engine::audioEngine()->framesPerPeriod();
+	if (m_bypassed)
+	{
+		for (f_cnt_t frame = 0; frame < frames; ++frame)
+		{
+			workingBuffer[frame][0] = 0.0f;
+			workingBuffer[frame][1] = 0.0f;
+		}
+		if (m_secondaryOutputBuffer != nullptr
+			&& m_secondaryOutputBuffer->frames() >= frames)
+		{
+			m_secondaryOutputBuffer->silenceAllChannels();
+		}
+		if (auto* track = instrumentTrack())
+		{
+			track->audioBusHandle()->setSourceLatency(0);
+		}
+		return;
+	}
+
 	if (!m_outputBusLayoutKnown)
 	{
 		refreshOutputBusLayout();
 	}
-
-	const f_cnt_t frames = Engine::audioEngine()->framesPerPeriod();
 	m_outputLeft.resize(static_cast<std::size_t>(frames));
 	m_outputRight.resize(static_cast<std::size_t>(frames));
 
@@ -310,6 +328,8 @@ void HostedInstrument::saveSettings(
 {
 	m_models.saveSettings(doc, parent);
 	saveHostState(doc, parent);
+	parent.setAttribute(QStringLiteral("bypassed"),
+		m_bypassed ? QStringLiteral("1") : QStringLiteral("0"));
 }
 
 
@@ -319,6 +339,8 @@ void HostedInstrument::loadSettings(const QDomElement& parent)
 {
 	m_models.loadSettings(parent);
 	loadHostState(parent);
+	m_bypassed = parent.attribute(QStringLiteral("bypassed"))
+		== QLatin1String("1");
 	if (m_host != nullptr)
 	{
 		m_models.refreshFromHost();
@@ -364,7 +386,7 @@ void HostedInstrument::loadHostState(const QDomElement& parent)
 
 f_cnt_t HostedInstrument::latency() const
 {
-	return m_host != nullptr ? static_cast<f_cnt_t>(
+	return m_host != nullptr && !m_bypassed ? static_cast<f_cnt_t>(
 		m_host->latencySamples()) : 0;
 }
 

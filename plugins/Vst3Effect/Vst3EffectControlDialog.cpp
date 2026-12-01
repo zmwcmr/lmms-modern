@@ -24,6 +24,7 @@
 
 #include "Vst3EffectControlDialog.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QGridLayout>
 #include <QLabel>
@@ -60,6 +61,14 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 	{
 		layout->addWidget(new QLabel(tr("Vendor: %1").arg(controls->pluginVendor()), this));
 	}
+
+	auto* bypass = new QCheckBox(tr("Bypass"), this);
+	bypass->setToolTip(tr(
+		"Skip the plugin's DSP while keeping it and its state loaded."));
+	bypass->setChecked(controls->isBypassed());
+	connect(bypass, &QCheckBox::toggled, controls,
+		&Vst3EffectControls::setBypassed);
+	layout->addWidget(bypass);
 
 	if (auto* host = controls->host(); host != nullptr && host->hasEditor())
 	{

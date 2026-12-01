@@ -397,6 +397,12 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 	actions.showEditor = [this] { setUiVisible(true); };
 	actions.hideEditor = [this] { setUiVisible(false); };
 	actions.isEditorVisible = [this] { return m_uiVisible; };
+	actions.isBypassed = [this] {
+		return m_proc != nullptr && m_proc->hostedPluginBypassed();
+	};
+	actions.setBypassed = [this](bool bypassed) {
+		if (m_proc != nullptr) { m_proc->setHostedPluginBypassed(bypassed); }
+	};
 	actions.canReload = [] { return true; };
 	actions.reload = [this] {
 		if (m_panel != nullptr) { m_panel->clearParameters(); }

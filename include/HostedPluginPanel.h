@@ -66,6 +66,9 @@ struct HostedPluginActions
 	std::function<bool()> isEditorVisible;
 	std::function<bool()> canReload;
 	std::function<void()> reload;
+	//! Per-plugin DSP bypass, keeping the plugin state loaded
+	std::function<bool()> isBypassed;
+	std::function<void(bool)> setBypassed;
 	std::function<int()> presetCount;
 	std::function<QString(int)> presetName;
 	std::function<int()> currentPreset;
@@ -124,6 +127,7 @@ private:
 	QLabel* m_title = nullptr;
 	QLabel* m_vendor = nullptr;
 	LedCheckBox* m_guiButton = nullptr;
+	LedCheckBox* m_bypassButton = nullptr;
 	QPushButton* m_parametersButton = nullptr;
 	QPushButton* m_reloadButton = nullptr;
 	QPushButton* m_openButton = nullptr;

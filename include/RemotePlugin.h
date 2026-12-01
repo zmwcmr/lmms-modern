@@ -73,6 +73,10 @@ public:
 	bool processMessage( const message & _m ) override;
 
 	bool process( const SampleFrame* _in_buf, SampleFrame* _out_buf );
+	//! Process with an arbitrary number of planar output channels.
+	bool processChannels( const SampleFrame* _in_buf,
+		float* const* _out_channels, int _out_channel_count,
+		f_cnt_t frames );
 
 	void processMidiEvent( const MidiEvent&, const f_cnt_t _offset );
 
