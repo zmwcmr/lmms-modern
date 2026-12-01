@@ -398,15 +398,6 @@ bool Vst3Instrument::savePresetFile(const QString& path, QString* error)
 
 
 
-QString Vst3Instrument::parameterDisplayString(uint32_t id, double normalised)
-{
-	return m_host != nullptr
-		? m_host->parameterDisplayValue(id, normalised) : QString();
-}
-
-
-
-
 bool Vst3Instrument::canShowEditor() const
 {
 	return m_host != nullptr && Vst3EditorWindow::isSupported(m_host.get());

@@ -31,15 +31,12 @@
 #include <vector>
 
 #include <QByteArray>
-
 #include <QString>
 
 #include "vst3base_export.h"
 
 namespace lmms
 {
-
-struct PluginTransportInfo;
 
 /**
  * Common interface for the in-process VST3 host and the out-of-process DSP
@@ -87,7 +84,6 @@ public:
 		ChannelPressure,
 		PolyPressure,
 		ProgramChange,
-		SysEx,
 	};
 
 	struct ProcessInputBus
@@ -110,8 +106,6 @@ public:
 		int data1 = 0;
 		int data2 = 0;
 		float value = 0.0f;
-		//! Raw system exclusive message, including F0/F7 framing
-		QByteArray sysex;
 	};
 
 	virtual ~Vst3HostBase() = default;
@@ -160,7 +154,6 @@ public:
 
 	virtual void setTempo(double bpm) = 0;
 	virtual void setPlaying(bool playing) = 0;
-	virtual void setTransport(const PluginTransportInfo& info);
 
 	virtual void process(const float* leftIn,
 		const float* rightIn,
@@ -189,15 +182,6 @@ public:
 	//! Called when the plugin itself changes a parameter (e.g. from its UI).
 	virtual void setParameterChangeCallback(
 		std::function<void(uint32_t, double)>) {}
-	//! Gesture start/end reported by the plugin, for undo grouping.
-	using ParameterGestureCallback = std::function<void(uint32_t, bool)>;
-	virtual void setParameterGestureCallback(ParameterGestureCallback) {}
-
-	//! Human readable value of a parameter, as the plugin displays it.
-	virtual QString parameterDisplayValue(uint32_t, double normalised)
-	{
-		return QString::number(normalised, 'f', 3);
-	}
 
 	virtual QByteArray componentState() const = 0;
 	virtual QByteArray controllerState() const = 0;
@@ -240,8 +224,6 @@ public:
 
 	void setParameterChangeCallback(std::function<void(uint32_t, double)> callback)
 		override;
-	void setParameterGestureCallback(ParameterGestureCallback callback) override;
-	QString parameterDisplayValue(uint32_t id, double normalised) override;
 
 	const std::vector<Parameter>& parameters() const override;
 	std::vector<BusInfo> inputBuses() const override;
@@ -266,7 +248,6 @@ public:
 
 	void setTempo(double bpm) override;
 	void setPlaying(bool playing) override;
-	void setTransport(const PluginTransportInfo& info) override;
 
 	//! Process one stereo block. Input pointers may be null for instruments.
 	void process(const float* leftIn,

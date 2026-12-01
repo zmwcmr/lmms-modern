@@ -287,7 +287,8 @@ void Vst3PluginHost::sendMidi(const PluginMidiEvent& event)
 		case PluginMidiEvent::Type::ProgramChange:
 			midi.type = Vst3HostBase::MidiType::ProgramChange; break;
 		case PluginMidiEvent::Type::SysEx:
-			midi.type = Vst3HostBase::MidiType::SysEx; break;
+			// Vst3HostBase has no SysEx event type yet.
+			return;
 	}
 
 	midi.sampleOffset = event.sampleOffset;
@@ -295,7 +296,6 @@ void Vst3PluginHost::sendMidi(const PluginMidiEvent& event)
 	midi.data1 = event.data1;
 	midi.data2 = event.data2;
 	midi.value = event.value;
-	midi.sysex = event.sysex;
 	m_host->queueMidi(midi);
 }
 
@@ -362,14 +362,6 @@ void Vst3PluginHost::setTempo(double bpm)
 	{
 		m_host->setTempo(bpm);
 	}
-}
-
-
-
-
-void Vst3PluginHost::setTransport(const PluginTransportInfo& info)
-{
-	if (m_host != nullptr) { m_host->setTransport(info); }
 }
 
 

@@ -25,6 +25,7 @@
 #include <QtTest>
 
 #include <QFileInfo>
+#include <QThread>
 
 #include <vector>
 
@@ -119,7 +120,13 @@ private slots:
 		block.outputChannels = 2;
 		block.frames = frames;
 
-		QVERIFY(host.process(block));
+		// The isolated host buffers one block: pump until the processed
+		// block arrives instead of expecting audio from the first call.
+		for (int attempt = 0; attempt < 500 && outL.front() == 0.0f; ++attempt)
+		{
+			QVERIFY(host.process(block));
+			if (outL.front() == 0.0f) { QThread::msleep(1); }
+		}
 		for (int frame = 0; frame < frames; ++frame)
 		{
 			QCOMPARE(outL[frame], 0.25f);
