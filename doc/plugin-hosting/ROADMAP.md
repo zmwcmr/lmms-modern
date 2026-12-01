@@ -64,10 +64,15 @@ note expression、可复现扫描。
     输入端口。
   - **剩余**：隔离宿主（`LMMS_LV2_REMOTE=1`）的事件协议还没有类型
     字段，暂不转发。
-- **A4 SysEx 转发**
-  - 当前 `HostedInstrument::handleMidiEvent` 丢弃 `MidiSysEx`
-    （`src/core/HostedInstrument.cpp`）。为 `MidiEvent` 增加长度访问，
-    三格式都转发。
+- **A4 SysEx 转发**（已完成 2026-12-01）
+  - `MidiEvent::sysExDataLen()` 提供长度；`HostedInstrument` 把它放进
+    `PluginMidiEvent::sysex`。
+  - VST3：作为 `V3_EVENT_DATA` 送入插件；远程 DSP 共享块新增
+    `sysexSize`/`sysex[512]`，进程内与隔离模式都生效。
+  - VST2：远程协议新增 `IdMidiSysEx`（二进制安全），插件侧构造
+    `VstMidiSysexEvent` 并与普通 MIDI 事件按采样偏移合并排序。
+  - LV2：`writeToByteSeq` 写原始字节，进程内 evbuf 与隔离宿主事件
+    列表都会带上完整消息。
 - **A5 程序/库变更一致性**
   - 轨道上的 MIDI Program Change 与面板程序下拉保持一致；
     VST2/VST3 程序列表在插件侧变化时刷新。
@@ -84,10 +89,15 @@ SysEx 的插件收到消息。
   - `performEdit` → 参数模型；非自动化/非控制器绑定的模型直接更新。
   - `beginEdit`/`endEdit` 添加撤销检查点（in-process 与远程编辑器均支持）。
   - 远程 DSP host 通过共享音频块回传参数变化。
-- **B2 参数显示值**
-  - VST3 `getParamStringByValue`、VST2 `getParameterDisplay`、
-    LV2 `units:unit`/`lv2:portProperty`；`stepCount` 映射为枚举名。
-  - 面板显示 `"Hall"`、`"250 ms"` 而不是归一化数字。
+- **B2 参数显示值**（已完成 2026-12-01）
+  - VST3 调用 `getParamStringByValue`（进程内直接调用；隔离 DSP 通过
+    控制通道按需查询），失败时用 `stepCount`/unit 回退。
+  - VST2 加载参数名（`effGetParamName`）、显示值（`effGetParamDisplay`）
+    与单位（`effGetParamLabel`）；面板在值变化时刷新单个参数。
+  - LV2 读取 `units:unit` 的 `units:symbol`/`units:name`，枚举仍由
+    scale point 标签显示。
+  - `HostedParameterEntry::format` 让面板显示 `"Hall"`、`"250 ms"`
+    而不是归一化数字。
 - **B3 参数分组**
   - VST3 unit 层级进入面板树；VST2 无分组时按名称排序。
 - **B4 自动化质量**
@@ -234,7 +244,7 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
 | M5 | H | CLAP 落地，格式覆盖超过 Carla/Ardour 默认构建 |
 | M6 | I | 体验与 MIDI 2.0/MPE，形成差异化 |
 
-建议顺序：**A1 → A3 → B1 → A2/A4 → B2 → C0 → C1/C2 → D1/D2 → F1 →
+建议顺序：**A1 → A3 → B1 → A2/A4 → B2（均已完成）→ C0 → C1/C2 → D1/D2 → F1 →
 E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 
 ## 13. 验收与测试分工

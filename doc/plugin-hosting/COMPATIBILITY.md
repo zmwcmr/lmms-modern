@@ -39,10 +39,10 @@
 | 走带位置（音乐时间/小节） | **有**（ppq/小节/帧） | **有**（四分音符 + 小节位置） | **有**（frame/beat/bar） | — |
 | 循环区间 | 缺失 | 缺失（LMMS 无循环播放 API） | 缺失 | A1 剩余 |
 | 离线/导出状态告知 | **有**（process level 4） | **有**（process mode 切换） | 缺失 | G1 |
-| SysEx | 丢弃 | 丢弃 | 丢弃 | A4 |
+| SysEx | **有** | **有**（含远程 DSP） | **有** | — |
 | 参数回传（插件 UI → 模型） | 有 | **有**（编辑器 + DSP） | 有（UI 事件） | — |
 | 参数手势/触摸录制 | 部分 | **有**（撤销检查点） | 部分 | — |
-| 参数显示值（枚举/单位） | 部分 | 部分 | 部分 | B2 |
+| 参数显示值（枚举/单位） | **有** | **有**（含远程 DSP） | **有** | — |
 | 参数分组/单元树 | — | 部分（unit 列表） | — | B3 |
 | 多输出 | 无 | 宿主层有，未接线 | 部分 | C1/C2/C3 |
 | 侧链输入 | 无 | 宿主层有，未接线 | 端口识别，未接线 | C1/C2/C5 |
@@ -90,16 +90,28 @@ beatsPerBar、beatsPerMinute、speed），在栈上的固定缓冲区里构造�
 限制：隔离宿主（`LMMS_LV2_REMOTE=1`，默认关闭）还没有转发这个对象，
 走 IPC 时需要扩展事件协议（类型字段 + URID 一致性）。
 
-### 3.4 SysEx
+### 3.4 SysEx（已实现）
 
-`src/core/HostedInstrument.cpp`：
+`MidiEvent::sysExDataLen()` 暴露负载长度，`HostedInstrument` 填入
+`PluginMidiEvent::sysex` 后由各格式转发：
 
-```cpp
-case MidiSysEx:
-    // The generic event has no length accessor for SysEx yet.
-```
+- VST3：`Vst3Host` 作为 `V3_EVENT_DATA` 写入输入事件；远程 DSP 通过
+  `SharedMidiEvent` 的 `sysexSize`/`sysex[512]` 传输。
+- VST2：`RemotePlugin` 用新增的 `IdMidiSysEx` 消息（二进制安全）发送；
+  `RemoteVstPlugin` 构造 `VstMidiSysexEvent`，与普通事件按
+  `deltaFrames` 合并排序后送入 `effProcessEvents`。
+- LV2：`writeToByteSeq` 直接复制原始字节；进程内 evbuf 与隔离宿主的
+  `MidiEventData` 都支持完整消息。
 
-### 3.5 VST3 参数回传（已实现）
+### 3.5 参数显示值（已实现）
+
+`HostedParameterEntry::format` 由各格式提供：VST3
+`getParamStringByValue`（远程 DSP 通过 `parameter-string` 控制请求），
+VST2 `effGetParamDisplay` + `effGetParamLabel`（并新增
+`effGetParamName` 名称加载），LV2 `units:unit` 的 `units:symbol`。面板
+因此显示 `"Hall"`、`"250 ms"` 等插件原生文本。
+
+### 3.6 VST3 参数回传（已实现）
 
 `Vst3HostBase` 提供参数变化与手势回调。`Vst3Host` 把它们接到
 `IComponentHandler::performEdit` 与 `beginEdit`/`endEdit`；远程 DSP
