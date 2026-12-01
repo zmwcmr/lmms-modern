@@ -120,9 +120,18 @@ python3 tests/stress/plugins/plugin_gui_audit.py --build build-release \
    建议无头渲染前启动 Xvfb，或上游插件把 `XOpenDisplay` 延迟到真正请求编辑器时。
 2. **Dussek / Weidinger VST3 无音频**：**已修**，根因与修复见第 7 节
    （异步建引擎 + 离线渲染过快，`ProjectRenderer` 增加 2s 有界等待）。
-3. **Numa Player 黑屏 / MT-PowerDrumKit 空白编辑器**（未确认）：XWayland 下
-   GL/EGL 表面无法被 xwd/x11grab 回读，现有“黑屏”证据不可靠；需要 GNOME
-   合成器截图或纯 Xvfb + llvmpipe 复核，暂未改动宿主代码。
+3. **Numa Player 无声 / MT-PowerDrumKit 空白编辑器**（2026-12-01 14:50 更新）：
+   - Numa：默认状态里没有任何音色（UI 显示 `---`，参数 2145 个几乎全是
+     `unassigned`），所以新加载的实例本来就不发声。更关键的是编辑器宿主此前
+     **只接收** 状态、从不回传：在编辑器里加载音色库只改组件状态，DSP 实例和
+     工程保存都收不到。现已实现编辑器→DSP 的状态同步（见 REPORT 14:45）。
+     另外离线导出时 VST3 process context 的 `playing` 恒为 0，已改为导出期间
+     视为播放（REPORT 14:50）。
+   - MT：即使把编辑器放进独立宿主进程、给它自己的 X11 窗口（视觉 0x368，
+     GLX 可用），内容区仍然全黑且 stderr 没有任何 GL/EGL 报错；插件内是
+     VSTGUI `COpenGLView`，其 `platformOpenGLView` 创建失败只会得到空视图。
+     目前判断为插件侧渲染限制（Linux/XWayland 下的 GL 视图），不是 LMMS
+     的窗口嵌入错误；如后续在 Carla/Reaper 中同样黑，可直接定案。
 4. **SFZ 偶发非确定性**（未修，架构级）：见第 8 节。
 
 ### 2026-12-01：编辑器反复开关探针
