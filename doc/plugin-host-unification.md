@@ -1,6 +1,6 @@
 # Unified plugin host framework
 
-Status: design proposal. No code is changed by this document.
+Historical design proposal. The [project roadmap](roadmap.md) tracks remaining work.
 
 This document describes how VST2, VST3 and LV2 hosting can share one hosting
 infrastructure without changing the plugin formats themselves. It is the design
@@ -210,7 +210,7 @@ Three modes behind one interface:
 
 The capability `editorMustShareProcess` decides which mode is legal.
 
-## Migration plan
+## Original migration design
 
 The migration must never leave projects unloadable or lose the VST2 32-bit/Wine
 path.
@@ -456,26 +456,3 @@ Wayland; only a genuine in-process Qt widget may be embedded.
    to "VST2" while keeping the XML node?
 4. Does P6.5 use the unified interface from day one, or do we ship sidechain
    first for VST3 only and migrate LV2/VST2 later?
-
-## Effort
-
-| Stage | Estimate |
-| --- | --- |
-| 0 design | 1-2 weeks |
-| 1 shared kernel | 3-4 weeks |
-| 2 host interface and adapters | 3-5 weeks |
-| 3 generic wrappers / Vestige alias | 2-3 weeks |
-| 4 scanner unification | 2-3 weeks |
-| 5 editor unification | 2-3 weeks |
-| 6 Vestige removal | 1 week |
-| Total | 3-4 months including tests |
-
-## Relationship to the P6 plan
-
-Recommended order:
-
-1. P6.4 completion (done),
-2. this design spike,
-3. Stage 1 (shared kernel),
-4. P6.5 sidechain/multi-bus implemented on the unified interface,
-5. Stage 2-6 and P6.6 hardening in parallel.
