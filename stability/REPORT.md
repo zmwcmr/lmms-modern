@@ -964,3 +964,10 @@ MT-PowerDrumKit 的真实桌面截图仍是黑底标题栏，待确认是否同�
 验证：`LMMS_VST3_DEBUG_PROCESS` 下 Numa 导出时 `playing` 从第二个块起为 1。
 该改动本身不改变 Numa 的静音（其默认状态未加载音色），但修正了所有依赖
 transport 状态的插件在导出时的行为。
+
+## 2026-12-01 15:00 复核：VST2 加载期间 SIGINT（8/8 干净退出）
+
+用 `vestige-load-deadlock.mmp`（ZynAddSubFX，路径改为本机）在加载阶段
+（0.3–0.7 s）发送 SIGINT，重复 8 次：全部 rc=0，退出等待 2.3–6.0 s，
+无残留 VST2 宿主进程。此前“偶发卡住”在本次无法复现，判断已被“宿主忽略
+SIGINT”的那次修复覆盖。

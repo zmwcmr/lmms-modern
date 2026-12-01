@@ -120,7 +120,8 @@ python3 tests/stress/plugins/plugin_gui_audit.py --build build-release \
    建议无头渲染前启动 Xvfb，或上游插件把 `XOpenDisplay` 延迟到真正请求编辑器时。
 2. **Dussek / Weidinger VST3 无音频**：**已修**，根因与修复见第 7 节
    （异步建引擎 + 离线渲染过快，`ProjectRenderer` 增加 2s 有界等待）。
-3. **Numa Player 无声 / MT-PowerDrumKit 空白编辑器**（2026-12-01 14:50 更新）：
+3. **VST2 加载期 SIGINT**（2026-12-01 15:00 复核）：8/8 干净退出，未复现。
+4. **Numa Player 无声 / MT-PowerDrumKit 空白编辑器**（2026-12-01 14:50 更新）：
    - Numa：默认状态里没有任何音色（UI 显示 `---`，参数 2145 个几乎全是
      `unassigned`），所以新加载的实例本来就不发声。更关键的是编辑器宿主此前
      **只接收** 状态、从不回传：在编辑器里加载音色库只改组件状态，DSP 实例和
