@@ -33,6 +33,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -40,6 +41,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QTimer>
 #include <QSharedMemory>
 
@@ -149,6 +151,17 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 				m_running = false;
 			}
 		});
+	// The editor view is created in this child process, so it needs an X11
+	// platform; inherit offscreen (headless render) as is.
+	auto environment = QProcessEnvironment::systemEnvironment();
+	if (!environment.value(QStringLiteral("DISPLAY")).isEmpty()
+		&& environment.value(QStringLiteral("QT_QPA_PLATFORM"))
+			!= QLatin1String("offscreen"))
+	{
+		environment.insert(QStringLiteral("QT_QPA_PLATFORM"),
+			QStringLiteral("xcb"));
+	}
+	m_process->setProcessEnvironment(environment);
 	m_process->setProgram(host);
 	m_process->setArguments({
 		m_key,
@@ -190,6 +203,8 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 		stop();
 		return false;
 	}
+	connect(m_socket, &QLocalSocket::readyRead, this,
+		&Vst3RemoteHostClient::processIncoming);
 
 	QJsonObject state;
 	state.insert(QStringLiteral("type"), QStringLiteral("state"));
@@ -200,31 +215,14 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 	sendMessage(state);
 
 	QJsonObject ready;
-	while (true)
+	if (!waitForMessage(QStringLiteral("ready"), ready, 10000))
 	{
-		const int newline = m_readBuffer.indexOf('\n');
-		if (newline >= 0)
+		if (error != nullptr)
 		{
-			const auto document = QJsonDocument::fromJson(
-				m_readBuffer.left(newline));
-			m_readBuffer.remove(0, newline + 1);
-			if (document.isObject())
-			{
-				ready = document.object();
-				break;
-			}
-			continue;
+			*error = tr("The DSP host did not become ready");
 		}
-		if (!m_socket->waitForReadyRead(10000))
-		{
-			if (error != nullptr)
-			{
-				*error = tr("The DSP host did not become ready");
-			}
-			stop();
-			return false;
-		}
-		m_readBuffer += m_socket->readAll();
+		stop();
+		return false;
 	}
 
 	if (ready.value(QStringLiteral("type")).toString() == QLatin1String("error"))
@@ -320,6 +318,8 @@ void Vst3RemoteHostClient::stop()
 {
 	std::lock_guard<std::mutex> transportLock(m_transportMutex);
 	m_stopping = true;
+	m_editorOpen = false;
+	m_inbox.clear();
 	if (m_watchdog != nullptr)
 	{
 		m_watchdog->stop();
@@ -860,44 +860,230 @@ bool Vst3RemoteHostClient::requestState()
 	QJsonObject request;
 	request.insert(QStringLiteral("type"), QStringLiteral("get-state"));
 	sendMessage(request);
+
+	QJsonObject message;
+	if (!waitForMessage(QStringLiteral("state"), message, 10000))
+	{
+		return false;
+	}
+	m_stateComponent = QByteArray::fromBase64(
+		message.value(QStringLiteral("component")).toString().toLatin1());
+	m_stateController = QByteArray::fromBase64(
+		message.value(QStringLiteral("controller")).toString().toLatin1());
+	for (const auto& value : message.value(QStringLiteral("values")).toArray())
+	{
+		const auto object = value.toObject();
+		const auto id = static_cast<uint32_t>(
+			object.value(QStringLiteral("id")).toDouble());
+		m_parameterValues[id] = object.value(QStringLiteral("value")).toDouble();
+	}
+	m_stateValid = true;
+	return true;
+}
+
+void Vst3RemoteHostClient::processIncoming()
+{
+	if (m_socket == nullptr)
+	{
+		return;
+	}
+	m_readBuffer += m_socket->readAll();
 	while (true)
 	{
 		const int newline = m_readBuffer.indexOf('\n');
-		if (newline >= 0)
+		if (newline < 0)
 		{
-			const auto document = QJsonDocument::fromJson(
-				m_readBuffer.left(newline));
-			m_readBuffer.remove(0, newline + 1);
-			if (!document.isObject())
-			{
-				continue;
-			}
-			const auto message = document.object();
-			if (message.value(QStringLiteral("type")).toString()
-				== QLatin1String("state"))
-			{
-				m_stateComponent = QByteArray::fromBase64(
-					message.value(QStringLiteral("component")).toString().toLatin1());
-				m_stateController = QByteArray::fromBase64(
-					message.value(QStringLiteral("controller")).toString().toLatin1());
-				for (const auto& value : message.value(QStringLiteral("values")).toArray())
-				{
-					const auto object = value.toObject();
-					const auto id = static_cast<uint32_t>(
-						object.value(QStringLiteral("id")).toDouble());
-					m_parameterValues[id] = object.value(QStringLiteral("value")).toDouble();
-				}
-				m_stateValid = true;
-				return true;
-			}
+			break;
+		}
+		const auto document = QJsonDocument::fromJson(m_readBuffer.left(newline));
+		m_readBuffer.remove(0, newline + 1);
+		if (!document.isObject())
+		{
 			continue;
 		}
-		if (!m_socket->waitForReadyRead(10000))
+		const auto message = document.object();
+		const auto type = message.value(QStringLiteral("type")).toString();
+		if (type == QLatin1String("ready") || type == QLatin1String("state")
+			|| type == QLatin1String("error") || type == QLatin1String("editor"))
+		{
+			m_inbox.push_back(message);
+		}
+		else if (type == QLatin1String("editor-resize"))
+		{
+			m_editorWidth = message.value(QStringLiteral("width")).toInt();
+			m_editorHeight = message.value(QStringLiteral("height")).toInt();
+			if (m_editorResizeCallback)
+			{
+				m_editorResizeCallback(m_editorWidth, m_editorHeight);
+			}
+		}
+		else if (type == QLatin1String("editor-closed"))
+		{
+			m_editorOpen = false;
+			if (editorClosed)
+			{
+				editorClosed();
+			}
+		}
+		else if (type == QLatin1String("parameter"))
+		{
+			const auto id = static_cast<uint32_t>(
+				message.value(QStringLiteral("id")).toDouble());
+			const double value = message.value(QStringLiteral("value")).toDouble();
+			m_parameterValues[id] = value;
+			m_stateValid = false;
+			if (m_parameterChangeCallback)
+			{
+				m_parameterChangeCallback(id, value);
+			}
+		}
+	}
+}
+
+bool Vst3RemoteHostClient::waitForMessage(
+	const QString& type, QJsonObject& out, int timeoutMs)
+{
+	QElapsedTimer timer;
+	timer.start();
+	while (timer.elapsed() < timeoutMs)
+	{
+		for (auto it = m_inbox.begin(); it != m_inbox.end(); ++it)
+		{
+			const auto messageType = it->value(QStringLiteral("type")).toString();
+			if (messageType == type || messageType == QLatin1String("error"))
+			{
+				out = *it;
+				m_inbox.erase(it);
+				return true;
+			}
+		}
+		if (m_socket == nullptr
+			|| m_socket->state() != QLocalSocket::ConnectedState)
 		{
 			return false;
 		}
-		m_readBuffer += m_socket->readAll();
+		if (m_socket->waitForReadyRead(100))
+		{
+			processIncoming();
+		}
 	}
+	return false;
+}
+
+bool Vst3RemoteHostClient::openEditor(void* parentWindow, QString* error)
+{
+	if (!m_running || !m_hasEditor)
+	{
+		if (error != nullptr)
+		{
+			*error = tr("This plugin has no editor");
+		}
+		return false;
+	}
+	if (m_editorOpen)
+	{
+		return true;
+	}
+	QJsonObject message;
+	message.insert(QStringLiteral("type"), QStringLiteral("open-editor"));
+	message.insert(QStringLiteral("window"),
+		static_cast<double>(reinterpret_cast<quintptr>(parentWindow)));
+	sendMessage(message);
+
+	QJsonObject reply;
+	if (!waitForMessage(QStringLiteral("editor"), reply, 30000))
+	{
+		if (error != nullptr)
+		{
+			*error = tr("The plugin host did not open the editor");
+		}
+		return false;
+	}
+	if (!reply.value(QStringLiteral("ok")).toBool())
+	{
+		if (error != nullptr)
+		{
+			*error = reply.value(QStringLiteral("error")).toString();
+		}
+		return false;
+	}
+	m_editorWidth = reply.value(QStringLiteral("width")).toInt();
+	m_editorHeight = reply.value(QStringLiteral("height")).toInt();
+	m_editorResizable = reply.value(QStringLiteral("resizable")).toBool();
+	m_editorOpen = true;
+	return true;
+}
+
+void Vst3RemoteHostClient::closeEditor()
+{
+	if (!m_editorOpen)
+	{
+		return;
+	}
+	m_editorOpen = false;
+	QJsonObject message;
+	message.insert(QStringLiteral("type"), QStringLiteral("close-editor"));
+	sendMessage(message);
+}
+
+bool Vst3RemoteHostClient::editorSize(int& width, int& height) const
+{
+	if (!m_editorOpen)
+	{
+		return false;
+	}
+	width = m_editorWidth;
+	height = m_editorHeight;
+	return true;
+}
+
+void Vst3RemoteHostClient::resizeEditor(int width, int height)
+{
+	if (!m_editorOpen)
+	{
+		return;
+	}
+	QJsonObject message;
+	message.insert(QStringLiteral("type"), QStringLiteral("resize-editor"));
+	message.insert(QStringLiteral("width"), width);
+	message.insert(QStringLiteral("height"), height);
+	sendMessage(message);
+}
+
+void Vst3RemoteHostClient::setEditorContentScale(float scale)
+{
+	if (!m_editorOpen)
+	{
+		return;
+	}
+	QJsonObject message;
+	message.insert(QStringLiteral("type"), QStringLiteral("editor-scale"));
+	message.insert(QStringLiteral("scale"), static_cast<double>(scale));
+	sendMessage(message);
+}
+
+void Vst3RemoteHostClient::focusEditor(bool focused)
+{
+	if (!m_editorOpen)
+	{
+		return;
+	}
+	QJsonObject message;
+	message.insert(QStringLiteral("type"), QStringLiteral("focus-editor"));
+	message.insert(QStringLiteral("focus"), focused);
+	sendMessage(message);
+}
+
+void Vst3RemoteHostClient::setEditorResizeCallback(
+	std::function<void(int, int)> callback)
+{
+	m_editorResizeCallback = std::move(callback);
+}
+
+void Vst3RemoteHostClient::setParameterChangeCallback(
+	std::function<void(uint32_t, double)> callback)
+{
+	m_parameterChangeCallback = std::move(callback);
 }
 
 void Vst3RemoteHostClient::sendMessage(const QJsonObject& message)

@@ -159,6 +159,9 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 	}
 	static_cast<Vst3PluginHost*>(HostedInstrument::host())->adopt(m_host.get());
 	m_parameterModels.initialize(this, m_host.get());
+	m_host->setParameterChangeCallback([this](uint32_t id, double value) {
+		m_parameterModels.setValueFromHost(id, value);
+	});
 
 	setDisplayName(m_host->name());
 	m_file = file;
@@ -277,26 +280,11 @@ void Vst3Instrument::showEditor(QWidget* parent)
 		m_editorWindow->activateEditor();
 		return;
 	}
+	// The editor runs in the plugin's own host process, on the same instance
+	// that renders audio, so parameter edits arrive through the host callback
+	// set in openPlugin() and no state mirroring is needed.
 	m_editorWindow = Vst3EditorWindow::open(m_host.get(), parent,
-		displayName(), [this](uint32_t id, double value) {
-			setParameterValue(id, value);
-		}, [this](const QByteArray& component, const QByteArray& controller) {
-			// Edits like loading a sound library only live in the editor's
-			// instance. Mirror them into the DSP host so they are audible and
-			// end up in the saved project.
-			if (m_host != nullptr)
-			{
-				const bool ok = m_host->setState(component, controller);
-				if (qEnvironmentVariableIsSet("LMMS_VST3_DEBUG_STATE"))
-				{
-					std::fprintf(stderr,
-						"[instrument] apply state %lld/%lld ok=%d\n",
-						static_cast<long long>(component.size()),
-						static_cast<long long>(controller.size()), ok ? 1 : 0);
-				}
-				m_parameterModels.refreshFromHost();
-			}
-		});
+		displayName());
 }
 
 

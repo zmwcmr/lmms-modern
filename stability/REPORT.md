@@ -1059,3 +1059,43 @@ release ctest 62/62。
 验证：GNOME Wayland 下从空白工程新建 Numa 轨道，首次选中 Model D 后
 LMMS 琴键与新建 MIDI 片段均有声；release ctest 62/62；Numa 工程 CLI 渲染
 peak 4446。
+
+## 2026-12-01 20:20 VST3：编辑器与 DSP 合并到同一个插件进程（Reaper/Bitwig 策略）
+
+按要求改成“每个插件一个子进程，UI 与 DSP 同实例”，LMMS 主进程仍然隔离。
+
+**新增/改动**
+
+- `lmms-vst3-host` 改为 `QApplication`（headless 时仍用 offscreen），并在同一进程里
+  处理编辑器消息：`open-editor`（带父 X11 窗口 id）、`close-editor`、
+  `resize-editor`、`focus-editor`、`editor-scale`；`IComponentHandler` 的参数/尺寸
+  变化通过既有 socket 回传。
+- `Vst3RemoteHostClient` 实现 `openEditor/closeEditor/editorSize/resizeEditor/
+  focusEditor/setEditorContentScale/setEditorResizeCallback/setParameterChangeCallback`，
+  新增异步消息队列（编辑器事件不再需要同步轮询）；启动子进程时在桌面会话下
+  强制 `QT_QPA_PLATFORM=xcb`。
+- `Vst3ParameterModels::setValueFromHost()`：插件 UI 改参数时只更新模型、不再回写
+  宿主，避免循环。
+- 编辑器 UI 路径统一为 `Vst3EditorWidget`（xcb 内嵌）或 `Vst3X11Editor`（浮动
+  X11 窗口），两者都直接调用宿主的编辑器 API。
+
+**删除**
+
+- `lmms-vst3-editor-host` 可执行文件与 `editor-host/`；
+- `Vst3RemoteEditorClient`、`Vst3RemoteEditorWidget`（跨进程编辑器客户端/控件）；
+- 编辑器→DSP 的状态镜像、`stateChanged` 回调链；
+- `setState()` 里的“先停用再激活”实验代码；
+- VST3 event bus 激活（无证据支持）。
+
+**行为变化**
+
+- 编辑器崩溃 = 该插件宿主进程死亡 = 该乐器静音（LMMS 按宿主死亡处理），
+  符合“崩溃实例不再输出音频”的口径；
+- 插件自带键盘、音色库加载等 UI 内部操作与 DSP 同实例，不再需要状态同步。
+
+**验证**
+
+- Numa 工程 CLI 渲染 peak 4446，两种 DSP 模式一致；
+- release ctest 62/62；
+- Xephyr GUI：只剩一个子进程 `lmms-vst3-host`；编辑器打开即显示工程里的
+  “Model D 1983”；按住插件自带键盘时 LMMS 电平表点亮像素 90 → 467。

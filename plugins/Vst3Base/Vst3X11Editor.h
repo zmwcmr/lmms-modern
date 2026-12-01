@@ -37,7 +37,6 @@ namespace lmms
 {
 
 class Vst3HostBase;
-class Vst3RemoteEditorClient;
 class X11EditorWindow;
 
 /**
@@ -49,9 +48,7 @@ class VST3BASE_EXPORT Vst3X11Editor : public QObject
 {
 public:
 	Vst3X11Editor(Vst3HostBase* host, const QString& title,
-		std::function<void()> closed, QObject* parent = nullptr,
-		bool remoteEditor = false,
-		std::function<void(const QByteArray&, const QByteArray&)> stateHandler = {});
+		std::function<void()> closed, QObject* parent = nullptr);
 	~Vst3X11Editor() override;
 
 	static bool isAvailable();
@@ -65,7 +62,6 @@ private:
 
 	Vst3HostBase* m_host = nullptr;
 	std::unique_ptr<X11EditorWindow> m_window;
-	Vst3RemoteEditorClient* m_remoteClient = nullptr;
 	std::function<void()> m_closed;
 	bool m_open = false;
 };

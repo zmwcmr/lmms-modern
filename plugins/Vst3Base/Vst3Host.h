@@ -179,6 +179,10 @@ public:
 	virtual void focusEditor(bool focused) = 0;
 	virtual void setEditorResizeCallback(std::function<void(int, int)> callback) = 0;
 
+	//! Called when the plugin itself changes a parameter (e.g. from its UI).
+	virtual void setParameterChangeCallback(
+		std::function<void(uint32_t, double)>) {}
+
 	virtual QByteArray componentState() const = 0;
 	virtual QByteArray controllerState() const = 0;
 	virtual bool setState(const QByteArray& componentState,
@@ -218,8 +222,8 @@ public:
 	QString bundlePath() const override;
 	QString classId() const override;
 
-	//! Called when the plugin itself changes a parameter (e.g. from its UI).
-	void setParameterChangeCallback(std::function<void(uint32_t, double)> callback);
+	void setParameterChangeCallback(std::function<void(uint32_t, double)> callback)
+		override;
 
 	const std::vector<Parameter>& parameters() const override;
 	std::vector<BusInfo> inputBuses() const override;

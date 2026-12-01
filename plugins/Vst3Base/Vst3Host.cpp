@@ -1853,16 +1853,6 @@ void Vst3Host::Impl::setupBuses()
 			static_cast<int32_t>(bus), true);
 	}
 
-	// MIDI reaches instruments through ProcessData::input_events, but the
-	// spec also has event buses and some plugins (Numa Player, for one) stay
-	// silent unless their MIDI input bus is active.
-	const int eventBusCount = std::max(0,
-		componentMethods->get_bus_count(component, V3_EVENT, V3_INPUT));
-	for (int bus = 0; bus < eventBusCount; ++bus)
-	{
-		componentMethods->activate_bus(component, V3_EVENT, V3_INPUT, bus, true);
-	}
-
 	ensureBufferSize(maxBlockSize);
 }
 
@@ -2721,29 +2711,6 @@ bool Vst3Host::setState(
 		return false;
 	}
 
-	// Sample players such as Numa Player only read their sound library when
-	// the component is activated. When a state arrives while we are running
-	// (the editor loaded a sound), apply it in a deactivated window so the
-	// plugin can rebuild its engine; otherwise it stays silent until the
-	// instance is reloaded.
-	const bool wasActive = m_impl->active;
-	if (wasActive)
-	{
-		v3_cpp_obj(m_impl->processor)->set_processing(m_impl->processor, false);
-		v3_cpp_obj(m_impl->component)->set_active(m_impl->component, false);
-		m_impl->active = false;
-	}
-
-	const auto reactivate = [this, wasActive] {
-		if (!wasActive)
-		{
-			return;
-		}
-		v3_cpp_obj(m_impl->component)->set_active(m_impl->component, true);
-		v3_cpp_obj(m_impl->processor)->set_processing(m_impl->processor, true);
-		m_impl->active = true;
-	};
-
 	MemoryStream componentStream;
 	componentStream.data.assign(componentState.begin(), componentState.end());
 	MemoryStream* componentObject = &componentStream;
@@ -2752,7 +2719,6 @@ bool Vst3Host::setState(
 	if (v3_cpp_obj(m_impl->component)->set_state(
 			m_impl->component, componentStreamPtr) != V3_OK)
 	{
-		reactivate();
 		return false;
 	}
 
@@ -2773,13 +2739,11 @@ bool Vst3Host::setState(
 		if (v3_cpp_obj(m_impl->controller)->set_state(
 				m_impl->controller, controllerStreamPtr) != V3_OK)
 		{
-			reactivate();
 			return false;
 		}
 	}
 
 	m_impl->setupParameters();
-	reactivate();
 	return true;
 }
 

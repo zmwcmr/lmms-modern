@@ -32,7 +32,7 @@
 #include <cstdlib>
 #include <thread>
 
-#include <QCoreApplication>
+#include <QApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -133,7 +133,7 @@ int main(int argc, char* argv[])
 	// the parent can shut it down cleanly (that stalled the GUI shutdown).
 	std::signal(SIGINT, SIG_IGN);
 #endif
-	QCoreApplication application(argc, argv);
+	QApplication application(argc, argv);
 	const auto arguments = application.arguments();
 	if (arguments.size() < 9)
 	{
@@ -279,6 +279,24 @@ int main(int argc, char* argv[])
 	readyMessage.insert(QStringLiteral("currentUnit"), host.currentUnit());
 	sendMessage(socket, readyMessage);
 
+	// The editor view lives in this same process and instance, so the plugin's
+	// own UI (including on-screen keyboards) drives the processor that renders
+	// audio. State changes made there need no extra synchronization.
+	host.setEditorResizeCallback([&socket](int width, int height) {
+		QJsonObject message;
+		message.insert(QStringLiteral("type"), QStringLiteral("editor-resize"));
+		message.insert(QStringLiteral("width"), width);
+		message.insert(QStringLiteral("height"), height);
+		sendMessage(socket, message);
+	});
+	host.setParameterChangeCallback([&socket](uint32_t id, double value) {
+		QJsonObject message;
+		message.insert(QStringLiteral("type"), QStringLiteral("parameter"));
+		message.insert(QStringLiteral("id"), static_cast<double>(id));
+		message.insert(QStringLiteral("value"), value);
+		sendMessage(socket, message);
+	});
+
 	signal(SIGTERM, stopHandler);
 	signal(SIGINT, stopHandler);
 
@@ -370,7 +388,7 @@ int main(int argc, char* argv[])
 				g_stop = true;
 				audio->stop = 1;
 				sem_post(g_request);
-				QCoreApplication::quit();
+				application.quit();
 			}
 			else if (type == QLatin1String("parameter"))
 			{
@@ -414,13 +432,57 @@ int main(int argc, char* argv[])
 					message.value(QStringLiteral("controller")).toString().toLatin1());
 				host.setState(comp, ctrl);
 			}
+			else if (type == QLatin1String("open-editor"))
+			{
+				const auto window = static_cast<quintptr>(
+					message.value(QStringLiteral("window")).toDouble());
+				QString editorError;
+				const bool ok = host.openEditor(
+					reinterpret_cast<void*>(window), &editorError);
+				int width = 0;
+				int height = 0;
+				if (ok)
+				{
+					host.editorSize(width, height);
+				}
+				QJsonObject reply;
+				reply.insert(QStringLiteral("type"), QStringLiteral("editor"));
+				reply.insert(QStringLiteral("ok"), ok);
+				reply.insert(QStringLiteral("width"), width);
+				reply.insert(QStringLiteral("height"), height);
+				reply.insert(QStringLiteral("error"), editorError);
+				reply.insert(QStringLiteral("resizable"), host.canResizeEditor());
+				sendMessage(socket, reply);
+			}
+			else if (type == QLatin1String("close-editor"))
+			{
+				host.closeEditor();
+				QJsonObject closed;
+				closed.insert(QStringLiteral("type"), QStringLiteral("editor-closed"));
+				sendMessage(socket, closed);
+			}
+			else if (type == QLatin1String("resize-editor"))
+			{
+				host.resizeEditor(
+					message.value(QStringLiteral("width")).toInt(),
+					message.value(QStringLiteral("height")).toInt());
+			}
+			else if (type == QLatin1String("focus-editor"))
+			{
+				host.focusEditor(message.value(QStringLiteral("focus")).toBool());
+			}
+			else if (type == QLatin1String("editor-scale"))
+			{
+				host.setEditorContentScale(
+					message.value(QStringLiteral("scale")).toDouble());
+			}
 		}
 	});
 	QObject::connect(&socket, &QLocalSocket::disconnected, &application, [&] {
 		g_stop = true;
 		audio->stop = 1;
 		sem_post(g_request);
-		QCoreApplication::quit();
+		application.quit();
 	});
 
 	const int result = application.exec();

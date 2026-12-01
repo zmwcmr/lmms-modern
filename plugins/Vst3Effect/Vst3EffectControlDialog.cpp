@@ -89,19 +89,7 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 				return;
 			}
 			auto* window = Vst3EditorWindow::open(
-				controls->host(), this, controls->pluginName(),
-				[controls](uint32_t id, double value) {
-					controls->setParameterValue(id, value);
-				},
-				[controls](const QByteArray& component,
-					const QByteArray& controller) {
-					// Preset/state edits happen in the editor process; mirror
-					// them so the rendered effect uses the same settings.
-					if (auto* host = controls->host())
-					{
-						host->setState(component, controller);
-					}
-				});
+				controls->host(), this, controls->pluginName());
 			m_editorWindow = window;
 			connect(window, &QObject::destroyed, this, [this] {
 				if (m_guiButton != nullptr)
