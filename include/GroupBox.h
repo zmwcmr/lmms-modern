@@ -28,7 +28,7 @@
 #include <QWidget>
 
 #include "AutomatableModelView.h"
-#include "PixmapButton.h"
+#include "LedCheckBox.h"
 
 
 class QPixmap;
@@ -45,7 +45,7 @@ public:
 
 	void modelChanged() override;
 
-	PixmapButton * ledButton()
+	LedCheckBox * ledButton()
 	{
 		return m_led;
 	}
@@ -83,7 +83,7 @@ private:
 	int captionLeft() const;
 	void updatePixmap();
 
-	PixmapButton * m_led = nullptr;
+	LedCheckBox * m_led = nullptr;
 	QString m_caption;
 	int m_titleBarHeight = 0;
 

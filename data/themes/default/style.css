@@ -727,6 +727,31 @@ QPushButton[lmmsSize="compact"] {
 	border-radius: 5px;
 }
 
+/* A split tool button is one control: the plate and its arrow only round on
+   the outside. The role plate is declared later than the popupMode rule, so
+   the facing corners have to be squared again here. */
+QToolButton[lmmsRole][popupMode="1"] {
+	border-top-right-radius: 0;
+	border-bottom-right-radius: 0;
+}
+
+QToolButton[lmmsRole][popupMode="1"]::menu-button {
+	border-top-left-radius: 0;
+	border-bottom-left-radius: 0;
+	border-top-right-radius: 6px;
+	border-bottom-right-radius: 6px;
+}
+
+QToolButton[lmmsRole][lmmsSize="compact"][popupMode="1"] {
+	border-top-left-radius: 5px;
+	border-bottom-left-radius: 5px;
+}
+
+QToolButton[lmmsRole][lmmsSize="compact"][popupMode="1"]::menu-button {
+	border-top-right-radius: 5px;
+	border-bottom-right-radius: 5px;
+}
+
 /* Fallback plate for plain buttons that have no role yet (ui-spec §2.4).
    Dialogs and hosted views use Qt-created buttons, so the type selector is the
    only way to keep them in the same material. */

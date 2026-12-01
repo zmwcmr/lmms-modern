@@ -101,7 +101,7 @@
 - 2026-11-30 按钮巡查补齐：`InstrumentMidiIOView` 的 MIDI 收/发按钮改为 `menu` 角色；`SideBarWidget` 关闭按钮、`PluginBrowser` 的 Rescan、`MicrotunerConfig` 的文本按钮补上 `action` 角色；侧栏 `nav` 图标从 16px 改为 24px；`SetupDialog` 的目录选择按钮图标 16px 改为 14px；`#subWindowCloseButton` 作为窗口 chrome 登记为例外。
 - 2026-12-01 后续：三档设计值从 12/10/8 调整为 **12/12/10**（11pt 桌面下为 15/15/12px）：正文此前固定在系统字号的 0.8×，菜单、对话框、按钮读起来偏小；辅助档同时从 8 提到 10，旋钮标签不再比正文小 2px 以上。标题与正文同为 12，层级改为纯字重：标题与分组/标签页 **600**、正文 **400**。QSS 中的 10px/8px 档位同步改为 12px/10px，`FontScaleTest` 改为按档位常量断言。
 - 2026-12-01 后续：修复按钮 hover 时圆角与按钮不一致：旧渐变 chrome 的 `QToolButton:hover:checked` 有两个伪类（specificity 33），高于角色薄板的单属性选择器（17），因此「已选中 + 悬停」的工具按钮会退回 2px 圆角和 `#48515c` 平边框。处理方式是彻底删掉旧渐变 chrome（原来的 `qlineargradient` 底板、`#48515c` 边框、`shadow_p.svg` 内阴影和 2px 圆角），无角色的 `QToolButton` 兜底改用同一块薄板；`QLineEdit` 内嵌的清除/搜索按钮单独设为透明无边框（hover 才出现淡底），因为它是输入框的一部分而不是按钮材质。现在全应用的按钮材质只有一种，悬停不再改变轮廓形状。
-- 2026-12-01 后续：勾选框资源统一到 `QCheckBox` 的绘制样式：`led_off.svg` 改为 10px 圆角薄板（`#1f272e` 填充、`#5d666f` 0.9 描边，与 style 绘制的未勾选指示器同尺寸同色），`led_green/yellow/red.svg` 改为同样的 10px 发光块（外圈 16% / 内圈 37% 辉光 + 径向渐变核心）。因此 `GroupBox` 标题勾选（如混音器 Effects chain）、`PixmapButton` LED、`LedCheckBox` 与普通 `QCheckBox` 现在完全一致。
+- 2026-12-01 后续：UI-6 收尾为完成；固定画布插件的文本适配：`Sf2Player`/`GigPlayer` 的 FILE/PATCH 两行按可用行高布局（字体过大时收窄，不再裁切），`SlicerT` 底部标签按列宽、采样名按条高收窄；`Sf2Playeellow/red.svg` 改为同样的 10px 发光块（外圈 16% / 内圈 37% 辉光 + 径向渐变核心）。因此 `GroupBox` 标题勾选（如混音器 Effects chain）、`PixmapButton` LED、`LedCheckBox` 与普通 `QCheckBox` 现在完全一致。
 - 2026-11-30 后续：菜单勾选项改用 16px 指示器资源（`menu_check_on/off.svg`）：未勾选显示暗灰框、勾选显示发光块，并与菜单图标列对齐；勾选框未勾选态统一为同一暗灰框，选中仍是发光块。截图：`ui-ux-shots/menu-check-indicators.png`、`checkbox-16px.png`、`checkbox-led-compare.png`。
 - 2026-11-30 后续：`QCheckBox` / `QRadioButton` 的 indicator 改由 `LmmsStyle` 绘制（indicator 预留 20px：空态是 14px 描边框；选中时亮芯仍为 14px、外圈发光，整体比空框大一圈且不含对勾，和混音台效果器启用灯一致；两态占位相同，勾选不会移动文字）；`SubWindow` 标题栏按钮改为 compact 档（20px 盒 / 14px 图标）。截图见 `ui-ux-shots/checkbox-indicator.png`、`titlebar-buttons.png`。
 - `default` 已全部 SVG 化，但多数图标只是旧位图的矢量化：44 种标称尺寸、44 个 linearGradient 元素、9 个含文字、22 个自带底板，仍待按 `ui-spec.md` §3.2 迁移。
@@ -362,7 +362,7 @@ Delay 回归：布局化提交只声明了 `resizeEvent()`/`updateBackground()` 
 - 固定画布插件（Eq、SlewDistortion、LOMM、SlicerT、AudioFileProcessor、Sf2/Gig/Vestige）保留原设计，优先用滚动/整体缩放而不是重排。
 - 插件面板的 200% 逐项验收仍有 backlog；当前以代码审计 + 抽查为准，不作为本轮发布阻塞项。
 
-### UI-6：按钮规范与迁移（进行中）
+### UI-6：按钮规范与迁移（完成）
 
 规范见 [`ui-spec.md`](ui-spec.md) §2.4。目标是把按钮从"按实例写样式"改成"按角色取样式"。
 
@@ -383,6 +383,10 @@ Delay 回归：布局化提交只声明了 `resizeEvent()`/`updateBackground()` 
 - [x] 插件面板 stepper 从 QSS `image:` 迁到代码图标。
 - [x] `buildtools/button-audit.py` 检查实例 ID 规则与角色/尺寸取值，例外集中在脚本里；当前 default 主题 0 违规。
 - [x] 出"角色 × 状态 × 尺寸"矩阵截图：`ui-ux-shots/button-matrix-{dark,track,mixer}.png`。
+- [x] 旧渐变 chrome 已删除（`qlineargradient` 底板、`shadow_p.svg` 内阴影、2px 圆角）：无角色的 `QToolButton` 也改用同一块薄板，`QLineEdit` 内嵌清除按钮改为透明图标。
+- [x] 分割按钮（`popupMode="1"`）补齐角色状态圆角：主导航面与箭头只在最外侧圆角，悬停/选中不再变形。
+
+状态：完成。`buildtools/button-audit.py` 在 `default` 主题 0 违规；唯一保留的实例样式是子窗口关闭按钮（窗口 chrome，已在脚本中登记为例外）。
 
 ---
 
