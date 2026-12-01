@@ -51,7 +51,7 @@ Could not load the VST2 plugin '/usr/lib/vst/Dexed.so'
 **影响**：命令行/服务器/无头批量渲染中的全部 VST2 乐器；桌面会话通常不受影响（除非 X 认证失效）。
 **建议修复**：VST2 宿主在仅有音频时不应初始化 GUI/X；把 `XOpenDisplay` 延迟到真正请求编辑器时并对空指针做保护；或宿主自行拉起 Xvfb。优先级最高。
 
-### 2.2 系统性问题 B：Dussek / Weidinger VST3 无音频
+### 2.2 系统性问题 B：Dussek / Weidinger VST3 无音频（已修，见第 7 节）
 
 - 两者 UI 正常（编辑器 1800×1248、点击有响应），VST3 状态加载成功，但渲染峰值恒为 0（release 与 ASan 一致）。
 - 扫描信息：Dussek 有 **2 个输入通道**，Weidinger 0 输入、2 输出；OB-Xf（正常发声）0 输入。
@@ -108,11 +108,17 @@ python3 tests/stress/plugins/plugin_gui_audit.py --build build-release \
 - 回归：release ctest 62/62 通过。
 - `MT-PowerDrumKit (/usr/lib)` 仍不列出：它在**实例化阶段**崩溃（单 class），列出后加载会拖垮进程内 VST3 宿主；当前以 `Scanner crashed` 明确拒绝是安全行为。
 
-### 未修（记录为较大的/第三方问题）
+### 仍开放的问题（2026-12-01 12:00 更新）
 
-1. **无显示环境的 VST2**：Dexed/Obxd 等插件在 `effOpen` 阶段自行连接 X（消息由插件内含的 JUCE 打印），宿主无法阻止；需要 Xvfb 或真实显示。建议无头渲染前启动 Xvfb。
-2. **Dussek / Weidinger VST3 无音频**：已排除采样率（44.1/48k）、渲染长度（40s+）、program 选择（0–3）、GUI/状态加载；UI 正常、事件路径与 OB-Xf 相同。需要进一步在 VST3 宿主内记录 `process()` 输出与输入事件，或对比官方 SDK validator。
-3. **Numa Player 黑屏 / MT-PowerDrumKit 空白编辑器**：软件 OpenGL 无变化；xwd 不能抓取 GL 表面，需用合成器截图确认，再判断是插件渲染还是 X11 嵌入问题。
+1. **无显示环境的 VST2**（未修）：Dexed/Obxd 等插件在 `effOpen` 阶段自行连接 X
+   （消息由插件内含的 JUCE 打印），宿主无法阻止；需要 Xvfb 或真实显示。
+   建议无头渲染前启动 Xvfb，或上游插件把 `XOpenDisplay` 延迟到真正请求编辑器时。
+2. **Dussek / Weidinger VST3 无音频**：**已修**，根因与修复见第 7 节
+   （异步建引擎 + 离线渲染过快，`ProjectRenderer` 增加 2s 有界等待）。
+3. **Numa Player 黑屏 / MT-PowerDrumKit 空白编辑器**（未确认）：XWayland 下
+   GL/EGL 表面无法被 xwd/x11grab 回读，现有“黑屏”证据不可靠；需要 GNOME
+   合成器截图或纯 Xvfb + llvmpipe 复核，暂未改动宿主代码。
+4. **SFZ 偶发非确定性**（未修，架构级）：见第 8 节。
 
 ### 2026-12-01：编辑器反复开关探针
 
