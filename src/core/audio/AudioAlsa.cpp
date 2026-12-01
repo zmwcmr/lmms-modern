@@ -172,37 +172,67 @@ AudioAlsa::DeviceInfoCollection AudioAlsa::getAvailableDevices()
 
 
 
-int AudioAlsa::handleError( int _err )
+int AudioAlsa::writeFrames(const float* samples, snd_pcm_uframes_t frames)
 {
-	if( _err == -EPIPE )
+	while (frames > 0 && AudioDevice::isRunning())
 	{
-		// under-run
-		_err = snd_pcm_prepare( m_handle );
-		if( _err < 0 )
-			printf( "Can't recover from underrun, prepare "
-					"failed: %s\n", snd_strerror( _err ) );
-		return ( 0 );
+		const auto written = snd_pcm_writei(m_handle, samples, frames);
+		if (written == -EINTR) { continue; }
+		if (written <= 0) { return written == 0 ? -EIO : static_cast<int>(written); }
+		frames -= written;
+		samples += written * channels();
 	}
-#ifdef ESTRPIPE
-	else if( _err == -ESTRPIPE )
-	{
-		while( ( _err = snd_pcm_resume( m_handle ) ) == -EAGAIN )
-		{
-			sleep( 1 );	// wait until the suspend flag
-					// is released
-		}
+	return 0;
+}
 
-		if( _err < 0 )
+int AudioAlsa::recoverPlayback(int error, const float* silence)
+{
+	if (error == -EPIPE) { return prepareAndStartPlayback(silence); }
+
+#ifdef ESTRPIPE
+	if (error == -ESTRPIPE)
+	{
+		while (AudioDevice::isRunning())
 		{
-			_err = snd_pcm_prepare( m_handle );
-			if( _err < 0 )
-				printf( "Can't recover from suspend, prepare "
-					"failed: %s\n", snd_strerror( _err ) );
+			const auto result = snd_pcm_resume(m_handle);
+			if (result >= 0) { return 0; }
+			if (result != -EAGAIN) { return prepareAndStartPlayback(silence); }
+			QThread::msleep(100);
 		}
-		return ( 0 );
+		return 0;
 	}
 #endif
-	return _err;
+	return error;
+}
+
+int AudioAlsa::prepareAndStartPlayback(const float* silence)
+{
+	if (const auto error = snd_pcm_prepare(m_handle); error < 0) { return error; }
+
+	// Disable auto-start just for recovery. Some devices read a burst of samples
+	// on start, so prime the existing PCM buffer before explicitly starting it.
+	snd_pcm_sw_params_t* recoveryParams;
+	snd_pcm_sw_params_alloca(&recoveryParams);
+	snd_pcm_sw_params_copy(recoveryParams, m_swParams);
+	snd_pcm_uframes_t boundary;
+	if (const auto error = snd_pcm_sw_params_get_boundary(recoveryParams, &boundary); error < 0) { return error; }
+	if (const auto error = snd_pcm_sw_params_set_start_threshold(m_handle, recoveryParams, boundary); error < 0)
+	{
+		return error;
+	}
+	int result = snd_pcm_sw_params(m_handle, recoveryParams);
+	if (result >= 0) { result = snd_pcm_nonblock(m_handle, 1); }
+	if (result >= 0)
+	{
+		// The stream is stopped, so a full prefill cannot wait for the device to consume data.
+		result = writeFrames(silence, m_bufferSize);
+		const auto restoreBlocking = snd_pcm_nonblock(m_handle, 0);
+		if (result >= 0) { result = restoreBlocking; }
+	}
+	if (result >= 0 && AudioDevice::isRunning()) { result = snd_pcm_start(m_handle); }
+
+	const auto restoreError = snd_pcm_sw_params(m_handle, m_swParams);
+	return result < 0 ? result : restoreError;
 }
 
 
@@ -223,18 +253,33 @@ void AudioAlsa::stopProcessingImpl()
 
 void AudioAlsa::run() noexcept LMMS_NONBLOCKING
 {
+	if (const auto error = snd_pcm_prepare(m_handle); error < 0)
+	{
+		qWarning("Could not prepare ALSA playback: %s", snd_strerror(error));
+		return;
+	}
+	if (const auto error = snd_pcm_sw_params(m_handle, m_swParams); error < 0)
+	{
+		qWarning("Could not configure ALSA playback: %s", snd_strerror(error));
+		return;
+	}
 	const auto framesPerAudioBuffer = audioEngine()->framesPerAudioBuffer();
 	auto buf = std::vector<float>(framesPerAudioBuffer * channels());
+	const auto silence = std::vector<float>(m_bufferSize * channels(), 0.f);
 	while (AudioDevice::isRunning())
 	{
 		audioEngine()->renderNextBuffer({buf.data(), channels(), framesPerAudioBuffer});
 
-		if (const auto framesWritten = snd_pcm_writei(m_handle, buf.data(), framesPerAudioBuffer); framesWritten < 0)
+		if (const auto error = writeFrames(buf.data(), framesPerAudioBuffer); error < 0)
 		{
-			handleError(framesWritten);
-			continue;
+			if (const auto recoveryError = recoverPlayback(error, silence.data()); recoveryError < 0)
+			{
+				qWarning("ALSA playback stopped: %s", snd_strerror(recoveryError));
+				break;
+			}
 		}
 	}
+	snd_pcm_drop(m_handle);
 }
 
 
@@ -294,27 +339,12 @@ int AudioAlsa::setHWParams( const ch_cnt_t _channels, snd_pcm_access_t _access )
 					m_periodSize, snd_strerror( err ) );
 		return err;
 	}
-	dir = 0;
-	if (int err = snd_pcm_hw_params_get_period_size(m_hwParams, &m_periodSize, &dir); err < 0)
-	{
-		printf( "Unable to get period size for playback: %s\n",
-							snd_strerror( err ) );
-	}
-
-	dir = 0;
 	if (int err = snd_pcm_hw_params_set_buffer_size_near(m_handle, m_hwParams, &m_bufferSize); err < 0)
 	{
 		printf( "Unable to set buffer size %lu for playback: %s\n",
 					m_bufferSize, snd_strerror( err ) );
 		return ( err );
 	}
-
-	if (int err = snd_pcm_hw_params_get_buffer_size(m_hwParams, &m_bufferSize); 2 * m_periodSize > m_bufferSize)
-	{
-		printf( "buffer to small, could not use\n" );
-		return ( err );
-	}
-
 
 	// write the parameters to device
 	if (int err = snd_pcm_hw_params(m_handle, m_hwParams); err < 0)
@@ -324,7 +354,14 @@ int AudioAlsa::setHWParams( const ch_cnt_t _channels, snd_pcm_access_t _access )
 		return ( err );
 	}
 
-	return ( 0 );	// all ok
+	if (const auto error = snd_pcm_get_params(m_handle, &m_bufferSize, &m_periodSize); error < 0) { return error; }
+	if (2 * m_periodSize > m_bufferSize)
+	{
+		printf("Buffer too small for ALSA playback\n");
+		return -EINVAL;
+	}
+
+	return 0;
 }
 
 

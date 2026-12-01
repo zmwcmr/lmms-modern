@@ -97,7 +97,9 @@ private:
 
 	int setHWParams( const ch_cnt_t _channels, snd_pcm_access_t _access );
 	int setSWParams();
-	int handleError( int _err );
+	int writeFrames(const float* samples, snd_pcm_uframes_t frames);
+	int recoverPlayback(int error, const float* silence);
+	int prepareAndStartPlayback(const float* silence);
 
 
 	snd_pcm_t * m_handle;
