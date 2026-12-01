@@ -58,6 +58,9 @@ public:
 	float m_peakRight;
 	AudioBuffer m_buffer;
 	AudioBuffer m_secondaryOutputBuffer;
+	//! Second output of the instrument/sample bus feeding this channel
+	AudioBuffer m_inputSecondaryBuffer;
+	std::atomic<bool> m_sourceMultiOutput{false};
 	bool m_muteBeforeSolo;
 	BoolModel m_muteModel;
 	BoolModel m_soloModel;
@@ -89,8 +92,13 @@ public:
 
 	//! True when an effect in this channel can consume a sidechain bus.
 	bool hasSidechainInput() const { return m_fxChain.hasSidechainInput(); }
-	//! True when an effect in this channel can produce a second output bus.
-	bool hasMultiOutput() const { return m_fxChain.hasMultiOutput(); }
+	//! True when an effect or the source instrument can produce a second
+	//! output bus.
+	bool hasMultiOutput() const
+	{
+		return m_sourceMultiOutput.load(std::memory_order_relaxed)
+			|| m_fxChain.hasMultiOutput();
+	}
 
 	//! Route this channel's second stereo output into another channel.
 	void setMultiOutputTarget(MixerChannel* target);
@@ -187,7 +195,10 @@ public:
 	Mixer();
 	~Mixer() override;
 
-	void mixToChannel(const AudioBuffer& buffer, mix_ch_t dest);
+	void mixToChannel(const AudioBuffer& buffer,
+		const AudioBuffer* secondary, mix_ch_t dest);
+	//! Record that a bus feeding this channel has a second output.
+	void markChannelMultiOutput(mix_ch_t dest, bool enabled);
 
 	void prepareMasterMix();
 	void masterMix( SampleFrame* _buf );

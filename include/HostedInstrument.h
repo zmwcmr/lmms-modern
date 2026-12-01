@@ -55,6 +55,8 @@ public:
 	~HostedInstrument() override;
 
 	void play(SampleFrame* workingBuffer) override;
+	bool supportsMultiOutput() const override;
+	void setSecondaryOutputBuffer(AudioBuffer* buffer) override;
 	bool handleMidiEvent(const MidiEvent& event,
 		const TimePos& time = TimePos(), f_cnt_t offset = 0) override;
 
@@ -81,6 +83,11 @@ private:
 	HostedPluginModels m_models;
 	std::vector<float> m_outputLeft;
 	std::vector<float> m_outputRight;
+	std::vector<float> m_secondaryLeft;
+	std::vector<float> m_secondaryRight;
+	AudioBuffer* m_secondaryOutputBuffer = nullptr;
+	//! Channels of the second output bus, zero when there is none
+	int m_secondaryOutputChannels = 0;
 	PluginTransportInfo m_lastTransport;
 	bool m_transportKnown = false;
 };

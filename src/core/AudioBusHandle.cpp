@@ -46,6 +46,7 @@ AudioBusHandle::AudioBusHandle(const QString& name, bool hasEffectChain,
 	BoolModel* mutedModel) :
 	m_bufferUsage(false),
 	m_buffer(Engine::audioEngine()->framesPerPeriod()),
+	m_secondaryOutputBuffer(Engine::audioEngine()->framesPerPeriod()),
 	m_extOutputEnabled(false),
 	m_nextMixerChannel(0),
 	m_name(name),
@@ -55,6 +56,7 @@ AudioBusHandle::AudioBusHandle(const QString& name, bool hasEffectChain,
 	m_mutedModel(mutedModel)
 {
 	m_buffer.allocateInterleavedBuffer();
+	m_secondaryOutputBuffer.allocateInterleavedBuffer();
 
 	Engine::audioEngine()->addAudioBusHandle(this);
 	setExtOutputEnabled(true);
@@ -123,6 +125,11 @@ f_cnt_t AudioBusHandle::latency() const
 void AudioBusHandle::applyDelay(f_cnt_t frames)
 {
 	m_delayLine.process(m_buffer.groupBuffers(0), frames);
+	if (secondaryOutputEnabled())
+	{
+		m_secondaryDelayLine.process(
+			m_secondaryOutputBuffer.groupBuffers(0), frames);
+	}
 }
 
 
@@ -289,10 +296,17 @@ void AudioBusHandle::doProcessing()
 	// handle effects
 	const bool anyOutputAfterEffects = processEffects();
 	applyDelay(fpp);
+	if (m_nextMixerChannel >= 0)
+	{
+		Engine::mixer()->markChannelMultiOutput(m_nextMixerChannel,
+			secondaryOutputEnabled());
+	}
 	if (anyOutputAfterEffects || m_bufferUsage)
 	{
 		// TODO: improve the flow here - convert to pull model
-		Engine::mixer()->mixToChannel(m_buffer, m_nextMixerChannel); // send output to mixer
+		Engine::mixer()->mixToChannel(m_buffer,
+			secondaryOutputEnabled() ? &m_secondaryOutputBuffer : nullptr,
+			m_nextMixerChannel); // send output to mixer
 		m_bufferUsage = false;
 	}
 }

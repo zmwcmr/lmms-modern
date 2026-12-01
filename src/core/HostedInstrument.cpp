@@ -29,6 +29,7 @@
 
 #include <QDomElement>
 
+#include "AudioBuffer.h"
 #include "AudioEngine.h"
 #include "Engine.h"
 #include "InstrumentTrack.h"
@@ -92,6 +93,16 @@ QString HostedInstrument::nodeName() const
 void HostedInstrument::initializeModels()
 {
 	m_models.initialize(this, m_host.get());
+
+	m_secondaryOutputChannels = 0;
+	if (m_host != nullptr && m_host->isLoaded())
+	{
+		const auto buses = m_host->outputBuses();
+		if (buses.size() > 1 && !buses[1].optional)
+		{
+			m_secondaryOutputChannels = std::min(buses[1].channels, 2);
+		}
+	}
 }
 
 
@@ -118,15 +129,39 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 
 	m_models.queueChanges(frames);
 
+	const bool hasSecondOutput = m_secondaryOutputChannels > 0;
+	const int secondChannels = m_secondaryOutputChannels;
+	if (hasSecondOutput)
+	{
+		m_secondaryLeft.resize(static_cast<std::size_t>(frames));
+		m_secondaryRight.resize(static_cast<std::size_t>(frames));
+	}
+
 	float* outputs[2] = { m_outputLeft.data(), m_outputRight.data() };
+	float* secondary[2] = { m_secondaryLeft.data(), m_secondaryRight.data() };
+	PluginBusBlock outputBusesBlock[2] = {
+		PluginBusBlock{ outputs, 2 },
+		PluginBusBlock{ secondary, secondChannels },
+	};
 	PluginProcessBlock block;
 	block.outputs = outputs;
 	block.outputChannels = 2;
 	block.frames = frames;
+	if (hasSecondOutput)
+	{
+		block.outputBuses = outputBusesBlock;
+		block.outputBusCount = 2;
+	}
+
 	if (!m_host->process(block))
 	{
 		std::fill(m_outputLeft.begin(), m_outputLeft.end(), 0.0f);
 		std::fill(m_outputRight.begin(), m_outputRight.end(), 0.0f);
+		if (hasSecondOutput)
+		{
+			std::fill(m_secondaryLeft.begin(), m_secondaryLeft.end(), 0.0f);
+			std::fill(m_secondaryRight.begin(), m_secondaryRight.end(), 0.0f);
+		}
 	}
 
 	for (f_cnt_t frame = 0; frame < frames; ++frame)
@@ -135,11 +170,52 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 		workingBuffer[frame][1] = m_outputRight[static_cast<std::size_t>(frame)];
 	}
 
+	if (m_secondaryOutputBuffer != nullptr
+		&& m_secondaryOutputBuffer->frames() >= frames)
+	{
+		auto group = m_secondaryOutputBuffer->groupBuffers(0);
+		if (hasSecondOutput)
+		{
+			if (group.channels() > 0)
+			{
+				std::copy_n(m_secondaryLeft.data(),
+					static_cast<std::size_t>(frames), group.buffer(0).begin());
+			}
+			if (group.channels() > 1)
+			{
+				std::copy_n(secondChannels >= 2 ? m_secondaryRight.data()
+					: m_secondaryLeft.data(),
+					static_cast<std::size_t>(frames), group.buffer(1).begin());
+			}
+		}
+		else
+		{
+			m_secondaryOutputBuffer->silenceAllChannels();
+		}
+		m_secondaryOutputBuffer->updateAllSilenceFlags();
+	}
+
 	if (auto* track = instrumentTrack())
 	{
 		track->audioBusHandle()->setSourceLatency(
 			static_cast<f_cnt_t>(m_host->latencySamples()));
 	}
+}
+
+
+
+
+bool HostedInstrument::supportsMultiOutput() const
+{
+	return m_secondaryOutputChannels > 0;
+}
+
+
+
+
+void HostedInstrument::setSecondaryOutputBuffer(AudioBuffer* buffer)
+{
+	m_secondaryOutputBuffer = buffer;
 }
 
 

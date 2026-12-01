@@ -82,6 +82,7 @@ MixerChannel::MixerChannel( int idx, Model * _parent ) :
 	m_peakRight( 0.0f ),
 	m_buffer(Engine::audioEngine()->framesPerPeriod()),
 	m_secondaryOutputBuffer(Engine::audioEngine()->framesPerPeriod()),
+	m_inputSecondaryBuffer(Engine::audioEngine()->framesPerPeriod()),
 	m_muteBeforeSolo( false ),
 	m_muteModel( false, _parent ),
 	m_soloModel( false, _parent ),
@@ -94,6 +95,8 @@ MixerChannel::MixerChannel( int idx, Model * _parent ) :
 	m_channelIndex(idx)
 {
 	m_buffer.allocateInterleavedBuffer();
+	m_secondaryOutputBuffer.allocateInterleavedBuffer();
+	m_inputSecondaryBuffer.allocateInterleavedBuffer();
 }
 
 
@@ -349,6 +352,14 @@ void MixerChannel::doProcessing()
 			m_sidechainSource != nullptr ? &m_sidechainSource->m_buffer : nullptr);
 		m_fxChain.setSecondaryOutputBuffer(&m_secondaryOutputBuffer);
 		m_stillRunning = m_fxChain.processAudioBuffer(m_buffer);
+		if (m_sourceMultiOutput.load(std::memory_order_relaxed))
+		{
+			MixHelpers::add(m_secondaryOutputBuffer.groupBuffers(0),
+				m_inputSecondaryBuffer.groupBuffers(0));
+			toInterleaved(m_secondaryOutputBuffer.groupBuffers(0),
+				m_secondaryOutputBuffer.interleavedBuffer());
+			m_secondaryOutputBuffer.updateAllSilenceFlags();
+		}
 
 		const auto peakSamples = SampleFrame{m_buffer.absPeakValue(0), m_buffer.absPeakValue(1)};
 		m_peakLeft = std::max(m_peakLeft, peakSamples[0] * v);
@@ -900,7 +911,8 @@ FloatModel * Mixer::channelSendModel( mix_ch_t fromChannel, mix_ch_t toChannel )
 
 
 
-void Mixer::mixToChannel(const AudioBuffer& buffer, mix_ch_t dest)
+void Mixer::mixToChannel(const AudioBuffer& buffer,
+	const AudioBuffer* secondary, mix_ch_t dest)
 {
 	const auto channel = m_mixerChannels[dest];
 	if (!channel->m_muteModel.value())
@@ -912,7 +924,27 @@ void Mixer::mixToChannel(const AudioBuffer& buffer, mix_ch_t dest)
 		toInterleaved(channel->m_buffer.groupBuffers(0), channel->m_buffer.interleavedBuffer());
 
 		channel->m_buffer.mixSilenceFlags(buffer);
+		if (secondary != nullptr)
+		{
+			MixHelpers::add(channel->m_inputSecondaryBuffer.groupBuffers(0),
+				secondary->groupBuffers(0));
+			toInterleaved(channel->m_inputSecondaryBuffer.groupBuffers(0),
+				channel->m_inputSecondaryBuffer.interleavedBuffer());
+			channel->m_inputSecondaryBuffer.mixSilenceFlags(*secondary);
+		}
 		channel->m_lock.unlock();
+	}
+}
+
+
+
+
+void Mixer::markChannelMultiOutput(mix_ch_t dest, bool enabled)
+{
+	if (enabled)
+	{
+		m_mixerChannels[dest]->m_sourceMultiOutput.store(true,
+			std::memory_order_relaxed);
 	}
 }
 
@@ -922,6 +954,11 @@ void Mixer::mixToChannel(const AudioBuffer& buffer, mix_ch_t dest)
 void Mixer::prepareMasterMix()
 {
 	m_mixerChannels[0]->m_buffer.silenceAllChannels();
+	for (MixerChannel* channel : m_mixerChannels)
+	{
+		channel->m_sourceMultiOutput.store(false, std::memory_order_relaxed);
+		channel->m_inputSecondaryBuffer.silenceAllChannels();
+	}
 }
 
 

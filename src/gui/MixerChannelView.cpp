@@ -287,7 +287,7 @@ void MixerChannelView::contextMenuEvent(QContextMenuEvent*)
 		if (!mixer->mixerChannel(m_channelIndex)->hasMultiOutput())
 		{
 			auto* unsupported = multiOutputMenu->addAction(
-				tr("No effect on this channel has a second output"));
+				tr("No plugin on this channel has a second output"));
 			unsupported->setEnabled(false);
 		}
 		contextMenu->addMenu(multiOutputMenu);

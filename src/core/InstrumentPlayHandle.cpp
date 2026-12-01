@@ -62,6 +62,11 @@ void InstrumentPlayHandle::play(SampleFrame* working_buffer)
 	}
 	while (nphsLeft);
 
+	if (auto* bus = audioBusHandle())
+	{
+		m_instrument->setSecondaryOutputBuffer(bus->secondaryOutputBuffer());
+		bus->setSecondaryOutputEnabled(m_instrument->supportsMultiOutput());
+	}
 	m_instrument->play(working_buffer);
 
 	// Process the audio buffer that the instrument has just worked on...

@@ -79,10 +79,26 @@ public:
 	//! Latency of the instrument feeding this bus, in samples
 	void setSourceLatency(f_cnt_t latency) { m_sourceLatency = latency; }
 	//! Additional delay needed to align this bus with its mixer channel
-	void setDelayFrames(f_cnt_t delay) { m_delayLine.setDelayFrames(delay); }
+	void setDelayFrames(f_cnt_t delay)
+	{
+		m_delayLine.setDelayFrames(delay);
+		m_secondaryDelayLine.setDelayFrames(delay);
+	}
 
 	EffectChain* effects() { return m_effects.get(); }
 	bool processEffects();
+
+	//! Second stereo output produced by a multi-output instrument.
+	AudioBuffer* secondaryOutputBuffer() { return &m_secondaryOutputBuffer; }
+	//! Whether the instrument feeding this bus can produce a second output.
+	void setSecondaryOutputEnabled(bool enabled)
+	{
+		m_secondaryOutputEnabled.store(enabled, std::memory_order_relaxed);
+	}
+	bool secondaryOutputEnabled() const
+	{
+		return m_secondaryOutputEnabled.load(std::memory_order_relaxed);
+	}
 
 	// ThreadableJob stuff
 	void doProcessing() override;
@@ -100,6 +116,8 @@ private:
 	volatile bool m_bufferUsage;
 
 	AudioBuffer m_buffer;
+	AudioBuffer m_secondaryOutputBuffer;
+	std::atomic<bool> m_secondaryOutputEnabled{false};
 
 	bool m_extOutputEnabled;
 	mix_ch_t m_nextMixerChannel;
@@ -125,6 +143,7 @@ private:
 
 	std::atomic<f_cnt_t> m_sourceLatency{0};
 	DelayLine m_delayLine;
+	DelayLine m_secondaryDelayLine;
 
 	friend class AudioEngine;
 	friend class AudioEngineWorkerThread;
