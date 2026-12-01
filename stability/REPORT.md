@@ -784,3 +784,14 @@ another thread`），随后 GUI 的 GLib dispatcher 访问已损坏的 notifier 
 **验证**：修复前手工 3 次崩溃 2–3 次；修复后 3/3 rc=0、无 QSocketNotifier
 告警；新测试连跑 5/5 通过；release ctest **62/62**；build-asan/build-tsan
 全量重建完成。
+
+## 2026-12-01 10:20 四类插件宿主死亡复核（GUI 编辑器打开时）
+
+- **LV2**（上一轮已修）：kill `lmms-lv2-host` → 3/3 rc=0，无 SIGSEGV。
+- **VST3 DSP host**：打开 Surge XT VST3 编辑器后 kill `lmms-vst3-host`，
+  GuiStress rc=0、failures=0，LMMS 存活。
+- **VST3 editor host**：连续 4 次 `SIGKILL`，watchdog 重启 host，窗口不重复、
+  LMMS 存活（06:20 已验证）。
+- **VST2 remote host**：打开 Dexed 后 kill `NativeLinuxRemoteVstPlugin64`，
+  GuiStress rc=0，只打印 `Remote plugin crashed`，无宿主级崩溃。
+- 09:00 之后仍无新增失败；四种宿主死亡路径均不会带走 LMMS 主进程。
