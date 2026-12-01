@@ -150,6 +150,12 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 		{
 			text += tr("\n\nWarning: the embedded state is large.");
 		}
+		const auto missing = m_instrument->missingExternalResources();
+		if (!missing.isEmpty())
+		{
+			text += tr("\n\nMissing external files:");
+			for (const auto& path : missing) { text += "\n  " + path; }
+		}
 		return text;
 	};
 	actions.saveAsDefault = [this](QString* error) {

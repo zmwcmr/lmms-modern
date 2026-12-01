@@ -31,6 +31,7 @@
 #include <QDir>
 #include <QDomElement>
 #include <QFile>
+#include <QFileInfo>
 #include <QStandardPaths>
 
 #include "AudioBuffer.h"
@@ -446,6 +447,41 @@ bool HostedInstrument::applyDefaultState()
 		return false;
 	}
 	return m_host->loadState(state);
+}
+
+
+
+
+QStringList HostedInstrument::missingExternalResources() const
+{
+	QStringList missing;
+	if (m_host == nullptr || !m_host->isLoaded()) { return missing; }
+	const auto state = m_host->saveState();
+	const QByteArray data = state.primary + state.secondary;
+	QByteArray candidate;
+	auto flush = [&] {
+		if (candidate.size() >= 4 && candidate.startsWith('/')
+			&& !QFileInfo::exists(QString::fromUtf8(candidate))
+			&& !missing.contains(QString::fromUtf8(candidate)))
+		{
+			missing << QString::fromUtf8(candidate);
+		}
+		candidate.clear();
+	};
+	for (const char byte : data)
+	{
+		const auto value = static_cast<unsigned char>(byte);
+		if (value >= 0x20 && value < 0x7f)
+		{
+			candidate.append(byte);
+		}
+		else
+		{
+			flush();
+		}
+	}
+	flush();
+	return missing;
 }
 
 

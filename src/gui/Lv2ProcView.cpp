@@ -456,6 +456,12 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 		{
 			text += QObject::tr("\n\nWarning: the embedded state is large.");
 		}
+		const auto missing = instrument->missingExternalResources();
+		if (!missing.isEmpty())
+		{
+			text += QObject::tr("\n\nMissing external files:");
+			for (const auto& path : missing) { text += "\n  " + path; }
+		}
 		return text;
 	};
 	actions.saveAsDefault = [this](QString* error) {

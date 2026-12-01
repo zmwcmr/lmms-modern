@@ -93,6 +93,8 @@ public:
 	bool saveAsDefault(QString* error = nullptr);
 	//! Load the default state if one was saved (call after loading the plugin).
 	bool applyDefaultState();
+	//! Absolute paths found in the state that no longer exist (heuristic).
+	QStringList missingExternalResources() const;
 
 	PluginHost* host() const { return m_host.get(); }
 	HostedPluginModels& parameterModels() { return m_models; }
