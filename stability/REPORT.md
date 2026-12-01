@@ -834,3 +834,18 @@ VST2 `host_kill zyn-add-sub-fx` exit -11。稳定二进制下逐项复跑：
 - replay 全量：8/8 pass（`replay-vestige-load-deadlock` 26.6s 通过）。
 结论：均为 relink 期间进程/库被替换的竞态，不是产品 bug。后续重建继续按
 STOP→停 lane→重建→回归→重启的流程执行。
+
+## 2026-12-01 12:40 无头 VST2：检测 Xvfb，缺失则跳过并提示
+
+新增 `tests/stress/xvfb.py`（私有 Xvfb 会话：自动挑空闲 display、`-ac`、
+`-nolisten tcp`、退出清理）并接入插件审计：
+- 有可用 `DISPLAY`：直接使用；
+- 无 `DISPLAY` 但有 `Xvfb`：为整轮审计启动私有 Xvfb（`using Xvfb on :N`）；
+- 无 `DISPLAY` 且无 `Xvfb`：VST2 条目标记 `skipped`，输出明确提示
+  “install xvfb or set DISPLAY”，**不再误报为 silent/失败**；LV2/VST3 照常审计。
+
+验证：
+- 本机现已安装 Xvfb（`2:21.1.16`，约 4.5 MB）；无 DISPLAY 下 VST2 审计 2/2 pass
+  （Dexed、Obxd），带 XWayland 时同样 2/2 pass；
+- 两个并发审计自动选到 `:99` 和 `:100`，均 pass，退出后无残留 Xvfb；
+- 模拟 PATH 中没有 Xvfb：输出 `skipped (“no X server...”)`，退出码 0。

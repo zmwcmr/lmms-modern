@@ -36,7 +36,7 @@
 | VST2（20 个，有效 XAUTHORITY） | 4 | 16 | Dexed、Obxd 恢复；其余是采样器/Carla 模块，需要内容或配置 |
 | VST3（24 个） | 7 | 17 | 15 个是采样器类（DecentSampler/Numa/drumlabooh/sforzando 等，需要音色）；Dussek、Weidinger 例外 |
 
-### 2.1 系统性问题 A：无 X 时 VST2 全部加载失败
+### 2.1 系统性问题 A：无 X 时 VST2 全部加载失败（审计已适配 Xvfb）
 
 无 `DISPLAY` 的离屏渲染：
 
@@ -47,6 +47,11 @@ Could not load the VST2 plugin '/usr/lib/vst/Dexed.so'
 ```
 
 `QT_QPA_PLATFORM=offscreen` 已设置，但 VST2 远程宿主/插件在加载阶段仍尝试连接 X，导致整个插件加载失败、输出静音。给子进程有效的 `XAUTHORITY` 后 Dexed（peak 4115）、Obxd（peak 10366）立即恢复。
+
+**审计适配（2026-12-01）**：`audit_cache.py` 现在优先使用已有 `DISPLAY`；
+否则自动启动私有 Xvfb（`tests/stress/xvfb.py`）；没有 Xvfb 时把 VST2 条目标为
+`skipped` 并提示安装/设置 DISPLAY，不再误报 silent。本机安装 Xvfb 后，
+无 DISPLAY 的 VST2 审计 Dexed/Obxd 均为 pass。
 
 **影响**：命令行/服务器/无头批量渲染中的全部 VST2 乐器；桌面会话通常不受影响（除非 X 认证失效）。
 **建议修复**：VST2 宿主在仅有音频时不应初始化 GUI/X；把 `XOpenDisplay` 延迟到真正请求编辑器时并对空指针做保护；或宿主自行拉起 Xvfb。优先级最高。
