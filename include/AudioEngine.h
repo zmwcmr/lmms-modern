@@ -235,11 +235,11 @@ public:
 
 	bool criticalXRuns() const;
 
-	void pushInputFrames( SampleFrame* _ab, const f_cnt_t _frames );
+	void pushInputFrames(const SampleFrame* input, f_cnt_t frames);
 
 	inline const SampleFrame* inputBuffer()
 	{
-		return m_inputBuffer[ m_inputBufferRead ];
+		return m_inputBuffer[m_inputBufferRead].get();
 	}
 
 	inline f_cnt_t inputBufferFrames() const
@@ -396,9 +396,10 @@ private:
 	f_cnt_t m_framesPerPeriod;
 	sample_rate_t m_baseSampleRate;
 
-	SampleFrame* m_inputBuffer[2];
-	f_cnt_t m_inputBufferFrames[2];
-	f_cnt_t m_inputBufferSize[2];
+	static constexpr f_cnt_t InputBufferCapacity = DEFAULT_BUFFER_SIZE * 100;
+	std::mutex m_inputBufferMutex;
+	std::unique_ptr<SampleFrame[]> m_inputBuffer[2];
+	f_cnt_t m_inputBufferFrames[2]{};
 	int m_inputBufferRead;
 	int m_inputBufferWrite;
 

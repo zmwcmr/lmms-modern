@@ -43,6 +43,7 @@
 #include "Engine.h"
 #include "Lv2Ports.h"
 #include "MidiEvent.h"
+#include "Song.h"
 
 namespace lmms
 {
@@ -450,6 +451,12 @@ bool Lv2PluginHost::process(const PluginProcessBlock& block)
 	{
 		return false;
 	}
+
+	// State operations can take seconds. Protect all port access together
+	// and let the live mixer skip this plugin while its state is changing.
+	auto stateLock = std::unique_lock{m_proc->m_stateMutex, std::defer_lock};
+	if (Engine::getSong()->isExporting()) { stateLock.lock(); }
+	else if (!stateLock.try_lock()) { return false; }
 
 	if (auto* leftOut = m_proc->outPorts().m_left;
 		leftOut && block.frames > static_cast<int>(leftOut->bufferSize()))

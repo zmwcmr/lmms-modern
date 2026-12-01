@@ -101,6 +101,7 @@ namespace Lv2Ports
 class LMMS_EXPORT Lv2Proc : public ModelGroup
 {
 	friend class Lv2ProcSuspender;
+	friend class Lv2PluginHost;
 public:
 	static Plugin::Type check(const LilvPlugin* plugin,
 		std::vector<PluginIssue> &issues);

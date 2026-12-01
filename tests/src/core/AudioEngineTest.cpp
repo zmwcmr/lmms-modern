@@ -32,6 +32,38 @@ private slots:
 		lmms::Engine::destroy();
 	}
 
+
+	void captureContinuesDuringModelChanges()
+	{
+		using namespace lmms;
+
+		auto* engine = Engine::audioEngine();
+		engine->renderNextPeriod();
+		const std::array capture = {SampleFrame{0.25f, -0.5f}, SampleFrame{-0.25f, 0.5f}};
+
+		std::future<void> callback;
+		std::future_status status;
+		{
+			const auto modelGuard = engine->requestChangesGuard();
+			callback = std::async(std::launch::async, [&] {
+				engine->pushInputFrames(capture.data(), capture.size());
+			});
+			status = callback.wait_for(std::chrono::seconds{2});
+		}
+		callback.get();
+
+		QVERIFY(status == std::future_status::ready);
+		engine->renderNextPeriod();
+		QCOMPARE(engine->inputBufferFrames(), static_cast<f_cnt_t>(capture.size()));
+		for (std::size_t i = 0; i < capture.size(); ++i)
+		{
+			QCOMPARE(engine->inputBuffer()[i].left(), capture[i].left());
+			QCOMPARE(engine->inputBuffer()[i].right(), capture[i].right());
+		}
+		engine->renderNextPeriod();
+		QCOMPARE(engine->inputBufferFrames(), f_cnt_t{0});
+	}
+
 	void realtimeRenderFillsSilenceDuringModelChanges()
 	{
 		using namespace lmms;

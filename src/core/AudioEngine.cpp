@@ -94,12 +94,9 @@ AudioEngine::AudioEngine(bool renderOnly)
 	, m_clearSignal(false)
 	, m_sanitizationEnabled(ConfigManager::inst()->value("audioengine", "sanitizemix", "1").toInt())
 {
-	for( int i = 0; i < 2; ++i )
+	for (auto& input : m_inputBuffer)
 	{
-		m_inputBufferFrames[i] = 0;
-		m_inputBufferSize[i] = DEFAULT_BUFFER_SIZE * 100;
-		m_inputBuffer[i] = new SampleFrame[ DEFAULT_BUFFER_SIZE * 100 ];
-		zeroSampleFrames(m_inputBuffer[i], m_inputBufferSize[i]);
+		input = std::make_unique<SampleFrame[]>(InputBufferCapacity);
 	}
 
 	BufferManager::init( m_framesPerPeriod );
@@ -141,11 +138,6 @@ AudioEngine::~AudioEngine()
 	delete m_midiClient;
 	delete m_audioDev;
 
-
-	for (const auto& input : m_inputBuffer)
-	{
-		delete[] input;
-	}
 }
 
 
@@ -175,31 +167,16 @@ bool AudioEngine::criticalXRuns() const
 
 
 
-void AudioEngine::pushInputFrames( SampleFrame* _ab, const f_cnt_t _frames )
+void AudioEngine::pushInputFrames(const SampleFrame* input, f_cnt_t frames)
 {
-	requestChangeInModel();
+	// Capture must keep returning while the GUI owns the model lock.
+	const auto lock = std::unique_lock{m_inputBufferMutex, std::try_to_lock};
+	if (!lock.owns_lock()) { return; }
 
-	f_cnt_t frames = m_inputBufferFrames[ m_inputBufferWrite ];
-	auto size = m_inputBufferSize[m_inputBufferWrite];
-	SampleFrame* buf = m_inputBuffer[ m_inputBufferWrite ];
-
-	if( frames + _frames > size )
-	{
-		size = std::max(size * 2, frames + _frames);
-		auto ab = new SampleFrame[size];
-		memcpy( ab, buf, frames * sizeof( SampleFrame ) );
-		delete [] buf;
-
-		m_inputBufferSize[ m_inputBufferWrite ] = size;
-		m_inputBuffer[ m_inputBufferWrite ] = ab;
-
-		buf = ab;
-	}
-
-	memcpy( &buf[ frames ], _ab, _frames * sizeof( SampleFrame ) );
-	m_inputBufferFrames[ m_inputBufferWrite ] += _frames;
-
-	doneChangeInModel();
+	auto& buffered = m_inputBufferFrames[m_inputBufferWrite];
+	const auto writable = std::min(frames, InputBufferCapacity - buffered);
+	std::copy_n(input, writable, m_inputBuffer[m_inputBufferWrite].get() + buffered);
+	buffered += writable;
 }
 
 
@@ -377,9 +354,16 @@ std::span<const SampleFrame> AudioEngine::renderNextPeriodWithModelLocked()
 
 void AudioEngine::swapBuffers()
 {
-	m_inputBufferWrite = (m_inputBufferWrite + 1) % 2;
-	m_inputBufferRead = (m_inputBufferRead + 1) % 2;
-	m_inputBufferFrames[m_inputBufferWrite] = 0;
+	{
+		const auto lock = std::unique_lock{m_inputBufferMutex, std::try_to_lock};
+		// The reader owns its current buffer until a successful swap.
+		// If capture is writing, leave the pending input for the next period.
+		m_inputBufferFrames[m_inputBufferRead] = 0;
+		if (lock.owns_lock())
+		{
+			std::swap(m_inputBufferRead, m_inputBufferWrite);
+		}
+	}
 
 	std::swap(m_outputBufferRead, m_outputBufferWrite);
 	zeroSampleFrames(m_outputBufferWrite.get(), m_framesPerPeriod);
