@@ -49,6 +49,7 @@ ComboBox::ComboBox( QWidget * _parent, const QString & _name ) :
 	m_menu( this ),
 	m_pressed( false )
 {
+	if (!_name.isEmpty()) { setAccessibleName(_name); }
 	setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 	resize(width(), sizeHint().height());
 

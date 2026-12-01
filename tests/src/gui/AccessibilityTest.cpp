@@ -1,0 +1,117 @@
+/*
+ * AccessibilityTest.cpp - accessible names of the custom controls
+ *
+ * Copyright (c) 2026 LMMS Developers
+ *
+ * This file is part of LMMS - https://lmms.io
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public
+ * License as published by the Free Software Foundation; either
+ * version 2 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this program (see COPYING); if not, write to the
+ * Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+ * Boston, MA 02110-1301 USA.
+ *
+ */
+
+#include <QDir>
+#include <QLabel>
+#include <QtTest>
+
+#include "AccessibleNameSync.h"
+#include "AutomatableSlider.h"
+#include "ComboBox.h"
+#include "Engine.h"
+#include "LcdWidget.h"
+
+using namespace lmms;
+using namespace lmms::gui;
+
+class AccessibilityTest : public QObject
+{
+	Q_OBJECT
+
+private slots:
+	void initTestCase()
+	{
+		// The widgets below own journalling models and load theme artwork.
+		QDir::setSearchPaths(QStringLiteral("resources"), {QDir::cleanPath(
+			QCoreApplication::applicationDirPath() + QStringLiteral("/../../data/themes/default"))});
+		Engine::init(true);
+	}
+
+	void cleanupTestCase()
+	{
+		Engine::destroy();
+		QDir::setSearchPaths(QStringLiteral("resources"), {});
+	}
+
+	void sliderUsesItsName()
+	{
+		AutomatableSlider slider(nullptr, QStringLiteral("Volume"));
+		QCOMPARE(slider.accessibleName(), QStringLiteral("Volume"));
+	}
+
+	void sliderFallsBackToTheModelName()
+	{
+		AutomatableSlider slider(nullptr);
+		auto* model = new IntModel(0, 0, 100, nullptr, QStringLiteral("Panning"));
+		slider.setModel(model);
+		QCOMPARE(slider.accessibleName(), QStringLiteral("Panning"));
+	}
+
+	void comboBoxUsesItsName()
+	{
+		ComboBox combo(nullptr, QStringLiteral("Slice snap"));
+		QCOMPARE(combo.accessibleName(), QStringLiteral("Slice snap"));
+	}
+
+	void lcdUsesItsLabel()
+	{
+		LcdWidget lcd(3, nullptr);
+		lcd.setLabel(QStringLiteral("TEMPO"));
+		QCOMPARE(lcd.accessibleName(), QStringLiteral("TEMPO"));
+	}
+
+	void tooltipBecomesTheAccessibleName()
+	{
+		// A tooltip set before the filter is installed must still reach the
+		// accessible name once the widget is shown.
+		QLabel label(QStringLiteral("Track"));
+		label.setToolTip(QStringLiteral("Track settings"));
+
+		AccessibleNameSync sync;
+		qApp->installEventFilter(&sync);
+		QEvent show(QEvent::Show);
+		QApplication::sendEvent(&label, &show);
+		qApp->removeEventFilter(&sync);
+
+		QCOMPARE(label.accessibleName(), QStringLiteral("Track settings"));
+	}
+
+	void explicitNameIsNotOverwritten()
+	{
+		QLabel label(QStringLiteral("Track"));
+		label.setAccessibleName(QStringLiteral("TripleOscillator"));
+		label.setToolTip(QStringLiteral("Track settings"));
+
+		AccessibleNameSync sync;
+		qApp->installEventFilter(&sync);
+		QEvent show(QEvent::Show);
+		QApplication::sendEvent(&label, &show);
+		qApp->removeEventFilter(&sync);
+
+		QCOMPARE(label.accessibleName(), QStringLiteral("TripleOscillator"));
+	}
+};
+
+QTEST_MAIN(AccessibilityTest)
+#include "AccessibilityTest.moc"

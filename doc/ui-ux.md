@@ -246,7 +246,9 @@
 - 按真实背景检查链接/正文/禁用/选中对比度，尤其是 About、Project Notes、侧栏。
 - 对比度抽查：default tooltip 14.2:1、菜单选中 10.5:1；禁用菜单文字 3.2:1。
 - 补测 165 Hz/Wayland 下侧栏滑动和按钮反馈动画。
-- 检查键盘焦点、Tab 顺序、可访问名称；列表行的 tooltip 和省略文本要能访问完整内容。
+- 可访问名称：`AutomatableSlider`、`ComboBox`、`LcdWidget`（取其 label）、`TrackLabelButton`（取完整轨道名，而不是被省略的显示文本）、`MixerChannelView`（通道名）都已显式设置；`AccessibleNameSync` 现在在 ToolTipChange / Show / Polish 时把 tooltip 补成名称（之前只在 tooltip 变化时），已有名称不会被覆盖。列表/树的行文本来自模型，省略只是绘制效果，读屏拿到的是完整文本。
+- 动画：自定义动画（按钮 hover、neon 光、`UiFeedback` flash/pulse、子窗口、侧栏、文件浏览器、`FadeButton`）统一走 `LmmsStyle::uiAnimationDuration()`，系统关闭动画时直接落到最终状态（`FadeButton` 本轮补齐）。
+- 仍未系统检查：各对话框的 Tab 顺序（只做过 `EffectSelectDialog`），需要逐个人工过一遍。
 - 已完成键盘焦点第一批：`EffectSelectDialog` 的 Tab 顺序改为搜索框 → 插件列表 → 分类按钮 → Rescan → OK/Cancel；列表和分类按钮恢复键盘焦点，列表补可访问名称/描述，Enter 直接确认；新增 `EffectSelectDialogTest` 覆盖 Tab/Shift+Tab 与可访问名称。
 - 可访问名称：`FloatModelEditorBase`、`Knob`、`AutomatableButton` 从模型名或标签生成 accessible name；`CaptionWidgetsTest` 覆盖按钮名称。
 
@@ -270,6 +272,7 @@ QT_QPA_PLATFORM=offscreen ./FileBrowserTest
 QT_QPA_PLATFORM=offscreen ./CompactItemDelegateTest
 QT_QPA_PLATFORM=offscreen ./AutomatableSliderTest
 QT_QPA_PLATFORM=offscreen ./ScrollBarStyleTest
+QT_QPA_PLATFORM=offscreen ./AccessibilityTest
 QT_QPA_PLATFORM=offscreen ./InstrumentTrackTest
 ```
 

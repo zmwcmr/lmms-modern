@@ -49,6 +49,7 @@ AutomatableSlider::AutomatableSlider( QWidget * _parent,
 	m_showStatus( false )
 {
 	setWindowTitle( _name );
+	if (!_name.isEmpty()) { setAccessibleName(_name); }
 	setAttribute(Qt::WA_Hover);
 	setCursor(Qt::ArrowCursor);
 
@@ -238,6 +239,10 @@ void AutomatableSlider::enterValue()
 void AutomatableSlider::modelChanged()
 {
 	QSlider::setRange( model()->minValue(), model()->maxValue() );
+	if (accessibleName().isEmpty() && !model()->displayName().isEmpty())
+	{
+		setAccessibleName(model()->displayName());
+	}
 	updateSlider();
 	connect( model(), SIGNAL(dataChanged()),
 				this, SLOT(updateSlider()));

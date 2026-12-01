@@ -29,6 +29,8 @@
 #include <cstdlib>
 #include "GuiApplication.h"
 
+#include "AccessibleNameSync.h"
+
 #include "lmmsversion.h"
 
 #include "LmmsStyle.h"
@@ -88,32 +90,6 @@ namespace
 //! Copies a widget's tooltip into its accessible name so that screen readers
 //! can announce icon-only controls. Qt emits ToolTipChange whenever
 //! QWidget::setToolTip() is called, i.e. while the UI is being constructed.
-class AccessibleNameSync : public QObject
-{
-public:
-	explicit AccessibleNameSync(QObject* parent = nullptr) : QObject(parent) {}
-
-protected:
-	bool eventFilter(QObject* watched, QEvent* event) override
-	{
-		if (event->type() == QEvent::ToolTipChange)
-		{
-			if (auto* widget = qobject_cast<QWidget*>(watched))
-			{
-				if (widget->accessibleName().isEmpty() && !widget->toolTip().isEmpty())
-				{
-					widget->setAccessibleName(widget->toolTip());
-				}
-			}
-		}
-		return QObject::eventFilter(watched, event);
-	}
-};
-
-
-//! Shows a button's tooltip in the main status bar when the button has no
-//! explicit status tip. This gives the many icon buttons in the main and
-//! editor toolbars a hint without editing every construction site.
 class ButtonStatusTipFallback : public QObject
 {
 public:
