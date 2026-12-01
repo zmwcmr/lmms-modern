@@ -755,3 +755,32 @@ TSan 显示 `NotePlayHandle::isReleased/framesLeft` 在 render 与 worker 线程
 - 多输出乐器 `Multi-Sampler x12 Stereo`：rc=0，无崩溃（无采样内容故 peak=0）。
 - LSP 效果器（`Trigger Mono`）插入链路：rc=0、peak 32446，效果器总线路径正常。
 - 07:00 之后无新增失败；全部 lane 正常。
+
+## 2026-12-01 09:40 修复 LV2 宿主死亡时 GUI 崩溃（SIGSEGV）
+
+**现象**：打开 Surge XT LV2 编辑器后 `kill -9 lmms-lv2-host`，LMMS 进程
+SIGSEGV（手工复现 3 次中 2–3 次崩溃）。gdb 栈：
+
+```
+Thread 1 "GuiStress" received signal SIGSEGV
+#0 QSocketNotifier::type() const
+#1 ... libglib-2.0
+#4 g_main_context_iteration
+#7 QTest::qWait
+```
+
+**根因**：`Lv2HostClient::waitForReply()` 在音频线程运行；检测到传输失效时
+调用 `m_supervisor.process()->waitForFinished(500)` 并读取 `state/exitCode`。
+QProcess 归 GUI 线程所有，音频线程调用会把它的 QSocketNotifier 在错误线程
+enable/disable（日志 `Socket notifiers cannot be enabled or disabled from
+another thread`），随后 GUI 的 GLib dispatcher 访问已损坏的 notifier 崩溃。
+
+**修复**（`src/core/lv2/Lv2HostClient.cpp`）：
+- 传输失效分支不再调用任何 QProcess 方法，只记录一行“host process died”并
+  `markFailed()`；退出码由 `crashed()` 信号在 GUI 线程记录，保留成员供诊断。
+- 新增回归测试 `Lv2HostClientTest::hostDeathWhileRenderingIsContained`：
+  后台线程持续 `processBlock`，GUI 线程在 kill 宿主后继续泵事件，验证不崩溃。
+
+**验证**：修复前手工 3 次崩溃 2–3 次；修复后 3/3 rc=0、无 QSocketNotifier
+告警；新测试连跑 5/5 通过；release ctest **62/62**；build-asan/build-tsan
+全量重建完成。

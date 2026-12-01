@@ -591,11 +591,13 @@ bool Lv2HostClient::waitForReply(int messageId, int timeoutMs)
 	{
 		if (isInvalid())
 		{
-			m_supervisor.process()->waitForFinished(500);
-			qWarning() << "LV2 host transport invalidated; process state"
-				<< m_supervisor.process()->state() << "exit code"
-				<< m_supervisor.exitCode() << "exit status"
-				<< m_supervisor.exitStatus();
+			// Do not touch QProcess here: waitForReply() runs on the audio
+			// thread, and QProcess toggles its socket notifiers from these
+			// calls. Doing that off the owner thread corrupts the GUI
+			// dispatcher and crashed in QSocketNotifier::type() when the
+			// host died with its UI open. Exit state is recorded by the
+			// crashed() handler instead.
+			qWarning() << "LV2 host transport invalidated; the host process died";
 			if (m_error.isEmpty())
 			{
 				markFailed(tr("The LV2 host process died"));
@@ -625,11 +627,13 @@ bool Lv2HostClient::waitForReply(int messageId, int timeoutMs)
 
 		if (isInvalid())
 		{
-			m_supervisor.process()->waitForFinished(500);
-			qWarning() << "LV2 host transport invalidated; process state"
-				<< m_supervisor.process()->state() << "exit code"
-				<< m_supervisor.exitCode() << "exit status"
-				<< m_supervisor.exitStatus();
+			// Do not touch QProcess here: waitForReply() runs on the audio
+			// thread, and QProcess toggles its socket notifiers from these
+			// calls. Doing that off the owner thread corrupts the GUI
+			// dispatcher and crashed in QSocketNotifier::type() when the
+			// host died with its UI open. Exit state is recorded by the
+			// crashed() handler instead.
+			qWarning() << "LV2 host transport invalidated; the host process died";
 			if (m_error.isEmpty())
 			{
 				markFailed(tr("The LV2 host process died"));
