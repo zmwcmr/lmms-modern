@@ -133,6 +133,19 @@ QLineEdit:read-only {
 	background: transparent;
 }
 
+/* The clear/search icon belongs to the field, not to the button material. */
+QLineEdit QToolButton {
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: transparent;
+}
+
+QLineEdit QToolButton:hover {
+	background: rgba(255, 255, 255, 23);
+	border-radius: 4px;
+}
+
 /* text box when it wants text */
 
 QLineEdit:focus {
@@ -622,47 +635,31 @@ QToolBar::separator {
 	width: 5px;
 }
 
-/* all tool buttons */
+/* Tool buttons without a role (Qt-created ones such as the QLineEdit clear
+   icon and a few dialog menus) use the same plate as everything else, so the
+   app has one button material instead of a gradient leftover. */
 
 QToolButton, QToolButton::menu-button {
 	margin: 1px;
 	padding: 2px 2px 2px 2px;
-	border: 1px solid transparent;
-	border-top: 1px solid #778394;
-	border-bottom: 1px solid #1e2226;
-	border-radius: 2px;
-	background: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1 stop:0 #636c7a, stop:1 #343840);
-	font-size:12px;
-	color: #fff;
+	border: 1px solid rgba(0, 0, 0, 64);
+	border-top-color: rgba(255, 255, 255, 31);
+	border-bottom-color: rgba(0, 0, 0, 115);
+	border-radius: 6px;
+	background: rgba(255, 255, 255, 13);
+	font-size: 12px;
+	color: #d1d8e4;
 }
 
 QToolButton:hover {
-	border-top: 1px solid #909eb3;
-	border-bottom: 1px solid #1e2226;
-	background: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1, stop:0 #7c8799, stop:1 #343840)
-}
-
-QToolButton:hover:checked {
-	border: 1px solid #48515c;
-	background: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1, stop:0 #292d33, stop:1 #22262c)
+	background: rgba(255, 255, 255, 23);
 }
 
 QToolButton:pressed {
 	/* No padding change: pressing must not move the icon. */
-	border-top: 1px solid #778394;
-	border-bottom: 1px solid #1e2226;
-	background: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1, stop:0 #636c7a, stop:1 #262b30);
-}
-
-QToolButton:checked {
-	border-top: 1px solid #1b1f22;
-	border-bottom: 1px solid #4a515e;
-	background: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1, stop:0 #1b1f22, stop:1 #13161a);
-	background-image: url("resources:shadow_p.svg");
-}
-
-QToolButton:checked:pressed {
-	background: #191d21;
+	background: rgba(0, 0, 0, 36);
+	border-top-color: rgba(0, 0, 0, 90);
+	border-bottom-color: rgba(255, 255, 255, 18);
 }
 
 /* Keyboard focus only recolours the border that is always reserved, so the
@@ -728,16 +725,6 @@ QPushButton[lmmsRole="menu"]:checked {
 QToolButton[lmmsSize="compact"],
 QPushButton[lmmsSize="compact"] {
 	border-radius: 5px;
-}
-
-/* The gradient chrome paints a flat grey border in :hover:checked. That rule
-   has two pseudo classes and outranks the role plate, so a checked button lost
-   the plate border while hovered; restate it with the same weight. */
-QToolButton[lmmsRole]:hover:checked,
-QToolButton[lmmsRole]:hover:checked:pressed {
-	border: 1px solid rgba(0, 0, 0, 64);
-	border-top-color: rgba(255, 255, 255, 31);
-	border-bottom-color: rgba(0, 0, 0, 115);
 }
 
 /* Fallback plate for plain buttons that have no role yet (ui-spec §2.4).
