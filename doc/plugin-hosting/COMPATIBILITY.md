@@ -44,7 +44,7 @@
 | 参数手势/触摸录制 | 部分 | **有**（撤销检查点） | 部分 | — |
 | 参数显示值（枚举/单位） | **有** | **有**（含远程 DSP） | **有** | — |
 | 参数分组/单元树 | — | 部分（unit 列表） | — | B3 |
-| 多输出（第二立体声总线） | 无 | **有**（乐器 + 效果） | **有**（乐器 + 效果） | C3/C4 |
+| 多输出（第二立体声总线） | **有**（乐器通道对） | **有**（乐器 + 效果） | **有**（乐器 + 效果） | C4 |
 | 侧链输入 | 无 | **有**（效果链） | **有**（效果链） | C4 |
 | 通道/端口映射 UI | 无 | 通道级 multi-output 目标 | 通道级 multi-output 目标 | C4 |
 | 扫描管理 UI/黑名单 | 无 | 无 | 无 | D1/D2 |
@@ -52,7 +52,7 @@
 | A/B、设为默认 | 无 | 无 | 无 | E2 |
 | 默认进程隔离 | 有 | 有 | **opt-in** | F1 |
 | DSP 看门狗 | 无 | 无 | 无 | F2 |
-| 插件 bypass | 无 | 无 | 无 | B6（小项，独立） |
+| 插件 bypass | **有**（乐器） | **有**（乐器 + 效果） | **有**（乐器 + 效果） | — |
 | 导出尾部渲染 | 无 | 无 | 无 | G2 |
 | 编辑器 DPI/缩放统一 | 部分 | 部分 | 部分（`LMMS_LV2_UI_SCALE`） | I1 |
 | CLAP | — | — | — | H |
@@ -141,8 +141,20 @@ begin/end。`Vst3Instrument` 绑定到 `Vst3ParameterModels`：
 提供 sidechain 源与 multi-output 目标选择，并拒绝成环路由；两者随工程
 保存/恢复。
 
-限制：目前只路由一条额外的立体声总线；VST2 多输出（C3）与每插件
+VST2 的 `numOutputs` 也按立体声对暴露为总线；`RemotePlugin::processChannels`
+支持任意输出通道数，不再截断到双声道。
+
+限制：目前只路由一条额外的立体声总线；超过两条总线的每插件
 pin/通道映射 UI（C4）仍未实现。
+
+### 3.9 插件 bypass（已实现）
+
+`HostedInstrument::setBypassed()` / `HostedEffect::setBypassed()` 在
+`play()` / `processImpl()` 开头跳过 DSP，保留插件实例、参数和状态；
+`latency()` 在旁路时返回 0。`HostedPluginPanel` 的 Bypass 开关供 VST2、
+VST3、LV2 乐器与 LV2 效果使用，VST3 效果对话框有独立复选框。状态保存在
+工程 XML 中（`bypassed` 属性），LV2 走 `Lv2Proc::saveSettings/loadSettings`。
+VST2 旧效果仍沿用效果链的启用开关。
 
 ## 4. 与 Carla/Ardour 的结构性差异
 
