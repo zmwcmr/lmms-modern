@@ -1099,3 +1099,22 @@ peak 4446。
 - release ctest 62/62；
 - Xephyr GUI：只剩一个子进程 `lmms-vst3-host`；编辑器打开即显示工程里的
   “Model D 1983”；按住插件自带键盘时 LMMS 电平表点亮像素 90 → 467。
+
+## 2026-12-01 20:35 “完全没声音、播放条不走”：排查记录（未定论）
+
+排查过程与已排除项：
+
+- 运行中的 LMMS 音频线程停在 SDL/Pulse 的 `pa_threaded_mainloop_wait`，
+  PipeWire 侧流状态为 running；transport 不前进，重启 LMMS 后恢复。
+- 开发构建（`build-release/` 下有 `CMakeCache.txt`）使用
+  `build-release/.lmmsrc.xml`，不是 `~/.lmmsrc.xml`；因此 `~/.lmmsrc.xml` 里的
+  `audiodev="Dummy"` 不影响用户的 `LMMS_fork/build-release/lmms`（它的配置文件
+  里没有 audioengine 段，走默认 SDL）。
+- 干净会话下无法复现：打开 Numa 编辑器、点击插件键盘（播放中/停止后）都未
+  再冻结。
+- 结论：暂时无法归因；最可能是 SDL→Pulse 流偶发失效（欠载/设备切换后不恢复），
+  需要下次复现时抓 `SDL` 线程栈与 PipeWire 节点状态。
+
+顺带加固：`GuiStress` 之前把 `audiodev=Dummy` 写进 `ConfigManager`（虽然是
+`std::_Exit`，不会落盘，但在未来改动下是隐患），现在改为把配置重定向到压力
+测试目录。
