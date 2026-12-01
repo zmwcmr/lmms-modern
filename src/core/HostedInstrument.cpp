@@ -93,15 +93,24 @@ QString HostedInstrument::nodeName() const
 void HostedInstrument::initializeModels()
 {
 	m_models.initialize(this, m_host.get());
+	refreshOutputBusLayout();
+}
 
+
+
+
+void HostedInstrument::refreshOutputBusLayout()
+{
 	m_secondaryOutputChannels = 0;
-	if (m_host != nullptr && m_host->isLoaded())
+	m_outputBusLayoutKnown = true;
+	if (m_host == nullptr || !m_host->isLoaded())
 	{
-		const auto buses = m_host->outputBuses();
-		if (buses.size() > 1 && !buses[1].optional)
-		{
-			m_secondaryOutputChannels = std::min(buses[1].channels, 2);
-		}
+		return;
+	}
+	const auto buses = m_host->outputBuses();
+	if (buses.size() > 1 && !buses[1].optional)
+	{
+		m_secondaryOutputChannels = std::min(buses[1].channels, 2);
 	}
 }
 
@@ -113,6 +122,11 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 	if (workingBuffer == nullptr || m_host == nullptr || !m_host->isLoaded())
 	{
 		return;
+	}
+
+	if (!m_outputBusLayoutKnown)
+	{
+		refreshOutputBusLayout();
 	}
 
 	const f_cnt_t frames = Engine::audioEngine()->framesPerPeriod();
@@ -207,6 +221,10 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 
 bool HostedInstrument::supportsMultiOutput() const
 {
+	if (!m_outputBusLayoutKnown)
+	{
+		const_cast<HostedInstrument*>(this)->refreshOutputBusLayout();
+	}
 	return m_secondaryOutputChannels > 0;
 }
 

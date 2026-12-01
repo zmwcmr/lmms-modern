@@ -75,6 +75,8 @@ public:
 	const HostedPluginModels& parameterModels() const { return m_models; }
 
 protected:
+	//! Re-read the plugin bus layout after loading or reloading it.
+	void refreshOutputBusLayout();
 	void saveHostState(QDomDocument& doc, QDomElement& parent) const;
 	void loadHostState(const QDomElement& parent);
 
@@ -87,7 +89,8 @@ private:
 	std::vector<float> m_secondaryRight;
 	AudioBuffer* m_secondaryOutputBuffer = nullptr;
 	//! Channels of the second output bus, zero when there is none
-	int m_secondaryOutputChannels = 0;
+	mutable int m_secondaryOutputChannels = 0;
+	mutable bool m_outputBusLayoutKnown = false;
 	PluginTransportInfo m_lastTransport;
 	bool m_transportKnown = false;
 };
