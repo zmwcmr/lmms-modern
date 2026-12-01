@@ -28,6 +28,7 @@
 
 #include <algorithm>
 
+#include <QDebug>
 #include <QDomElement>
 #include <QFileInfo>
 
@@ -156,8 +157,14 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 	{
 		remote->hostCrashed = [this] {
 			QMetaObject::invokeMethod(this, [this] {
-				emit hostCrashed(tr("The VST3 audio host stopped responding. "
-					"The plugin is being restarted."));
+				const auto trackName = instrumentTrack() != nullptr
+					? instrumentTrack()->name() : QString();
+				const auto message = tr("VST3 plugin \"%1\" on track \"%2\" "
+					"stopped responding during audio processing. "
+					"The host is being restarted.")
+					.arg(displayName(), trackName);
+				qWarning().noquote() << message;
+				emit hostCrashed(message);
 			}, Qt::QueuedConnection);
 		};
 		remote->hostRestarted = [this] {
