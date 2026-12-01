@@ -126,6 +126,9 @@ python3 tests/stress/plugins/plugin_gui_audit.py --build build-release \
      路径的远程编辑器客户端从未接 `stateChanged`；选音色库只改变编辑器实例
      的组件状态（3947 B → 9102 B），DSP 实例收不到，因此一直静音、保存也丢失。
      修复后 Xephyr 实测：选择 “Model D 1983” 后 peak 从 1.25e-9 变为 0.0494。
+     载入工程时还有第二个坑：`loadSettings()` 先 `setState()` 再 `setUnit(0)`，
+     Numa 把 unit 选择当成换音色而清空状态 → 整轨静音。已改为先选
+     program/unit、再恢复状态（原工程 peak 从 0 变为 4446）。
      另修：离线导出时 process context 的 `playing` 恒为 0（REPORT 14:50），
      以及激活 VST3 event bus。
    - MT：即使把编辑器放进独立宿主进程、给它自己的 X11 窗口（视觉 0x368，

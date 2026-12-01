@@ -1016,3 +1016,25 @@ Vst3RemoteEditorClient` 路径，DSP 在宿主进程）：
   **无需 reload**。
 
 release ctest 62/62。
+
+## 2026-12-01 19:05 根因：加载工程时 setUnit/setProgram 在 setState 之后把音色清掉
+
+带 `unit="0"` 的 VST3 工程，`Vst3Instrument::loadSettings()` 原先的顺序是：
+
+1. `setState(componentstate)`（此时 Numa 已加载 Model D）；
+2. `setUnit(0)` → Numa 把 unit/program 选择当作换音色，**清空刚恢复的音色**；
+3. 之后所有 note 都写在空引擎上 → 整轨静音。
+
+验证（同一工程，只改属性）：
+
+| 工程 | 结果 |
+|---|---|
+| 原工程（含 `unit="0"`） | peak 0 |
+| 仅删除 `unit="0"` | peak 4446 |
+| 修复后（含 `unit="0"`） | peak 4446（进程内/远程 DSP 均如此） |
+
+修复：在 `loadSettings()` 中先 `setProgram()`/`setUnit()`，再 `setState()`，
+最后 `refreshFromHost()`/`loadSettings()` 读回参数。状态是权威快照，不能被
+之后的 unit 选择覆盖。
+
+验证：Numa 工程两种 DSP 模式均 peak 4446；OB-Xf peak 12687；release ctest 62/62。

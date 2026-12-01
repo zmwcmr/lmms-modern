@@ -602,6 +602,18 @@ void Vst3Instrument::loadSettings(const QDomElement& parent)
 		return;
 	}
 
+	// Select the program/unit before restoring the state: plugins such as
+	// Numa Player reset their loaded sound when a unit is selected, so doing
+	// this afterwards would discard the state we just applied.
+	if (parent.hasAttribute(QStringLiteral("program")))
+	{
+		setProgram(parent.attribute(QStringLiteral("program")).toInt());
+	}
+	if (parent.hasAttribute(QStringLiteral("unit")))
+	{
+		setUnit(parent.attribute(QStringLiteral("unit")).toInt());
+	}
+
 	const auto component = QByteArray::fromBase64(
 		parent.attribute(QStringLiteral("componentstate")).toLatin1());
 	const auto controller = QByteArray::fromBase64(
@@ -612,14 +624,6 @@ void Vst3Instrument::loadSettings(const QDomElement& parent)
 	}
 	m_parameterModels.refreshFromHost();
 	m_parameterModels.loadSettings(parent);
-	if (parent.hasAttribute(QStringLiteral("program")))
-	{
-		setProgram(parent.attribute(QStringLiteral("program")).toInt());
-	}
-	if (parent.hasAttribute(QStringLiteral("unit")))
-	{
-		setUnit(parent.attribute(QStringLiteral("unit")).toInt());
-	}
 }
 
 QString Vst3Instrument::nodeName() const
