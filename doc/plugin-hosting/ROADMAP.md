@@ -205,9 +205,10 @@ SysEx 的插件收到消息。
 
 ## 8. 阶段 F：稳定性与隔离
 
-- **F1 LV2 默认进程外**
-  - 当前 `LMMS_LV2_REMOTE` 是 opt-in；改为默认隔离，保留
-    `LMMS_LV2_INPROCESS=1` 逃生口。需评估性能与 UI 兼容性。
+- **F1 LV2 默认进程外**（已完成 2026-12-01）
+  - Linux 上 `Lv2Proc::lv2RemoteMode()` 默认启用隔离宿主；
+    `LMMS_LV2_INPROCESS=1` 保留为逃生口，`LMMS_LV2_REMOTE=0` 也可
+    显式关闭。
 - **F2 DSP 看门狗**
   - 处理超时/无响应检测，自动重载并提示。
 - **F3 崩溃报告**
