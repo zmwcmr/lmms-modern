@@ -252,7 +252,7 @@ QMenu::indicator:checked {
 lmms--gui--PositionLine {
 	qproperty-tailGradient: true;
 	qproperty-lineColor: rgb(255, 255, 255);
-	qproperty-recordingColor: rgb(255, 71, 87);
+	qproperty-recordingColor: rgb(229, 72, 77);
 }
 
 lmms--gui--PianoRoll {
@@ -1030,7 +1030,7 @@ lmms--gui--SubWindow > QPushButton:hover {
 }
 
 lmms--gui--SubWindow > QPushButton#subWindowCloseButton:hover {
-	background-color: rgba(255, 71, 87, 70);
+	background-color: rgba(229, 72, 77, 70);
 }
 
 /* Instrument */
@@ -1342,7 +1342,7 @@ lmms--gui--LmmsPalette {
 	qproperty-iconColor: #d1d8e4;
 	qproperty-iconDisabledColor: rgba(209, 216, 228, 102);
 	qproperty-iconAccentColor: #0bd556;
-	qproperty-iconRecordColor: #ff4757;
+	qproperty-iconRecordColor: #e5484d;
 	qproperty-iconWarningColor: #f5a623;
 	qproperty-iconErrorColor: #ff5c5c;
 	qproperty-iconInfoColor: #59b0ff;
