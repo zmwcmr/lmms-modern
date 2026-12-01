@@ -22,12 +22,15 @@
  *
  */
 
+#include <QDebug>
 #include <QDir>
 #include <QRegularExpression>
 
 #include "RenderManager.h"
 
+#include "Instrument.h"
 #include "PatternStore.h"
+#include "RenderHealth.h"
 #include "Song.h"
 
 
@@ -65,6 +68,37 @@ void RenderManager::renderNextTrack()
 
 	if (m_tracksToRender.empty())
 	{
+		// A hosted plugin that was still building its DSP engine can drop all
+		// of its notes, leaving a silent instrument. Detect that, let it warm
+		// up and render the project once more; healthy exports never pay for
+		// this. The output file is truncated by the new renderer.
+		if (m_projectRender && m_projectRetries < 1)
+		{
+			const auto silent =
+				RenderHealth::instance().silentInstruments();
+			bool warmedUp = false;
+			for (auto* instrument : silent)
+			{
+				if (instrument != nullptr && instrument->prewarmForOfflineRender())
+				{
+					warmedUp = true;
+				}
+			}
+			if (warmedUp)
+			{
+				++m_projectRetries;
+				RenderHealth::instance().beginPass();
+				render(m_projectOutput);
+				return;
+			}
+			for (auto* instrument : silent)
+			{
+				qWarning("Render: instrument '%s' received notes but produced "
+					"no audio", instrument != nullptr
+						? qPrintable(instrument->displayName()) : "?");
+			}
+		}
+
 		// nothing left to render
 		restoreMutedState();
 		emit finished();
@@ -129,6 +163,10 @@ void RenderManager::renderTracks()
 // Render the song into a single track
 void RenderManager::renderProject()
 {
+	m_projectRender = true;
+	m_projectRetries = 0;
+	m_projectOutput = m_outputPath;
+	RenderHealth::instance().beginPass();
 	render( m_outputPath );
 }
 

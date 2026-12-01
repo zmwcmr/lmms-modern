@@ -803,3 +803,23 @@ another thread`），随后 GUI 的 GLib dispatcher 访问已损坏的 notifier 
 8 种组合全部 rc=0，无崩溃、无 hang——插件拒绝损坏状态，宿主不再传递后即继续。
 
 10:00 之后无新增失败；units 已连续 24 轮 62/62，其它 lane 正常。
+
+## 2026-12-01 12:30 用“静音检测 + 预热重渲”替换全局 2s 等待
+
+之前的 2s 固定等待只是 workaround：对健康工程平白多等 2s、不保证加载完成、也
+不区分插件。现改为**按实际音频结果触发的无损重试**：
+
+1. 导出时 `InstrumentPlayHandle` 记录每个乐器“是否收到音符 / 是否产生过非零
+   样本”（`RenderHealth`），只在导出路径启用，实时播放无额外开销。
+2. 第一遍正常速度渲染，**不等待**。
+3. 若某个宿主乐器收到音符但整遍完全静音，说明它可能还在异步建引擎：
+   - 对这类乐器调用 `Instrument::prewarmForOfflineRender()`：发送一个测试音符、
+     以 10ms 间隔处理 512 帧块并周期重触发，直到出现有效输出（>1e-5）或 2.5s
+     超时；随后 NoteOff + CC120 清音。
+   - 预热成功才重渲一遍（新 renderer 会 truncate 输出文件）；预热失败（例如
+     插件缺音色内容）则不重渲，只打印明确警告。
+4. 健康工程（OB-Xf/Surge 等）只跑一遍，`LMMS_EXPORT_WARMUP_MS` 环境变量和
+   固定等待已删除。
+
+实测：OB-Xf 1986ms（无 prewarm）、Dussek peak 1401 / 3034ms、Weidinger
+peak 2323 / 2701ms（均自动重试一次）；release ctest 62/62。

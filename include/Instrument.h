@@ -178,6 +178,11 @@ public:
 	//! instrument. Project loading never calls this.
 	virtual void requestShowEditor() {}
 
+	/*! Give a hosted plugin a chance to finish asynchronous initialisation
+	 *  before an offline render is retried. Returns true when the instrument
+	 *  started producing sound while warming up. */
+	virtual bool prewarmForOfflineRender() { return false; }
+
 	inline InstrumentTrack * instrumentTrack() const
 	{
 		return m_instrumentTrack;

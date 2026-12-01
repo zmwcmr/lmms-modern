@@ -29,7 +29,10 @@
 #include <algorithm>
 
 #include <QDomElement>
+#include <QElapsedTimer>
 #include <QFileInfo>
+#include <QThread>
+#include <vector>
 
 #include "AudioEngine.h"
 #include "Engine.h"
@@ -175,6 +178,89 @@ void Vst3Instrument::requestShowEditor()
 
 
 
+
+bool Vst3Instrument::prewarmForOfflineRender()
+{
+	if (m_host == nullptr || !m_host->isLoaded())
+	{
+		return false;
+	}
+
+	// The plugin may build its engine on a worker thread and drop notes until
+	// it exists. Play one note (discarded with the first pass) while giving
+	// that worker wall-clock time, then silence it again.
+	constexpr int frames = 4096;
+	std::vector<float> left(frames, 0.0f);
+	std::vector<float> right(frames, 0.0f);
+
+	Vst3HostBase::MidiEvent note;
+	note.type = Vst3HostBase::MidiType::NoteOn;
+	note.channel = 0;
+	note.data1 = 60;
+	note.data2 = 100;
+	note.value = 100.0f / 127.0f;
+	note.sampleOffset = 0;
+
+	QMutexLocker locker(&m_mutex);
+	m_host->setPlaying(true);
+	m_host->queueMidi(note);
+	bool heard = false;
+	QElapsedTimer timer;
+	timer.start();
+	int block = 0;
+	while (!heard && timer.elapsed() < 2500)
+	{
+		// The plugin drops notes until its engine exists; retrigger so one
+		// of them lands after it is ready.
+		if (block > 0 && block % 5 == 0)
+		{
+			Vst3HostBase::MidiEvent retriggerOff = note;
+			retriggerOff.type = Vst3HostBase::MidiType::NoteOff;
+			m_host->queueMidi(retriggerOff);
+			m_host->queueMidi(note);
+		}
+		++block;
+		std::fill(left.begin(), left.end(), 0.0f);
+		std::fill(right.begin(), right.end(), 0.0f);
+		float* channels[2] = { left.data(), right.data() };
+		m_host->processBuses({},
+			{ { channels, 2 } }, frames);
+		float blockPeak = 0.0f;
+		for (int i = 0; i < frames; ++i)
+		{
+			blockPeak = std::max(blockPeak,
+				std::max(std::fabs(left[i]), std::fabs(right[i])));
+		}
+		// Tiny numerical dirt is not a sign of a loaded engine.
+		if (blockPeak > 1e-5f)
+		{
+			heard = true;
+		}
+		if (!heard)
+		{
+			QThread::msleep(10);
+		}
+	}
+
+	Vst3HostBase::MidiEvent off = note;
+	off.type = Vst3HostBase::MidiType::NoteOff;
+	m_host->queueMidi(off);
+	Vst3HostBase::MidiEvent allSoundOff;
+	allSoundOff.type = Vst3HostBase::MidiType::ControlChange;
+	allSoundOff.channel = 0;
+	allSoundOff.data1 = 120;
+	allSoundOff.data2 = 0;
+	m_host->queueMidi(allSoundOff);
+	for (int block = 0; block < 2; ++block)
+	{
+		std::fill(left.begin(), left.end(), 0.0f);
+		std::fill(right.begin(), right.end(), 0.0f);
+		float* channels[2] = { left.data(), right.data() };
+		m_host->processBuses({},
+			{ { channels, 2 } }, frames);
+	}
+	return heard;
+}
 
 void Vst3Instrument::showEditor(QWidget* parent)
 {

@@ -74,6 +74,11 @@ private:
 
 	std::vector<Track*> m_tracksToRender;
 	std::vector<Track*> m_unmuted;
+
+	//! Single-project render state for the silent-instrument retry.
+	bool m_projectRender = false;
+	int m_projectRetries = 0;
+	QString m_projectOutput;
 } ;
 
 
