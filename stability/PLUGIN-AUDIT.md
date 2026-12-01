@@ -76,7 +76,7 @@ Could not load the VST2 plugin '/usr/lib/vst/Dexed.so'
 | OB-Xf（LV2/VST3） | 编辑器正常渲染，点击/拖拽有像素变化（交互正常） |
 | Dussek / Weidinger（VST3） | 深色主题但非黑屏；点击有 14–22% 像素变化 |
 | DecentSampler（VST3） | 正常渲染（195 色），非黑屏 |
-| **Numa Player（VST3）** | **89.5% 像素接近黑色，60% 分块为纯黑 → 黑屏** |
+| **Numa Player（VST3）** | 用户确认：**打开后先黑一会，随后正常加载出来**；xwd 对 GL 表面只能抓到黑图，因此早先的“黑屏”是慢加载 + 截图限制，不是 bug |
 | **MT-PowerDrumKit（VST3）** | **编辑器单一颜色（std=0，unique=1）→ 空白窗口** |
 | LV2 内置/通用面板 | 前 6 个样本均非黑屏；JC303 对盲点击无反应（面板控件需要精确拖拽，属自动化误判） |
 

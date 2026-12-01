@@ -912,3 +912,10 @@ release ctest 62/62；build-asan/build-tsan 同步重建；无残留 Xvfb。
 
 恢复方式：删除 `stability/STOP`，重新 `nohup bash stability/supervise.sh &`，
 并恢复上述自动化。
+
+## 2026-12-01 13:10 更正：Numa Player 黑屏是慢加载，不是 bug
+
+用户确认：Numa Player 编辑器打开后先黑一会，随后正常加载显示。
+`plugin_gui_audit.py` 早先把“早拍到的黑图”判为黑屏，且 XWayland 下 xwd 本来
+就无法回读 GL 表面，因此该结论作废。已更新 `PLUGIN-AUDIT.md`。
+MT-PowerDrumKit 的真实桌面截图仍是黑底标题栏，待确认是否同样属于慢加载。
