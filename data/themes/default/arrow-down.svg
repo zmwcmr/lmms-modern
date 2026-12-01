@@ -13,5 +13,5 @@
 			</cc:License>
 		</rdf:RDF>
 	</metadata>
-	<path fill="#fff" d="m8.8 3.6-3 4a1 1 0 0 1-1.6 0l-3-4a1 1 0 0 1 0.8-1.6h6a1 1 0 0 1 0.8 1.6z" />
+	<path fill="currentColor" d="m8.8 3.6-3 4a1 1 0 0 1-1.6 0l-3-4a1 1 0 0 1 0.8-1.6h6a1 1 0 0 1 0.8 1.6z" />
 </svg>

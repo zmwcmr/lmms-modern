@@ -109,10 +109,14 @@
 - 2026-12-01 后续：UI-6 收尾为完成；固定画布插件的文本适配：`Sf2Player`/`GigPlayer` 的 FILE/PATCH 两行按可用行高布局（字体过大时收窄，不再裁切），`SlicerT` 底部标签按列宽、采样名按条高收窄；`Sf2Player`/`GigPlayer` 视图固定为 artwork 的 250×250，避免大字体下背景平铺。截图：`ui-ux-shots/effects-chain-checkbox.png`、`piano-roll-split-buttons.png`、`sf2-labels-200.png`、`slicert-bottom-200.png`。
 - 2026-12-01 后续：录制相关红色统一为 `#e5484d`（229,72,77）。原来的 `#ff4757`/`rgb(255,71,87)` 虽然 G/B 不为 0，但 R 仍在 255；纯红（`#ff0000`、`#ff1212`）在某些子像素渲染下会有可见色边和位置偏移。涉及 `record`、`record_accompany`、`record_step_on`、`recording_playpos_marker`、`clip_rec`、`led_red` 资产，`iconRecordColor`/`recordingColor`（QSS 与 `LmmsPalette`/`embed` 的默认值）、`PositionLine` 录制线、`NeonToolButtons` 录制光、`StepRecorderWidget` 步进录音参考线（原来是纯红 `QColor(255,0,0)`），以及子窗口关闭按钮的 hover 底色。截图：`ui-ux-shots/record-red-unified.png`。
 - 2026-12-01 后续：缩放/语言矩阵（§5.6）：按 100/125/150/200% 与 en/de_DE/zh_CN 生成 24 张截图；顺带把时间签名标题锚到 LCD 基线（`MeterDialog` 不再比普通 LCD 多留一条标题带），`LcdWidget`/`Knob` 的短标题在放不下时按宽度收窄而不是被裁切；`MeterDialog` 的 `/` 分隔符改为与 LCD 等高、同笔画粗细的绘制斜线，200% 下 `4/4` 不再被裁切、标题与相邻 LCD 同基线。
+- 2026-12-01 后续：图标机械收敛（B1）：10 个白色图标改 `currentColor`、2 个 `lfo_d100_*` 去渐变；并澄清上一轮引用的"44 渐变/22 底板/9 文字"是全主题统计，238 个图标集中只剩 28 个硬编码色，且分属 QSS `image:` / 语义色 / 品牌与皮肤三类，不能机械替换。截图：`ui-ux-shots/icon-ink-conversion.png`。
 - 2026-12-01 后续：勾选框资源统一到 `QCheckBox` 的绘制样式：`led_off.svg` 改为 10px 圆角薄板（`#1f272e` 填充、`#5d666f` 0.9 描边，与 style 绘制的未勾选指示器同尺寸同色），`led_green/yellow/red.svg` 改为同样的 10px 发光块（外圈 16% / 内圈 37% 辉光 + 径向渐变核心）。因此 `GroupBox` 标题勾选（如混音器 Effects chain）、`PixmapButton` LED、`LedCheckBox` 与普通 `QCheckBox` 现在完全一致。
 - 2026-11-30 后续：菜单勾选项改用 16px 指示器资源（`menu_check_on/off.svg`）：未勾选显示暗灰框、勾选显示发光块，并与菜单图标列对齐；勾选框未勾选态统一为同一暗灰框，选中仍是发光块。截图：`ui-ux-shots/menu-check-indicators.png`、`checkbox-16px.png`、`checkbox-led-compare.png`。
 - 2026-11-30 后续：`QCheckBox` / `QRadioButton` 的 indicator 改由 `LmmsStyle` 绘制（indicator 预留 20px：空态是 14px 描边框；选中时亮芯仍为 14px、外圈发光，整体比空框大一圈且不含对勾，和混音台效果器启用灯一致；两态占位相同，勾选不会移动文字）；`SubWindow` 标题栏按钮改为 compact 档（20px 盒 / 14px 图标）。截图见 `ui-ux-shots/checkbox-indicator.png`、`titlebar-buttons.png`。
-- `default` 已全部 SVG 化，但多数图标只是旧位图的矢量化：44 种标称尺寸、44 个 linearGradient 元素、9 个含文字、22 个自带底板，仍待按 `ui-spec.md` §3.2 迁移。
+- `default` 已全部 SVG 化。注意"44 个渐变 / 22 个底板 / 9 个含文字"是**整个主题目录**的统计，其中绝大多数是允许保留渐变的皮肤素材（`knob*`、`fader_knob`、`black_key*`、`lcd_*`、`cpuload_*`、`splash`、`*_graph` 等）。
+- 只统计 **238 个图标集 SVG**（排除上述皮肤素材）时：含渐变/滤镜 3 → **已清零**；含 `<text>` 0；自带整块底板 0；非 24 网格 0；未用 `currentColor` 38 → **28**（见下条）。
+- 2026-12-01 图标机械收敛：10 个白色图标（`arrow-*`×4、`combobox_arrow*`×2、`gear`、`headphones`、`speaker`、`speaker_slash`）改为 `currentColor`，跟主题墨色；`lfo_d100_active/inactive` 去掉渐变改为纯色面板。对应文件 lint 错误 34 → 22（减少的正是硬编码颜色），`IconTest` 7/7。对比图：`ui-ux-shots/icon-ink-conversion.png`。
+- 仍有 28 个图标带硬编码颜色，分三类，**不能机械替换**：① QSS 的 `image:` 图标（`sbarrow_*` 8 个、`open/closed_branch`）不走 `embed::getIconPixmap`，`currentColor` 不会解析，需要先改成 style/delegate 绘制；② 语义色（`record*` 的录制红、`lfo_*_active` 的强调绿、`receive/send_bg_arrow` 画在彩色底板上的白）；③ 品牌白（`lmms-plugin-logo`）与皮肤（`main_slider`、`shadow_p`）。
 - `clock`/`tempo_sync` 仍共用时钟 glyph，作为 tempo 的时间语义 alias 保留；`note_eight` 已删除，`recover`、`progression_linear` 已区分。
 
 ### 3.3 文案待处理
