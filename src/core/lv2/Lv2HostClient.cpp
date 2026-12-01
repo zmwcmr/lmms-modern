@@ -370,7 +370,8 @@ bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cn
 	// substituting silence. Offline rendering can use the full host timeout.
 	const auto budget = mode == ProcessingMode::Offline
 		? microseconds{seconds{5}}
-		: microseconds{static_cast<int64_t>(frames) * 250000 / std::max(1, m_sampleRate)};
+		: microseconds{static_cast<int64_t>(frames) * 250000 /
+			static_cast<int64_t>(std::max(1u, m_sampleRate))};
 	if (m_blockPending && !waitForBlock(budget))
 	{
 		if (!m_failed && (mode == ProcessingMode::Offline || ++m_missedBlocks > m_maxMissedBlocks))
