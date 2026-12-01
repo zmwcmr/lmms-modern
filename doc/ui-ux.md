@@ -95,6 +95,7 @@
 - 主工具栏滑块已与旋钮对齐：滚轮 100 格扫全程，`Shift` 粗调（10 格）、`Ctrl` 细调（1000 格）、`Alt` 更细（2000 格），`Alt` 下的横向滚轮已兼容；中键回到模型默认值（`initValue`，与右键 Reset 相同）。由 `AutomatableSliderTest` 覆盖。
 - 默认主题 `LmmsPalette::windowText` 仍是绿色 `#1de276`，但标签页已显式使用正文色；需在真实窗口核实所有状态。
 - 目前只有深色主题；需要浅色主题时，必须按 `ui-spec.md` §3.1/§3.2 重新设计明度和图标 tint。
+- 200% 下时间签名 `4/4` 的数字被裁切（`MeterDialog` 内部 LCD 高度），已记录在 §5.6，待修。
 - `LmmsPalette::windowText` 已从旧荧光绿改为正文色 `#d1d8e4`；旋钮的绿色弧线改由 `qproperty-lineActiveColor/arcActiveColor` 显式声明，不再依赖面板文字色。
 - `legacy` 主题只留在仓库做对比，已从安装规则里移除（`data/themes/CMakeLists.txt` 只安装 `default`），发布包不再包含它。
 - 剩余 QSS 图标（滚动条、分支、slider/shadow，以及菜单的 `menu_check_*` 指示器）在浅色主题下仍需改成 style/delegate 绘制。
@@ -107,6 +108,7 @@
 - 2026-12-01 后续：修复按钮 hover 时圆角与按钮不一致：旧渐变 chrome 的 `QToolButton:hover:checked` 有两个伪类（specificity 33），高于角色薄板的单属性选择器（17），因此「已选中 + 悬停」的工具按钮会退回 2px 圆角和 `#48515c` 平边框。处理方式是彻底删掉旧渐变 chrome（原来的 `qlineargradient` 底板、`#48515c` 边框、`shadow_p.svg` 内阴影和 2px 圆角），无角色的 `QToolButton` 兜底改用同一块薄板；`QLineEdit` 内嵌的清除/搜索按钮单独设为透明无边框（hover 才出现淡底），因为它是输入框的一部分而不是按钮材质。现在全应用的按钮材质只有一种，悬停不再改变轮廓形状。
 - 2026-12-01 后续：UI-6 收尾为完成；固定画布插件的文本适配：`Sf2Player`/`GigPlayer` 的 FILE/PATCH 两行按可用行高布局（字体过大时收窄，不再裁切），`SlicerT` 底部标签按列宽、采样名按条高收窄；`Sf2Player`/`GigPlayer` 视图固定为 artwork 的 250×250，避免大字体下背景平铺。截图：`ui-ux-shots/effects-chain-checkbox.png`、`piano-roll-split-buttons.png`、`sf2-labels-200.png`、`slicert-bottom-200.png`。
 - 2026-12-01 后续：录制相关红色统一为 `#e5484d`（229,72,77）。原来的 `#ff4757`/`rgb(255,71,87)` 虽然 G/B 不为 0，但 R 仍在 255；纯红（`#ff0000`、`#ff1212`）在某些子像素渲染下会有可见色边和位置偏移。涉及 `record`、`record_accompany`、`record_step_on`、`recording_playpos_marker`、`clip_rec`、`led_red` 资产，`iconRecordColor`/`recordingColor`（QSS 与 `LmmsPalette`/`embed` 的默认值）、`PositionLine` 录制线、`NeonToolButtons` 录制光、`StepRecorderWidget` 步进录音参考线（原来是纯红 `QColor(255,0,0)`），以及子窗口关闭按钮的 hover 底色。截图：`ui-ux-shots/record-red-unified.png`。
+- 2026-12-01 后续：缩放/语言矩阵（§5.6）：按 100/125/150/200% 与 en/de_DE/zh_CN 生成 24 张截图；顺带把时间签名标题锚到 LCD 基线（`MeterDialog` 不再比普通 LCD 多留一条标题带），`LcdWidget`/`Knob` 的短标题在放不下时按宽度收窄而不是被裁切。
 - 2026-12-01 后续：勾选框资源统一到 `QCheckBox` 的绘制样式：`led_off.svg` 改为 10px 圆角薄板（`#1f272e` 填充、`#5d666f` 0.9 描边，与 style 绘制的未勾选指示器同尺寸同色），`led_green/yellow/red.svg` 改为同样的 10px 发光块（外圈 16% / 内圈 37% 辉光 + 径向渐变核心）。因此 `GroupBox` 标题勾选（如混音器 Effects chain）、`PixmapButton` LED、`LedCheckBox` 与普通 `QCheckBox` 现在完全一致。
 - 2026-11-30 后续：菜单勾选项改用 16px 指示器资源（`menu_check_on/off.svg`）：未勾选显示暗灰框、勾选显示发光块，并与菜单图标列对齐；勾选框未勾选态统一为同一暗灰框，选中仍是发光块。截图：`ui-ux-shots/menu-check-indicators.png`、`checkbox-16px.png`、`checkbox-led-compare.png`。
 - 2026-11-30 后续：`QCheckBox` / `QRadioButton` 的 indicator 改由 `LmmsStyle` 绘制（indicator 预留 20px：空态是 14px 描边框；选中时亮芯仍为 14px、外圈发光，整体比空框大一圈且不含对勾，和混音台效果器启用灯一致；两态占位相同，勾选不会移动文字）；`SubWindow` 标题栏按钮改为 compact 档（20px 盒 / 14px 图标）。截图见 `ui-ux-shots/checkbox-indicator.png`、`titlebar-buttons.png`。
@@ -315,6 +317,20 @@ DISPLAY=:6 QT_QPA_PLATFORM=xcb QT_FONT_DPI=96 \
 - `effect-select-200.png`、`lfo-wave-redraw.png`
 
 ---
+
+### 5.6 缩放与语言矩阵（2026-12-01）
+
+`ui-ux-shots/scale-{100,125,150,200}-en-{main,sf2,slicert}.png` 与
+`ui-ux-shots/scale-{100,150}-{de,zh}-{main,sf2,slicert}.png`。
+每次启动前把桌面字体设为 9 / 11.25 / 13.5 / 18 pt 再构建 GUI，等价于
+100 / 125 / 150 / 200% 的真实启动（而不是启动后再改字体）。
+
+结论：
+
+- 125% 与 150%：主窗口、Sf2Player、SlicerT 均无裁切或重叠；德语/中文长文本在 150% 下正常。
+- 200%：轨道头 VOL/PAN 标题完整、乐器窗口完整、控制器机架正常；时间签名标题已与 TEMPO/MIN 同基线。
+- `SEC`/`MSEC` 在 200% 下相邻但不重叠。
+- 已知遗留：200% 下时间签名的 `4/4` 数字被上下裁切（`MeterDialog` 内部 LCD 高度问题，非本轮改动引入），待单独修。
 
 ### 5.5 缩放与窗口审计（2026-11-28）
 
