@@ -823,3 +823,14 @@ another thread`），随后 GUI 的 GLib dispatcher 访问已损坏的 notifier 
 
 实测：OB-Xf 1986ms（无 prewarm）、Dussek peak 1401 / 3034ms、Weidinger
 peak 2323 / 2701ms（均自动重试一次）；release ctest 62/62。
+
+## 2026-12-01 12:45 11:41–11:43 三条 SIGSEGV 确认为重建竞态
+
+11:41–11:43 在未暂停 lane 的情况下重建二进制，期间出现：
+`sfizz real` Shinyguitar rc=-11、`replay-vestige-load-deadlock` signal 11、
+VST2 `host_kill zyn-add-sub-fx` exit -11。稳定二进制下逐项复跑：
+- VST2 host_kill：3/3 rc=0；
+- sfizz Shinyguitar：2/2 pass；
+- replay 全量：8/8 pass（`replay-vestige-load-deadlock` 26.6s 通过）。
+结论：均为 relink 期间进程/库被替换的竞态，不是产品 bug。后续重建继续按
+STOP→停 lane→重建→回归→重启的流程执行。
