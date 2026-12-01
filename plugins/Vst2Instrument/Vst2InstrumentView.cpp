@@ -135,6 +135,15 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.setSecondaryOutputGain = [this](double gain) {
 		if (m_instrument != nullptr) { m_instrument->setSecondaryOutputGain(gain); }
 	};
+	actions.storeSnapshot = [this](int slot) {
+		return m_instrument != nullptr && m_instrument->storeSnapshot(slot);
+	};
+	actions.recallSnapshot = [this](int slot) {
+		return m_instrument != nullptr && m_instrument->recallSnapshot(slot);
+	};
+	actions.hasSnapshot = [this](int slot) {
+		return m_instrument != nullptr && m_instrument->hasSnapshot(slot);
+	};
 	actions.isBypassed = [this] {
 		return m_instrument != nullptr && m_instrument->isBypassed();
 	};

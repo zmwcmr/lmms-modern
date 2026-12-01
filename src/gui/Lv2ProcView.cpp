@@ -442,6 +442,18 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 		return controls != nullptr
 			? dynamic_cast<HostedEffect*>(controls->effect()) : nullptr;
 	};
+	actions.storeSnapshot = [this](int slot) {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		return instrument != nullptr && instrument->storeSnapshot(slot);
+	};
+	actions.recallSnapshot = [this](int slot) {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		return instrument != nullptr && instrument->recallSnapshot(slot);
+	};
+	actions.hasSnapshot = [this](int slot) {
+		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
+		return instrument != nullptr && instrument->hasSnapshot(slot);
+	};
 	actions.inputBuses = [this, hostedEffect] {
 		std::vector<HostedOutputBus> result;
 		auto* effect = hostedEffect();

@@ -341,6 +341,44 @@ void HostedInstrument::setOutputBusBuffer(int bus, AudioBuffer* buffer)
 
 
 
+bool HostedInstrument::storeSnapshot(int slot)
+{
+	if (m_host == nullptr || !m_host->isLoaded() || slot < 0 || slot > 1)
+	{
+		return false;
+	}
+	m_snapshots[static_cast<std::size_t>(slot)] = m_host->saveState();
+	m_hasSnapshot[static_cast<std::size_t>(slot)] = true;
+	return true;
+}
+
+
+
+
+bool HostedInstrument::recallSnapshot(int slot)
+{
+	if (m_host == nullptr || !m_host->isLoaded() || slot < 0 || slot > 1
+		|| !m_hasSnapshot[static_cast<std::size_t>(slot)])
+	{
+		return false;
+	}
+	const bool loaded = m_host->loadState(
+		m_snapshots[static_cast<std::size_t>(slot)]);
+	if (loaded) { m_models.refreshFromHost(); }
+	return loaded;
+}
+
+
+
+
+bool HostedInstrument::hasSnapshot(int slot) const
+{
+	return slot >= 0 && slot <= 1 && m_hasSnapshot[static_cast<std::size_t>(slot)];
+}
+
+
+
+
 bool HostedInstrument::handleMidiEvent(const MidiEvent& event,
 	const TimePos& time, f_cnt_t offset)
 {

@@ -104,6 +104,10 @@ struct HostedPluginActions
 	//! Named presets that are not files (LV2 lilv presets)
 	std::function<QStringList()> namedPresets;
 	std::function<void(int)> loadNamedPreset;
+	//! Session A/B state snapshots (Shift-click stores)
+	std::function<bool(int)> storeSnapshot;
+	std::function<bool(int)> recallSnapshot;
+	std::function<bool(int)> hasSnapshot;
 	std::function<bool()> hasHelp;
 	std::function<void(bool)> showHelp;
 };
@@ -159,6 +163,8 @@ private:
 	QPushButton* m_loadPresetButton = nullptr;
 	QPushButton* m_savePresetButton = nullptr;
 	QPushButton* m_browsePresetButton = nullptr;
+	QPushButton* m_snapshotA = nullptr;
+	QPushButton* m_snapshotB = nullptr;
 	QPushButton* m_helpButton = nullptr;
 	QLabel* m_presetLabel = nullptr;
 	QComboBox* m_presetBox = nullptr;

@@ -25,6 +25,7 @@
 #ifndef LMMS_HOSTED_INSTRUMENT_H
 #define LMMS_HOSTED_INSTRUMENT_H
 
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -83,6 +84,11 @@ public:
 	double secondaryOutputGain() const { return m_secondaryGain; }
 	void setSecondaryOutputGain(double gain);
 
+	//! A/B state snapshots for the current session.
+	bool storeSnapshot(int slot);
+	bool recallSnapshot(int slot);
+	bool hasSnapshot(int slot) const;
+
 	PluginHost* host() const { return m_host.get(); }
 	HostedPluginModels& parameterModels() { return m_models; }
 	const HostedPluginModels& parameterModels() const { return m_models; }
@@ -110,6 +116,8 @@ private:
 	//! [bus] -> buffer owned by the track's AudioBusHandle
 	std::vector<AudioBuffer*> m_outputBusBuffers;
 	bool m_bypassed = false;
+	std::array<PluginStateBlob, 2> m_snapshots;
+	std::array<bool, 2> m_hasSnapshot{};
 	mutable int m_outputBusCount = 1;
 	int m_secondaryBusIndex = -1;
 	double m_secondaryGain = 1.0;

@@ -17,6 +17,7 @@
 
 #include <algorithm>
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -92,6 +93,12 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	toolbar->addWidget(m_parametersButton);
 	m_reloadButton = new QPushButton(tr("Reload"), this);
 	toolbar->addWidget(m_reloadButton);
+	m_snapshotA = new QPushButton(tr("A"), this);
+	m_snapshotA->setToolTip(tr("Recall A (Shift-click to store)"));
+	toolbar->addWidget(m_snapshotA);
+	m_snapshotB = new QPushButton(tr("B"), this);
+	m_snapshotB->setToolTip(tr("Recall B (Shift-click to store)"));
+	toolbar->addWidget(m_snapshotB);
 	m_helpButton = new QPushButton(tr("Help"), this);
 	m_helpButton->setCheckable(true);
 	toolbar->addWidget(m_helpButton);
@@ -246,6 +253,26 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 			});
 		dialog.exec();
 	});
+	for (int slot = 0; slot < 2; ++slot)
+	{
+		auto* button = slot == 0 ? m_snapshotA : m_snapshotB;
+		connect(button, &QPushButton::clicked, this, [this, slot] {
+			const bool store = QApplication::keyboardModifiers()
+				& Qt::ShiftModifier;
+			if (store)
+			{
+				if (m_actions.storeSnapshot)
+				{
+					m_actions.storeSnapshot(slot);
+				}
+			}
+			else if (m_actions.recallSnapshot)
+			{
+				m_actions.recallSnapshot(slot);
+			}
+			refresh();
+		});
+	}
 	connect(m_parametersButton, &QPushButton::toggled, this,
 		&HostedPluginPanel::setParametersVisible);
 	connect(m_reloadButton, &QPushButton::clicked, this, [this] {
@@ -457,6 +484,15 @@ void HostedPluginPanel::updateInfo()
 		|| (m_actions.inputBuses != nullptr
 			&& m_actions.inputBuses().size() > 1);
 	m_routingButton->setVisible(canRoute);
+
+	const bool canSnapshot = m_actions.storeSnapshot != nullptr;
+	m_snapshotA->setVisible(canSnapshot);
+	m_snapshotB->setVisible(canSnapshot);
+	if (canSnapshot && m_actions.hasSnapshot)
+	{
+		m_snapshotA->setEnabled(m_actions.hasSnapshot(0));
+		m_snapshotB->setEnabled(m_actions.hasSnapshot(1));
+	}
 
 	const bool canBypass = m_actions.setBypassed != nullptr;
 	m_bypassButton->setVisible(canBypass);
