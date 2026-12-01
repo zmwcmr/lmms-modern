@@ -101,6 +101,9 @@ struct HostedPluginActions
 	//! Unified preset browser: directories to scan and a loader
 	std::function<QStringList()> presetDirectories;
 	std::function<bool(const QString&, QString*)> loadPresetAt;
+	//! Named presets that are not files (LV2 lilv presets)
+	std::function<QStringList()> namedPresets;
+	std::function<void(int)> loadNamedPreset;
 	std::function<bool()> hasHelp;
 	std::function<void(bool)> showHelp;
 };

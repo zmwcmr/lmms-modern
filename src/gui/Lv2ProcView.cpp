@@ -471,6 +471,23 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 		if (m_panel != nullptr) { m_panel->clearParameters(); }
 		reloadPlugin();
 	};
+	actions.namedPresets = [this] {
+		QStringList names;
+		if (m_proc != nullptr)
+		{
+			for (const auto& preset : m_proc->presets())
+			{
+				names << preset.label;
+			}
+		}
+		return names;
+	};
+	actions.loadNamedPreset = [this](int index) {
+		if (m_proc != nullptr)
+		{
+			m_proc->loadPreset(static_cast<std::size_t>(index));
+		}
+	};
 	actions.presetCount = [this] {
 		return m_proc != nullptr
 			? static_cast<int>(m_proc->presets().size()) : 0;

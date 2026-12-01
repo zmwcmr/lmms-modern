@@ -29,6 +29,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
@@ -264,7 +265,8 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		refresh();
 	});
 	connect(m_browsePresetButton, &QPushButton::clicked, this, [this] {
-		if (!m_actions.loadPresetAt || !m_actions.presetDirectories)
+		if ((!m_actions.loadPresetAt || !m_actions.presetDirectories)
+			&& !m_actions.loadNamedPreset)
 		{
 			return;
 		}
@@ -277,6 +279,8 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		layout->addWidget(search);
 		auto* list = new QListWidget(&dialog);
 		QStringList files;
+		const auto named = m_actions.namedPresets
+			? m_actions.namedPresets() : QStringList();
 		const auto recent = ConfigManager::inst()->value(
 			QStringLiteral("plugin"), QStringLiteral("recentpresets"))
 			.split(QLatin1Char('|'), Qt::SkipEmptyParts);
@@ -295,12 +299,55 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		}
 		files.removeDuplicates();
 		files.sort(Qt::CaseInsensitive);
+		for (int index = 0; index < named.size(); ++index)
+		{
+			auto* item = new QListWidgetItem(
+				tr("Preset: %1").arg(named[index]), list);
+			item->setData(Qt::UserRole, QStringLiteral("preset:%1").arg(index));
+		}
+		auto favorites = ConfigManager::inst()->value(
+			QStringLiteral("plugin"), QStringLiteral("favoritepresets"))
+			.split(QLatin1Char('|'), Qt::SkipEmptyParts);
 		for (const auto& file : files)
 		{
 			auto* item = new QListWidgetItem(QFileInfo(file).fileName(), list);
 			item->setToolTip(file);
 			item->setData(Qt::UserRole, file);
+			if (favorites.contains(file)) { item->setText(QStringLiteral("\u2605 ")
+				+ item->text()); }
 		}
+		list->setContextMenuPolicy(Qt::CustomContextMenu);
+		connect(list, &QListWidget::customContextMenuRequested, this,
+			[list](const QPoint& pos) {
+				auto* item = list->itemAt(pos);
+				if (item == nullptr) { return; }
+				const QString path = item->data(Qt::UserRole).toString();
+				if (path.startsWith(QStringLiteral("preset:"))) { return; }
+				auto favorites = ConfigManager::inst()->value(
+					QStringLiteral("plugin"), QStringLiteral("favoritepresets"))
+					.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+				QMenu menu(list);
+				const bool isFavorite = favorites.contains(path);
+				menu.addAction(isFavorite ? tr("Remove from favorites")
+					: tr("Add to favorites"), [item, path, favorites,
+					isFavorite]() mutable {
+					if (isFavorite) { favorites.removeAll(path); }
+					else { favorites.push_front(path); }
+					ConfigManager::inst()->setValue(QStringLiteral("plugin"),
+						QStringLiteral("favoritepresets"),
+						favorites.join(QLatin1Char('|')));
+					auto text = item->text();
+					if (isFavorite && text.startsWith(QStringLiteral("\u2605 ")))
+					{
+						item->setText(text.mid(2));
+					}
+					else if (!isFavorite)
+					{
+						item->setText(QStringLiteral("\u2605 ") + text);
+					}
+				});
+				menu.exec(list->viewport()->mapToGlobal(pos));
+			});
 		layout->addWidget(list, 1);
 		auto* buttons = new QDialogButtonBox(QDialogButtonBox::Open
 			| QDialogButtonBox::Close, &dialog);
@@ -427,7 +474,8 @@ void HostedPluginPanel::updateInfo()
 	m_loadPresetButton->setVisible(canLoadPreset);
 	const bool canSavePreset = m_actions.canSavePreset && m_actions.canSavePreset();
 	m_savePresetButton->setVisible(canSavePreset);
-	m_browsePresetButton->setVisible(m_actions.loadPresetAt != nullptr);
+	m_browsePresetButton->setVisible(m_actions.loadPresetAt != nullptr
+		|| m_actions.loadNamedPreset != nullptr);
 	const bool hasHelp = m_actions.hasHelp && m_actions.hasHelp();
 	m_helpButton->setVisible(hasHelp);
 }
