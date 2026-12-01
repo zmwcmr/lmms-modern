@@ -140,6 +140,8 @@ struct PortBase : public Meta
 
 	QString name() const;
 	QString uri() const;
+	//! Measurement unit symbol (e.g. "Hz"), empty when the port has none
+	QString unit() const;
 
 	virtual ~PortBase() = default;
 };
@@ -223,7 +225,9 @@ struct AtomSeq : public VisitablePort<AtomSeq, PortBase>
 	enum class FlagType
 	{
 		None = 0,
-		Midi = 1
+		Midi = 1,
+		//! Port accepts `time:Position` objects
+		Position = 2
 	};
 	Flags<FlagType> flags = FlagType::None;
 

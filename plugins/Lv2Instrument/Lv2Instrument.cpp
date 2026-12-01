@@ -87,6 +87,7 @@ Lv2Instrument::Lv2Instrument(InstrumentTrack *instrumentTrackArg,
 	Lv2Proc(this, key->attributes["uri"])
 {
 	static_cast<Lv2PluginHost*>(host())->adopt(this);
+	applyDefaultState();
 	clearRunningNotes();
 
 	connect(instrumentTrack()->pitchRangeModel(), SIGNAL(dataChanged()),
@@ -133,10 +134,13 @@ void Lv2Instrument::clearRunningNotes()
 
 void Lv2Instrument::onSampleRateChanged()
 {
-	// TODO: once lv2 options are implemented,
-	//       plugins that support it might allow changing their samplerate
-	//       through it instead of reloading
-	reload();
+	// A plugin which exposes the options interface accepts the new rate in
+	// place; the others assume a fixed rate and have to be re-created. The
+	// reload keeps the plugin state, so it is only a short interruption.
+	if (!setSampleRateOption(Engine::audioEngine()->outputSampleRate()))
+	{
+		reload();
+	}
 }
 
 
@@ -145,6 +149,10 @@ void Lv2Instrument::onSampleRateChanged()
 void Lv2Instrument::saveSettings(QDomDocument &doc, QDomElement &that)
 {
 	Lv2Proc::saveSettings(doc, that);
+	that.setAttribute(QStringLiteral("outputbus"),
+		QString::number(secondaryOutputBus()));
+	that.setAttribute(QStringLiteral("outputgain"),
+		QString::number(secondaryOutputGain()));
 }
 
 
@@ -153,6 +161,16 @@ void Lv2Instrument::saveSettings(QDomDocument &doc, QDomElement &that)
 void Lv2Instrument::loadSettings(const QDomElement &that)
 {
 	Lv2Proc::loadSettings(that);
+	if (that.hasAttribute(QStringLiteral("outputbus")))
+	{
+		setSecondaryOutputBus(that.attribute(
+			QStringLiteral("outputbus")).toInt());
+	}
+	if (that.hasAttribute(QStringLiteral("outputgain")))
+	{
+		setSecondaryOutputGain(that.attribute(
+			QStringLiteral("outputgain")).toDouble());
+	}
 }
 
 

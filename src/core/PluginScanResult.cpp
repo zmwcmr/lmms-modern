@@ -59,6 +59,7 @@ QJsonObject PluginScanEntry::toJson() const
 	object.insert(QStringLiteral("hash"), hash);
 	object.insert(QStringLiteral("isInstrument"), isInstrument);
 	object.insert(QStringLiteral("isEffect"), isEffect);
+	object.insert(QStringLiteral("disabled"), disabled);
 	object.insert(QStringLiteral("error"), error);
 	object.insert(QStringLiteral("extra"), extra);
 
@@ -113,6 +114,7 @@ PluginScanEntry PluginScanEntry::fromJson(const QJsonObject& object)
 	entry.hash = object.value(QStringLiteral("hash")).toString();
 	entry.isInstrument = object.value(QStringLiteral("isInstrument")).toBool();
 	entry.isEffect = object.value(QStringLiteral("isEffect")).toBool();
+	entry.disabled = object.value(QStringLiteral("disabled")).toBool();
 	entry.error = object.value(QStringLiteral("error")).toString();
 	entry.extra = object.value(QStringLiteral("extra")).toObject();
 

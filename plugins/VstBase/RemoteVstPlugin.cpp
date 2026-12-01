@@ -255,6 +255,8 @@ public:
 
 	void loadAllParameterLabels();
 
+	void loadAllParameterNames();
+
 	//! Updates a parameter display that has already been loaded
 	void updateParameterDisplay(int index);
 
@@ -485,6 +487,14 @@ private:
 	using VstMidiEventList = std::vector<VstMidiEvent>;
 	VstMidiEventList m_midiEvents;
 	VstMidiEventList m_midiOutEvents;
+
+	//! System exclusive events; the payload must outlive the VST event struct
+	struct QueuedSysexEvent
+	{
+		VstMidiSysexEvent event = {};
+		std::vector<char> payload;
+	};
+	std::vector<QueuedSysexEvent> m_sysexEvents;
 
 	bpm_t m_bpm;
 	double m_currentSamplePos;
@@ -720,6 +730,10 @@ bool RemoteVstPlugin::processMessage( const message & _m )
 
 		case IdVstLoadAllParameterLabels:
 			loadAllParameterLabels();
+			break;
+
+		case IdVstLoadAllParameterNames:
+			loadAllParameterNames();
 			break;
 
 		case IdVstUpdateParameterDisplay:
@@ -1178,6 +1192,11 @@ void RemoteVstPlugin::process( const SampleFrame* _in, SampleFrame* _out )
 		{
 			return a.deltaFrames < b.deltaFrames;
 		} );
+	std::stable_sort( m_sysexEvents.begin(), m_sysexEvents.end(),
+		[]( const QueuedSysexEvent &a, const QueuedSysexEvent &b )
+		{
+			return a.event.deltaFrames < b.event.deltaFrames;
+		} );
 
 	if( !tryLockShm() )
 	{
@@ -1239,35 +1258,64 @@ void RemoteVstPlugin::process( const SampleFrame* _in, SampleFrame* _out )
 	};
 
 	std::size_t nextMidi = 0;
+	std::size_t nextSysex = 0;
 	auto processMidiRange = [&]( int startFrame, int endFrame )
 	{
-		if( nextMidi >= m_midiEvents.size() )
+		if( nextMidi >= m_midiEvents.size()
+			&& nextSysex >= m_sysexEvents.size() )
 		{
 			return;
 		}
 
 #define MIDI_EVENT_BUFFER_COUNT		1024
-		static char eventsBuffer[sizeof( VstEvents ) + sizeof( VstMidiEvent * ) * MIDI_EVENT_BUFFER_COUNT];
-		static VstMidiEvent vme[MIDI_EVENT_BUFFER_COUNT];
+		static char eventsBuffer[sizeof( VstEvents ) + sizeof( VstEvent * ) * MIDI_EVENT_BUFFER_COUNT];
+		union EventSlot
+		{
+			VstMidiEvent midi;
+			VstMidiSysexEvent sysex;
+		};
+		static EventSlot slots[MIDI_EVENT_BUFFER_COUNT];
 
 		auto events = (VstEvents*)eventsBuffer;
 		events->reserved = 0;
 		events->numEvents = 0;
 
-		while( nextMidi < m_midiEvents.size()
-			&& events->numEvents < MIDI_EVENT_BUFFER_COUNT )
+		while( events->numEvents < MIDI_EVENT_BUFFER_COUNT )
 		{
-			const VstMidiEvent & event = m_midiEvents[nextMidi];
-			if( event.deltaFrames >= endFrame )
+			const bool midiReady = nextMidi < m_midiEvents.size()
+				&& m_midiEvents[nextMidi].deltaFrames < endFrame;
+			const bool sysexReady = nextSysex < m_sysexEvents.size()
+				&& m_sysexEvents[nextSysex].event.deltaFrames < endFrame;
+			if( !midiReady && !sysexReady )
 			{
 				break;
 			}
-			memcpy( &vme[events->numEvents], &event, sizeof( VstMidiEvent ) );
-			vme[events->numEvents].deltaFrames = std::max(
-				0, std::min( event.deltaFrames, blockSize - 1 ) - startFrame );
-			events->events[events->numEvents] = (VstEvent *) &vme[events->numEvents];
+
+			const bool takeMidi = midiReady && ( !sysexReady
+				|| m_midiEvents[nextMidi].deltaFrames
+					<= m_sysexEvents[nextSysex].event.deltaFrames );
+			auto & slot = slots[events->numEvents];
+			if( takeMidi )
+			{
+				memcpy( &slot.midi, &m_midiEvents[nextMidi],
+					sizeof( VstMidiEvent ) );
+				slot.midi.deltaFrames = std::max(
+					0, std::min( m_midiEvents[nextMidi].deltaFrames,
+						blockSize - 1 ) - startFrame );
+				events->events[events->numEvents] = (VstEvent *) &slot.midi;
+				++nextMidi;
+			}
+			else
+			{
+				slot.sysex = m_sysexEvents[nextSysex].event;
+				slot.sysex.sysexDump = m_sysexEvents[nextSysex].payload.data();
+				slot.sysex.deltaFrames = std::max(
+					0, std::min( m_sysexEvents[nextSysex].event.deltaFrames,
+						blockSize - 1 ) - startFrame );
+				events->events[events->numEvents] = (VstEvent *) &slot.sysex;
+				++nextSysex;
+			}
 			++events->numEvents;
-			++nextMidi;
 		}
 
 		if( events->numEvents > 0 )
@@ -1322,6 +1370,7 @@ void RemoteVstPlugin::process( const SampleFrame* _in, SampleFrame* _out )
 
 	m_parameterEvents.clear();
 	m_midiEvents.clear();
+	m_sysexEvents.clear();
 
 	unlockShm();
 
@@ -1390,6 +1439,22 @@ void RemoteVstPlugin::flushMidiOutEvents()
 
 void RemoteVstPlugin::processMidiEvent( const MidiEvent& event, const f_cnt_t offset )
 {
+	if( event.type() == MidiSysEx )
+	{
+		QueuedSysexEvent queued;
+		queued.payload.assign( event.sysExData(), event.sysExData()
+			+ event.sysExDataLen() );
+		queued.event.type = kVstSysExType;
+		queued.event.byteSize = sizeof( VstMidiSysexEvent );
+		queued.event.deltaFrames = offset;
+		queued.event.flags = 0;
+		queued.event.dumpBytes = static_cast<int32_t>(
+			queued.payload.size() );
+		queued.event.sysexDump = nullptr;
+		m_sysexEvents.push_back( std::move( queued ) );
+		return;
+	}
+
 	VstMidiEvent vme;
 
 	vme.type = kVstMidiType;
@@ -1498,6 +1563,28 @@ void RemoteVstPlugin::loadAllParameterDisplays()
 
 
 // join the ParameterLabels (units) and send them to host
+void RemoteVstPlugin::loadAllParameterNames()
+{
+	std::string paramNames;
+	static char buf[9]; // VST2 parameter names are at most 8 characters
+	for (int i = 0; i < m_plugin->numParams; ++i)
+	{
+		memset(buf, 0, sizeof(buf));
+		pluginDispatch(effGetParamName, i, 0, buf);
+		buf[8] = 0;
+
+		// each field shaped like: [length:number][content:string]
+		paramNames += '0' + strlen(buf);
+		paramNames += buf;
+	}
+
+	sendMessage(message(IdVstLoadAllParameterNames)
+		.addString(std::move(paramNames)));
+}
+
+
+
+
 void RemoteVstPlugin::loadAllParameterLabels()
 {
 	std::string paramLabels;
@@ -2065,7 +2152,6 @@ int RemoteVstPlugin::updateInOutCount()
 
 
 /* TODO:
- * - complete audioMasterGetTime-handling (bars etc.)
  * - audioMasterGetVendorVersion: return LMMS-version (config.h!)
  * - audioMasterOpenFileSelector: forward the request to the host so it can
  *   show a QFileDialog and fill in VstFileSelect
@@ -2145,7 +2231,9 @@ intptr_t RemoteVstPlugin::hostCallback( AEffect * _effect, int32_t _opcode,
 			assert(syncData != nullptr);
 
 			memset( &_timeInfo, 0, sizeof( _timeInfo ) );
-			_timeInfo.samplePos = __plugin->m_currentSamplePos;
+			// Song position, so seeking and looping are visible
+			_timeInfo.samplePos = static_cast<double>(
+				std::llround( syncData->samplePos ) );
 			_timeInfo.sampleRate = syncData->sampleRate;
 			_timeInfo.flags = 0;
 			_timeInfo.tempo = syncData->bpm;
@@ -2367,6 +2455,13 @@ intptr_t RemoteVstPlugin::hostCallback( AEffect * _effect, int32_t _opcode,
 			//    thread
 			// other: not defined, but probably pre-empting user
 			//        thread.
+			if (auto* syncData = __plugin->getVstSyncData();
+				syncData != nullptr && syncData->isOffline)
+			{
+				// Offline rendering runs on the audio thread but plugins
+				// should know it is not realtime
+				return 4;
+			}
 #ifdef NATIVE_LINUX_VST
 			return pthread_equal(pthread_self(), __processingThreadId) ? 2 : 1;
 #else

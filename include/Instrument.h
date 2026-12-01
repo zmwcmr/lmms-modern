@@ -45,6 +45,7 @@ namespace lmms
 {
 
 // forward-declarations
+class AudioBuffer;
 class InstrumentTrack;
 class MidiEvent;
 class NotePlayHandle;
@@ -89,6 +90,18 @@ public:
 	// to be implemented by actual plugin
 	virtual void playNote( NotePlayHandle * /* _note_to_play */,
 					SampleFrame* /* _working_buf */ )
+	{
+	}
+
+	//! True when the instrument can write extra stereo output buses.
+	virtual bool supportsMultiOutput() const { return false; }
+	//! Number of output buses (1 = main stereo only).
+	virtual int outputBusCount() const { return 1; }
+
+	//! Buffer for one output bus (1-based), owned by the track's audio bus.
+	//! Instruments which do not support multi-output ignore it.
+	virtual void setOutputBusBuffer( int /* _bus */,
+		AudioBuffer* /* _buffer */ )
 	{
 	}
 

@@ -24,6 +24,8 @@
 
 #include "PluginBrowser.h"
 
+#include "PluginScanManagerDialog.h"
+
 #include <QApplication>
 #include <QHeaderView>
 #include <QLabel>
@@ -276,6 +278,19 @@ PluginBrowser::PluginBrowser( QWidget * _parent ) :
 			canRescan = true;
 			break;
 		}
+	}
+	{
+		auto* scanButton = new QPushButton(tr("Scan manager..."), m_view);
+		scanButton->setProperty("lmmsRole", "action");
+		scanButton->setProperty("lmmsSize", "regular");
+		scanButton->setFont(bodyFont(scanButton->font()));
+		scanButton->setToolTip(tr("Review, disable or clear cached plugin scans"));
+		connect(scanButton, &QPushButton::clicked, this, [this] {
+			PluginScanManagerDialog dialog(this);
+			dialog.exec();
+			rescanPlugins();
+		});
+		view_layout->addWidget(scanButton);
 	}
 	if (canRescan)
 	{

@@ -191,6 +191,12 @@ public:
 	}
 
 	auto sysExData() const -> const char* { return m_sysExData; }
+	//! Length of the system exclusive payload, zero for other events
+	auto sysExDataLen() const -> std::size_t
+	{
+		return m_type == MidiSysEx && m_sysExData != nullptr
+			? static_cast<std::size_t>(m_data.m_sysExDataLen) : 0;
+	}
 
 	Source source() const
 	{

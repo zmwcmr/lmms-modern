@@ -28,6 +28,7 @@
 
 #include <algorithm>
 
+#include <QDebug>
 #include <QDomElement>
 #include <QFileInfo>
 
@@ -152,7 +153,37 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 		m_host = std::move(local);
 	}
 	static_cast<Vst3PluginHost*>(HostedInstrument::host())->adopt(m_host.get());
+	if (auto* remote = dynamic_cast<Vst3RemoteHostClient*>(m_host.get()))
+	{
+		remote->hostCrashed = [this] {
+			QMetaObject::invokeMethod(this, [this] {
+				const auto trackName = instrumentTrack() != nullptr
+					? instrumentTrack()->name() : QString();
+				const auto message = tr("VST3 plugin \"%1\" on track \"%2\" "
+					"stopped responding during audio processing. "
+					"The host is being restarted.")
+					.arg(displayName(), trackName);
+				qWarning().noquote() << message;
+				emit hostCrashed(message);
+			}, Qt::QueuedConnection);
+		};
+		remote->hostRestarted = [this] {
+			QMetaObject::invokeMethod(this, [this] {
+				emit hostRestarted();
+			}, Qt::QueuedConnection);
+		};
+	}
+	refreshOutputBusLayout();
+	applyDefaultState();
 	m_parameterModels.initialize(this, m_host.get());
+
+	// Values and gestures the plugin reports itself (editor or DSP process)
+	m_host->setParameterChangeCallback([this](uint32_t id, double value) {
+		m_parameterModels.applyParameterValue(id, value);
+	});
+	m_host->setParameterGestureCallback([this](uint32_t id, bool begin) {
+		m_parameterModels.applyParameterGesture(id, begin);
+	});
 
 	setDisplayName(m_host->name());
 	m_file = file;
@@ -191,8 +222,13 @@ void Vst3Instrument::showEditor(QWidget* parent)
 		return;
 	}
 	m_editorWindow = Vst3EditorWindow::open(m_host.get(), parent,
-		displayName(), [this](uint32_t id, double value) {
+		displayName(),
+		[this](uint32_t id, double value) {
 			setParameterValue(id, value);
+			m_parameterModels.applyParameterValue(id, value);
+		},
+		[this](uint32_t id, bool begin) {
+			m_parameterModels.applyParameterGesture(id, begin);
 		});
 }
 
@@ -302,6 +338,16 @@ bool Vst3Instrument::savePresetFile(const QString& path, QString* error)
 	}
 
 	return writeVst3Preset(path, preset, error);
+}
+
+
+
+
+QString Vst3Instrument::parameterDisplayString(uint32_t id,
+	double normalised)
+{
+	return m_host != nullptr
+		? m_host->parameterDisplayValue(id, normalised) : QString();
 }
 
 

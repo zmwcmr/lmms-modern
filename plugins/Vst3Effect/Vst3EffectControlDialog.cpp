@@ -24,9 +24,13 @@
 
 #include "Vst3EffectControlDialog.h"
 
+#include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QGridLayout>
 #include <QLabel>
+#include <QListWidget>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
@@ -60,6 +64,34 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 	{
 		layout->addWidget(new QLabel(tr("Vendor: %1").arg(controls->pluginVendor()), this));
 	}
+
+	if (controls->host() != nullptr && controls->host()->inputBuses().size() > 1)
+	{
+		layout->addWidget(new QLabel(tr("Sidechain input bus"), this));
+		auto* sidechainBox = new QComboBox(this);
+		for (int bus = 1;
+			bus < static_cast<int>(controls->host()->inputBuses().size()); ++bus)
+		{
+			sidechainBox->addItem(tr("Input %1").arg(bus + 1), bus);
+		}
+		sidechainBox->setCurrentIndex(std::max(0,
+			sidechainBox->findData(controls->sidechainBus())));
+		connect(sidechainBox,
+			QOverload<int>::of(&QComboBox::currentIndexChanged),
+			controls, [controls, sidechainBox](int) {
+				controls->setSidechainBus(
+					sidechainBox->currentData().toInt());
+			});
+		layout->addWidget(sidechainBox);
+	}
+
+	auto* bypass = new QCheckBox(tr("Bypass"), this);
+	bypass->setToolTip(tr(
+		"Skip the plugin's DSP while keeping it and its state loaded."));
+	bypass->setChecked(controls->isBypassed());
+	connect(bypass, &QCheckBox::toggled, controls,
+		&Vst3EffectControls::setBypassed);
+	layout->addWidget(bypass);
 
 	if (auto* host = controls->host(); host != nullptr && host->hasEditor())
 	{
@@ -160,6 +192,36 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 		connect(programBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
 			this, [controls](int index) { controls->setProgram(index); });
 		layout->addWidget(programBox);
+
+		auto* browse = new QPushButton(tr("Browse programs..."), this);
+		connect(browse, &QPushButton::clicked, this, [this, controls, host] {
+			QDialog dialog(this);
+			dialog.setWindowTitle(tr("Preset browser"));
+			dialog.resize(420, 360);
+			auto* dialogLayout = new QVBoxLayout(&dialog);
+			auto* list = new QListWidget(&dialog);
+			for (int index = 0; index < host->programCount(); ++index)
+			{
+				new QListWidgetItem(host->programName(index), list);
+			}
+			dialogLayout->addWidget(list, 1);
+			auto* buttons = new QDialogButtonBox(QDialogButtonBox::Open
+				| QDialogButtonBox::Close, &dialog);
+			dialogLayout->addWidget(buttons);
+			auto load = [controls, list, &dialog] {
+				const int index = list->currentRow();
+				if (index < 0) { return; }
+				controls->setProgram(index);
+				dialog.accept();
+			};
+			connect(buttons, &QDialogButtonBox::accepted, this, load);
+			connect(buttons, &QDialogButtonBox::rejected, &dialog,
+				&QDialog::reject);
+			connect(list, &QListWidget::itemDoubleClicked, this,
+				[load](QListWidgetItem*) { load(); });
+			dialog.exec();
+		});
+		layout->addWidget(browse);
 	}
 
 	if (auto* host = controls->host(); host != nullptr && host->units().size() > 1)

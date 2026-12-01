@@ -88,12 +88,19 @@ public:
 	{
 		return m_host != nullptr && m_host->inputBuses().size() > 1;
 	}
+	//! Plugin input bus (1-based) that receives the mixer sidechain.
+	int sidechainBus() const { return m_sidechainBus; }
+	void setSidechainBus(int bus) { m_sidechainBus = bus; }
 	bool supportsMultiOutput() const override
 	{
 		return m_host != nullptr && m_host->outputBuses().size() > 1;
 	}
 
 	void initializeModels();
+
+	//! Skip DSP while keeping the plugin and its state loaded.
+	bool isBypassed() const { return m_bypassed; }
+	void setBypassed(bool bypassed) { m_bypassed = bypassed; }
 
 	PluginHost* host() const { return m_host.get(); }
 	HostedEffectControls& hostedControls() { return m_controls; }
@@ -105,10 +112,16 @@ private:
 	std::vector<float> m_inputRight;
 	std::vector<float> m_sidechainLeft;
 	std::vector<float> m_sidechainRight;
+	std::vector<float> m_silenceLeft;
+	std::vector<float> m_silenceRight;
+	int m_sidechainBus = 1;
 	std::vector<float> m_outputLeft;
 	std::vector<float> m_outputRight;
 	std::vector<float> m_output2Left;
 	std::vector<float> m_output2Right;
+	PluginTransportInfo m_lastTransport;
+	bool m_transportKnown = false;
+	bool m_bypassed = false;
 };
 
 } // namespace lmms

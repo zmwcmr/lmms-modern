@@ -1136,6 +1136,7 @@ struct Vst3Host::Impl
 	QString pluginVersion;
 	QString classId;
 	std::function<void(uint32_t, double)> parameterChangeCallback;
+	std::function<void(uint32_t, bool)> parameterGestureCallback;
 
 	double sampleRate = 44100.0;
 	int maxBlockSize = 512;
@@ -1143,6 +1144,17 @@ struct Vst3Host::Impl
 	double tempo = 120.0;
 	bool playing = false;
 	int64_t projectTime = 0;
+	//! Transport in quarter notes, from HostedInstrument's PlayMode timeline
+	double projectTimeQuarters = 0.0;
+	double barPositionQuarters = 0.0;
+	int timeSigNumerator = 4;
+	int timeSigDenominator = 4;
+	bool cycleActive = false;
+	double cycleStartQuarters = 0.0;
+	double cycleEndQuarters = 0.0;
+	//! Process mode of the last setup (realtime or offline)
+	int32_t processMode = V3_REALTIME;
+	bool offline = false;
 
 	std::vector<Parameter> parameters;
 	std::map<uint32_t, double> parameterValues;
@@ -1204,6 +1216,7 @@ struct Vst3Host::Impl
 	void setupPrograms();
 	void setupBuses();
 	bool setupProcessing();
+	bool applyProcessMode(int32_t mode);
 	void ensureBufferSize(int frames);
 	void fillInputBuffer(int bus, int channel, const float* source, int frames);
 	void clearOutputBuffers(int frames);
@@ -1347,7 +1360,12 @@ bool Vst3Host::Impl::load(const QString& bundlePath,
 		v3_cpp_obj(connectionController)->connect(connectionController, connectionComponent);
 	}
 
-	componentHandler.beginEdit = [](uint32_t) {};
+	componentHandler.beginEdit = [this](uint32_t id) {
+		if (parameterGestureCallback)
+		{
+			parameterGestureCallback(id, true);
+		}
+	};
 	componentHandler.performEdit = [this](uint32_t id, double value) {
 		parameterValues[id] = value;
 		if (parameterChangeCallback)
@@ -1355,7 +1373,12 @@ bool Vst3Host::Impl::load(const QString& bundlePath,
 			parameterChangeCallback(id, value);
 		}
 	};
-	componentHandler.endEdit = [](uint32_t) {};
+	componentHandler.endEdit = [this](uint32_t id) {
+		if (parameterGestureCallback)
+		{
+			parameterGestureCallback(id, false);
+		}
+	};
 	componentHandler.restartComponent = [](int32_t) {};
 	editorFrame.resizeView = [this](int width, int height) {
 		if (editorResizeCallback)
@@ -1859,7 +1882,7 @@ void Vst3Host::Impl::setupBuses()
 bool Vst3Host::Impl::setupProcessing()
 {
 	v3_process_setup setup = {};
-	setup.process_mode = V3_REALTIME;
+	setup.process_mode = processMode;
 	setup.symbolic_sample_size = V3_SAMPLE_32;
 	setup.max_block_size = maxBlockSize;
 	setup.sample_rate = sampleRate;
@@ -1874,6 +1897,58 @@ bool Vst3Host::Impl::setupProcessing()
 	return true;
 }
 
+bool Vst3Host::Impl::applyProcessMode(int32_t mode)
+{
+	if (mode == processMode)
+	{
+		return true;
+	}
+
+	if (processor == nullptr || component == nullptr)
+	{
+		processMode = mode;
+		return false;
+	}
+
+	const int32_t previous = processMode;
+	if (active)
+	{
+		v3_cpp_obj(processor)->set_processing(processor, false);
+		v3_cpp_obj(component)->set_active(component, false);
+		active = false;
+	}
+
+	v3_process_setup setup = {};
+	setup.process_mode = mode;
+	setup.symbolic_sample_size = V3_SAMPLE_32;
+	setup.max_block_size = maxBlockSize;
+	setup.sample_rate = sampleRate;
+
+	processMode = mode;
+	bool configured =
+		v3_cpp_obj(processor)->setup_processing(processor, &setup) == V3_OK;
+	if (!configured)
+	{
+		// Put the plugin back on the previous mode instead of leaving it
+		// inactive: a plugin that cannot render offline still has to play.
+		processMode = previous;
+		setup.process_mode = previous;
+		configured =
+			v3_cpp_obj(processor)->setup_processing(processor, &setup) == V3_OK;
+	}
+	if (!configured)
+	{
+		return false;
+	}
+	v3_cpp_obj(component)->set_active(component, true);
+	v3_cpp_obj(processor)->set_processing(processor, true);
+	active = true;
+	return true;
+}
+
+
+
+
 void Vst3Host::Impl::ensureBufferSize(int frames)
 {
 	if (frames <= 0)
@@ -1885,7 +1960,7 @@ void Vst3Host::Impl::ensureBufferSize(int frames)
 		maxBlockSize = frames;
 		allocatedFrames = 0;
 		v3_process_setup setup = {};
-		setup.process_mode = V3_REALTIME;
+		setup.process_mode = processMode;
 		setup.symbolic_sample_size = V3_SAMPLE_32;
 		setup.max_block_size = maxBlockSize;
 		setup.sample_rate = sampleRate;
@@ -2116,6 +2191,36 @@ QString Vst3Host::classId() const
 	return m_impl->classId;
 }
 
+QString Vst3Host::parameterDisplayValue(uint32_t id,
+	double normalised)
+{
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	if (m_impl->controller != nullptr)
+	{
+		v3_str_128 text = {};
+		if (v3_cpp_obj(m_impl->controller)->get_parameter_string_for_value(
+				m_impl->controller, id, normalised, text) == V3_OK
+			&& text[0] != '\0')
+		{
+			return fromStr128(text);
+		}
+	}
+	return Vst3HostBase::parameterDisplayValue(id, normalised);
+}
+
+
+
+
+void Vst3Host::setParameterGestureCallback(
+	ParameterGestureCallback callback)
+{
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->parameterGestureCallback = std::move(callback);
+}
+
+
+
+
 void Vst3Host::setParameterChangeCallback(
 	std::function<void(uint32_t, double)> callback)
 {
@@ -2270,6 +2375,38 @@ void Vst3Host::setPlaying(bool playing)
 	m_impl->playing = playing;
 }
 
+
+
+
+void Vst3Host::setTransport(const PluginTransportInfo & info)
+{
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+
+	m_impl->tempo = info.tempo > 0.0 ? info.tempo : 120.0;
+	m_impl->playing = info.playing;
+	m_impl->timeSigNumerator = std::clamp(info.timeSigNumerator, 1, 32);
+	m_impl->timeSigDenominator = std::clamp(info.timeSigDenominator, 1, 32);
+	m_impl->projectTimeQuarters = info.projectTimeQuarters;
+	// Keep the sample counter in sync with the transport so seeking and
+	// looping are visible to the plugin as well
+	if (info.projectTimeSamples >= 0)
+	{
+		m_impl->projectTime = info.projectTimeSamples;
+	}
+	m_impl->barPositionQuarters = info.barPositionQuarters;
+	m_impl->cycleActive = info.cycleActive;
+	m_impl->cycleStartQuarters = info.cycleStartQuarters;
+	m_impl->cycleEndQuarters = info.cycleEndQuarters;
+
+	// Switching between realtime and offline needs a new process setup; it is
+	// done at a block boundary so the plugin is not processing right now.
+	if (info.offline != m_impl->offline)
+	{
+		m_impl->offline = info.offline;
+		m_impl->applyProcessMode(info.offline ? V3_OFFLINE : V3_REALTIME);
+	}
+}
+
 void Vst3Host::process(const float* leftIn,
 	const float* rightIn,
 	float* leftOut,
@@ -2400,6 +2537,16 @@ void Vst3Host::process(const float* leftIn,
 			m_impl->inputEvents.addMidiData(offset, bytes, sizeof(bytes));
 			break;
 		}
+		case MidiType::SysEx:
+		{
+			if (!midi.sysex.isEmpty())
+			{
+				m_impl->inputEvents.addMidiData(offset,
+					reinterpret_cast<const uint8_t*>(midi.sysex.constData()),
+					static_cast<uint32_t>(midi.sysex.size()));
+			}
+			break;
+		}
 		}
 	}
 
@@ -2440,7 +2587,7 @@ void Vst3Host::process(const float* leftIn,
 	m_impl->clearOutputBuffers(frames);
 
 	v3_process_data processData = {};
-	processData.process_mode = V3_REALTIME;
+	processData.process_mode = m_impl->processMode;
 	processData.symbolic_sample_size = V3_SAMPLE_32;
 	processData.nframes = frames;
 	processData.num_input_buses = static_cast<int32_t>(m_impl->inputBusBuffers.size());
@@ -2469,6 +2616,7 @@ void Vst3Host::process(const float* leftIn,
 	context.state = V3_PROCESS_CTX_PROJECT_TIME_VALID
 		| V3_PROCESS_CTX_CONT_TIME_VALID
 		| V3_PROCESS_CTX_TEMPO_VALID
+		| V3_PROCESS_CTX_BAR_POSITION_VALID
 		| V3_PROCESS_CTX_TIME_SIG_VALID;
 	if (m_impl->playing)
 	{
@@ -2477,9 +2625,18 @@ void Vst3Host::process(const float* leftIn,
 	context.sample_rate = m_impl->sampleRate;
 	context.project_time_in_samples = m_impl->projectTime;
 	context.continuous_time_in_samples = m_impl->projectTime;
+	context.project_time_quarters = m_impl->projectTimeQuarters;
+	context.bar_position_quarters = m_impl->barPositionQuarters;
 	context.bpm = m_impl->tempo;
-	context.time_sig_numerator = 4;
-	context.time_sig_denom = 4;
+	context.time_sig_numerator = m_impl->timeSigNumerator;
+	context.time_sig_denom = m_impl->timeSigDenominator;
+	if (m_impl->cycleActive)
+	{
+		context.state |= V3_PROCESS_CTX_CYCLE_ACTIVE
+			| V3_PROCESS_CTX_CYCLE_VALID;
+		context.cycle_start_quarters = m_impl->cycleStartQuarters;
+		context.cycle_end_quarters = m_impl->cycleEndQuarters;
+	}
 	processData.ctx = &context;
 
 	v3_cpp_obj(m_impl->processor)->process(m_impl->processor, &processData);
@@ -2727,6 +2884,12 @@ bool Vst3Host::setState(
 		componentStream.position = 0;
 		v3_cpp_obj(m_impl->controller)->set_component_state(
 			m_impl->controller, componentStreamPtr);
+	}
+
+	if (m_impl->hasProgramParameter)
+	{
+		// A saved state is independent of the program list.
+		m_impl->parameterValues.erase(m_impl->programParameterId);
 	}
 
 	if (m_impl->controller != nullptr && !controllerState.isEmpty())

@@ -33,7 +33,10 @@
 #include "ThreadableJob.h"
 
 #include <atomic>
+#include <memory>
 #include <optional>
+#include <utility>
+#include <vector>
 #include <QColor>
 
 namespace lmms
@@ -58,6 +61,9 @@ public:
 	float m_peakRight;
 	AudioBuffer m_buffer;
 	AudioBuffer m_secondaryOutputBuffer;
+	//! Extra outputs of the instrument/sample bus feeding this channel
+	std::vector<std::unique_ptr<AudioBuffer>> m_inputSecondaryBuffers;
+	std::atomic<int> m_sourceMultiOutputCount{0};
 	bool m_muteBeforeSolo;
 	BoolModel m_muteModel;
 	BoolModel m_soloModel;
@@ -89,16 +95,27 @@ public:
 
 	//! True when an effect in this channel can consume a sidechain bus.
 	bool hasSidechainInput() const { return m_fxChain.hasSidechainInput(); }
-	//! True when an effect in this channel can produce a second output bus.
-	bool hasMultiOutput() const { return m_fxChain.hasMultiOutput(); }
-
-	//! Route this channel's second stereo output into another channel.
-	void setMultiOutputTarget(MixerChannel* target);
-	MixerChannel* multiOutputTarget() const { return m_multiOutputTarget; }
-	int multiOutputTargetIndex() const
+	//! True when an effect or the source instrument can produce a second
+	//! output bus.
+	bool hasMultiOutput() const
 	{
-		return m_multiOutputTarget != nullptr ? m_multiOutputTarget->index() : -1;
+		return m_sourceMultiOutputCount.load(std::memory_order_relaxed) > 0
+			|| m_fxChain.hasMultiOutput();
 	}
+	int multiOutputCount() const
+	{
+		return m_sourceMultiOutputCount.load(std::memory_order_relaxed);
+	}
+	int multiOutputTargetCount() const
+	{
+		return static_cast<int>(m_multiOutputTargets.size());
+	}
+
+	//! Route one extra stereo output (1-based bus) into another channel.
+	void setMultiOutputTarget(int bus, MixerChannel* target);
+	MixerChannel* multiOutputTarget(int bus) const;
+	int multiOutputTargetIndex(int bus) const;
+	void clearMultiOutputTargets();
 
 	bool isMaster() { return m_channelIndex == 0; }
 
@@ -126,8 +143,11 @@ private:
 	std::optional<QColor> m_color;
 	MixerChannel* m_sidechainSource = nullptr;
 	std::vector<MixerChannel*> m_sidechainReceivers;
-	MixerChannel* m_multiOutputTarget = nullptr;
-	std::vector<MixerChannel*> m_multiOutputSources;
+	//! bus (1-based) -> target channel
+	std::vector<MixerChannel*> m_multiOutputTargets;
+	//! (source, bus) pairs this channel receives
+	std::vector<std::pair<MixerChannel*, int>> m_multiOutputSources;
+	//! one entry per source/bus pair, so dependencyCount matches
 	std::vector<MixerChannel*> m_multiOutputReceivers;
 };
 
@@ -187,7 +207,10 @@ public:
 	Mixer();
 	~Mixer() override;
 
-	void mixToChannel(const AudioBuffer& buffer, mix_ch_t dest);
+	void mixToChannel(const AudioBuffer& buffer,
+		const std::vector<AudioBuffer*>& secondaries, mix_ch_t dest);
+	//! Record how many extra outputs feed this channel.
+	void markChannelMultiOutput(mix_ch_t dest, int count);
 
 	void prepareMasterMix();
 	void masterMix( SampleFrame* _buf );
@@ -248,9 +271,14 @@ public:
 	//! @param source channel index, or -1 to clear
 	bool setChannelSidechain(int channel, int source);
 	int channelSidechain(int channel) const;
-	//! Route one channel's second stereo output into another channel.
-	bool setChannelMultiOutput(int channel, int target);
-	int channelMultiOutput(int channel) const;
+	//! Route one extra stereo output (1-based bus) into another channel.
+	bool setChannelMultiOutput(int channel, int bus, int target);
+	bool setChannelMultiOutput(int channel, int target)
+	{
+		return setChannelMultiOutput(channel, 1, target);
+	}
+	int channelMultiOutput(int channel, int bus = 1) const;
+	int channelMultiOutputCount(int channel) const;
 
 	// check if the index channel receives audio from any other channel
 	// or from any instrument or sample track

@@ -208,6 +208,10 @@ public:
 	//! @param frames The number of frames to run
 	void run(f_cnt_t frames);
 
+	//! Hosted plugin bypass, overridden by the instrument/effect wrappers.
+	virtual bool hostedPluginBypassed() { return false; }
+	virtual void setHostedPluginBypassed(bool /* bypassed */) {}
+
 	void handleMidiInputEvent(const MidiEvent &event,
 		const TimePos &time, f_cnt_t offset);
 
@@ -216,6 +220,10 @@ public:
 	 */
 	AutomatableModel *modelAtPort(const QString &uri); // unused currently
 	std::size_t controlCount() const { return ModelGroup::size(); }
+
+	//! Informs the plugin of a new sample rate through the options interface.
+	//! Returns false when the plugin cannot change it, so the caller reloads.
+	bool setSampleRateOption(float sampleRate);
 	bool hasNoteInput() const;
 	//! Processing latency reported by the plugin, in samples
 	f_cnt_t latency() const { return m_latency.load(std::memory_order_relaxed); }
@@ -286,6 +294,8 @@ private:
 	// quick reference to specific, unique ports
 	StereoPortRef m_inPorts, m_outPorts;
 	Lv2Ports::AtomSeq *m_midiIn = nullptr, *m_midiOut = nullptr;
+	//! Input port which accepts `time:Position` objects
+	Lv2Ports::AtomSeq *m_timeIn = nullptr;
 
 	// MIDI
 	// many things here may be moved into the `Instrument` class

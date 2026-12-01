@@ -41,6 +41,7 @@
 #include <lv2/presets/presets.h>
 #include <lv2/resize-port/resize-port.h>
 #include <lv2/state/state.h>
+#include <lv2/time/time.h>
 #include <lv2/worker/worker.h>
 #include <QDebug>
 #include <QDir>
@@ -62,6 +63,7 @@
 #include "Lv2Ports.h"
 #include "Lv2Evbuf.h"
 #include "MidiEvent.h"
+#include "PluginTransport.h"
 #include "MidiEventToByteSeq.h"
 #include "ModelVisitor.h"
 #include "NoCopyNoMove.h"
@@ -118,6 +120,98 @@ struct MidiInputEvent
 
 namespace
 {
+//! Minimal atom writer for the `time:Position` object
+struct AtomWriter
+{
+	uint8_t* data;
+	std::size_t capacity;
+	std::size_t pos = 0;
+	bool ok = true;
+
+	void u8(uint8_t v)
+	{
+		if (pos + 1 > capacity) { ok = false; return; }
+		data[pos++] = v;
+	}
+	void u32(uint32_t v)
+	{
+		if (pos + 4 > capacity) { ok = false; return; }
+		std::memcpy(data + pos, &v, 4);
+		pos += 4;
+	}
+	void i32(int32_t v) { u32(static_cast<uint32_t>(v)); }
+	void u64(uint64_t v)
+	{
+		if (pos + 8 > capacity) { ok = false; return; }
+		std::memcpy(data + pos, &v, 8);
+		pos += 8;
+	}
+	void i64(int64_t v) { u64(static_cast<uint64_t>(v)); }
+	void f32(float v)
+	{
+		uint32_t u = 0;
+		std::memcpy(&u, &v, 4);
+		u32(u);
+	}
+	void f64(double v)
+	{
+		uint64_t u = 0;
+		std::memcpy(&u, &v, 8);
+		u64(u);
+	}
+	void pad8()
+	{
+		while (pos % 8 != 0) { u8(0); }
+	}
+};
+
+//! Builds a `time:Position` object payload; returns 0 when it does not fit
+std::size_t writePositionObject(const PluginTransportInfo& info,
+	uint8_t* buffer, std::size_t capacity)
+{
+	const auto& cache = Engine::getLv2Manager()->uridCache();
+	using Id = Lv2UridCache::Id;
+
+	AtomWriter w{buffer, capacity};
+	w.u32(0); // object id
+	w.u32(cache[Id::time_Position]);
+
+	const double quartersPerBar = info.timeSigNumerator * 4.0
+		/ std::max(1, info.timeSigDenominator);
+	const double bar = quartersPerBar > 0.0
+		? info.barPositionQuarters / quartersPerBar : 0.0;
+	const double barBeat = info.projectTimeQuarters - info.barPositionQuarters;
+
+	auto property = [&](Id key, Id type, std::size_t size, auto writeValue)
+	{
+		w.u32(cache[key]);
+		w.u32(0); // context
+		w.u32(static_cast<uint32_t>(size));
+		w.u32(cache[type]);
+		writeValue();
+		w.pad8();
+	};
+
+	property(Id::time_frame, Id::atom_Long, 8,
+		[&] { w.i64(info.projectTimeSamples); });
+	property(Id::time_bar, Id::atom_Long, 8,
+		[&] { w.i64(static_cast<int64_t>(std::llround(bar))); });
+	property(Id::time_barBeat, Id::atom_Float, 4,
+		[&] { w.f32(static_cast<float>(barBeat)); });
+	property(Id::time_beat, Id::atom_Double, 8,
+		[&] { w.f64(info.projectTimeQuarters); });
+	property(Id::time_beatUnit, Id::atom_Int, 4,
+		[&] { w.i32(info.timeSigDenominator); });
+	property(Id::time_beatsPerBar, Id::atom_Float, 4,
+		[&] { w.f32(static_cast<float>(info.timeSigNumerator)); });
+	property(Id::time_beatsPerMinute, Id::atom_Float, 4,
+		[&] { w.f32(static_cast<float>(info.tempo)); });
+	property(Id::time_speed, Id::atom_Float, 4,
+		[&] { w.f32(info.playing ? 1.0f : 0.0f); });
+
+	return w.ok ? w.pos : 0;
+}
+
 void setModelFromControlValue(AutomatableModel* model,
 	const std::vector<float>& scalePointMap, float value)
 {
@@ -621,12 +715,27 @@ void Lv2Proc::copyModelsFromCore()
 				ev.time.frames(Engine::framesPerTick()) + ev.offset;
 			uint32_t type = Engine::getLv2Manager()->
 				uridCache()[Lv2UridCache::Id::midi_MidiEvent];
-			auto buf = std::array<uint8_t, 4>{};
+			std::array<uint8_t, 4096> buf;
 			std::size_t bufsize = writeToByteSeq(ev.ev, buf.data(), buf.size());
 			if(bufsize)
 			{
 				lv2_evbuf_write(&iter, atomStamp, type, bufsize, buf.data());
 			}
+		}
+	}
+
+	// Transport position for plugins that declare time:Position support
+	if(m_timeIn)
+	{
+		std::array<uint8_t, 256> payload{};
+		const std::size_t size = writePositionObject(
+			currentTransportInfo(), payload.data(), payload.size());
+		if(size > 0)
+		{
+			LV2_Evbuf_Iterator iter = lv2_evbuf_begin(m_timeIn->m_buf.get());
+			const auto& cache = Engine::getLv2Manager()->uridCache();
+			lv2_evbuf_write(&iter, 0, cache[Lv2UridCache::Id::atom_Object],
+				static_cast<uint32_t>(size), payload.data());
 		}
 	}
 }
@@ -876,6 +985,8 @@ void Lv2Proc::saveSettings(QDomDocument& doc, QDomElement& that)
 {
 	ModelGroup::saveSettings(doc, that);
 	saveState(doc, that);
+	that.setAttribute(QStringLiteral("bypassed"),
+		hostedPluginBypassed() ? QStringLiteral("1") : QStringLiteral("0"));
 }
 
 
@@ -885,6 +996,8 @@ void Lv2Proc::loadSettings(const QDomElement& that)
 {
 	ModelGroup::loadSettings(that);
 	loadState(that);
+	setHostedPluginBypassed(that.attribute(QStringLiteral("bypassed"))
+		== QLatin1String("1"));
 }
 
 
@@ -1589,7 +1702,7 @@ void Lv2Proc::copyModelsToRemote()
 			const MidiInputEvent ev = m_midiInputReader.read(1)[0];
 			const uint32_t stamp =
 				ev.time.frames(Engine::framesPerTick()) + ev.offset;
-			std::array<uint8_t, 4> buffer{};
+			std::array<uint8_t, 4096> buffer;
 			const std::size_t size = writeToByteSeq(ev.ev, buffer.data(), buffer.size());
 			if (size > 0)
 			{
@@ -1666,6 +1779,44 @@ bool Lv2Proc::hasNoteInput() const
 	// http://lv2plug.in/ns/lv2core#InstrumentPlugin
 	// however, jalv does not do that, too
 	// so, if there's any MIDI input, we just assume we can send notes there
+}
+
+
+
+
+bool Lv2Proc::setSampleRateOption(float sampleRate)
+{
+	// Instance access is serialized with rendering and state restore
+	std::lock_guard<std::recursive_mutex> lock(m_stateMutex);
+	if (m_instance == nullptr)
+	{
+		return false;
+	}
+
+	auto* options = static_cast<const LV2_Options_Interface*>(
+		lilv_instance_get_extension_data(m_instance, LV2_OPTIONS__interface));
+	if (options == nullptr || options->set == nullptr)
+	{
+		return false;
+	}
+
+	const Lv2UridCache& cache = Engine::getLv2Manager()->uridCache();
+	using Id = Lv2UridCache::Id;
+	float value = sampleRate;
+	const LV2_Options_Option entries[] = {
+		{ LV2_OPTIONS_INSTANCE, 0, cache[Id::param_sampleRate],
+			sizeof(float), cache[Id::atom_Float], &value },
+		LV2_Options_Option{}
+	};
+
+	if (options->set(lilv_instance_get_handle(m_instance), entries)
+		!= LV2_OPTIONS_SUCCESS)
+	{
+		return false;
+	}
+
+	m_options.setFloatOption(Id::param_sampleRate, sampleRate);
+	return true;
 }
 
 
@@ -1881,12 +2032,18 @@ void Lv2Proc::createPort(std::size_t portNum)
 				AutoLilvNode uriAtomSupports(Engine::getLv2Manager()->uri(LV2_ATOM__supports));
 				AutoLilvNodes atomSupports(lilv_port_get_value(m_plugin, lilvPort, uriAtomSupports.get()));
 				AutoLilvNode uriMidiEvent(Engine::getLv2Manager()->uri(LV2_MIDI__MidiEvent));
+				AutoLilvNode uriTimePosition(Engine::getLv2Manager()->uri(LV2_TIME__Position));
 
 				LILV_FOREACH (nodes, itr, atomSupports.get())
 				{
-					if(lilv_node_equals(lilv_nodes_get(atomSupports.get(), itr), uriMidiEvent.get()))
+					const LilvNode* supported = lilv_nodes_get(atomSupports.get(), itr);
+					if(lilv_node_equals(supported, uriMidiEvent.get()))
 					{
 						atomPort->flags |= Lv2Ports::AtomSeq::FlagType::Midi;
+					}
+					else if(lilv_node_equals(supported, uriTimePosition.get()))
+					{
+						atomPort->flags |= Lv2Ports::AtomSeq::FlagType::Position;
 					}
 				}
 			}
@@ -2002,6 +2159,10 @@ void Lv2Proc::createPorts()
 					// input ports)
 					if(!m_proc->m_midiIn || !atomPort.m_optional)
 						m_proc->m_midiIn = &atomPort;
+				}
+				if(atomPort.flags & Lv2Ports::AtomSeq::FlagType::Position)
+				{
+					m_proc->m_timeIn = &atomPort;
 				}
 			}
 			else if(atomPort.m_flow == Lv2Ports::Flow::Output)

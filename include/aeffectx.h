@@ -134,6 +134,8 @@ constexpr int effGetVstVersion = 58; // currently unused
 constexpr int kEffectMagic = CCONST( 'V', 's', 't', 'P' );
 constexpr int kVstLangEnglish = 1;
 constexpr int kVstMidiType = 1;
+constexpr int kVstSysExType = 6;
+constexpr int kVstMidiEventIsRealtime = 1;
 
 constexpr int kVstTransportChanged = 1;
 constexpr int kVstTransportPlaying = 1 << 1;
@@ -195,9 +197,25 @@ public:
 
 
 
+class VstMidiSysexEvent
+{
+public:
+	int32_t type;
+	int32_t byteSize;
+	int32_t deltaFrames;
+	int32_t flags;
+	int32_t dumpBytes;
+	void* resvd1;
+	char* sysexDump;
+	void* resvd2;
+} ;
+
+
+
+
 class VstEvent
 {
-	char dump[sizeof( VstMidiEvent )];
+	char dump[sizeof( VstMidiSysexEvent )];
 
 } ;
 

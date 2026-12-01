@@ -47,9 +47,20 @@ struct HostedParameterEntry
 	QString unit;
 	AutomatableModel* model = nullptr;
 	bool automated = false;
+	//! Formats the model value the way the plugin displays it; empty falls
+	//! back to the plain model value
+	std::function<QString(double)> format;
 };
 
 //! Format-specific actions used by the shared panel.
+//! One plugin output bus shown by the routing dialog.
+struct HostedOutputBus
+{
+	QString name;
+	int channels = 0;
+	bool main = false;
+};
+
 struct HostedPluginActions
 {
 	std::function<QString()> name;
@@ -63,6 +74,19 @@ struct HostedPluginActions
 	std::function<bool()> isEditorVisible;
 	std::function<bool()> canReload;
 	std::function<void()> reload;
+	//! Per-plugin DSP bypass, keeping the plugin state loaded
+	std::function<bool()> isBypassed;
+	std::function<void(bool)> setBypassed;
+	//! Per-plugin output routing of the extra mixer output
+	std::function<std::vector<HostedOutputBus>()> outputBuses;
+	std::function<int()> secondaryOutputBus;
+	std::function<void(int)> setSecondaryOutputBus;
+	std::function<double()> secondaryOutputGain;
+	std::function<void(double)> setSecondaryOutputGain;
+	//! Input buses and the bus receiving the mixer sidechain
+	std::function<std::vector<HostedOutputBus>()> inputBuses;
+	std::function<int()> sidechainBus;
+	std::function<void(int)> setSidechainBus;
 	std::function<int()> presetCount;
 	std::function<QString(int)> presetName;
 	std::function<int()> currentPreset;
@@ -74,6 +98,22 @@ struct HostedPluginActions
 	std::function<void(QWidget*)> openPreset;
 	std::function<bool()> canSavePreset;
 	std::function<void(QWidget*)> savePreset;
+	//! Unified preset browser: directories to scan and a loader
+	std::function<QStringList()> presetDirectories;
+	std::function<bool(const QString&, QString*)> loadPresetAt;
+	//! Named presets that are not files (LV2 lilv presets)
+	std::function<QStringList()> namedPresets;
+	std::function<void(int)> loadNamedPreset;
+	//! Session A/B state snapshots (Shift-click stores)
+	std::function<bool(int)> storeSnapshot;
+	std::function<bool(int)> recallSnapshot;
+	std::function<bool(int)> hasSnapshot;
+	std::function<bool(QString*)> saveAsDefault;
+	//! Human-readable state/portability report
+	std::function<QString()> portabilityReport;
+	std::function<QStringList()> missingResources;
+	std::function<bool(const QString&, const QString&, QString*)>
+		relocateResource;
 	std::function<bool()> hasHelp;
 	std::function<void(bool)> showHelp;
 };
@@ -121,11 +161,18 @@ private:
 	QLabel* m_title = nullptr;
 	QLabel* m_vendor = nullptr;
 	LedCheckBox* m_guiButton = nullptr;
+	LedCheckBox* m_bypassButton = nullptr;
+	QPushButton* m_routingButton = nullptr;
 	QPushButton* m_parametersButton = nullptr;
 	QPushButton* m_reloadButton = nullptr;
 	QPushButton* m_openButton = nullptr;
 	QPushButton* m_loadPresetButton = nullptr;
 	QPushButton* m_savePresetButton = nullptr;
+	QPushButton* m_browsePresetButton = nullptr;
+	QPushButton* m_snapshotA = nullptr;
+	QPushButton* m_snapshotB = nullptr;
+	QPushButton* m_defaultButton = nullptr;
+	QPushButton* m_portabilityButton = nullptr;
 	QPushButton* m_helpButton = nullptr;
 	QLabel* m_presetLabel = nullptr;
 	QComboBox* m_presetBox = nullptr;

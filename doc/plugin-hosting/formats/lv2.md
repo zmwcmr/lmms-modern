@@ -79,7 +79,7 @@ window decorations are additional.
 - The effect UIs are opened from the mixer channel's **Effects chain** panel:
   enable the effect, click **Controls**, then **Show GUI**.
 - Native Linux VST2 editors always open as separate windows; the native host
-  ignores the `qt`/`xembed` embedding request (see `vst-plugin-hosting.md`).
+  ignores the `qt`/`xembed` embedding request (see [`vst2.md`](vst2.md)).
 - DrumGizmo requests its natural size from inside `suil_instance_new()`. The
   host now keeps that request and applies it after the instance exists; before
   this, the UI stayed at the 1x1 size of its initial X11 window.
@@ -104,7 +104,7 @@ window decorations are additional.
 - A UI crash runs in-process and can take LMMS down with it. The installed UIs
   take `instance-access` (a raw DSP pointer), so the UI cannot move to a child
   process on its own. P6.4 RemoteLv2 moves the DSP and the UI together into a
-  host child and keeps the separate window; see `lv2-host-design.md`.
+  host child and keeps the separate window; see [`../design/lv2-isolation.md`](../design/lv2-isolation.md).
 - LV2 control ports are block-rate: a parameter change takes effect at the
   start of the next `run()` cycle, not at a sample offset inside the block.
   Sample-accurate plugin parameters are VST2-only for now; core LV2 has no

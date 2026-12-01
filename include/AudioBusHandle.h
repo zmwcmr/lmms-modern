@@ -28,6 +28,7 @@
 
 #include <atomic>
 #include <memory>
+#include <vector>
 
 #include <QString>
 #include <QMutex>
@@ -79,10 +80,27 @@ public:
 	//! Latency of the instrument feeding this bus, in samples
 	void setSourceLatency(f_cnt_t latency) { m_sourceLatency = latency; }
 	//! Additional delay needed to align this bus with its mixer channel
-	void setDelayFrames(f_cnt_t delay) { m_delayLine.setDelayFrames(delay); }
+	void setDelayFrames(f_cnt_t delay)
+	{
+		m_delayFrames = delay;
+		m_delayLine.setDelayFrames(delay);
+		for (auto& line : m_secondaryDelayLines)
+		{
+			line->setDelayFrames(delay);
+		}
+	}
 
 	EffectChain* effects() { return m_effects.get(); }
 	bool processEffects();
+
+	//! Extra stereo outputs produced by a multi-output instrument.
+	int secondaryOutputCount() const
+	{
+		return m_secondaryOutputCount.load(std::memory_order_relaxed);
+	}
+	AudioBuffer* secondaryOutputBuffer(int bus);
+	void setSecondaryOutputCount(int count);
+	bool secondaryOutputEnabled() const { return secondaryOutputCount() > 0; }
 
 	// ThreadableJob stuff
 	void doProcessing() override;
@@ -100,6 +118,9 @@ private:
 	volatile bool m_bufferUsage;
 
 	AudioBuffer m_buffer;
+	std::vector<std::unique_ptr<AudioBuffer>> m_secondaryStorage;
+	std::vector<AudioBuffer*> m_secondaryBuffers;
+	std::atomic<int> m_secondaryOutputCount{0};
 
 	bool m_extOutputEnabled;
 	mix_ch_t m_nextMixerChannel;
@@ -125,6 +146,8 @@ private:
 
 	std::atomic<f_cnt_t> m_sourceLatency{0};
 	DelayLine m_delayLine;
+	std::vector<std::unique_ptr<DelayLine>> m_secondaryDelayLines;
+	f_cnt_t m_delayFrames = 0;
 
 	friend class AudioEngine;
 	friend class AudioEngineWorkerThread;

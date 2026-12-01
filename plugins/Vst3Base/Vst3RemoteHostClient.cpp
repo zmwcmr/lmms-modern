@@ -557,6 +557,9 @@ bool Vst3RemoteHostClient::setState(
 		QString::fromLatin1(controllerState.toBase64()));
 	sendMessage(message);
 	m_stateValid = false;
+	// A file/component state is not a program selection.
+	m_currentProgram = -1;
+	m_currentUnit = -1;
 	return requestState();
 }
 
@@ -589,6 +592,44 @@ void Vst3RemoteHostClient::setPlaying(bool playing)
 	m_playing = playing;
 }
 
+
+
+
+void Vst3RemoteHostClient::setParameterChangeCallback(
+	ParameterChangeCallback callback)
+{
+	std::lock_guard<std::mutex> lock(m_queueMutex);
+	m_parameterChangeCallback = std::move(callback);
+}
+
+
+
+
+void Vst3RemoteHostClient::setParameterGestureCallback(
+	ParameterGestureCallback callback)
+{
+	std::lock_guard<std::mutex> lock(m_queueMutex);
+	m_parameterGestureCallback = std::move(callback);
+}
+
+
+
+
+void Vst3RemoteHostClient::setTransport(const PluginTransportInfo & info)
+{
+	std::lock_guard<std::mutex> lock(m_queueMutex);
+	m_tempo = info.tempo > 0.0 ? info.tempo : 120.0;
+	m_playing = info.playing;
+	m_projectTimeQuarters = info.projectTimeQuarters;
+	m_barPositionQuarters = info.barPositionQuarters;
+	m_timeSigNumerator = std::clamp(info.timeSigNumerator, 1, 32);
+	m_timeSigDenominator = std::clamp(info.timeSigDenominator, 1, 32);
+	m_cycleActive = info.cycleActive;
+	m_cycleStartQuarters = info.cycleStartQuarters;
+	m_cycleEndQuarters = info.cycleEndQuarters;
+	m_offline = info.offline;
+}
+
 bool Vst3RemoteHostClient::transferBlock(int frames)
 {
 	if (!m_running || m_audio == nullptr || m_request == nullptr
@@ -602,6 +643,14 @@ bool Vst3RemoteHostClient::transferBlock(int frames)
 		m_audio->nframes = frames;
 		m_audio->tempo = m_tempo;
 		m_audio->playing = m_playing ? 1 : 0;
+		m_audio->projectTimeQuarters = m_projectTimeQuarters;
+		m_audio->barPositionQuarters = m_barPositionQuarters;
+		m_audio->timeSigNumerator = m_timeSigNumerator;
+		m_audio->timeSigDenominator = m_timeSigDenominator;
+		m_audio->cycleActive = m_cycleActive ? 1 : 0;
+		m_audio->cycleStartQuarters = m_cycleStartQuarters;
+		m_audio->cycleEndQuarters = m_cycleEndQuarters;
+		m_audio->offline = m_offline ? 1 : 0;
 		const int midiCount = std::min(static_cast<int>(m_pendingMidi.size()),
 			vst3::maxMidiEvents);
 		m_audio->midiCount = midiCount;
@@ -615,6 +664,14 @@ bool Vst3RemoteHostClient::transferBlock(int frames)
 			target.data2 = source.data2;
 			target.sampleOffset = source.sampleOffset;
 			target.value = source.value;
+			target.sysexSize = std::min<int32_t>(
+				static_cast<int32_t>(source.sysex.size()),
+				static_cast<int32_t>(sizeof(target.sysex)));
+			if (target.sysexSize > 0)
+			{
+				std::memcpy(target.sysex, source.sysex.constData(),
+					static_cast<size_t>(target.sysexSize));
+			}
 		}
 		const int parameterCount = std::min(
 			static_cast<int>(m_pendingParameters.size()),
@@ -642,6 +699,26 @@ bool Vst3RemoteHostClient::transferBlock(int frames)
 		{
 			m_running = false;
 			return false;
+		}
+	}
+
+	// Parameter changes the plugin made itself, for the models and undo
+	std::vector<vst3::SharedParameterFeedback> feedback;
+	ParameterChangeCallback changeCallback;
+	{
+		std::lock_guard<std::mutex> lock(m_queueMutex);
+		changeCallback = m_parameterChangeCallback;
+		const int count = std::clamp<int>(m_audio->parameterFeedbackCount, 0,
+			vst3::maxParameterFeedback);
+		feedback.assign(m_audio->parameterFeedback,
+			m_audio->parameterFeedback + count);
+		m_audio->parameterFeedbackCount = 0;
+	}
+	for (const auto& entry : feedback)
+	{
+		if (changeCallback)
+		{
+			changeCallback(entry.id, entry.value);
 		}
 	}
 	return true;
@@ -899,6 +976,55 @@ bool Vst3RemoteHostClient::requestState()
 		m_readBuffer += m_socket->readAll();
 	}
 }
+
+QString Vst3RemoteHostClient::parameterDisplayValue(uint32_t id,
+	double normalised)
+{
+	std::lock_guard<std::mutex> lock(m_transportMutex);
+	if (m_socket == nullptr
+		|| m_socket->state() != QLocalSocket::ConnectedState)
+	{
+		return Vst3HostBase::parameterDisplayValue(id, normalised);
+	}
+
+	QJsonObject request;
+	request.insert(QStringLiteral("type"), QStringLiteral("parameter-string"));
+	request.insert(QStringLiteral("id"), static_cast<double>(id));
+	request.insert(QStringLiteral("value"), normalised);
+	sendMessage(request);
+
+	while (true)
+	{
+		const int newline = m_readBuffer.indexOf('\n');
+		if (newline >= 0)
+		{
+			const auto document = QJsonDocument::fromJson(
+				m_readBuffer.left(newline));
+			m_readBuffer.remove(0, newline + 1);
+			if (!document.isObject()) { continue; }
+			const auto message = document.object();
+			if (message.value(QStringLiteral("type")).toString()
+					!= QLatin1String("parameter-string"))
+			{
+				continue;
+			}
+			if (static_cast<uint32_t>(
+					message.value(QStringLiteral("id")).toDouble()) != id)
+			{
+				continue;
+			}
+			return message.value(QStringLiteral("text")).toString();
+		}
+		if (!m_socket->waitForReadyRead(1000))
+		{
+			return Vst3HostBase::parameterDisplayValue(id, normalised);
+		}
+		m_readBuffer += m_socket->readAll();
+	}
+}
+
+
+
 
 void Vst3RemoteHostClient::sendMessage(const QJsonObject& message)
 {

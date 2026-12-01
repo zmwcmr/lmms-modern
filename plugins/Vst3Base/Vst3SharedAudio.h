@@ -31,10 +31,12 @@ namespace lmms::vst3
 {
 
 inline constexpr uint32_t sharedMagic = 0x56334453; // "V3DS"
-inline constexpr uint32_t sharedVersion = 2;
+inline constexpr uint32_t sharedVersion = 3;
 inline constexpr int maxBlockSize = 4096;
 inline constexpr int maxMidiEvents = 128;
 inline constexpr int maxParameterEvents = 64;
+//! Parameter changes reported back by the plugin per block
+inline constexpr int maxParameterFeedback = 32;
 inline constexpr int maxBuses = 4;
 inline constexpr int maxBusChannels = 2;
 
@@ -46,12 +48,21 @@ struct SharedMidiEvent
 	int32_t data2 = 0;
 	int32_t sampleOffset = 0;
 	float value = 0.0f;
+	//! System exclusive payload; other events leave this at zero
+	int32_t sysexSize = 0;
+	uint8_t sysex[512] = {};
 };
 
 struct SharedParameterEvent
 {
 	uint32_t id = 0;
 	int32_t sampleOffset = 0;
+	double value = 0.0;
+};
+
+struct SharedParameterFeedback
+{
+	uint32_t id = 0;
 	double value = 0.0;
 };
 
@@ -71,11 +82,22 @@ struct SharedAudio
 	int32_t stop = 0;
 	double tempo = 120.0;
 	int32_t playing = 0;
+	double projectTimeQuarters = 0.0;
+	double barPositionQuarters = 0.0;
+	int32_t timeSigNumerator = 4;
+	int32_t timeSigDenominator = 4;
+	int32_t cycleActive = 0;
+	double cycleStartQuarters = 0.0;
+	double cycleEndQuarters = 0.0;
+	int32_t offline = 0;
 
 	int32_t midiCount = 0;
 	SharedMidiEvent midi[maxMidiEvents] = {};
 	int32_t parameterCount = 0;
 	SharedParameterEvent parameters[maxParameterEvents] = {};
+	//! Values the plugin changed itself during the last block
+	int32_t parameterFeedbackCount = 0;
+	SharedParameterFeedback parameterFeedback[maxParameterFeedback] = {};
 
 	int32_t inputBusCount = 0;
 	int32_t outputBusCount = 0;

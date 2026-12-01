@@ -252,6 +252,15 @@ int main(int argc, char* argv[])
 	readyMessage.insert(QStringLiteral("currentProgram"), host.currentProgram());
 	readyMessage.insert(QStringLiteral("units"), units);
 	readyMessage.insert(QStringLiteral("currentUnit"), host.currentUnit());
+	host.setParameterChangeCallback([audio](uint32_t id, double value) {
+		if (audio->parameterFeedbackCount < lmms::vst3::maxParameterFeedback)
+		{
+			auto& entry = audio->parameterFeedback[audio->parameterFeedbackCount++];
+			entry.id = id;
+			entry.value = value;
+		}
+	});
+
 	sendMessage(socket, readyMessage);
 
 	signal(SIGTERM, stopHandler);
@@ -283,8 +292,19 @@ int main(int argc, char* argv[])
 			}
 			int frames = audio->nframes;
 			frames = std::clamp(frames, 1, lmms::vst3::maxBlockSize);
-			host.setTempo(audio->tempo > 0.0 ? audio->tempo : 120.0);
-			host.setPlaying(audio->playing != 0);
+			audio->parameterFeedbackCount = 0;
+			lmms::PluginTransportInfo transport;
+			transport.tempo = audio->tempo > 0.0 ? audio->tempo : 120.0;
+			transport.playing = audio->playing != 0;
+			transport.projectTimeQuarters = audio->projectTimeQuarters;
+			transport.barPositionQuarters = audio->barPositionQuarters;
+			transport.timeSigNumerator = audio->timeSigNumerator;
+			transport.timeSigDenominator = audio->timeSigDenominator;
+			transport.cycleActive = audio->cycleActive != 0;
+			transport.cycleStartQuarters = audio->cycleStartQuarters;
+			transport.cycleEndQuarters = audio->cycleEndQuarters;
+			transport.offline = audio->offline != 0;
+			host.setTransport(transport);
 			for (int i = 0; i < std::min(audio->parameterCount,
 					lmms::vst3::maxParameterEvents); ++i)
 			{
@@ -298,12 +318,19 @@ int main(int argc, char* argv[])
 				const auto& source = audio->midi[i];
 				lmms::Vst3Host::MidiEvent event;
 				event.type = static_cast<lmms::Vst3Host::MidiType>(
-					std::clamp(source.type, 0, 6));
+					std::clamp(source.type, 0, 7));
 				event.sampleOffset = source.sampleOffset;
 				event.channel = source.channel;
 				event.data1 = source.data1;
 				event.data2 = source.data2;
 				event.value = source.value;
+				if (source.sysexSize > 0)
+				{
+					event.sysex = QByteArray(
+						reinterpret_cast<const char*>(source.sysex),
+						std::min<int32_t>(source.sysexSize,
+							static_cast<int32_t>(sizeof(source.sysex))));
+				}
 				host.queueMidi(event);
 			}
 			std::vector<lmms::Vst3HostBase::ProcessInputBus> inputs;
@@ -372,6 +399,20 @@ int main(int argc, char* argv[])
 					QString::fromLatin1(host.controllerState().toBase64()));
 				message.insert(QStringLiteral("values"), values);
 				sendMessage(socket, message);
+			}
+			else if (type == QLatin1String("parameter-string"))
+			{
+				const auto id = static_cast<uint32_t>(
+					message.value(QStringLiteral("id")).toDouble());
+				QJsonObject reply;
+				reply.insert(QStringLiteral("type"),
+					QStringLiteral("parameter-string"));
+				reply.insert(QStringLiteral("id"),
+					static_cast<double>(id));
+				reply.insert(QStringLiteral("text"),
+					host.parameterDisplayValue(id,
+						message.value(QStringLiteral("value")).toDouble()));
+				sendMessage(socket, reply);
 			}
 			else if (type == QLatin1String("program"))
 			{
