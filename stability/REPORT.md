@@ -902,3 +902,13 @@ release ctest 62/62；build-asan/build-tsan 已同步重建。
 | 无 DISPLAY + VST2 + 无 Xvfb | rc=1，提示安装 Xvfb 或设置 DISPLAY |
 
 release ctest 62/62；build-asan/build-tsan 同步重建；无残留 Xvfb。
+
+## 活动暂停（2026-12-01 13:05 CST）
+
+用户要求先停止测试。已执行：
+- 创建 `stability/STOP`，supervisor 与 8 条 lane 全部退出；
+- 清理残留的 `lmms`/ctest/GuiStress/Xephyr/Xvfb 进程（复核为空）；
+- 暂停每小时巡检自动化 `aut_22d03ab8e0011fEPAsFPXq5PH3`。
+
+恢复方式：删除 `stability/STOP`，重新 `nohup bash stability/supervise.sh &`，
+并恢复上述自动化。
