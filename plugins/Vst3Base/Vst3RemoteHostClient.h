@@ -107,9 +107,6 @@ public:
 	void queueMidi(const MidiEvent& event) override;
 	void setTempo(double bpm) override;
 	void setPlaying(bool playing) override;
-	void setTransport(const PluginTransportInfo& info) override;
-	void setParameterChangeCallback(ParameterChangeCallback callback) override;
-	void setParameterGestureCallback(ParameterGestureCallback callback) override;
 	void process(const float* leftIn,
 		const float* rightIn,
 		float* leftOut,
@@ -119,7 +116,6 @@ public:
 		const std::vector<ProcessOutputBus>& outputs, int frames) override;
 
 	int latencySamples() const override { return m_latency; }
-	QString parameterDisplayValue(uint32_t id, double normalised) override;
 
 	bool hasEditor() const override { return m_hasEditor; }
 	bool openEditor(void* parentWindow, QString* error = nullptr) override;
@@ -216,16 +212,6 @@ private:
 	std::vector<PendingParameter> m_pendingParameters;
 	double m_tempo = 120.0;
 	bool m_playing = false;
-	ParameterChangeCallback m_parameterChangeCallback;
-	ParameterGestureCallback m_parameterGestureCallback;
-	double m_projectTimeQuarters = 0.0;
-	double m_barPositionQuarters = 0.0;
-	int m_timeSigNumerator = 4;
-	int m_timeSigDenominator = 4;
-	bool m_cycleActive = false;
-	double m_cycleStartQuarters = 0.0;
-	double m_cycleEndQuarters = 0.0;
-	bool m_offline = false;
 };
 
 } // namespace lmms

@@ -9,7 +9,6 @@ TARGET_INCLUDE_DIRECTORIES(vst3-host-test
 		../
 		../travesty
 		"${CMAKE_CURRENT_BINARY_DIR}/../vst3base"
-		"${CMAKE_SOURCE_DIR}/include"
 )
 
 TARGET_COMPILE_DEFINITIONS(vst3-host-test PRIVATE VST3BASE_STATIC_DEFINE)
@@ -81,7 +80,6 @@ TARGET_INCLUDE_DIRECTORIES(vst3-remote-host-test
 		../
 		../travesty
 		"${CMAKE_CURRENT_BINARY_DIR}/../vst3base"
-		"${CMAKE_SOURCE_DIR}/include"
 )
 
 TARGET_COMPILE_DEFINITIONS(vst3-remote-host-test PRIVATE VST3BASE_STATIC_DEFINE)
