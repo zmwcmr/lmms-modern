@@ -253,44 +253,52 @@ void MixerChannelView::contextMenuEvent(QContextMenuEvent*)
 
 	if (!isMasterChannel())
 	{
-		const int currentMultiOutput = mixer->channelMultiOutput(m_channelIndex);
-		auto* multiOutputMenu = new QMenu{tr("Multi-output target"),
-			contextMenu};
-		auto* noneOutput = multiOutputMenu->addAction(tr("None"));
-		noneOutput->setCheckable(true);
-		noneOutput->setChecked(currentMultiOutput < 0);
-		connect(noneOutput, &QAction::triggered, this, [this, mixer] {
-			mixer->setChannelMultiOutput(m_channelIndex, -1);
-			m_mixerView->refreshDisplay();
-		});
-		for (int channel = 0; channel < mixer->numChannels(); ++channel)
+		const int busCount = std::max(1,
+			mixer->channelMultiOutputCount(m_channelIndex));
+		for (int bus = 1; bus <= busCount; ++bus)
 		{
-			if (channel == m_channelIndex)
+			const int currentMultiOutput =
+				mixer->channelMultiOutput(m_channelIndex, bus);
+			auto* multiOutputMenu = new QMenu{bus == 1
+				? tr("Multi-output target")
+				: tr("Output %1 target").arg(bus + 1), contextMenu};
+			auto* noneOutput = multiOutputMenu->addAction(tr("None"));
+			noneOutput->setCheckable(true);
+			noneOutput->setChecked(currentMultiOutput < 0);
+			connect(noneOutput, &QAction::triggered, this, [this, mixer, bus] {
+				mixer->setChannelMultiOutput(m_channelIndex, bus, -1);
+				m_mixerView->refreshDisplay();
+			});
+			for (int channel = 0; channel < mixer->numChannels(); ++channel)
 			{
-				continue;
+				if (channel == m_channelIndex)
+				{
+					continue;
+				}
+				auto* action = multiOutputMenu->addAction(
+					mixer->mixerChannel(channel)->m_name);
+				action->setCheckable(true);
+				action->setChecked(currentMultiOutput == channel);
+				connect(action, &QAction::triggered, this,
+					[this, mixer, channel, bus] {
+						if (!mixer->setChannelMultiOutput(
+							m_channelIndex, bus, channel))
+						{
+							QMessageBox::warning(this, tr("Multi-output"),
+								tr("This multi-output route would create a cycle."));
+						}
+						m_mixerView->refreshDisplay();
+					});
 			}
-			auto* action = multiOutputMenu->addAction(
-				mixer->mixerChannel(channel)->m_name);
-			action->setCheckable(true);
-			action->setChecked(currentMultiOutput == channel);
-			connect(action, &QAction::triggered, this,
-				[this, mixer, channel] {
-					if (!mixer->setChannelMultiOutput(m_channelIndex, channel))
-					{
-						QMessageBox::warning(this, tr("Multi-output"),
-							tr("This multi-output route would create a cycle."));
-					}
-					m_mixerView->refreshDisplay();
-				});
+			if (bus == 1
+				&& !mixer->mixerChannel(m_channelIndex)->hasMultiOutput())
+			{
+				auto* unsupported = multiOutputMenu->addAction(
+					tr("No plugin on this channel has a second output"));
+				unsupported->setEnabled(false);
+			}
+			contextMenu->addMenu(multiOutputMenu);
 		}
-		multiOutputMenu->addSeparator();
-		if (!mixer->mixerChannel(m_channelIndex)->hasMultiOutput())
-		{
-			auto* unsupported = multiOutputMenu->addAction(
-				tr("No plugin on this channel has a second output"));
-			unsupported->setEnabled(false);
-		}
-		contextMenu->addMenu(multiOutputMenu);
 	}
 
 	contextMenu->exec(QCursor::pos());
