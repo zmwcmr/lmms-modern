@@ -795,3 +795,11 @@ another thread`），随后 GUI 的 GLib dispatcher 访问已损坏的 notifier 
 - **VST2 remote host**：打开 Dexed 后 kill `NativeLinuxRemoteVstPlugin64`，
   GuiStress rc=0，只打印 `Remote plugin crashed`，无宿主级崩溃。
 - 09:00 之后仍无新增失败；四种宿主死亡路径均不会带走 LMMS 主进程。
+
+## 2026-12-01 11:20 VST3 状态损坏健壮性
+
+对带真实 `componentstate` 的 OB-Xf 工程做四种破坏：截断、随机字节、首字节取反、
+清空；分别在远程 DSP 宿主（默认）与进程内宿主（`LMMS_VST3_REMOTE_DSP=0`）下渲染。
+8 种组合全部 rc=0，无崩溃、无 hang——插件拒绝损坏状态，宿主不再传递后即继续。
+
+10:00 之后无新增失败；units 已连续 24 轮 62/62，其它 lane 正常。
