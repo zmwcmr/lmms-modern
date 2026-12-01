@@ -43,11 +43,13 @@ class VST3BASE_EXPORT Vst3EditorWindow : public QDialog
 public:
 	Vst3EditorWindow(Vst3HostBase* host, const QString& title,
 		std::function<void(uint32_t, double)> parameterHandler = {},
+		std::function<void(const QByteArray&, const QByteArray&)> stateHandler = {},
 		QWidget* parent = nullptr);
 
 	static Vst3EditorWindow* open(Vst3HostBase* host, QWidget* parent,
 		const QString& title,
-		std::function<void(uint32_t, double)> parameterHandler = {});
+		std::function<void(uint32_t, double)> parameterHandler = {},
+		std::function<void(const QByteArray&, const QByteArray&)> stateHandler = {});
 
 	//! Whether any available backend can display this host's editor.
 	//!

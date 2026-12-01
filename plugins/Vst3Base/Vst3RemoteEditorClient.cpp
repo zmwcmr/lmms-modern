@@ -156,6 +156,9 @@ bool Vst3RemoteEditorClient::start(const QString& title, QString* error)
 	auto environment = QProcessEnvironment::systemEnvironment();
 	environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("xcb"));
 	m_process->setProcessEnvironment(environment);
+	// Surface plugin/editor-host diagnostics (OpenGL context failures, missing
+	// resources) instead of leaving them in an unread pipe.
+	m_process->setProcessChannelMode(QProcess::ForwardedErrorChannel);
 	m_process->setProgram(executable);
 	m_process->setArguments({
 		serverName,
@@ -345,6 +348,25 @@ void Vst3RemoteEditorClient::handleMessage(const QJsonObject& message)
 		if (width > 0 && height > 0 && editorResized)
 		{
 			editorResized(width, height);
+		}
+	}
+	else if (type == QLatin1String("state"))
+	{
+		// The editor instance owns the live state (a loaded sound library,
+		// for example), so mirror it into this process and the DSP host.
+		const auto component = QByteArray::fromBase64(
+			message.value(QStringLiteral("component")).toString().toLatin1());
+		const auto controller = QByteArray::fromBase64(
+			message.value(QStringLiteral("controller")).toString().toLatin1());
+		if (component == m_stateComponent && controller == m_stateController)
+		{
+			return;
+		}
+		m_stateComponent = component;
+		m_stateController = controller;
+		if (stateChanged)
+		{
+			stateChanged(component, controller);
 		}
 	}
 	else if (type == QLatin1String("parameter"))

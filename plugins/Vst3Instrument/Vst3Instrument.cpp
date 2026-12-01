@@ -279,6 +279,15 @@ void Vst3Instrument::showEditor(QWidget* parent)
 	m_editorWindow = Vst3EditorWindow::open(m_host.get(), parent,
 		displayName(), [this](uint32_t id, double value) {
 			setParameterValue(id, value);
+		}, [this](const QByteArray& component, const QByteArray& controller) {
+			// Edits like loading a sound library only live in the editor's
+			// instance. Mirror them into the DSP host so they are audible and
+			// end up in the saved project.
+			if (m_host != nullptr)
+			{
+				m_host->setState(component, controller);
+				m_parameterModels.refreshFromHost();
+			}
 		});
 }
 

@@ -37,7 +37,9 @@ namespace lmms
 
 Vst3EditorWindow::Vst3EditorWindow(
 	Vst3HostBase* host, const QString& title,
-	std::function<void(uint32_t, double)> parameterHandler, QWidget* parent) :
+	std::function<void(uint32_t, double)> parameterHandler,
+	std::function<void(const QByteArray&, const QByteArray&)> stateHandler,
+	QWidget* parent) :
 	QDialog(parent)
 {
 	setAttribute(Qt::WA_DeleteOnClose, true);
@@ -49,7 +51,7 @@ Vst3EditorWindow::Vst3EditorWindow(
 	if (Vst3RemoteEditorWidget::isSupported())
 	{
 		auto* remoteEditor = new Vst3RemoteEditorWidget(
-			host, std::move(parameterHandler), this);
+			host, std::move(parameterHandler), std::move(stateHandler), this);
 		if (remoteEditor->isRunning())
 		{
 			layout->addWidget(remoteEditor);
@@ -89,10 +91,12 @@ Vst3EditorWindow::Vst3EditorWindow(
 
 Vst3EditorWindow* Vst3EditorWindow::open(
 	Vst3HostBase* host, QWidget* parent, const QString& title,
-	std::function<void(uint32_t, double)> parameterHandler)
+	std::function<void(uint32_t, double)> parameterHandler,
+	std::function<void(const QByteArray&, const QByteArray&)> stateHandler)
 {
 	auto* window = new Vst3EditorWindow(
-		host, title, std::move(parameterHandler), parent);
+		host, title, std::move(parameterHandler), std::move(stateHandler),
+		parent);
 	if (!window->isX11Forwarded())
 	{
 		window->show();

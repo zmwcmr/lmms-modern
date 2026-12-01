@@ -938,3 +938,29 @@ MT-PowerDrumKit 的真实桌面截图仍是黑底标题栏，待确认是否同�
 - OB-Xf 工程渲染结果不变（peak 12418），无截断警告；
 - 新增 `AutomationTrackTest::testGarbageLengthAndPositionAreClamped`；
 - release ctest 62/62。
+
+## 2026-12-01 14:45 VST3：编辑器内的状态变更现在会同步到 DSP 宿主
+
+`lmms-vst3-editor-host` 是独立进程，此前只在连接时把 LMMS 的状态推给编辑器；
+编辑器里发生的 **组件状态** 变化（例如 Numa Player 选择音色库）只存在于编辑器
+实例中，DSP 实例与工程保存都收不到，参数变化除外。
+
+- 编辑器宿主每秒比较一次 `componentState()`/`controllerState()`，变化时发送
+  `{"type":"state"}`；关闭编辑器前再发一次；
+- `Vst3RemoteEditorClient` 新增 `stateChanged` 回调，忽略与已知状态相同的消息；
+- `Vst3Instrument` 收到后调用 `m_host->setState(...)`（远程 DSP 宿主会转发到
+  自己的实例），并刷新参数模型，保存工程时也会带上新状态；
+- 编辑器宿主的 stderr 改为转发到 LMMS，便于看到 GL/资源类错误。
+
+回归：release ctest 62/62；OB-Xf（remote DSP + remote editor）与 Numa
+`GuiStress plugin_ui` 均 rc=0、无失败；OB-Xf/Dexed 渲染 peak 正常。
+
+## 2026-12-01 14:50 VST3：离线渲染时进程上下文现在报告 playing
+
+`HostedInstrument::play()` 用 `Song::isPlaying()` 填 VST3 的 process context，
+而 `isPlaying()` 在导出时恒为 false，于是插件在整个导出过程中都收到“停止”
+状态（实测前几个块 `playing=0`）。改为 `isPlaying() || isExporting()`。
+
+验证：`LMMS_VST3_DEBUG_PROCESS` 下 Numa 导出时 `playing` 从第二个块起为 1。
+该改动本身不改变 Numa 的静音（其默认状态未加载音色），但修正了所有依赖
+transport 状态的插件在导出时的行为。

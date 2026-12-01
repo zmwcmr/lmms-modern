@@ -110,7 +110,10 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 	if (auto* song = Engine::getSong())
 	{
 		const double tempo = song->getTempo();
-		const bool playing = song->isPlaying();
+		// During an offline render isPlaying() is false by definition, but the
+		// transport is running: plugins that gate their engine on the VST3
+		// "playing" flag would otherwise stay silent while exporting.
+		const bool playing = song->isPlaying() || song->isExporting();
 		if (!m_transportKnown || tempo != m_lastTempo)
 		{
 			m_host->setTempo(tempo);

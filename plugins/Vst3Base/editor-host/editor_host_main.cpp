@@ -151,6 +151,35 @@ int main(int argc, char* argv[])
 		host.setState(componentState, controllerState);
 	}
 
+	// The editor instance owns the live state: plugins such as Numa Player
+	// load their sound library there, and that only shows up in the component
+	// state, not in individual parameters. Mirror it back to LMMS (which
+	// forwards it to the DSP host) whenever it changes.
+	QByteArray lastComponentState = componentState;
+	QByteArray lastControllerState = controllerState;
+	const auto sendCurrentState = [&] {
+		const auto component = host.componentState();
+		const auto controller = host.controllerState();
+		if (component == lastComponentState
+			&& controller == lastControllerState)
+		{
+			return;
+		}
+		lastComponentState = component;
+		lastControllerState = controller;
+		QJsonObject message;
+		message.insert(QStringLiteral("type"), QStringLiteral("state"));
+		message.insert(QStringLiteral("component"),
+			QString::fromLatin1(component.toBase64()));
+		message.insert(QStringLiteral("controller"),
+			QString::fromLatin1(controller.toBase64()));
+		sendMessage(socket, message);
+	};
+	QTimer stateWatch;
+	QObject::connect(&stateWatch, &QTimer::timeout, &application,
+		sendCurrentState);
+	stateWatch.start(1000);
+
 	host.setParameterChangeCallback([&socket](uint32_t id, double value) {
 		QJsonObject message;
 		message.insert(QStringLiteral("type"), QStringLiteral("parameter"));
@@ -205,6 +234,7 @@ int main(int argc, char* argv[])
 			}
 			else if (type == QLatin1String("close"))
 			{
+				sendCurrentState();
 				host.closeEditor();
 				socket.disconnectFromServer();
 				QCoreApplication::quit();

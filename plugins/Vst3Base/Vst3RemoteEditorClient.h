@@ -69,6 +69,9 @@ public:
 	std::function<void()> editorClosed;
 	std::function<void(const QString&)> editorError;
 	std::function<void(uint32_t, double)> parameterChanged;
+	//! The editor changed the plugin's component or controller state, e.g. by
+	//! loading a sound library. The DSP instance has to be updated as well.
+	std::function<void(const QByteArray&, const QByteArray&)> stateChanged;
 
 private:
 	void sendMessage(const QJsonObject& message);

@@ -46,6 +46,7 @@ class VST3BASE_EXPORT Vst3RemoteEditorWidget : public QWidget
 public:
 	Vst3RemoteEditorWidget(Vst3HostBase* host,
 		std::function<void(uint32_t, double)> parameterHandler = {},
+		std::function<void(const QByteArray&, const QByteArray&)> stateHandler = {},
 		QWidget* parent = nullptr);
 	~Vst3RemoteEditorWidget() override;
 
@@ -62,6 +63,7 @@ private:
 	Vst3HostBase* m_host = nullptr;
 	Vst3RemoteEditorClient* m_client = nullptr;
 	std::function<void(uint32_t, double)> m_parameterHandler;
+	std::function<void(const QByteArray&, const QByteArray&)> m_stateHandler;
 	bool m_resizing = false;
 };
 

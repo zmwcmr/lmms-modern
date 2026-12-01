@@ -39,10 +39,13 @@ namespace lmms
 {
 
 Vst3RemoteEditorWidget::Vst3RemoteEditorWidget(Vst3HostBase* host,
-	std::function<void(uint32_t, double)> parameterHandler, QWidget* parent) :
+	std::function<void(uint32_t, double)> parameterHandler,
+	std::function<void(const QByteArray&, const QByteArray&)> stateHandler,
+	QWidget* parent) :
 	QWidget(parent),
 	m_host(host),
-	m_parameterHandler(std::move(parameterHandler))
+	m_parameterHandler(std::move(parameterHandler)),
+	m_stateHandler(std::move(stateHandler))
 {
 	auto* layout = new QVBoxLayout(this);
 	layout->setContentsMargins(0, 0, 0, 0);
@@ -77,6 +80,13 @@ Vst3RemoteEditorWidget::Vst3RemoteEditorWidget(Vst3HostBase* host,
 			m_parameterHandler(id, value);
 		}
 	};
+	m_client->stateChanged = [this](const QByteArray& component,
+		const QByteArray& controller) {
+		if (m_stateHandler)
+		{
+			m_stateHandler(component, controller);
+		}
+	};
 	m_client->editorError = [this](const QString& error) {
 		qWarning("VST3 remote editor: %s", error.toUtf8().constData());
 		if (m_client == nullptr)
@@ -106,6 +116,7 @@ Vst3RemoteEditorWidget::~Vst3RemoteEditorWidget()
 		m_client->editorClosed = {};
 		m_client->editorError = {};
 		m_client->parameterChanged = {};
+		m_client->stateChanged = {};
 		m_client->stop();
 	}
 }
