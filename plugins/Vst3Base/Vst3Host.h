@@ -31,12 +31,15 @@
 #include <vector>
 
 #include <QByteArray>
+
 #include <QString>
 
 #include "vst3base_export.h"
 
 namespace lmms
 {
+
+struct PluginTransportInfo;
 
 /**
  * Common interface for the in-process VST3 host and the out-of-process DSP
@@ -157,6 +160,7 @@ public:
 
 	virtual void setTempo(double bpm) = 0;
 	virtual void setPlaying(bool playing) = 0;
+	virtual void setTransport(const PluginTransportInfo& info);
 
 	virtual void process(const float* leftIn,
 		const float* rightIn,
@@ -251,6 +255,7 @@ public:
 
 	void setTempo(double bpm) override;
 	void setPlaying(bool playing) override;
+	void setTransport(const PluginTransportInfo& info) override;
 
 	//! Process one stereo block. Input pointers may be null for instruments.
 	void process(const float* leftIn,

@@ -367,6 +367,14 @@ void Vst3PluginHost::setTempo(double bpm)
 
 
 
+void Vst3PluginHost::setTransport(const PluginTransportInfo& info)
+{
+	if (m_host != nullptr) { m_host->setTransport(info); }
+}
+
+
+
+
 void Vst3PluginHost::setPlaying(bool playing)
 {
 	if (m_host != nullptr)

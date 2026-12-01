@@ -23,6 +23,7 @@
  */
 
 #include "Vst3Host.h"
+#include "../../include/PluginTransportInfo.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1141,6 +1142,14 @@ struct Vst3Host::Impl
 	int maxBlockSize = 512;
 	int allocatedFrames = 0;
 	double tempo = 120.0;
+	double projectTimeQuarters = 0.0;
+	double barPositionQuarters = 0.0;
+	double cycleStartQuarters = 0.0;
+	double cycleEndQuarters = 0.0;
+	int timeSigNumerator = 4;
+	int timeSigDenominator = 4;
+	bool cycleActive = false;
+	qint64 projectTimeSamples = -1;
 	bool playing = false;
 	int64_t projectTime = 0;
 
@@ -2265,6 +2274,33 @@ void Vst3Host::setTempo(double bpm)
 	m_impl->tempo = bpm > 0.0 ? bpm : 120.0;
 }
 
+void Vst3HostBase::setTransport(const PluginTransportInfo& info)
+{
+	setTempo(info.tempo);
+	setPlaying(info.playing);
+}
+
+
+
+
+void Vst3Host::setTransport(const PluginTransportInfo& info)
+{
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->tempo = info.tempo > 0.0 ? info.tempo : 120.0;
+	m_impl->playing = info.playing;
+	m_impl->projectTimeQuarters = info.projectTimeQuarters;
+	m_impl->barPositionQuarters = info.barPositionQuarters;
+	m_impl->timeSigNumerator = std::clamp(info.timeSigNumerator, 1, 32);
+	m_impl->timeSigDenominator = std::clamp(info.timeSigDenominator, 1, 32);
+	m_impl->cycleActive = info.cycleActive;
+	m_impl->cycleStartQuarters = info.cycleStartQuarters;
+	m_impl->cycleEndQuarters = info.cycleEndQuarters;
+	m_impl->projectTimeSamples = info.projectTimeSamples;
+}
+
+
+
+
 void Vst3Host::setPlaying(bool playing)
 {
 	m_impl->playing = playing;
@@ -2479,17 +2515,24 @@ void Vst3Host::process(const float* leftIn,
 	context.state = V3_PROCESS_CTX_PROJECT_TIME_VALID
 		| V3_PROCESS_CTX_CONT_TIME_VALID
 		| V3_PROCESS_CTX_TEMPO_VALID
-		| V3_PROCESS_CTX_TIME_SIG_VALID;
+		| V3_PROCESS_CTX_TIME_SIG_VALID
+		| V3_PROCESS_CTX_BAR_POSITION_VALID;
+	if (m_impl->cycleActive) { context.state |= V3_PROCESS_CTX_CYCLE_ACTIVE; }
 	if (m_impl->playing)
 	{
 		context.state |= V3_PROCESS_CTX_PLAYING;
 	}
 	context.sample_rate = m_impl->sampleRate;
-	context.project_time_in_samples = m_impl->projectTime;
-	context.continuous_time_in_samples = m_impl->projectTime;
+	context.project_time_in_samples = m_impl->projectTimeSamples >= 0
+		? m_impl->projectTimeSamples : m_impl->projectTime;
+	context.continuous_time_in_samples = context.project_time_in_samples;
+	context.project_time_quarters = m_impl->projectTimeQuarters;
+	context.bar_position_quarters = m_impl->barPositionQuarters;
 	context.bpm = m_impl->tempo;
-	context.time_sig_numerator = 4;
-	context.time_sig_denom = 4;
+	context.time_sig_numerator = m_impl->timeSigNumerator;
+	context.time_sig_denom = m_impl->timeSigDenominator;
+	context.cycle_start_quarters = m_impl->cycleStartQuarters;
+	context.cycle_end_quarters = m_impl->cycleEndQuarters;
 	processData.ctx = &context;
 
 	v3_cpp_obj(m_impl->processor)->process(m_impl->processor, &processData);
