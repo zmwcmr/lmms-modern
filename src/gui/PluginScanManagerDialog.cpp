@@ -77,6 +77,8 @@ PluginScanManagerDialog::PluginScanManagerDialog(QWidget* parent) :
 	row->addWidget(m_format);
 	auto* refreshButton = new QPushButton(tr("Refresh"), this);
 	row->addWidget(refreshButton);
+	auto* rescanButton = new QPushButton(tr("Rescan selected"), this);
+	row->addWidget(rescanButton);
 	auto* clearButton = new QPushButton(tr("Clear selected format"), this);
 	row->addWidget(clearButton);
 	row->addStretch();
@@ -134,6 +136,25 @@ PluginScanManagerDialog::PluginScanManagerDialog(QWidget* parent) :
 			}
 			refresh();
 		});
+	connect(rescanButton, &QPushButton::clicked, this, [this] {
+		bool changed = false;
+		for (auto* item : m_tree->selectedItems())
+		{
+			const int formatIndex = item->data(0, Qt::UserRole).toInt();
+			if (formatIndex < 0
+				|| formatIndex >= static_cast<int>(m_caches.size()))
+			{
+				continue;
+			}
+			auto& cache = *m_caches[static_cast<std::size_t>(formatIndex)];
+			changed |= cache.remove(item->data(0, Qt::UserRole + 1).toString(),
+				item->data(0, Qt::UserRole + 2).toString());
+			const auto path = PluginScanCache::defaultCachePath(cache.format());
+			if (!path.isEmpty()) { cache.save(path); }
+		}
+		Q_UNUSED(changed)
+		refresh();
+	});
 	connect(clearButton, &QPushButton::clicked, this,
 		&PluginScanManagerDialog::clearCurrentFormat);
 	connect(m_tree, &QTreeWidget::itemChanged, this,
