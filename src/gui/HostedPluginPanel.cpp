@@ -36,6 +36,7 @@
 #include <QVBoxLayout>
 
 #include "AutomatableModel.h"
+#include "ConfigManager.h"
 #include "Controls.h"
 #include "Model.h"
 
@@ -276,6 +277,13 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		layout->addWidget(search);
 		auto* list = new QListWidget(&dialog);
 		QStringList files;
+		const auto recent = ConfigManager::inst()->value(
+			QStringLiteral("plugin"), QStringLiteral("recentpresets"))
+			.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+		for (const auto& file : recent)
+		{
+			if (QFileInfo::exists(file)) { files.push_back(file); }
+		}
 		for (const auto& directory : m_actions.presetDirectories())
 		{
 			if (directory.isEmpty()) { continue; }
@@ -297,17 +305,27 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		auto* buttons = new QDialogButtonBox(QDialogButtonBox::Open
 			| QDialogButtonBox::Close, &dialog);
 		layout->addWidget(buttons);
-		auto loadSelected = [this, list, &dialog] {
+		auto loadSelected = [this, list, &dialog, &recent] {
 			auto* item = list->currentItem();
 			if (item == nullptr || !m_actions.loadPresetAt) { return; }
 			QString error;
-			if (!m_actions.loadPresetAt(item->data(Qt::UserRole).toString(),
-					&error))
+			const QString path = item->data(Qt::UserRole).toString();
+			if (!m_actions.loadPresetAt(path, &error))
 			{
 				QMessageBox::warning(&dialog, tr("Preset"),
 					error.isEmpty() ? tr("Could not load the preset.") : error);
 				return;
 			}
+			QStringList updated{path};
+			for (const auto& previous : recent)
+			{
+				if (previous != path && updated.size() < 10)
+				{
+					updated.push_back(previous);
+				}
+			}
+			ConfigManager::inst()->setValue(QStringLiteral("plugin"),
+				QStringLiteral("recentpresets"), updated.join(QLatin1Char('|')));
 			dialog.accept();
 		};
 		connect(buttons, &QDialogButtonBox::accepted, this, loadSelected);
