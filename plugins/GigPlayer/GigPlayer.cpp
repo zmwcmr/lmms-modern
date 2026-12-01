@@ -33,11 +33,14 @@
 #include <cstring>
 #include <QDebug>
 #include <QLayout>
+#include <algorithm>
+
 #include <QLabel>
 #include <QDomDocument>
 
 #include "AudioEngine.h"
 #include "ConfigManager.h"
+#include "FontHelper.h"
 #include "endian_handling.h"
 #include "Engine.h"
 #include "FileDialog.h"
@@ -918,6 +921,10 @@ public:
 GigInstrumentView::GigInstrumentView( Instrument * _instrument, QWidget * _parent ) :
         InstrumentViewFixedSize( _instrument, _parent )
 {
+	// The artwork is a fixed 250 px bitmap used as the widget background; a
+	// larger view would tile it, so the view keeps the artwork size.
+	setFixedSize( 250, 250 );
+
 	auto k = castModel<GigInstrument>();
 
 	connect( &k->m_bankNum, SIGNAL( dataChanged() ), this, SLOT( updatePatchName() ) );
@@ -955,9 +962,17 @@ GigInstrumentView::GigInstrumentView( Instrument * _instrument, QWidget * _paren
 
 	// Next row
 	m_filenameLabel = new QLabel( this );
-	m_filenameLabel->setGeometry( 61, 70, 156, 14 );
+	// Two text rows above the bank/patch LCDs: they take the free band and
+	// shrink to fit instead of being clipped at large desktop fonts.
+	constexpr int labelTop = 70;
+	constexpr int labelBandBottom = 150 - 4;
+	const int labelRowHeight = std::max(12, (labelBandBottom - labelTop - 2) / 2);
+	const QFont labelFont = fitFontToHeight( font(), labelRowHeight );
+	m_filenameLabel->setFont( labelFont );
+	m_filenameLabel->setGeometry( 61, labelTop, 156, labelRowHeight );
 	m_patchLabel = new QLabel( this );
-	m_patchLabel->setGeometry( 61, 94, 156, 14 );
+	m_patchLabel->setFont( labelFont );
+	m_patchLabel->setGeometry( 61, labelTop + labelRowHeight + 2, 156, labelRowHeight );
 
 	// Gain
 	m_gainKnob = new gigKnob( this );

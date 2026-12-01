@@ -24,6 +24,8 @@
 
 #include "SampleTrackWindow.h"
 
+#include "FontHelper.h"
+
 #include <QCloseEvent>
 #include <QGridLayout>
 #include <QLabel>
@@ -38,6 +40,7 @@
 #include "Knob.h"
 #include "MainWindow.h"
 #include "MixerChannelLcdSpinBox.h"
+#include "NeonIconLight.h"
 #include "SampleTrackView.h"
 #include "Song.h"
 #include "SubWindow.h"
@@ -104,6 +107,21 @@ SampleTrackWindow::SampleTrackWindow(SampleTrackView* stv)
 	m_soloBtn->setToolTip(tr("Solo this sample track"));
 	soloMuteLayout->addWidget(m_soloBtn, 0, widgetAlignment);
 
+	// Icons and their neon light are drawn in code so they follow the theme ink
+	// and match the track head and mixer buttons.
+	constexpr int muteIconSize = 14;
+	m_muteBtn->setProperty("lmmsRole", "toggle");
+	m_muteBtn->setProperty("lmmsSize", "compact");
+	m_soloBtn->setProperty("lmmsRole", "toggle");
+	m_soloBtn->setProperty("lmmsSize", "compact");
+	m_muteBtn->setIconSize(QSize(muteIconSize, muteIconSize));
+	m_soloBtn->setIconSize(QSize(muteIconSize, muteIconSize));
+	auto* muteLight = new NeonIconLight(m_muteBtn, muteIconSize, QColor("#ff4b5d"));
+	muteLight->setGlyphs("speaker", "speaker_slash");
+	auto* soloLight = new NeonIconLight(m_soloBtn, muteIconSize, QColor("#50c9ff"));
+	soloLight->setGlyphs("headphones", "headphones");
+
+
 	basicControlsLayout->addLayout(soloMuteLayout, 0, 0, 2, 1, widgetAlignment);
 
 	// set up volume knob
@@ -143,6 +161,11 @@ SampleTrackWindow::SampleTrackWindow(SampleTrackView* stv)
 	label->setObjectName("trackSettingsLabel");
 	basicControlsLayout->addWidget(label, 1, 4);
 	basicControlsLayout->setAlignment(label, labelAlignment);
+
+	for (auto* controlLabel : findChildren<QLabel*>(QStringLiteral("trackSettingsLabel")))
+	{
+		controlLabel->setFont(auxiliaryFont(controlLabel->font()));
+	}
 
 	generalSettingsLayout->addLayout(basicControlsLayout);
 

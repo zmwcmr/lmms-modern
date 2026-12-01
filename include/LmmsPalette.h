@@ -59,6 +59,9 @@ class LMMS_EXPORT LmmsPalette : public QWidget
 	Q_PROPERTY(QColor iconWarningColor READ iconWarningColor WRITE setIconWarningColor)
 	Q_PROPERTY(QColor iconErrorColor READ iconErrorColor WRITE setIconErrorColor)
 	Q_PROPERTY(QColor iconInfoColor READ iconInfoColor WRITE setIconInfoColor)
+	Q_PROPERTY(QColor scrollHandle READ scrollHandle WRITE setScrollHandle)
+	Q_PROPERTY(QColor scrollHandleHover READ scrollHandleHover WRITE setScrollHandleHover)
+	Q_PROPERTY(QColor scrollHandlePressed READ scrollHandlePressed WRITE setScrollHandlePressed)
 
 public:
 	LmmsPalette( QWidget * parent, QStyle * stylearg  ); 
@@ -100,6 +103,12 @@ public:
 	void setIconErrorColor(const QColor& color);
 	QColor iconInfoColor() const;
 	void setIconInfoColor(const QColor& color);
+	QColor scrollHandle() const;
+	void setScrollHandle(const QColor& color);
+	QColor scrollHandleHover() const;
+	void setScrollHandleHover(const QColor& color);
+	QColor scrollHandlePressed() const;
+	void setScrollHandlePressed(const QColor& color);
 
 #undef ACCESSMET
 

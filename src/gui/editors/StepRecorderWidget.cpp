@@ -42,7 +42,7 @@ StepRecorderWidget::StepRecorderWidget(
 	m_marginLeft(marginLeft),
 	m_marginRight(marginRight)
 {
-	const QColor baseColor =  QColor(255, 0, 0);// QColor(204, 163, 0); // Orange
+	const QColor baseColor = QColor("#e5484d"); // record red, see data/themes/default/record.svg
 	m_colorLineEnd   = baseColor.lighter(150);
 	m_colorLineStart = baseColor.darker(120);
 

@@ -234,7 +234,7 @@ auto iconColor(IconRole role) -> QColor
 		return color;
 	}
 	case IconRole::Accent: return QColor(0x0b, 0xd5, 0x56);
-	case IconRole::Record: return QColor(0xff, 0x47, 0x57);
+	case IconRole::Record: return QColor(0xe5, 0x48, 0x4d);
 	case IconRole::Warning: return QColor(0xf5, 0xa6, 0x23);
 	case IconRole::Error: return QColor(0xff, 0x5c, 0x5c);
 	case IconRole::Info: return QColor(0x59, 0xb0, 0xff);

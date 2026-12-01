@@ -64,6 +64,7 @@
 #include <QSocketNotifier>
 
 #include "embed.h"
+#include "FontHelper.h"
 
 #ifdef LMMS_BUILD_WIN32
 #include <io.h>
@@ -288,8 +289,20 @@ GuiApplication::GuiApplication()
 	QDir::addSearchPath("artwork", ConfigManager::inst()->defaultThemeDir());
 	QDir::addSearchPath("artwork", ":/artwork");
 
+	// ui-spec §1.1: the desktop font only defines the scale factor. Body text
+	// becomes the application default, so widgets that never pick a tier do not
+	// fall back to the (larger) desktop size.
+	const QFont desktopFont = QApplication::font();
+	setBaseFont(desktopFont);
+
 	auto lmmsstyle = new LmmsStyle();
 	QApplication::setStyle(lmmsstyle);
+
+	// QApplication::setStyle() re-registers the per-class fonts of the platform
+	// theme (QLabel, QMenu, QPushButton, ...), which are the desktop size. The
+	// application font has to be applied after the style, otherwise those
+	// widgets keep the desktop font while everything else uses the body tier.
+	QApplication::setFont(bodyFont(desktopFont));
 
 	auto lmmspal = new LmmsPalette(nullptr, lmmsstyle);
 	auto lpal = new QPalette(lmmspal->palette());

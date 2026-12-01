@@ -28,11 +28,14 @@
 #include <fluidsynth.h>
 #include <QDebug>
 #include <QDomElement>
+#include <algorithm>
+
 #include <QLabel>
 
 #include "ArrayVector.h"
 #include "AudioEngine.h"
 #include "ConfigManager.h"
+#include "FontHelper.h"
 #include "FileDialog.h"
 #include "Engine.h"
 #include "InstrumentTrack.h"
@@ -936,6 +939,10 @@ public:
 Sf2InstrumentView::Sf2InstrumentView( Instrument * _instrument, QWidget * _parent ) :
 	InstrumentViewFixedSize( _instrument, _parent )
 {
+	// The artwork is a fixed 250 px bitmap used as the widget background; a
+	// larger view would tile it, so the view keeps the artwork size.
+	setFixedSize( 250, 250 );
+
 //	QVBoxLayout * vl = new QVBoxLayout( this );
 //	QHBoxLayout * hl = new QHBoxLayout();
 
@@ -989,10 +996,20 @@ Sf2InstrumentView::Sf2InstrumentView( Instrument * _instrument, QWidget * _paren
 
 	//hl = new QHBoxLayout();
 
+	// The artwork reserves two text rows between y=109 and the reverb section
+	// at y=160. They cannot grow with the desktop font, so the labels take the
+	// band and shrink instead of being clipped.
+	constexpr int labelTop = 109;
+	constexpr int labelBandBottom = 160 - 4;
+	const int labelRowHeight = std::max(12, (labelBandBottom - labelTop - 2) / 2);
+	const QFont labelFont = fitFontToHeight( font(), labelRowHeight );
+
 	m_filenameLabel = new QLabel( this );
-	m_filenameLabel->setGeometry( 58, 109, 156, 11 );
+	m_filenameLabel->setFont( labelFont );
+	m_filenameLabel->setGeometry( 58, labelTop, 156, labelRowHeight );
 	m_patchLabel = new QLabel( this );
-	m_patchLabel->setGeometry( 58, 127, 156, 11 );
+	m_patchLabel->setFont( labelFont );
+	m_patchLabel->setGeometry( 58, labelTop + labelRowHeight + 2, 156, labelRowHeight );
 
 	//hl->addWidget( m_filenameLabel );
 //	vl->addLayout( hl );

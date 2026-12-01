@@ -24,6 +24,8 @@
 
 #include "InstrumentTrackWindow.h"
 
+#include "FontHelper.h"
+
 #include <QDir>
 #include <QDropEvent>
 #include <QHBoxLayout>
@@ -40,6 +42,7 @@
 #include "EffectRackView.h"
 #include "embed.h"
 #include "Engine.h"
+#include "NeonIconLight.h"
 #include "FileBrowser.h"
 #include "FileDialog.h"
 #include "GroupBox.h"
@@ -106,7 +109,9 @@ InstrumentTrackWindow::InstrumentTrackWindow( InstrumentTrackView * _itv ) :
 	connect( m_nameLineEdit, SIGNAL( textChanged( const QString& ) ),
 				this, SLOT( textChanged( const QString& ) ) );
 
-	m_nameLineEdit->setSizePolicy(QSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed));
+	// The line edit may be arbitrarily narrow; it must not widen the window
+	// beyond a fixed-size instrument view.
+	m_nameLineEdit->setSizePolicy(QSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed));
 	nameAndChangeTrackLayout->addWidget(m_nameLineEdit, 1);
 
 
@@ -124,8 +129,9 @@ InstrumentTrackWindow::InstrumentTrackWindow( InstrumentTrackView * _itv ) :
 
 	auto basicControlsLayout = new QGridLayout;
 	basicControlsLayout->setHorizontalSpacing(3);
-	basicControlsLayout->setVerticalSpacing(0);
+	basicControlsLayout->setVerticalSpacing(2);
 	basicControlsLayout->setContentsMargins(0, 0, 0, 0);
+	m_basicControlsLayout = basicControlsLayout;
 
 	Qt::Alignment labelAlignment = Qt::AlignHCenter | Qt::AlignTop;
 	Qt::Alignment widgetAlignment = Qt::AlignHCenter | Qt::AlignCenter;
@@ -148,6 +154,21 @@ InstrumentTrackWindow::InstrumentTrackWindow( InstrumentTrackView * _itv ) :
 	m_soloBtn->setToolTip(tr("Solo this instrument"));
 	soloMuteLayout->addWidget(m_soloBtn, 0, widgetAlignment);
 
+	// Icons and their neon light are drawn in code so they follow the theme ink
+	// and match the track head and mixer buttons.
+	constexpr int muteIconSize = 14;
+	m_muteBtn->setProperty("lmmsRole", "toggle");
+	m_muteBtn->setProperty("lmmsSize", "compact");
+	m_soloBtn->setProperty("lmmsRole", "toggle");
+	m_soloBtn->setProperty("lmmsSize", "compact");
+	m_muteBtn->setIconSize(QSize(muteIconSize, muteIconSize));
+	m_soloBtn->setIconSize(QSize(muteIconSize, muteIconSize));
+	auto* muteLight = new NeonIconLight(m_muteBtn, muteIconSize, QColor("#ff4b5d"));
+	muteLight->setGlyphs("speaker", "speaker_slash");
+	auto* soloLight = new NeonIconLight(m_soloBtn, muteIconSize, QColor("#50c9ff"));
+	soloLight->setGlyphs("headphones", "headphones");
+
+
 	basicControlsLayout->addLayout(soloMuteLayout, 0, 0, 2, 1, widgetAlignment);
 
 	// set up volume knob
@@ -159,6 +180,7 @@ InstrumentTrackWindow::InstrumentTrackWindow( InstrumentTrackView * _itv ) :
 
 	auto label = new QLabel(tr("VOL"), this);
 	label->setObjectName("trackSettingsLabel");
+	m_controlLabels << label;
 	basicControlsLayout->addWidget(label, 1, 1);
 	basicControlsLayout->setAlignment(label, labelAlignment);
 
@@ -171,6 +193,7 @@ InstrumentTrackWindow::InstrumentTrackWindow( InstrumentTrackView * _itv ) :
 
 	label = new QLabel( tr( "PAN" ), this );
 	label->setObjectName("trackSettingsLabel");
+	m_controlLabels << label;
 	basicControlsLayout->addWidget(label, 1, 2);
 	basicControlsLayout->setAlignment( label, labelAlignment );
 
@@ -185,6 +208,7 @@ InstrumentTrackWindow::InstrumentTrackWindow( InstrumentTrackView * _itv ) :
 
 	m_pitchLabel = new QLabel( tr( "PITCH" ), this );
 	m_pitchLabel->setObjectName("trackSettingsLabel");
+	m_controlLabels << m_pitchLabel;
 	basicControlsLayout->addWidget(m_pitchLabel, 1, 4);
 	basicControlsLayout->setAlignment( m_pitchLabel, labelAlignment );
 
@@ -196,6 +220,7 @@ InstrumentTrackWindow::InstrumentTrackWindow( InstrumentTrackView * _itv ) :
 
 	m_pitchRangeLabel = new QLabel( tr( "RANGE" ), this );
 	m_pitchRangeLabel->setObjectName("trackSettingsLabel");
+	m_controlLabels << m_pitchRangeLabel;
 	basicControlsLayout->addWidget(m_pitchRangeLabel, 1, 5);
 	basicControlsLayout->setAlignment( m_pitchRangeLabel, labelAlignment );
 
@@ -209,6 +234,7 @@ InstrumentTrackWindow::InstrumentTrackWindow( InstrumentTrackView * _itv ) :
 
 	label = new QLabel(tr("CHAN"), this);
 	label->setObjectName("trackSettingsLabel");
+	m_controlLabels << label;
 	basicControlsLayout->addWidget(label, 1, 7);
 	basicControlsLayout->setAlignment( label, labelAlignment );
 
@@ -223,8 +249,16 @@ InstrumentTrackWindow::InstrumentTrackWindow( InstrumentTrackView * _itv ) :
 
 	label = new QLabel( tr( "SAVE" ), this );
 	label->setObjectName("trackSettingsLabel");
+	m_controlLabels << label;
 	basicControlsLayout->addWidget(label, 1, 8);
 	basicControlsLayout->setAlignment( label, labelAlignment );
+
+	// The captions are the auxiliary tier; they are set in code so that
+	// fitControlRowToWidth() can shrink them for a fixed-size instrument view.
+	for (auto* controlLabel : m_controlLabels)
+	{
+		controlLabel->setFont(auxiliaryFont(controlLabel->font()));
+	}
 
 	generalSettingsLayout->addLayout( basicControlsLayout );
 
@@ -272,7 +306,8 @@ InstrumentTrackWindow::InstrumentTrackWindow( InstrumentTrackView * _itv ) :
 	m_pianoView->setMaximumHeight( PIANO_HEIGHT );
 
 	// setup sizes and policies
-	generalSettingsWidget->setMaximumHeight(90);
+	// No height cap: the control captions follow the desktop font, and a fixed
+	// 90 px row squeezed them onto the knobs.
 	generalSettingsWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 	m_tabWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
@@ -533,9 +568,18 @@ void InstrumentTrackWindow::updateInstrumentView()
 
 		adjustTabSize(m_instrumentView);
 		m_pianoView->setVisible(m_track->m_instrument->hasNoteInput());
-		// adjust window size
+		// adjust window size: a fixed-size view also fixes the window, and the
+		// piano view only counts once it is visible, so let updateSubWindow()
+		// recompute both instead of resizing a size-constrained window.
 		layout()->invalidate();
-		resize(sizeHint());
+		if (m_instrumentView && !m_instrumentView->isResizable())
+		{
+			updateSubWindow();
+		}
+		else
+		{
+			resize(sizeHint());
+		}
 		if (parentWidget())
 		{
 			parentWidget()->resize(parentWidget()->sizeHint());
@@ -760,10 +804,28 @@ void InstrumentTrackWindow::viewPrevInstrument()
 
 void InstrumentTrackWindow::adjustTabSize(QWidget *w)
 {
+	if (!w) { return; }
+
+	// A fixed-size instrument page (Sf2Player, GigPlayer, ...) keeps its
+	// artwork size: pin the tab to that height (a minimum alone lets the layout
+	// squeeze it until the piano view covers the artwork) and centre the page
+	// instead of leaving all the extra width on the right.
+	if (w->minimumSize() == w->maximumSize() && w->parentWidget())
+	{
+		m_tabWidget->setFixedHeight(w->height() + w->y() + 8);
+		const int availableWidth = w->parentWidget()->width() - 4;
+		w->move(2 + qMax(0, (availableWidth - w->width()) / 2), w->y());
+		w->update();
+		return;
+	}
+
 	// "-1" :
 	// in "TabWidget::addTab", under "Position tab's window", the widget is
-	// moved up by 1 pixel
-	w->resize(width() - 4, height() - 180);
+	// moved up by 1 pixel. Take the height from the tab itself: the chrome
+	// above it grows with the desktop font and with the piano view.
+	int pageHeight = m_tabWidget->height() - w->y() - 1;
+	if (pageHeight <= 0) { pageHeight = height() - 180; }
+	w->resize(width() - 4, pageHeight);
 	w->update();
 }
 
@@ -788,6 +850,30 @@ QMdiSubWindow* InstrumentTrackWindow::findSubWindowInParents()
 	return nullptr;
 }
 
+void InstrumentTrackWindow::fitControlRowToWidth(int maxWidth)
+{
+	if (!m_basicControlsLayout || m_controlLabels.isEmpty()) { return; }
+
+	for (int step = 0; step < 24; ++step)
+	{
+		m_basicControlsLayout->invalidate();
+		if (m_basicControlsLayout->sizeHint().width() <= maxWidth) { break; }
+
+		bool shrunk = false;
+		for (auto* label : m_controlLabels)
+		{
+			QFont font = label->font();
+			const int pixelSize = font.pixelSize() > 0 ? font.pixelSize() : QFontInfo(font).pixelSize();
+			if (pixelSize <= 6) { continue; }
+			font.setPixelSize(pixelSize - 1);
+			label->setFont(font);
+			shrunk = true;
+		}
+		if (!shrunk) { break; }
+	}
+}
+
+
 void InstrumentTrackWindow::updateSubWindow()
 {
 	auto subWindow = findSubWindowInParents();
@@ -799,13 +885,31 @@ void InstrumentTrackWindow::updateSubWindow()
 		{
 			// TODO As of writing SlicerT is the only resizable instrument. Is this code specific to SlicerT?
 			// TODO Expand extraSpace in terms of specific widget sizes or replace with QLayout::setSizeConstraint.
+			// Undo the height a fixed-size view may have pinned on the tab.
+			m_tabWidget->setMinimumHeight(INSTRUMENT_HEIGHT + GRAPHIC_TAB_HEIGHT - 4 - 1);
 			const auto extraSpace = QSize(12, 208);
 			setMaximumSize(m_instrumentView->maximumSize() + extraSpace);
 			setMinimumSize(m_instrumentView->minimumSize() + extraSpace);
 		}
 		else
 		{
-			setFixedSize(sizeHint());
+			// A fixed-size view defines the window width: the captions are the
+			// only part of the control row that grows with the desktop font,
+			// so shrink them instead of letting the window grow past the
+			// artwork (which left a blank strip next to it).
+			fitControlRowToWidth(m_instrumentView->width());
+			adjustTabSize(m_instrumentView);
+
+			// Let the layout own the window size. A one-off setFixedSize() is
+			// measured before the style sheet scales the captions and before
+			// the piano view becomes visible, so it clipped the artwork and let
+			// the piano cover it; the constraint is recomputed on every change.
+			if (auto* windowLayout = layout())
+			{
+				windowLayout->setSizeConstraint(QLayout::SetFixedSize);
+				windowLayout->invalidate();
+				windowLayout->activate();
+			}
 
 			// The sub window might be reused from an instrument that was
 			// maximized. Leave the workspace-maximized state so the fixed-size
