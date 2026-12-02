@@ -90,16 +90,19 @@ that process:
   channel,
 - `clap_host_state.mark_dirty` and `clap_host_params.rescan` are forwarded to
   the client,
-- a two second timeout returns silence if the host stops responding.
+- a two second timeout returns silence if the host stops responding,
+- a watchdog restarts a crashed host and restores the cached state and
+  current parameter values.
 
 Environment switches:
 
 ```sh
-LMMS_CLAP_INPROCESS=1     # force the in-process DSP/editor path
-LMMS_CLAP_HOST=/path      # override lmms-clap-host
+LMMS_CLAP_INPROCESS=1        # force the in-process DSP/editor path
+LMMS_CLAP_HOST=/path         # override lmms-clap-host
+LMMS_CLAP_REMOTE_RESTART=0   # disable the watchdog
 ```
 
-The host is Linux/X11 only; there is no automatic restart/watchdog yet.
+The host is Linux/X11 only.
 
 ## Transport and rendering
 
@@ -156,7 +159,6 @@ To exercise a plugin:
 
 - Floating-only editors use the plugin's own window; LMMS cannot
   raise/focus that window through the CLAP API.
-- `lmms-clap-host` has no watchdog/automatic restart.
 - CLAP scanning runs in the LMMS process, not in a scanner subprocess.
 - `clap.preset-discovery` / `preset-load` is not implemented; only state chunks
   are persisted.
