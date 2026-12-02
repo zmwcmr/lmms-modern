@@ -159,6 +159,115 @@ QTextEdit, QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focu
 	selection-background-color: #0f5c2c;
 }
 
+/* Settings fields use flat surfaces and compact arrow controls. */
+lmms--gui--SetupDialog QComboBox,
+lmms--gui--SetupDialog QSpinBox,
+lmms--gui--SetupDialog QDoubleSpinBox {
+	color: #d1d8e4;
+	background: #2a3136;
+	border: 1px solid #485157;
+	border-radius: 4px;
+	padding: 3px 27px 3px 7px;
+	selection-background-color: #0f5c2c;
+}
+
+lmms--gui--SetupDialog QComboBox:hover,
+lmms--gui--SetupDialog QSpinBox:hover,
+lmms--gui--SetupDialog QDoubleSpinBox:hover {
+	background: #353e43;
+}
+
+lmms--gui--SetupDialog QComboBox:focus,
+lmms--gui--SetupDialog QSpinBox:focus,
+lmms--gui--SetupDialog QDoubleSpinBox:focus {
+	border: 1px solid #0b9e46;
+}
+
+lmms--gui--SetupDialog QComboBox:disabled,
+lmms--gui--SetupDialog QSpinBox:disabled,
+lmms--gui--SetupDialog QDoubleSpinBox:disabled {
+	color: #7b858c;
+	background: #252b2f;
+	border: 1px solid #1b2023;
+}
+
+lmms--gui--SetupDialog QSpinBox QLineEdit,
+lmms--gui--SetupDialog QDoubleSpinBox QLineEdit {
+	color: #d1d8e4;
+	background: transparent;
+	border: none;
+	padding: 0;
+}
+
+lmms--gui--SetupDialog QSpinBox QLineEdit:disabled,
+lmms--gui--SetupDialog QDoubleSpinBox QLineEdit:disabled { color: #7b858c; }
+
+lmms--gui--SetupDialog QComboBox::drop-down {
+	subcontrol-origin: border;
+	subcontrol-position: top right;
+	width: 24px;
+	border: none;
+	border-left: 1px solid #485157;
+}
+
+lmms--gui--SetupDialog QComboBox::down-arrow,
+lmms--gui--SetupDialog QSpinBox::down-arrow,
+lmms--gui--SetupDialog QDoubleSpinBox::down-arrow {
+	image: url("resources:settings_arrow_down.svg");
+	width: 10px;
+	height: 10px;
+}
+
+lmms--gui--SetupDialog QSpinBox::up-arrow,
+lmms--gui--SetupDialog QDoubleSpinBox::up-arrow {
+	image: url("resources:settings_arrow_up.svg");
+	width: 10px;
+	height: 10px;
+}
+
+lmms--gui--SetupDialog QComboBox::down-arrow:disabled,
+lmms--gui--SetupDialog QSpinBox::down-arrow:disabled,
+lmms--gui--SetupDialog QDoubleSpinBox::down-arrow:disabled {
+	image: url("resources:settings_arrow_down_disabled.svg");
+}
+lmms--gui--SetupDialog QSpinBox::up-arrow:disabled,
+lmms--gui--SetupDialog QDoubleSpinBox::up-arrow:disabled {
+	image: url("resources:settings_arrow_up_disabled.svg");
+}
+
+lmms--gui--SetupDialog QSpinBox::up-button,
+lmms--gui--SetupDialog QDoubleSpinBox::up-button,
+lmms--gui--SetupDialog QSpinBox::down-button,
+lmms--gui--SetupDialog QDoubleSpinBox::down-button {
+	subcontrol-origin: border;
+	width: 24px;
+	border: none;
+	border-left: 1px solid #485157;
+	background: transparent;
+}
+lmms--gui--SetupDialog QSpinBox::up-button,
+lmms--gui--SetupDialog QDoubleSpinBox::up-button { subcontrol-position: top right; }
+lmms--gui--SetupDialog QSpinBox::down-button,
+lmms--gui--SetupDialog QDoubleSpinBox::down-button { subcontrol-position: bottom right; }
+lmms--gui--SetupDialog QSpinBox::up-button:hover,
+lmms--gui--SetupDialog QDoubleSpinBox::up-button:hover,
+lmms--gui--SetupDialog QSpinBox::down-button:hover,
+lmms--gui--SetupDialog QDoubleSpinBox::down-button:hover { background: #465057; }
+lmms--gui--SetupDialog QSpinBox::up-button:pressed,
+lmms--gui--SetupDialog QDoubleSpinBox::up-button:pressed,
+lmms--gui--SetupDialog QSpinBox::down-button:pressed,
+lmms--gui--SetupDialog QDoubleSpinBox::down-button:pressed,
+lmms--gui--SetupDialog QComboBox:on { background: #20272a; }
+
+lmms--gui--SetupDialog QComboBox QAbstractItemView {
+	color: #d1d8e4;
+	background: #242a2f;
+	border: 1px solid #485157;
+	selection-color: #e4ebe8;
+	selection-background-color: #3b4844;
+	outline: none;
+}
+
 /* Project notes use the theme's text colour but keep their own background. */
 lmms--gui--ProjectNotes QTextEdit {
 	background-color: #404040;
