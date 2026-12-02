@@ -48,6 +48,7 @@
 #include "FileDialog.h"
 #include "MainWindow.h"
 #include "MidiSetupWidget.h"
+#include "NeonIconLight.h"
 #include "ProjectJournal.h"
 #include "SetupDialog.h"
 #include "TabBar.h"
@@ -1008,22 +1009,23 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 	settingsLayout->addWidget(midi_w);
 	settingsLayout->addWidget(paths_w);
 
-	// Major tabs ordering.
-	m_tabBar->addTab(general_w,
-			tr("General"), 0, false, true, false)->setIcon(
-					embed::getIconPixmap("setup_general"));
-	m_tabBar->addTab(performance_w,
-			tr("Performance"), 1, false, true, false)->setIcon(
-					embed::getIconPixmap("setup_performance"));
-	m_tabBar->addTab(audio_w,
-			tr("Audio"), 2, false, true, false)->setIcon(
-					embed::getIconPixmap("setup_audio"));
-	m_tabBar->addTab(midi_w,
-			tr("MIDI"), 3, false, true, false)->setIcon(
-					embed::getIconPixmap("setup_midi"));
-	m_tabBar->addTab(paths_w,
-			tr("Paths"), 4, true, true, false)->setIcon(
-					embed::getIconPixmap("setup_directories"));
+	// Major tabs ordering. Every page icon carries a NeonIconLight so the
+	// active page lights up with the same animated glow as the sidebar pages.
+	const auto addSettingsTab = [this](QWidget* page, const QString& title, int id,
+		bool addStretch, const char* iconName)
+	{
+		auto* tab = m_tabBar->addTab(page, title, id, addStretch, true, false);
+		tab->setIcon(embed::getIconPixmap(iconName));
+		auto* light = new NeonIconLight(tab, icon::Tab, QColor("#18ed72"));
+		light->setIcon(tab->icon());
+		return tab;
+	};
+
+	addSettingsTab(general_w, tr("General"), 0, false, "setup_general");
+	addSettingsTab(performance_w, tr("Performance"), 1, false, "setup_performance");
+	addSettingsTab(audio_w, tr("Audio"), 2, false, "setup_audio");
+	addSettingsTab(midi_w, tr("MIDI"), 3, false, "setup_midi");
+	addSettingsTab(paths_w, tr("Paths"), 4, true, "setup_directories");
 
 	m_tabBar->setActiveTab(static_cast<int>(tab_to_open));
 

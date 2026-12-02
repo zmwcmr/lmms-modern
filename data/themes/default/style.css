@@ -268,6 +268,21 @@ lmms--gui--SetupDialog QComboBox QAbstractItemView {
 	outline: none;
 }
 
+/* Settings navigation rail (ui-spec §2.4.2 `settings` tier): a 64 px plate
+   with a 48 px icon and a 12 px corner. The selected page deepens its plate
+   like a tab (§3.1); the neon light on the icon carries the active state, so
+   the plate adds no accent colour of its own. */
+lmms--gui--SetupDialog lmms--gui--TabButton {
+	border-radius: 12px;
+}
+lmms--gui--SetupDialog lmms--gui--TabButton:checked {
+	background: rgba(0, 0, 0, 45);
+}
+lmms--gui--SetupDialog lmms--gui--TabButton:checked:hover {
+	/* Hover outranks checked (§2.4.4), so it uses the standard hover plate. */
+	background: rgba(255, 255, 255, 23);
+}
+
 /* Project notes use the theme's text colour but keep their own background. */
 lmms--gui--ProjectNotes QTextEdit {
 	background-color: #404040;

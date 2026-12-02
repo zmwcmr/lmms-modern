@@ -57,6 +57,9 @@ TabButton * TabBar::addTab( QWidget * _w, const QString & _text, int _id,
 	QString caption = ( _text_is_tooltip ) ? QString( "" ) : _text;
 	// create tab-button
 	auto b = new TabButton(caption, _id, this);
+	// A page button is not a dialog action: without this the first tab would
+	// become the parent dialog's default button and take Enter from OK.
+	b->setAutoDefault( false );
 	connect( b, SIGNAL(clicked(int)), this, SLOT(tabClicked(int)));
 	b->setIconSize( QSize( icon::Tab, icon::Tab ) );
 	b->setFixedSize( 64, 64 );
