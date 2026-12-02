@@ -80,6 +80,7 @@ public:
 	}
 	void closePluginEditor() override { closeEditor(); }
 	bool isPluginEditorOpen() const override { return isEditorOpen(); }
+	void onMainThread();
 	bool hasEditor() const;
 	bool openEditor(quintptr parentWindow = 0, QString* error = nullptr);
 	void closeEditor();

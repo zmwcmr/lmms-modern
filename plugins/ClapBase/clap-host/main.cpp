@@ -221,6 +221,7 @@ int main(int argc, char** argv)
 	{
 		handleMessages(socket, host);
 		QCoreApplication::processEvents();
+		host->onMainThread();
 		timespec waitTime = {};
 		clock_gettime(CLOCK_REALTIME, &waitTime);
 		waitTime.tv_nsec += 50000000;

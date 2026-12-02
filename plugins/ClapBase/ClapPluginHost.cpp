@@ -314,6 +314,17 @@ void ClapPluginHost::unload()
 
 
 
+void ClapPluginHost::onMainThread()
+{
+	if (m_plugin != nullptr && m_plugin->on_main_thread != nullptr)
+	{
+		m_plugin->on_main_thread(m_plugin);
+	}
+}
+
+
+
+
 bool ClapPluginHost::hasEditor() const
 {
 	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
