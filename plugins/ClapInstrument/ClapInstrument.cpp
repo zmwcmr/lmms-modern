@@ -10,6 +10,7 @@
 
 #include "AudioEngine.h"
 #include "ClapPluginHost.h"
+#include "ClapInstrumentView.h"
 #include "ClapSubPluginFeatures.h"
 #include "Engine.h"
 #include "InstrumentPlayHandle.h"
@@ -94,6 +95,14 @@ void ClapInstrument::loadSettings(const QDomElement& parent)
 	openPlugin();
 	HostedInstrument::loadSettings(parent);
 }
+
+gui::PluginView* ClapInstrument::instantiateView(QWidget* parent)
+{
+	return new gui::ClapInstrumentView(this, parent);
+}
+
+
+
 
 QString ClapInstrument::nodeName() const
 {

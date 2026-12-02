@@ -26,7 +26,7 @@ public:
 	void loadSettings(const QDomElement& parent) override;
 	QString nodeName() const override;
 
-	gui::PluginView* instantiateView(QWidget*) override { return nullptr; }
+	gui::PluginView* instantiateView(QWidget* parent) override;
 
 private:
 	bool openPlugin();
