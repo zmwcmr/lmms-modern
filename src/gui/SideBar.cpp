@@ -722,7 +722,11 @@ void SideBar::toggleButton( QAbstractButton * button )
 	const int duration = slideDuration(this);
 	auto* workspace = static_cast<SideBarSplitter*>(m_panel->parentWidget())->workspace();
 	const bool animate = duration > 0 && currentWidth != targetWidth;
-	if (animate) { workspace->freeze(); }
+	// A snapshot taken at the open width cannot show workspace content that
+	// becomes visible as the sidebar closes. Keep the workspace live while it
+	// grows, including when a closing slide reverses an opening slide.
+	if (animate && m_opening) { workspace->freeze(); }
+	else { workspace->thaw(); }
 
 	for (auto* tab : m_widgets.keys())
 	{

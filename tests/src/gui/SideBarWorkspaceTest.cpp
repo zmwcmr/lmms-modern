@@ -113,10 +113,12 @@ private slots:
 		// timing.
 		workspacePanel->preparePreview();
 		QTest::mouseClick(closeControl, Qt::LeftButton);
-		QVERIFY(!workspace->updatesEnabled());
+		QVERIFY(workspace->updatesEnabled());
+		QTRY_VERIFY(workspace->width() > openGeometry.width());
+		QCOMPARE(workspace->size(), workspacePanel->size());
 		QTRY_COMPARE(workspace->width(), closedWidth);
 		QVERIFY(workspace->updatesEnabled());
-		QCOMPARE(workspace->resizeCount, 1);
+		QVERIFY(workspace->resizeCount > 0);
 
 		auto* config = lmms::ConfigManager::inst();
 		const auto previous = config->value("ui", "animations", "1");

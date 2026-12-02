@@ -6,6 +6,8 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QPixmapCache>
+#include <QPainter>
+#include <QSvgRenderer>
 #include <QTemporaryDir>
 
 #include "embed.h"
@@ -61,6 +63,44 @@ private slots:
 		QCOMPARE(icon::Medium, 24);
 		QCOMPARE(icon::Large, 32);
 		QCOMPARE(icon::Tab, 48);
+	}
+
+	void lcdGlowStaysInEnabledCells()
+	{
+		for (const auto& name : {"lcd_11green", "lcd_11green_dot", "lcd_19green", "lcd_19green_dot"})
+		{
+			const auto pixmap = embed::getIconPixmap(name);
+			QVERIFY2(!pixmap.isNull(), name);
+			const auto actual = pixmap.toImage().convertToFormat(QImage::Format_ARGB32);
+			QImage original(actual.size(), QImage::Format_ARGB32);
+			original.fill(Qt::transparent);
+			QSvgRenderer renderer(m_themeDir + QLatin1Char('/') + name + QStringLiteral(".svg"));
+			QVERIFY(renderer.isValid());
+			QPainter painter(&original);
+			renderer.render(&painter);
+			painter.end();
+			const int rowHeight = actual.height() / 2;
+			int haloPixels = 0;
+			for (int y = 0; y < actual.height(); ++y)
+			{
+				for (int x = 0; x < actual.width(); ++x)
+				{
+					const auto before = original.pixel(x, y);
+					const auto after = actual.pixel(x, y);
+					if (y >= rowHeight) { QCOMPARE(after, before); }
+					else if (qGreen(before) == 0 && qGreen(after) > 0) { ++haloPixels; }
+				}
+			}
+			QVERIFY2(haloPixels > 0, name);
+			if (!QByteArray(name).contains("dot"))
+			{
+				// Column 10 is the blank character: adjacent light must not leak in.
+				const int left = actual.width() * 10 / 13;
+				const int right = actual.width() * 11 / 13;
+				for (int y = 0; y < rowHeight; ++y)
+					for (int x = left; x < right; ++x) { QCOMPARE(actual.pixel(x, y), original.pixel(x, y)); }
+			}
+		}
 	}
 
 	void foundationIconsRender()

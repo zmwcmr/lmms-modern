@@ -112,7 +112,10 @@ void addLcdGlow(QImage& image, int columns)
 				alpha[x] = std::min(255, qGreen(pixels[x]) * 255 / light.green());
 			}
 		}
-		const QImage glow = halo(mask, CompactRadius, light, 0.32);
+		// LCD strokes are much thinner than button icons. Give their halo
+		// enough intensity to remain visible after the sprite is downsampled,
+		// while keeping the bright core and the gaps between segments legible.
+		const QImage glow = halo(mask, CompactRadius, light, 0.62);
 		for (int y = 0; y < rowHeight; ++y)
 		{
 			auto* pixels = reinterpret_cast<QRgb*>(image.scanLine(y)) + left;
