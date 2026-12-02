@@ -29,6 +29,7 @@
 #include <QFont>
 #include <QFontInfo>
 #include <QFontMetrics>
+#include <QScreen>
 #include <QtGlobal>
 
 constexpr int BODY_FONT_SIZE = 12;
@@ -101,6 +102,28 @@ inline qreal fontScaleFactor()
 	auto& scale = detail::fontScaleStorage();
 	if (scale < 0.0) { scale = detail::scaleFactorFor(QApplication::font()); }
 	return scale;
+}
+
+//! Scale factor for editor windows rendered by a plugin instead of by LMMS.
+//! Qt scales its own widgets, but a plugin paints into its own window and only
+//! grows when the host hands the factor over through the plugin protocol
+//! (LV2 ui:scaleFactor, VST3 IPlugViewContentScaleSupport). Use the ratio
+//! between logical and physical pixels: on a 1x screen with the desktop font
+//! doubled it is 2, and on a HiDPI screen it is the screen factor as well.
+inline qreal pluginUiScale()
+{
+	if (const QByteArray override = qgetenv("LMMS_PLUGIN_UI_SCALE");
+		!override.isEmpty())
+	{
+		bool ok = false;
+		const qreal value = override.toDouble(&ok);
+		if (ok && value > 0.0) { return value; }
+	}
+	if (const auto* screen = QGuiApplication::primaryScreen())
+	{
+		return qMax<qreal>(1.0, screen->devicePixelRatio());
+	}
+	return 1.0;
 }
 
 //! Returns \a basePixelSize scaled to the current application font.

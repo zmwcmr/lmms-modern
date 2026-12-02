@@ -18,6 +18,7 @@
 #include "LedCheckBox.h"
 #include "NotePlayHandle.h"
 #include "PixmapButton.h"
+#include "PluginFactory.h"
 
 using namespace lmms;
 using namespace lmms::gui;
@@ -62,6 +63,15 @@ private slots:
 	{
 		QFETCH(QString, plugin);
 		QFETCH(int, pointSize);
+
+		// Without a plugin directory the factory knows nothing, and asking for
+		// the effect would open a modal "plugin not found" box that never
+		// closes under the offscreen platform.
+		if (getPluginFactory()->pluginInfo(plugin.toUtf8().constData()).isNull())
+		{
+			QSKIP("Plugin directory not available; set LMMS_PLUGIN_DIR");
+		}
+
 		std::unique_ptr<Effect> effect(Effect::instantiate(plugin, nullptr, nullptr));
 		QVERIFY2(effect, qPrintable(plugin));
 		std::unique_ptr<EffectControlDialog> panel(effect->controls()->createView());

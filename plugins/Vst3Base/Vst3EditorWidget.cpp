@@ -32,6 +32,7 @@
 #include <QResizeEvent>
 #include <QVBoxLayout>
 
+#include "FontHelper.h"
 #include "Vst3Host.h"
 
 namespace lmms
@@ -77,13 +78,15 @@ Vst3EditorWidget::Vst3EditorWidget(Vst3HostBase* host, QWidget* parent) :
 	}
 
 	m_open = true;
+	// Scale before asking for the size: editors that support content scaling
+	// report the scaled rectangle from then on.
+	m_host->setEditorContentScale(static_cast<float>(gui::pluginUiScale()));
 	int width = 0;
 	int height = 0;
 	if (m_host->editorSize(width, height))
 	{
 		setFixedSize(width, height);
 	}
-	m_host->setEditorContentScale(devicePixelRatioF());
 }
 
 Vst3EditorWidget::~Vst3EditorWidget()
