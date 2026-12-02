@@ -72,6 +72,10 @@ public:
 	void sendMidi(const PluginMidiEvent& event) override;
 	bool process(const PluginProcessBlock& block) override;
 
+	bool hasEditor() const;
+	bool openEditor(QString* error = nullptr);
+	void closeEditor();
+	bool isEditorOpen() const { return m_editorOpen; }
 	int latencySamples() const override { return m_latency; }
 	int tailSamples() const { return m_tail; }
 
@@ -107,6 +111,8 @@ private:
 	int m_latency = 0;
 	int m_tail = 0;
 	std::function<void(uint32_t, bool)> m_gestureCallback;
+	const void* m_guiExtension = nullptr;
+	bool m_editorOpen = false;
 };
 
 } // namespace lmms

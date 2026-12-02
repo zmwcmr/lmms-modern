@@ -261,6 +261,7 @@ bool ClapPluginHost::load(const PluginLoadRequest& request,
 		m_paramsExtension =
 			m_plugin->get_extension(m_plugin, CLAP_EXT_PARAMS);
 		m_stateExtension = m_plugin->get_extension(m_plugin, CLAP_EXT_STATE);
+		m_guiExtension = m_plugin->get_extension(m_plugin, CLAP_EXT_GUI);
 		const auto* latency = static_cast<const clap_plugin_latency*>(
 			m_plugin->get_extension(m_plugin, CLAP_EXT_LATENCY));
 		if (latency != nullptr && latency->get != nullptr)
@@ -312,6 +313,48 @@ void ClapPluginHost::unload()
 
 
 
+
+bool ClapPluginHost::hasEditor() const
+{
+	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
+	if (gui == nullptr || gui->is_api_supported == nullptr) { return false; }
+	return gui->is_api_supported(m_plugin, CLAP_WINDOW_API_X11, true);
+}
+
+bool ClapPluginHost::openEditor(QString* error)
+{
+	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
+	if (gui == nullptr || gui->create == nullptr || gui->show == nullptr)
+	{
+		if (error) { *error = QStringLiteral("The CLAP plugin has no GUI."); }
+		return false;
+	}
+	if (m_editorOpen) { return true; }
+	if (!gui->is_api_supported(m_plugin, CLAP_WINDOW_API_X11, true))
+	{
+		if (error) { *error = QStringLiteral("The CLAP GUI does not support "
+			"floating X11 windows."); }
+		return false;
+	}
+	if (!gui->create(m_plugin, CLAP_WINDOW_API_X11, true))
+	{
+		if (error) { *error = QStringLiteral("CLAP GUI create failed."); }
+		return false;
+	}
+	if (gui->set_scale != nullptr) { gui->set_scale(m_plugin, 1.0); }
+	gui->show(m_plugin);
+	m_editorOpen = true;
+	return true;
+}
+
+void ClapPluginHost::closeEditor()
+{
+	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
+	if (gui == nullptr || !m_editorOpen) { return; }
+	if (gui->hide != nullptr) { gui->hide(m_plugin); }
+	if (gui->destroy != nullptr) { gui->destroy(m_plugin); }
+	m_editorOpen = false;
+}
 
 bool ClapPluginHost::isLoaded() const
 {

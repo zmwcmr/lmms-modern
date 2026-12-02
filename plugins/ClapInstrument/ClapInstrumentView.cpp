@@ -10,6 +10,7 @@
 
 #include "AutomatableModel.h"
 #include "ClapInstrument.h"
+#include "ClapPluginHost.h"
 #include "HostedPluginPanel.h"
 
 namespace lmms::gui
@@ -28,6 +29,26 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 		return host != nullptr ? m_instrument->displayName() : QString();
 	};
 	actions.vendor = [] { return QStringLiteral("CLAP"); };
+	actions.hasEditor = [this] {
+		auto* host = m_instrument != nullptr
+			? dynamic_cast<ClapPluginHost*>(m_instrument->host()) : nullptr;
+		return host != nullptr && host->hasEditor();
+	};
+	actions.showEditor = [this] {
+		auto* host = m_instrument != nullptr
+			? dynamic_cast<ClapPluginHost*>(m_instrument->host()) : nullptr;
+		if (host != nullptr) { host->openEditor(); }
+	};
+	actions.hideEditor = [this] {
+		auto* host = m_instrument != nullptr
+			? dynamic_cast<ClapPluginHost*>(m_instrument->host()) : nullptr;
+		if (host != nullptr) { host->closeEditor(); }
+	};
+	actions.isEditorVisible = [this] {
+		auto* host = m_instrument != nullptr
+			? dynamic_cast<ClapPluginHost*>(m_instrument->host()) : nullptr;
+		return host != nullptr && host->isEditorOpen();
+	};
 	actions.isBypassed = [this] {
 		return m_instrument != nullptr && m_instrument->isBypassed();
 	};
