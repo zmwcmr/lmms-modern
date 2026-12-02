@@ -52,6 +52,7 @@ class AudioEngineWorkerThread;
 
 constexpr f_cnt_t MINIMUM_BUFFER_SIZE = 32;
 constexpr f_cnt_t DEFAULT_BUFFER_SIZE = 256;
+constexpr f_cnt_t DEFAULT_AUDIO_BUFFER_SIZE = 512;
 constexpr f_cnt_t MAXIMUM_BUFFER_SIZE = 4096;
 
 constexpr int BYTES_PER_SAMPLE = sizeof(sample_t);
