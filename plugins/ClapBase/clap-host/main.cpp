@@ -1,0 +1,207 @@
+/*
+ * main.cpp - out-of-process CLAP host
+ *
+ * Copyright (c) 2026 LMMS contributors
+ */
+
+#include <algorithm>
+#include <cmath>
+#include <csignal>
+#include <cstdio>
+
+#include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocalSocket>
+#include <QSharedMemory>
+#include <QTextStream>
+
+#include <semaphore.h>
+
+#include "ClapPluginHost.h"
+#include "Vst3SharedAudio.h"
+
+namespace
+{
+
+sem_t* g_request = SEM_FAILED;
+sem_t* g_done = SEM_FAILED;
+std::atomic<bool> g_stop{false};
+
+void stopHandler(int)
+{
+	g_stop = true;
+	if (g_request != SEM_FAILED) { sem_post(g_request); }
+}
+
+void sendMessage(QLocalSocket& socket, const QJsonObject& message)
+{
+	socket.write(QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n');
+	socket.flush();
+}
+
+bool readMessage(QLocalSocket& socket, QJsonObject& message, QByteArray& buffer)
+{
+	while (true)
+	{
+		const int newline = buffer.indexOf('\n');
+		if (newline >= 0)
+		{
+			const auto document = QJsonDocument::fromJson(buffer.left(newline));
+			buffer.remove(0, newline + 1);
+			if (!document.isObject()) { continue; }
+			message = document.object();
+			return true;
+		}
+		if (!socket.waitForReadyRead(10000)) { return false; }
+		buffer += socket.readAll();
+	}
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+	QCoreApplication application(argc, argv);
+	const auto arguments = application.arguments();
+	if (arguments.size() < 6)
+	{
+		QTextStream(stderr) << "Usage: lmms-clap-host <socket> <shm> <request> "
+			"<done> <plugin|interface>\n";
+		return 1;
+	}
+	QLocalSocket socket;
+	socket.connectToServer(arguments.at(1));
+	if (!socket.waitForConnected(5000)) { return 2; }
+
+	g_request = sem_open(arguments.at(3).toUtf8().constData(), 0);
+	g_done = sem_open(arguments.at(4).toUtf8().constData(), 0);
+	if (g_request == SEM_FAILED || g_done == SEM_FAILED) { return 3; }
+
+	QSharedMemory shared(arguments.at(2));
+	if (!shared.attach()) { return 4; }
+	auto* const audio = static_cast<lmms::vst3::SharedAudio*>(shared.data());
+	auto* const host = new lmms::ClapPluginHost;
+
+	QByteArray readBuffer;
+	QJsonObject load;
+	if (!readMessage(socket, load, readBuffer)) { return 5; }
+	lmms::PluginLoadRequest request;
+	request.path = load.value(QStringLiteral("path")).toString();
+	request.classId = load.value(QStringLiteral("classId")).toString();
+	request.sampleRate = load.value(QStringLiteral("sampleRate")).toDouble(44100.0);
+	request.maxBlockSize = load.value(QStringLiteral("maxBlockSize")).toInt(512);
+	QString error;
+	const bool loaded = host->load(request, &error);
+
+	QJsonObject ready;
+	ready.insert(QStringLiteral("type"), QStringLiteral("ready"));
+	ready.insert(QStringLiteral("ok"), loaded);
+	ready.insert(QStringLiteral("error"), error);
+	QJsonArray parameters;
+	for (const auto& parameter : host->parameters())
+	{
+		QJsonObject object;
+		object.insert(QStringLiteral("id"), static_cast<double>(parameter.id));
+		object.insert(QStringLiteral("name"), parameter.name);
+		object.insert(QStringLiteral("unit"), parameter.unit);
+		object.insert(QStringLiteral("min"), parameter.min);
+		object.insert(QStringLiteral("max"), parameter.max);
+		object.insert(QStringLiteral("default"), parameter.defaultValue);
+		object.insert(QStringLiteral("steps"), parameter.stepCount);
+		object.insert(QStringLiteral("value"), host->parameterValue(parameter.id));
+		parameters.append(object);
+	}
+	ready.insert(QStringLiteral("parameters"), parameters);
+	ready.insert(QStringLiteral("latency"), host->latencySamples());
+	sendMessage(socket, ready);
+
+	signal(SIGTERM, stopHandler);
+	signal(SIGINT, stopHandler);
+
+	while (!g_stop)
+	{
+		if (sem_wait(g_request) != 0)
+		{
+			if (errno == EINTR) { continue; }
+			break;
+		}
+		if (g_stop) { break; }
+
+		lmms::PluginTransportInfo transport;
+		transport.tempo = audio->tempo > 0.0 ? audio->tempo : 120.0;
+		transport.playing = audio->playing != 0;
+		transport.projectTimeQuarters = audio->projectTimeQuarters;
+		transport.barPositionQuarters = audio->barPositionQuarters;
+		transport.timeSigNumerator = audio->timeSigNumerator;
+		transport.timeSigDenominator = audio->timeSigDenominator;
+		transport.cycleActive = audio->cycleActive != 0;
+		transport.cycleStartQuarters = audio->cycleStartQuarters;
+		transport.cycleEndQuarters = audio->cycleEndQuarters;
+		transport.offline = audio->offline != 0;
+		host->setTransport(transport);
+
+		for (int i = 0; i < std::min(audio->parameterCount,
+				lmms::vst3::maxParameterEvents); ++i)
+		{
+			host->setParameter(audio->parameters[i].id,
+				audio->parameters[i].value, audio->parameters[i].sampleOffset);
+		}
+		for (int i = 0; i < std::min(audio->midiCount,
+				lmms::vst3::maxMidiEvents); ++i)
+		{
+			const auto& source = audio->midi[i];
+			lmms::PluginMidiEvent event;
+			event.type = static_cast<lmms::PluginMidiEvent::Type>(
+				std::clamp(source.type, 0, 7));
+			event.sampleOffset = source.sampleOffset;
+			event.channel = source.channel;
+			event.data1 = source.data1;
+			event.data2 = source.data2;
+			event.value = source.value;
+			host->sendMidi(event);
+		}
+
+		std::vector<float*> inputs;
+		std::vector<float*> outputs;
+		std::vector<lmms::PluginBusBlock> inputBuses;
+		std::vector<lmms::PluginBusBlock> outputBuses;
+		for (int bus = 0; bus < audio->inputBusCount; ++bus)
+		{
+			inputs.push_back(audio->inputBusData[bus][0]);
+			inputs.push_back(audio->inputBusData[bus][1]);
+			inputBuses.push_back({&inputs[inputs.size() - 2],
+				audio->inputBusInfo[bus].channels});
+		}
+		for (int bus = 0; bus < audio->outputBusCount; ++bus)
+		{
+			outputs.push_back(audio->outputBusData[bus][0]);
+			outputs.push_back(audio->outputBusData[bus][1]);
+			outputBuses.push_back({&outputs[outputs.size() - 2],
+				audio->outputBusInfo[bus].channels});
+		}
+		lmms::PluginProcessBlock block;
+		block.frames = audio->nframes;
+		block.outputs = outputs.data();
+		block.outputChannels = 2;
+		if (!inputBuses.empty())
+		{
+			block.inputBuses = inputBuses.data();
+			block.inputBusCount = static_cast<int>(inputBuses.size());
+		}
+		if (!outputBuses.empty())
+		{
+			block.outputBuses = outputBuses.data();
+			block.outputBusCount = static_cast<int>(outputBuses.size());
+		}
+		host->process(block);
+		sem_post(g_done);
+	}
+
+	host->unload();
+	delete host;
+	sem_close(g_request);
+	sem_close(g_done);
+	return 0;
+}

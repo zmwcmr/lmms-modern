@@ -9,7 +9,7 @@
 #include <QDomElement>
 
 #include "AudioEngine.h"
-#include "ClapPluginHost.h"
+#include "ClapRemoteHostClient.h"
 #include "ClapSubPluginFeatures.h"
 #include "Engine.h"
 
@@ -40,7 +40,7 @@ Plugin::Descriptor PLUGIN_EXPORT clapeffect_plugin_descriptor =
 ClapEffect::ClapEffect(Model* parent,
 	const Descriptor::SubPluginFeatures::Key* key) :
 	HostedEffect(&clapeffect_plugin_descriptor, parent, key,
-		std::make_unique<ClapPluginHost>())
+		makeClapPluginHost())
 {
 	if (key != nullptr)
 	{

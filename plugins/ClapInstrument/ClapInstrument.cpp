@@ -9,7 +9,7 @@
 #include <QDomElement>
 
 #include "AudioEngine.h"
-#include "ClapPluginHost.h"
+#include "ClapRemoteHostClient.h"
 #include "ClapInstrumentView.h"
 #include "ClapSubPluginFeatures.h"
 #include "Engine.h"
@@ -45,7 +45,7 @@ Plugin::Descriptor PLUGIN_EXPORT clapinstrument_plugin_descriptor =
 ClapInstrument::ClapInstrument(InstrumentTrack* instrumentTrack,
 	const Plugin::Descriptor::SubPluginFeatures::Key* key) :
 	HostedInstrument(instrumentTrack, &clapinstrument_plugin_descriptor, key,
-		std::make_unique<ClapPluginHost>(),
+		makeClapPluginHost(),
 		Flag::IsSingleStreamed | Flag::IsMidiBased)
 {
 	if (key != nullptr)

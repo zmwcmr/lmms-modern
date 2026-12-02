@@ -7,17 +7,22 @@ INCLUDE(BuildPlugin)
 INCLUDE_DIRECTORIES("${CMAKE_SOURCE_DIR}/include")
 INCLUDE_DIRECTORIES("${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include")
 INCLUDE_DIRECTORIES("${CMAKE_SOURCE_DIR}/plugins/ClapBase")
+INCLUDE_DIRECTORIES("${CMAKE_SOURCE_DIR}/plugins/Vst3Base")
 
 BUILD_PLUGIN(clapinstrument
 	ClapInstrument.cpp
 	ClapInstrumentView.cpp
 	ClapSubPluginFeatures.cpp
 	../ClapBase/ClapPluginHost.cpp
+	../ClapBase/ClapRemoteHostClient.cpp
 	../ClapBase/ClapX11Editor.cpp
 	ClapInstrument.h
 	ClapInstrumentView.h
 	ClapSubPluginFeatures.h
 	../ClapBase/ClapPluginHost.h
+	../ClapBase/ClapRemoteHostClient.h
 	../ClapBase/ClapX11Editor.h
 	MOCFILES ClapInstrument.h ClapInstrumentView.h
 )
+
+TARGET_LINK_LIBRARIES(clapinstrument Qt5::Network)

@@ -1,0 +1,93 @@
+/*
+ * ClapRemoteHostClient.h - PluginHost client for lmms-clap-host
+ *
+ * Copyright (c) 2026 LMMS contributors
+ */
+
+#ifndef LMMS_CLAP_REMOTE_HOST_CLIENT_H
+#define LMMS_CLAP_REMOTE_HOST_CLIENT_H
+
+#include <memory>
+#include <vector>
+
+#include "PluginHost.h"
+
+class QJsonObject;
+class QLocalServer;
+class QLocalSocket;
+class QProcess;
+class QSharedMemory;
+
+namespace lmms
+{
+
+std::unique_ptr<PluginHost> makeClapPluginHost();
+
+class ClapRemoteHostClient : public PluginHost
+{
+public:
+	ClapRemoteHostClient();
+	~ClapRemoteHostClient() override;
+
+	PluginFormat format() const override;
+	PluginHostCapabilities capabilities() const override;
+
+	bool load(const PluginLoadRequest& request,
+		QString* error = nullptr) override;
+	void unload() override;
+	bool isLoaded() const override;
+
+	const std::vector<PluginParameterInfo>& parameters() const override
+	{
+		return m_parameters;
+	}
+	bool setParameter(uint32_t id, double value, int sampleOffset = 0) override;
+	double parameterValue(uint32_t id) const override;
+	void sendMidi(const PluginMidiEvent& event) override;
+	bool process(const PluginProcessBlock& block) override;
+
+	int latencySamples() const override { return m_latency; }
+	void setTempo(double bpm) override { m_tempo = bpm; }
+	void setPlaying(bool playing) override { m_playing = playing; }
+	void setTransport(const PluginTransportInfo& info) override;
+
+	PluginStateBlob saveState(QString* error = nullptr) override;
+	bool loadState(const PluginStateBlob& state,
+		QString* error = nullptr) override;
+
+	static QString hostExecutable();
+
+private:
+	bool start(const PluginLoadRequest& request, QString* error);
+	void stop();
+	void sendMessage(const QJsonObject& message);
+	bool waitReady(QString* error);
+
+	struct PendingParameter { uint32_t id; double value; int offset; };
+
+	QProcess* m_process = nullptr;
+	QLocalServer* m_server = nullptr;
+	QLocalSocket* m_socket = nullptr;
+	QSharedMemory* m_shared = nullptr;
+	void* m_audio = nullptr;
+	void* m_request = nullptr;
+	void* m_done = nullptr;
+	QString m_socketName;
+	QString m_sharedKey;
+	QString m_requestName;
+	QString m_doneName;
+	QByteArray m_readBuffer;
+	std::vector<PluginParameterInfo> m_parameters;
+	std::vector<double> m_values;
+	std::vector<PendingParameter> m_pendingParameters;
+	std::vector<PluginMidiEvent> m_pendingMidi;
+	double m_tempo = 120.0;
+	bool m_playing = false;
+	PluginTransportInfo m_transport;
+	int m_latency = 0;
+	int m_blockSize = 512;
+};
+
+} // namespace lmms
+
+#endif
