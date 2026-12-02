@@ -75,11 +75,14 @@ AudioSdl::AudioSdl(bool& _success_ful, AudioEngine* _audioEngine)
 		return m_outputDevice != 0;
 	};
 
-	// SDL can target a server's native backend while keeping the same audio
-	// buffer size. An explicit SDL_AUDIODRIVER override takes precedence.
+	// Prefer the native PipeWire driver on Linux. An explicit SDL_AUDIODRIVER
+	// override takes precedence over both the configuration and this preference.
 	bool opened = false;
 #if SDL_VERSION_ATLEAST(2, 24, 0)
-	const auto driver = ConfigManager::inst()->value(SectionSDL, DriverSDL).trimmed().toUtf8();
+	auto driver = ConfigManager::inst()->value(SectionSDL, DriverSDL).trimmed().toUtf8();
+#if defined(Q_OS_LINUX)
+	if (driver.isEmpty()) { driver = "pipewire"; }
+#endif
 	if (!driver.isEmpty() && SDL_GetHint(SDL_HINT_AUDIODRIVER) == nullptr
 		&& SDL_SetHint(SDL_HINT_AUDIODRIVER, driver.constData()))
 	{
@@ -87,7 +90,7 @@ AudioSdl::AudioSdl(bool& _success_ful, AudioEngine* _audioEngine)
 		SDL_ResetHint(SDL_HINT_AUDIODRIVER);
 		if (!opened)
 		{
-			qWarning("Could not open the configured SDL audio driver '%s': %s; using SDL's default",
+			qWarning("Could not open the preferred SDL audio driver '%s': %s; using SDL's default",
 				driver.constData(), SDL_GetError());
 			SDL_QuitSubSystem(SDL_INIT_AUDIO);
 		}
