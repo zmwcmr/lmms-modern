@@ -264,9 +264,9 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
   - process 输出事件中识别 `PARAM_GESTURE_BEGIN/END` 并回调。
   - audio ports 全部枚举为 `PluginBusInfo`；process 按 bus 数组填充所有
     输入/输出端口，第二输入总线可接侧链。
-  - `clapinstrument` 插件目标已构建：从 CLAP 缓存枚举条目、通过
-    `HostedInstrument` 加载并播放。
-  - 仍缺：`clapeffect`、插件描述符安装、编辑器。
+  - `clapinstrument` 与 `clapeffect` 插件目标已构建：从 CLAP 缓存枚举
+    条目、通过 `HostedInstrument`/`HostedEffect` 加载。
+  - 仍缺：插件描述符安装、编辑器与真实插件验收。
 - **H4 编辑器**
   - `clap.gui`：X11/XWayland 浮动窗口（复用 `X11EditorWindow`）、
     resize、scale；必要时进程外编辑器。
