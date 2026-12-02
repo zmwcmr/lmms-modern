@@ -318,10 +318,11 @@ bool ClapPluginHost::hasEditor() const
 {
 	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
 	if (gui == nullptr || gui->is_api_supported == nullptr) { return false; }
-	return gui->is_api_supported(m_plugin, CLAP_WINDOW_API_X11, true);
+	return gui->is_api_supported(m_plugin, CLAP_WINDOW_API_X11, true)
+		|| gui->is_api_supported(m_plugin, CLAP_WINDOW_API_X11, false);
 }
 
-bool ClapPluginHost::openEditor(QString* error)
+bool ClapPluginHost::openEditor(quintptr parentWindow, QString* error)
 {
 	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
 	if (gui == nullptr || gui->create == nullptr || gui->show == nullptr)
@@ -330,16 +331,40 @@ bool ClapPluginHost::openEditor(QString* error)
 		return false;
 	}
 	if (m_editorOpen) { return true; }
-	if (!gui->is_api_supported(m_plugin, CLAP_WINDOW_API_X11, true))
+
+	const bool floating = gui->is_api_supported(m_plugin,
+		CLAP_WINDOW_API_X11, true);
+	const bool embedded = parentWindow != 0
+		&& gui->is_api_supported(m_plugin, CLAP_WINDOW_API_X11, false);
+	if (!floating && !embedded)
 	{
 		if (error) { *error = QStringLiteral("The CLAP GUI does not support "
-			"floating X11 windows."); }
+			"an available X11 mode."); }
 		return false;
 	}
-	if (!gui->create(m_plugin, CLAP_WINDOW_API_X11, true))
+	const bool useFloating = floating;
+	if (!gui->create(m_plugin, CLAP_WINDOW_API_X11, useFloating))
 	{
 		if (error) { *error = QStringLiteral("CLAP GUI create failed."); }
 		return false;
+	}
+	if (!useFloating)
+	{
+		if (gui->set_parent == nullptr)
+		{
+			gui->destroy(m_plugin);
+			if (error) { *error = QStringLiteral("CLAP GUI cannot embed."); }
+			return false;
+		}
+		clap_window window = {};
+		window.api = CLAP_WINDOW_API_X11;
+		window.x11 = static_cast<clap_xwnd>(parentWindow);
+		if (!gui->set_parent(m_plugin, &window))
+		{
+			gui->destroy(m_plugin);
+			if (error) { *error = QStringLiteral("CLAP GUI set_parent failed."); }
+			return false;
+		}
 	}
 	if (gui->set_scale != nullptr) { gui->set_scale(m_plugin, 1.0); }
 	gui->show(m_plugin);

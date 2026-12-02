@@ -37,12 +37,20 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.showEditor = [this] {
 		auto* host = m_instrument != nullptr
 			? dynamic_cast<ClapPluginHost*>(m_instrument->host()) : nullptr;
-		if (host != nullptr) { host->openEditor(); }
+		if (host != nullptr && m_editorHost != nullptr)
+		{
+			m_editorHost->setAttribute(Qt::WA_NativeWindow);
+			if (host->openEditor(m_editorHost->winId()))
+			{
+				m_editorHost->show();
+			}
+		}
 	};
 	actions.hideEditor = [this] {
 		auto* host = m_instrument != nullptr
 			? dynamic_cast<ClapPluginHost*>(m_instrument->host()) : nullptr;
 		if (host != nullptr) { host->closeEditor(); }
+		if (m_editorHost != nullptr) { m_editorHost->hide(); }
 	};
 	actions.isEditorVisible = [this] {
 		auto* host = m_instrument != nullptr
@@ -71,6 +79,10 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 		return entries;
 	}, this);
 	layout->addWidget(m_panel);
+	m_editorHost = new QWidget(this);
+	m_editorHost->setMinimumSize(640, 480);
+	m_editorHost->hide();
+	layout->addWidget(m_editorHost, 1);
 	layout->addStretch();
 	m_panel->refresh();
 }

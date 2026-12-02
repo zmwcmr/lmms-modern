@@ -35,6 +35,7 @@ private:
 
 	ClapInstrument* m_instrument = nullptr;
 	HostedPluginPanel* m_panel = nullptr;
+	QWidget* m_editorHost = nullptr;
 };
 
 } // namespace gui

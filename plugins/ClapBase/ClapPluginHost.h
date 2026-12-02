@@ -73,7 +73,7 @@ public:
 	bool process(const PluginProcessBlock& block) override;
 
 	bool hasEditor() const;
-	bool openEditor(QString* error = nullptr);
+	bool openEditor(quintptr parentWindow = 0, QString* error = nullptr);
 	void closeEditor();
 	bool isEditorOpen() const { return m_editorOpen; }
 	int latencySamples() const override { return m_latency; }
