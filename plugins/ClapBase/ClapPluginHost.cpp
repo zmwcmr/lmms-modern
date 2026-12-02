@@ -83,6 +83,22 @@ void CLAP_ABI hostParamsRescan(const clap_host*, clap_param_rescan_flags) {}
 void CLAP_ABI hostParamsClear(const clap_host*, clap_id, clap_param_clear_flags) {}
 void CLAP_ABI hostParamsRequestFlush(const clap_host*) {}
 
+struct OutputEventList
+{
+	std::vector<std::array<uint8_t, 64>> events;
+};
+
+bool CLAP_ABI outputEventsPush(const clap_output_events* list,
+	const clap_event_header* event)
+{
+	if (event == nullptr || event->size > 64) { return false; }
+	auto* out = reinterpret_cast<OutputEventList*>(list->ctx);
+	std::array<uint8_t, 64> copy = {};
+	std::memcpy(copy.data(), event, event->size);
+	out->events.push_back(copy);
+	return true;
+}
+
 const clap_host_params g_hostParams = {
 	hostParamsRescan,
 	hostParamsClear,
@@ -513,6 +529,10 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 	{
 		headers.push_back(&event.header);
 	}
+	OutputEventList outputEventList;
+	clap_output_events outEvents = {};
+	outEvents.ctx = &outputEventList;
+	outEvents.try_push = outputEventsPush;
 	clap_input_events inEvents = {};
 	inEvents.ctx = &headers;
 	inEvents.size = inputEventsSize;
@@ -521,7 +541,7 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 	clap_process process = {};
 	process.frames_count = static_cast<uint32_t>(block.frames);
 	process.in_events = &inEvents;
-	process.out_events = nullptr;
+	process.out_events = &outEvents;
 	process.steady_time = -1;
 	process.audio_inputs = &input;
 	process.audio_inputs_count = block.inputs != nullptr ? 1 : 0;
@@ -529,6 +549,22 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 	process.audio_outputs_count = 1;
 	const bool ok = m_plugin->process(m_plugin, &process)
 		== CLAP_PROCESS_CONTINUE;
+	if (m_gestureCallback)
+	{
+		for (const auto& storage : outputEventList.events)
+		{
+			const auto* header = reinterpret_cast<const clap_event_header*>(
+				storage.data());
+			if (header->type == CLAP_EVENT_PARAM_GESTURE_BEGIN
+				|| header->type == CLAP_EVENT_PARAM_GESTURE_END)
+			{
+				const auto* gesture =
+					reinterpret_cast<const clap_event_param_gesture*>(header);
+				m_gestureCallback(gesture->param_id,
+					header->type == CLAP_EVENT_PARAM_GESTURE_BEGIN);
+			}
+		}
+	}
 	m_pendingParams.clear();
 	m_pendingMidi.clear();
 	return ok;

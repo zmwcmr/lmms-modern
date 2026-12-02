@@ -25,6 +25,7 @@
 #ifndef LMMS_CLAP_PLUGIN_HOST_H
 #define LMMS_CLAP_PLUGIN_HOST_H
 
+#include <functional>
 #include <map>
 #include <memory>
 
@@ -72,6 +73,12 @@ public:
 	int latencySamples() const override { return m_latency; }
 	int tailSamples() const { return m_tail; }
 
+	void setParameterGestureCallback(
+		std::function<void(uint32_t, bool)> callback)
+	{
+		m_gestureCallback = std::move(callback);
+	}
+
 	PluginStateBlob saveState(QString* error = nullptr) override;
 	bool loadState(const PluginStateBlob& state,
 		QString* error = nullptr) override;
@@ -97,6 +104,7 @@ private:
 	bool m_active = false;
 	int m_latency = 0;
 	int m_tail = 0;
+	std::function<void(uint32_t, bool)> m_gestureCallback;
 };
 
 } // namespace lmms
