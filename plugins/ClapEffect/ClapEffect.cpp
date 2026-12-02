@@ -143,10 +143,16 @@ void ClapEffect::saveSettings(QDomDocument& doc, QDomElement& parent)
 
 void ClapEffect::loadSettings(const QDomElement& parent)
 {
-	m_path = parent.attribute(QStringLiteral("file"));
-	m_classId = parent.attribute(QStringLiteral("id"));
-	const bool loaded = openPlugin();
-	if (loaded) { initializeModels(); }
+	const QString path = parent.attribute(QStringLiteral("file"));
+	const QString id = parent.attribute(QStringLiteral("id"));
+	const bool changed = (!path.isEmpty() && path != m_path)
+		|| (!id.isEmpty() && id != m_classId);
+	if (!path.isEmpty()) { m_path = path; }
+	if (!id.isEmpty()) { m_classId = id; }
+	if (changed || !host()->isLoaded())
+	{
+		if (openPlugin()) { initializeModels(); }
+	}
 	HostedEffect::loadSettings(parent);
 }
 

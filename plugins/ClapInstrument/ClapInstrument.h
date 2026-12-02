@@ -27,6 +27,10 @@ public:
 	void saveSettings(QDomDocument& doc, QDomElement& parent) override;
 	void loadSettings(const QDomElement& parent) override;
 	QString nodeName() const override;
+	const QString& filePath() const { return m_path; }
+
+	//! Unload and reload the bundle, then rebuild the parameter models.
+	bool reloadPlugin();
 
 	gui::PluginView* instantiateView(QWidget* parent) override;
 

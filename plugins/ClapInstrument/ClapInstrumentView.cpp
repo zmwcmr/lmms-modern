@@ -25,6 +25,7 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 	InstrumentView(instrument, parent),
 	m_instrument(dynamic_cast<ClapInstrument*>(instrument))
 {
+	setMinimumWidth(640);
 	auto* layout = new QVBoxLayout(this);
 	layout->setContentsMargins(0, 0, 0, 0);
 
@@ -89,6 +90,82 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 	};
 	actions.setBypassed = [this](bool bypassed) {
 		if (m_instrument != nullptr) { m_instrument->setBypassed(bypassed); }
+	};
+	actions.outputBuses = [this] {
+		std::vector<HostedOutputBus> result;
+		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
+		if (host != nullptr)
+		{
+			for (const auto& bus : host->outputBuses())
+			{
+				result.push_back(
+					{bus.name, bus.channels, bus.role == PluginBusRole::Main});
+			}
+		}
+		return result;
+	};
+	actions.secondaryOutputBus = [this] {
+		return m_instrument != nullptr ? m_instrument->secondaryOutputBus() : -1;
+	};
+	actions.setSecondaryOutputBus = [this](int bus) {
+		if (m_instrument != nullptr) { m_instrument->setSecondaryOutputBus(bus); }
+	};
+	actions.secondaryOutputGain = [this] {
+		return m_instrument != nullptr ? m_instrument->secondaryOutputGain() : 1.0;
+	};
+	actions.setSecondaryOutputGain = [this](double gain) {
+		if (m_instrument != nullptr) { m_instrument->setSecondaryOutputGain(gain); }
+	};
+	actions.missingResources = [this] {
+		return m_instrument != nullptr
+			? m_instrument->missingExternalResources() : QStringList();
+	};
+	actions.relocateResource = [this](const QString& oldPath,
+		const QString& newPath, QString* error) {
+		return m_instrument != nullptr
+			&& m_instrument->relocateExternalResource(oldPath, newPath, error);
+	};
+	actions.portabilityReport = [this] {
+		QString text;
+		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
+		if (host == nullptr) { return text; }
+		const auto state = host->saveState();
+		const auto size = state.primary.size() + state.secondary.size();
+		text = tr("Plugin: %1\nLocation: %2\nState size: %3 KiB")
+			.arg(m_instrument->displayName())
+			.arg(m_instrument->filePath())
+			.arg(QString::number(size / 1024.0, 'f', 1));
+		if (size > 4 * 1024 * 1024)
+		{
+			text += tr("\n\nWarning: the embedded state is large.");
+		}
+		const auto missing = m_instrument->missingExternalResources();
+		if (!missing.isEmpty())
+		{
+			text += tr("\n\nMissing external files:");
+			for (const auto& path : missing) { text += "\n  " + path; }
+		}
+		return text;
+	};
+	actions.saveAsDefault = [this](QString* error) {
+		return m_instrument != nullptr
+			&& m_instrument->saveAsDefault(error);
+	};
+	actions.storeSnapshot = [this](int slot) {
+		return m_instrument != nullptr && m_instrument->storeSnapshot(slot);
+	};
+	actions.recallSnapshot = [this](int slot) {
+		return m_instrument != nullptr && m_instrument->recallSnapshot(slot);
+	};
+	actions.hasSnapshot = [this](int slot) {
+		return m_instrument != nullptr && m_instrument->hasSnapshot(slot);
+	};
+	actions.canReload = [this] { return m_instrument != nullptr; };
+	actions.reload = [this] {
+		if (m_instrument == nullptr) { return; }
+		if (m_panel != nullptr) { m_panel->clearParameters(); }
+		m_instrument->reloadPlugin();
+		if (m_panel != nullptr) { m_panel->refresh(); }
 	};
 
 	m_panel = new HostedPluginPanel(actions, [this] {
