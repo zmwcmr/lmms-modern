@@ -63,7 +63,7 @@ void ToolButton::setHoverTransitionEnabled(bool enabled)
 	if (enabled)
 	{
 		m_hoverAnimation = std::make_unique<QVariantAnimation>(this);
-		const qreal progress = isEnabled() && underMouse() ? 1.0 : 0.0;
+		const qreal progress = isEnabled() && m_hovered ? 1.0 : 0.0;
 		m_hoverAnimation->setStartValue(progress);
 		m_hoverAnimation->setEndValue(progress);
 		m_hoverAnimation->setEasingCurve(QEasingCurve::OutCubic);
@@ -83,8 +83,14 @@ bool ToolButton::event(QEvent* event)
 	{
 		switch (event->type())
 		{
-		case QEvent::Enter: animateHover(1.0); break;
-		case QEvent::Leave: animateHover(0.0); break;
+		case QEvent::Enter:
+			m_hovered = true;
+			animateHover(1.0);
+			break;
+		case QEvent::Leave:
+			m_hovered = false;
+			animateHover(0.0);
+			break;
 		case QEvent::Hide:
 		case QEvent::EnabledChange:
 			m_hoverAnimation->stop();

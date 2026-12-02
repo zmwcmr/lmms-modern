@@ -413,7 +413,8 @@ void SfzUiView::mouseReleaseEvent( QMouseEvent * )
 
 void SfzUiView::wheelEvent( QWheelEvent * event )
 {
-	const lmms::SfzUi::Element * element = elementAt( event->pos() );
+	// QWheelEvent::pos() is gone in Qt 6; position() exists since 5.14.
+	const lmms::SfzUi::Element * element = elementAt( event->position().toPoint() );
 	if( element == nullptr || element->param < 0 )
 	{
 		event->ignore();
