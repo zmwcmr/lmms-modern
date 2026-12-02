@@ -45,6 +45,9 @@ LMMS_EXPORT std::vector<PluginScanEntry> scanClapBundle(const QString& path);
 //! Scan all default directories (non-recursive).
 LMMS_EXPORT std::vector<PluginScanEntry> scanClapBundles();
 
+//! Scan, update the CLAP scan cache and return the number of classes found.
+LMMS_EXPORT int refreshClapScanCache();
+
 } // namespace lmms
 
 #endif // LMMS_CLAP_SCAN_H

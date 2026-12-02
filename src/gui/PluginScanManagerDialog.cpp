@@ -24,6 +24,7 @@
 
 #include "PluginScanManagerDialog.h"
 
+#include "ClapScan.h"
 #include "ConfigManager.h"
 
 #include <QCheckBox>
@@ -79,6 +80,8 @@ PluginScanManagerDialog::PluginScanManagerDialog(QWidget* parent) :
 	row->addWidget(m_format);
 	auto* refreshButton = new QPushButton(tr("Refresh"), this);
 	row->addWidget(refreshButton);
+	auto* scanClapButton = new QPushButton(tr("Scan CLAP"), this);
+	row->addWidget(scanClapButton);
 	auto* rescanButton = new QPushButton(tr("Rescan selected"), this);
 	row->addWidget(rescanButton);
 	auto* clearButton = new QPushButton(tr("Clear selected format"), this);
@@ -138,6 +141,16 @@ PluginScanManagerDialog::PluginScanManagerDialog(QWidget* parent) :
 			}
 			refresh();
 		});
+	connect(scanClapButton, &QPushButton::clicked, this, [this] {
+		refreshClapScanCache();
+		const auto path = PluginScanCache::defaultCachePath(
+			PluginScanFormat::Clap);
+		if (!path.isEmpty() && m_caches.size() > 3)
+		{
+			m_caches[3]->load(path);
+		}
+		refresh();
+	});
 	connect(rescanButton, &QPushButton::clicked, this, [this] {
 		bool changed = false;
 		for (auto* item : m_tree->selectedItems())

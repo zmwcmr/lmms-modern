@@ -33,6 +33,8 @@
 #include <QDir>
 #include <QFileInfo>
 
+#include "PluginScanCache.h"
+
 namespace lmms
 {
 
@@ -131,6 +133,18 @@ std::vector<PluginScanEntry> scanClapBundles()
 	return entries;
 }
 
+int refreshClapScanCache()
+{
+	const auto entries = scanClapBundles();
+	const auto path = PluginScanCache::defaultCachePath(PluginScanFormat::Clap);
+	if (path.isEmpty()) { return 0; }
+	PluginScanCache cache(PluginScanFormat::Clap);
+	cache.load(path);
+	for (const auto& entry : entries) { cache.upsert(entry); }
+	cache.save(path);
+	return static_cast<int>(entries.size());
+}
+
 } // namespace lmms
 
 #else
@@ -151,6 +165,11 @@ std::vector<PluginScanEntry> scanClapBundle(const QString&)
 std::vector<PluginScanEntry> scanClapBundles()
 {
 	return {};
+}
+
+int refreshClapScanCache()
+{
+	return 0;
 }
 
 } // namespace lmms
