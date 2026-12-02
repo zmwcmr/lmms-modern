@@ -124,6 +124,7 @@ void ClapRemoteHostClient::stop()
 	{
 		std::lock_guard<std::mutex> lock(m_feedbackMutex);
 		m_pendingFeedback.clear();
+		m_pendingDirty = false;
 	}
 	m_audio = nullptr;
 }
@@ -399,6 +400,12 @@ bool ClapRemoteHostClient::process(const PluginProcessBlock& block)
 		m_pendingFeedback.insert(m_pendingFeedback.end(),
 			incoming.begin(), incoming.end());
 	}
+	if (audio->dirtyFlag != 0)
+	{
+		audio->dirtyFlag = 0;
+		std::lock_guard<std::mutex> lock(m_feedbackMutex);
+		m_pendingDirty = true;
+	}
 	return true;
 }
 
@@ -423,13 +430,25 @@ void ClapRemoteHostClient::setParameterGestureCallback(
 
 
 
+void ClapRemoteHostClient::setDirtyCallback(std::function<void()> callback)
+{
+	m_dirtyCallback = std::move(callback);
+}
+
+
+
+
 void ClapRemoteHostClient::dispatchFeedback()
 {
 	std::vector<Feedback> feedback;
+	bool dirty = false;
 	{
 		std::lock_guard<std::mutex> lock(m_feedbackMutex);
 		feedback.swap(m_pendingFeedback);
+		dirty = m_pendingDirty;
+		m_pendingDirty = false;
 	}
+	if (dirty && m_dirtyCallback) { m_dirtyCallback(); }
 	for (const auto& entry : feedback)
 	{
 		if (entry.isGesture)

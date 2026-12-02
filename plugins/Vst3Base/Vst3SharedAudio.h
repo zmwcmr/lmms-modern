@@ -103,6 +103,9 @@ struct SharedAudio
 	int32_t feedbackCount = 0;
 	SharedFeedbackEvent feedback[maxFeedbackEvents] = {};
 
+	// Set by the plugin through clap_host_state.mark_dirty().
+	int32_t dirtyFlag = 0;
+
 	int32_t inputBusCount = 0;
 	int32_t outputBusCount = 0;
 	SharedBusInfo inputBusInfo[maxBuses] = {};

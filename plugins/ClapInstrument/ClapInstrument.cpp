@@ -15,6 +15,7 @@
 #include "ClapInstrumentView.h"
 #include "ClapSubPluginFeatures.h"
 #include "Engine.h"
+#include "Song.h"
 #include "InstrumentPlayHandle.h"
 #include "InstrumentTrack.h"
 #include "PluginScanResult.h"
@@ -97,11 +98,21 @@ void ClapInstrument::connectHostFeedback()
 		clapHost->setParameterChangeCallback(
 			[this](uint32_t id, double value) {
 				parameterModels().setValueFromHost(id, value);
+				if (Engine::getSong() != nullptr)
+				{
+					Engine::getSong()->setModified();
+				}
 			});
 		clapHost->setParameterGestureCallback(
 			[this](uint32_t id, bool begin) {
 				parameterModels().applyParameterGesture(id, begin);
 			});
+		clapHost->setDirtyCallback([] {
+			if (Engine::getSong() != nullptr)
+			{
+				Engine::getSong()->setModified();
+			}
+		});
 	};
 	connectCallbacks(dynamic_cast<ClapPluginHost*>(host()));
 	connectCallbacks(dynamic_cast<ClapRemoteHostClient*>(host()));

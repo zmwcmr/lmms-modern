@@ -30,6 +30,7 @@
 #include <utility>
 #include <map>
 #include <mutex>
+#include <thread>
 #include <memory>
 #include <vector>
 
@@ -101,6 +102,45 @@ public:
 		m_parameterChangeCallback = std::move(callback);
 	}
 	void setTransport(const PluginTransportInfo& info) override;
+	void setDirtyCallback(std::function<void()> callback)
+	{
+		m_dirtyCallback = std::move(callback);
+	}
+	void setEditorResizeCallback(std::function<bool(int, int)> callback)
+	{
+		m_editorResizeCallback = std::move(callback);
+	}
+	void setEditorShowCallback(std::function<bool()> callback)
+	{
+		m_editorShowCallback = std::move(callback);
+	}
+	void setEditorHideCallback(std::function<bool()> callback)
+	{
+		m_editorHideCallback = std::move(callback);
+	}
+	void setEditorClosedCallback(std::function<void(bool)> callback)
+	{
+		m_editorClosedCallback = std::move(callback);
+	}
+	bool requestEditorResize(int width, int height)
+	{
+		return m_editorResizeCallback
+			&& m_editorResizeCallback(width, height);
+	}
+	bool requestEditorShow()
+	{
+		return m_editorShowCallback && m_editorShowCallback();
+	}
+	bool requestEditorHide()
+	{
+		return m_editorHideCallback && m_editorHideCallback();
+	}
+	void notifyEditorClosed(bool wasDestroyed)
+	{
+		if (!m_editorOpen) { return; }
+		m_editorOpen = false;
+		if (m_editorClosedCallback) { m_editorClosedCallback(wasDestroyed); }
+	}
 	bool openEditor(quintptr parentWindow = 0, QString* error = nullptr);
 	void closeEditor();
 	bool isEditorOpen() const { return m_editorOpen; }
@@ -121,11 +161,17 @@ public:
 	bool loadState(const PluginStateBlob& state,
 		QString* error = nullptr) override;
 
+	bool isMainThread() const;
+	bool isAudioThread() const;
+	void refreshLatency();
+	void markDirty();
+
 private:
 	clap_host* ensureHost();
 	void refreshParameters();
 	void destroyPlugin();
 	void runPosixFds();
+	void applyRenderMode(bool offline);
 
 	struct HostTimer
 	{
@@ -167,8 +213,21 @@ private:
 	std::mutex m_feedbackMutex;
 	std::vector<ParameterFeedback> m_pendingFeedback;
 	std::function<void(uint32_t, double)> m_parameterChangeCallback;
+	std::function<void()> m_dirtyCallback;
+	std::function<bool(int, int)> m_editorResizeCallback;
+	std::function<bool()> m_editorShowCallback;
+	std::function<bool()> m_editorHideCallback;
+	std::function<void(bool)> m_editorClosedCallback;
 	PluginTransportInfo m_transport;
 	bool m_transportValid = false;
+	const void* m_renderExtension = nullptr;
+	const void* m_latencyExtension = nullptr;
+	bool m_offline = false;
+	bool m_hasPendingRenderMode = false;
+	bool m_pendingOffline = false;
+	bool m_pendingDirty = false;
+	std::thread::id m_mainThreadId;
+	std::thread::id m_audioThreadId;
 	std::recursive_mutex m_mutex;
 };
 

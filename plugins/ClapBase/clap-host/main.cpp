@@ -10,6 +10,7 @@
 #include <cstdio>
 
 #include <QCoreApplication>
+#include <QMetaObject>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -119,6 +120,28 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 								host->resizeEditor(width, height);
 							}
 						};
+						host->setEditorResizeCallback([](int width, int height) {
+							if (!g_editor) { return false; }
+							g_editor->resize(width, height);
+							return true;
+						});
+						host->setEditorShowCallback([] {
+							if (!g_editor) { return false; }
+							g_editor->show();
+							return true;
+						});
+						host->setEditorHideCallback([] {
+							if (!g_editor) { return false; }
+							g_editor->hide();
+							return true;
+						});
+						host->setEditorClosedCallback([](bool) {
+							if (!g_editor) { return; }
+							auto* editor = g_editor.get();
+							QMetaObject::invokeMethod(editor,
+								[editor] { editor->close(); },
+								Qt::QueuedConnection);
+						});
 						ok = host->openEditor(g_editor->window(), &error);
 						if (ok)
 						{
@@ -207,6 +230,7 @@ int main(int argc, char** argv)
 		event.isGesture = 1;
 		event.begin = begin ? 1 : 0;
 	});
+	host->setDirtyCallback([audio] { audio->dirtyFlag = 1; });
 
 	QByteArray readBuffer;
 	QJsonObject load;

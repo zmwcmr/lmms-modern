@@ -46,6 +46,30 @@ ClapX11Editor::ClapX11Editor(ClapPluginHost* host, const QString& title,
 		m_window->close();
 		return;
 	}
+	m_host->setEditorResizeCallback([this](int width, int height) {
+		QMetaObject::invokeMethod(this, [this, width, height] {
+			if (m_window) { m_window->resize(width, height); }
+		}, Qt::QueuedConnection);
+		return true;
+	});
+	m_host->setEditorShowCallback([this] {
+		QMetaObject::invokeMethod(this, [this] {
+			if (m_window) { m_window->show(); m_open = true; }
+		}, Qt::QueuedConnection);
+		return true;
+	});
+	m_host->setEditorHideCallback([this] {
+		QMetaObject::invokeMethod(this, [this] {
+			if (m_window) { m_window->hide(); m_open = false; }
+		}, Qt::QueuedConnection);
+		return true;
+	});
+	m_host->setEditorClosedCallback([this](bool) {
+		QMetaObject::invokeMethod(this, [this] {
+			close();
+			if (m_closed) { m_closed(); }
+		}, Qt::QueuedConnection);
+	});
 	int width = 0;
 	int height = 0;
 	if (m_host->editorSize(width, height))

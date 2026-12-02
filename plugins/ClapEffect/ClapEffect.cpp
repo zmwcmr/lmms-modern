@@ -15,6 +15,7 @@
 #include "ClapRemoteHostClient.h"
 #include "ClapSubPluginFeatures.h"
 #include "Engine.h"
+#include "Song.h"
 
 #include "embed.h"
 #include "plugin_export.h"
@@ -89,11 +90,21 @@ void ClapEffect::connectHostFeedback()
 		clapHost->setParameterChangeCallback(
 			[this](uint32_t id, double value) {
 				hostedControls().parameterModels().setValueFromHost(id, value);
+				if (Engine::getSong() != nullptr)
+				{
+					Engine::getSong()->setModified();
+				}
 			});
 		clapHost->setParameterGestureCallback(
 			[this](uint32_t id, bool begin) {
 				hostedControls().parameterModels().applyParameterGesture(id, begin);
 			});
+		clapHost->setDirtyCallback([] {
+			if (Engine::getSong() != nullptr)
+			{
+				Engine::getSong()->setModified();
+			}
+		});
 	};
 	connectCallbacks(dynamic_cast<ClapPluginHost*>(host()));
 	connectCallbacks(dynamic_cast<ClapRemoteHostClient*>(host()));

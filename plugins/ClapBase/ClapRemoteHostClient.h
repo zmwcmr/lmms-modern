@@ -58,6 +58,7 @@ public:
 		std::function<void(uint32_t, double)> callback);
 	void setParameterGestureCallback(
 		std::function<void(uint32_t, bool)> callback);
+	void setDirtyCallback(std::function<void()> callback);
 	//! Dispatch queued feedback; call from the GUI thread.
 	void dispatchFeedback();
 
@@ -90,6 +91,8 @@ private:
 	std::vector<Feedback> m_pendingFeedback;
 	std::function<void(uint32_t, double)> m_parameterChangeCallback;
 	std::function<void(uint32_t, bool)> m_gestureCallback;
+	std::function<void()> m_dirtyCallback;
+	bool m_pendingDirty = false;
 
 	QProcess* m_process = nullptr;
 	QLocalServer* m_server = nullptr;
