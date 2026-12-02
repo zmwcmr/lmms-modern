@@ -1,0 +1,215 @@
+# CLAP plugin hosting
+
+LMMS hosts CLAP instruments and effects through the optional
+`ClapBase`, `ClapInstrument` and `ClapEffect` plugins. DSP and the editor can
+run in LMMS or in the isolated `lmms-clap-host` process.
+
+## Build
+
+`WANT_CLAP` is enabled by default on Linux:
+
+```sh
+cmake -S . -B build -DWANT_CLAP=ON
+cmake --build build
+cmake --install build
+```
+
+The build produces:
+
+- `libclapbase.a` – in-process host and shared CLAP code,
+- `lmms-clap-host` – out-of-process DSP and editor host,
+- `clapinstrument` and `clapeffect` – the LMMS plugins.
+
+`lmms-clap-host` is a helper executable installed in the plugin directory,
+like `RemoteVstPlugin`, `lmms-vst3-host` and `lmms-lv2-host`. The LMMS plugin
+modules stay `libclapinstrument.so` / `libclapeffect.so`; the host is only the
+isolation process and can be bypassed with `LMMS_CLAP_INPROCESS=1`.
+
+The CLAP 1.2 headers are vendored under `src/3rdparty/clap/include`; no
+external SDK is required. All CLAP targets link `Qt${QT_VERSION_MAJOR}`, so a
+Qt 5 or Qt 6 build works.
+
+## Finding plugins
+
+`ClapScan` looks in:
+
+1. every directory in `CLAP_PATH` (colon separated),
+2. `~/.clap`,
+3. `/usr/lib/clap`,
+4. `/usr/local/lib/clap`.
+
+The result is cached in `~/.cache/lmms/plugin-scan-clap.json`. The plugin
+browser's **Scan manager** can scan, disable, clear and re-scan CLAP entries;
+the Add effect dialog has a **CLAP** category.
+
+Scanning currently `dlopen()`s bundles inside LMMS (see limitations).
+
+## Instruments and effects
+
+`clapinstrument` loads a CLAP instrument, `clapeffect` an audio effect. Both
+expose:
+
+- stereo audio through the main bus,
+- MIDI note on/off, CC, pitch bend, channel/poly pressure, program change and
+  SysEx,
+- one `FloatModel` per automatable parameter, with value text from
+  `clap_plugin_params.value_to_text`,
+- parameter gestures as undo checkpoints,
+- plugin state as a chunk (`hoststate` / `hoststate2`),
+- A/B snapshots, Default state and a Portability report,
+- sidechain input selection and (effects) up to four output buses with a
+  selectable extra-output bus and 0–4x gain.
+
+The effect dialog shows parameter knobs with plugin-native value labels; the
+instrument panel uses the shared `HostedPluginPanel` (Routing, A/B,
+Portability, Default, Reload, Bypass).
+
+CLAP has no parameter-group metadata, so the panels stay flat.
+
+## Editors
+
+`clap.gui` editors use the shared `X11EditorWindow`:
+
+- in-process: `ClapX11Editor`,
+- isolated: the window is created inside `lmms-clap-host`.
+
+The host implements `clap.timer-support` and `clap.posix-fd-support`. This is
+required by JUCE-based plugins (Dexed, OB-Xf), which dispatch their toolkit
+messages from `on_timer`, and by ARIA-based plugins (sforzando), which process
+their X11 connection from `on_fd`. Without both extensions the editor stays
+black or its child window never maps.
+
+The window is sized from `get_size()`; non-resizable plugins get a fixed-size
+hint. Closing via LMMS, the window manager or the plugin (`clap_host_gui.closed`)
+is handled. Plugins that only support floating use the plugin's own window;
+no empty container is created. Raise/activate for those windows is
+best-effort.
+
+## Out-of-process DSP
+
+When `lmms-clap-host` is installed, the default path runs DSP and the editor in
+that process:
+
+- audio, MIDI, parameter events and parameter feedback travel through the
+  `vst3::SharedAudio` block,
+- POSIX semaphores synchronize each block,
+- state, editor commands and display strings use a `QLocalSocket` control
+  channel,
+- `clap_host_state.mark_dirty` and `clap_host_params.rescan` are forwarded to
+  the client,
+- a two second timeout returns silence if the host stops responding,
+- a watchdog restarts a crashed host and restores the cached state and
+  current parameter values,
+- `start_processing()` is deferred to the first `process()` so plugins that
+  validate the calling thread (Surge XT) see the audio thread.
+
+Environment switches:
+
+```sh
+LMMS_CLAP_INPROCESS=1        # force the in-process DSP/editor path
+LMMS_CLAP_HOST=/path         # override lmms-clap-host
+LMMS_CLAP_REMOTE_RESTART=0   # disable the watchdog
+CLAP_PATH=/path:/path        # extra bundle directories for scanning
+```
+
+The host is Linux/X11 only.
+
+## Transport and rendering
+
+`ClapPluginHost::setTransport()` feeds both `clap_process.transport` and a
+`CLAP_EVENT_TRANSPORT` input event with tempo, time signature, beats and
+seconds positions, bar start/number, loop range and playing state. When the
+transport's `offline` flag changes, the host switches
+`clap_plugin_render::set()` between `CLAP_RENDER_REALTIME` and
+`CLAP_RENDER_OFFLINE` on the main thread.
+
+## Host extensions
+
+Implemented: `clap.params`, `clap.timer-support`, `clap.posix-fd-support`,
+`clap.gui`, `clap.state`, `clap.latency`, `clap.log` and
+`clap.thread-check`.
+
+Plugin extensions used: `audio-ports`, `params`, `state`, `gui`, `latency`,
+`tail`, `render`, `timer-support` and `posix-fd-support`.
+
+Not implemented: `preset-discovery`, `preset-load`, `track-info`,
+`note-ports`, `voice-info`, `thread-pool`, `context-menu` and `undo`.
+
+## Acceptance checklist
+
+Status as of 2026-12-02: **H1–H6 feature complete; H7 validation pending.**
+
+| Area | Check | Status |
+|---|---|---|
+| Build | `WANT_CLAP=ON`, full build, `lmms-clap-host` installed | done |
+| Instruments | Dexed, OB-Xf, sforzando load and process | done |
+| Editors | open/close/reopen, resize, WM close, both host modes | done |
+| Parameters | panel edits reach plugin; plugin feedback updates models | done |
+| Automation | model automation, gestures create undo checkpoints | done |
+| Display values | `value_to_text` in instrument and effect panels | done |
+| State | project save/reload, A/B, Default, Portability | done |
+| Rescan | `clap_host_params.rescan` rebuilds models/panels | done |
+| Effects | params, A/B, Portability, sidechain, extra output | UI + unit tested |
+| Transport | tempo/time signature/position/loop/offline | implemented |
+| Multi-output audio | real multi-output CLAP effect routed to mixer | **pending** |
+| Plugin matrix | Surge XT, Odin2, ChowMultiTool | done |
+| Plugin matrix | Vital and other open-source CLAP plugins | **pending** |
+| Long run | crash/restart, many instances, automation soak | **pending** |
+
+### Tested plugins
+
+| Plugin | Type | Result |
+|---|---|---|
+| Dexed 1.1.0 | instrument | load, 182 params, editor, state |
+| OB-Xf 1.0.3 | instrument | load, editor, value text, feedback |
+| sforzando (ARIA) | instrument | load, editor via `posix-fd-support` |
+| Surge XT 1.9 | instrument + effect | scan, 61 effect params, value text, editors |
+| Odin2 4.1 | instrument | load, depth-32/ARGB editor |
+| ChowMultiTool 1.1.0 | effect | load, 83 params, value text, editor |
+
+To exercise a plugin:
+
+1. Put the `.clap` bundle in `~/.clap` and run **Scan CLAP**.
+2. Add the instrument/effect from the plugin browser or Add effect dialog.
+3. Open **Show GUI**; move a knob in the plugin and check the LMMS parameter
+   panel value updates.
+4. Save and reload the project; check A/B and Portability.
+5. For effects, select the extra output bus and connect the mixer channel's
+   multi-output target.
+
+## Limitations
+
+- Floating-only editors use the plugin's own window; LMMS cannot
+  raise/focus that window through the CLAP API.
+- CLAP scanning runs in the LMMS process, not in a scanner subprocess.
+- `clap.preset-discovery` / `preset-load` is not implemented; only state chunks
+  are persisted.
+- Per-port pin mapping is not implemented (same as the generic C4 limitation).
+- Native Wayland embedding is not implemented; editors use XWayland.
+- MIDI output is not supported (same as VST3).
+
+## Diagnostics
+
+The host forwards plugin stderr; non-fatal X errors are ignored. With X11:
+
+```sh
+Xephyr :6 -screen 1600x1000x24 -ac -no-host-grab &
+DISPLAY=:6 LMMS_CLAP_INPROCESS=1 \
+  LMMS_DATA_DIR=$PWD/data LMMS_PLUGIN_DIR=$PWD/build/plugins \
+  ./build/lmms -c /tmp/lmmsrc.cfg song.mmp
+```
+
+`LMMS_CLAP_HOST` lets a test build of `lmms-clap-host` be used without
+installing it.
+
+## File map
+
+- `plugins/ClapBase/ClapPluginHost.*` – in-process CLAP host and extensions
+- `plugins/ClapBase/ClapRemoteHostClient.*` – out-of-process client
+- `plugins/ClapBase/ClapX11Editor.*` – in-process X11 editor wrapper
+- `plugins/ClapBase/clap-host/` – `lmms-clap-host`
+- `plugins/ClapInstrument/` – instrument wrapper and panel
+- `plugins/ClapEffect/` – effect wrapper and control dialog
+- `src/core/ClapScan.cpp` – bundle discovery
+- `src/gui/X11EditorWindow.cpp` – shared floating X11 window
+- `plugins/Vst3Base/Vst3SharedAudio.h` – shared audio/feedback layout

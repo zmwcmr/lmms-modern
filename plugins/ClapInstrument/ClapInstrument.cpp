@@ -7,13 +7,17 @@
 #include "ClapInstrument.h"
 
 #include <QDomElement>
+#include <QTimer>
 
 #include "AudioEngine.h"
 #include "ClapPluginHost.h"
+#include "ClapRemoteHostClient.h"
 #include "ClapInstrumentView.h"
 #include "ClapSubPluginFeatures.h"
 #include "Engine.h"
+#include "Song.h"
 #include "InstrumentPlayHandle.h"
+#include "InstrumentTrack.h"
 #include "PluginScanResult.h"
 #include "Track.h"
 
@@ -44,7 +48,7 @@ Plugin::Descriptor PLUGIN_EXPORT clapinstrument_plugin_descriptor =
 ClapInstrument::ClapInstrument(InstrumentTrack* instrumentTrack,
 	const Plugin::Descriptor::SubPluginFeatures::Key* key) :
 	HostedInstrument(instrumentTrack, &clapinstrument_plugin_descriptor, key,
-		std::make_unique<ClapPluginHost>(),
+		makeClapPluginHost(),
 		Flag::IsSingleStreamed | Flag::IsMidiBased)
 {
 	if (key != nullptr)
@@ -54,6 +58,7 @@ ClapInstrument::ClapInstrument(InstrumentTrack* instrumentTrack,
 		setDisplayName(key->name);
 	}
 	const bool loaded = openPlugin();
+	if (loaded) { initializeModels(); }
 	Engine::audioEngine()->addPlayHandle(
 		new InstrumentPlayHandle(this, instrumentTrack));
 	if (!loaded)
@@ -78,8 +83,74 @@ bool ClapInstrument::openPlugin()
 		? Engine::audioEngine()->outputSampleRate() : 44100.0;
 	request.maxBlockSize = Engine::audioEngine() != nullptr
 		? std::max<int>(Engine::audioEngine()->framesPerPeriod(), 4096) : 4096;
-	return host()->load(request);
+	const bool loaded = host()->load(request);
+	if (loaded) { connectHostFeedback(); }
+	return loaded;
 }
+
+
+
+
+void ClapInstrument::connectHostFeedback()
+{
+	auto connectCallbacks = [this](auto* clapHost) {
+		if (clapHost == nullptr) { return; }
+		clapHost->setParameterChangeCallback(
+			[this](uint32_t id, double value) {
+				parameterModels().setValueFromHost(id, value);
+				if (Engine::getSong() != nullptr)
+				{
+					Engine::getSong()->setModified();
+				}
+			});
+		clapHost->setParameterGestureCallback(
+			[this](uint32_t id, bool begin) {
+				parameterModels().applyParameterGesture(id, begin);
+			});
+		clapHost->setDirtyCallback([] {
+			if (Engine::getSong() != nullptr)
+			{
+				Engine::getSong()->setModified();
+			}
+		});
+	};
+	connectCallbacks(dynamic_cast<ClapPluginHost*>(host()));
+	connectCallbacks(dynamic_cast<ClapRemoteHostClient*>(host()));
+
+	if (m_feedbackTimer == nullptr)
+	{
+		m_feedbackTimer = new QTimer(this);
+		m_feedbackTimer->setInterval(16);
+		connect(m_feedbackTimer, &QTimer::timeout,
+			this, &ClapInstrument::pumpHost);
+	}
+	m_feedbackTimer->start();
+}
+
+
+
+
+void ClapInstrument::pumpHost()
+{
+	if (auto* local = dynamic_cast<ClapPluginHost*>(host()))
+	{
+		local->onMainThread();
+	}
+	else if (auto* remote = dynamic_cast<ClapRemoteHostClient*>(host()))
+	{
+		remote->dispatchFeedback();
+	}
+}
+
+bool ClapInstrument::reloadPlugin()
+{
+	const bool loaded = openPlugin();
+	if (loaded) { initializeModels(); }
+	return loaded;
+}
+
+
+
 
 void ClapInstrument::saveSettings(QDomDocument& doc, QDomElement& parent)
 {
@@ -90,9 +161,16 @@ void ClapInstrument::saveSettings(QDomDocument& doc, QDomElement& parent)
 
 void ClapInstrument::loadSettings(const QDomElement& parent)
 {
-	m_path = parent.attribute(QStringLiteral("file"));
-	m_classId = parent.attribute(QStringLiteral("id"));
-	openPlugin();
+	const QString path = parent.attribute(QStringLiteral("file"));
+	const QString id = parent.attribute(QStringLiteral("id"));
+	const bool changed = (!path.isEmpty() && path != m_path)
+		|| (!id.isEmpty() && id != m_classId);
+	if (!path.isEmpty()) { m_path = path; }
+	if (!id.isEmpty()) { m_classId = id; }
+	if (changed || !host()->isLoaded())
+	{
+		if (openPlugin()) { initializeModels(); }
+	}
 	HostedInstrument::loadSettings(parent);
 }
 
@@ -107,6 +185,17 @@ gui::PluginView* ClapInstrument::instantiateView(QWidget* parent)
 QString ClapInstrument::nodeName() const
 {
 	return QStringLiteral("clapinstrument");
+}
+
+extern "C"
+{
+
+PLUGIN_EXPORT Plugin* lmms_plugin_main(Model* parent, void* data)
+{
+	return new ClapInstrument(static_cast<InstrumentTrack*>(parent),
+		static_cast<const Plugin::Descriptor::SubPluginFeatures::Key*>(data));
+}
+
 }
 
 } // namespace lmms

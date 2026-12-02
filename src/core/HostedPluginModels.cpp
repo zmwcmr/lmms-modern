@@ -178,6 +178,45 @@ void HostedPluginModels::queueChanges(int frames)
 
 
 
+void HostedPluginModels::setValueFromHost(uint32_t id, double value)
+{
+	for (std::size_t index = 0; index < m_models.size(); ++index)
+	{
+		if (m_parameters[index].id != id)
+		{
+			continue;
+		}
+		const float clamped = std::clamp(static_cast<float>(value),
+			static_cast<float>(m_parameters[index].min),
+			static_cast<float>(m_parameters[index].max));
+		m_models[index]->setValue(clamped);
+		m_lastValues[index] = clamped;
+		return;
+	}
+}
+
+
+
+
+void HostedPluginModels::applyParameterGesture(uint32_t id, bool begin)
+{
+	if (begin)
+	{
+		return;
+	}
+	for (std::size_t index = 0; index < m_models.size(); ++index)
+	{
+		if (m_parameters[index].id == id)
+		{
+			m_models[index]->addJournalCheckPoint();
+			return;
+		}
+	}
+}
+
+
+
+
 void HostedPluginModels::refreshFromHost()
 {
 	if (m_host == nullptr)

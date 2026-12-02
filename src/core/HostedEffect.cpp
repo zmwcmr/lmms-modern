@@ -30,6 +30,9 @@
 
 #include <QDomElement>
 
+#include <array>
+#include <algorithm>
+
 #include "AudioBuffer.h"
 
 namespace lmms
@@ -92,6 +95,10 @@ void HostedEffectControls::saveSettings(
 			hosted->isBypassed() ? QStringLiteral("1") : QStringLiteral("0"));
 		element.setAttribute(QStringLiteral("sidechainbus"),
 			QString::number(hosted->sidechainBus()));
+		element.setAttribute(QStringLiteral("secondarybus"),
+			QString::number(hosted->secondaryOutputBus()));
+		element.setAttribute(QStringLiteral("secondarygain"),
+			QString::number(hosted->secondaryOutputGain()));
 	}
 }
 
@@ -120,6 +127,16 @@ void HostedEffectControls::loadSettings(const QDomElement& element)
 		{
 			hosted->setSidechainBus(element.attribute(
 				QStringLiteral("sidechainbus")).toInt());
+		}
+		if (element.hasAttribute(QStringLiteral("secondarybus")))
+		{
+			hosted->setSecondaryOutputBus(element.attribute(
+				QStringLiteral("secondarybus")).toInt());
+		}
+		if (element.hasAttribute(QStringLiteral("secondarygain")))
+		{
+			hosted->setSecondaryOutputGain(element.attribute(
+				QStringLiteral("secondarygain")).toDouble());
 		}
 	}
 }
@@ -172,10 +189,17 @@ Effect::ProcessStatus HostedEffect::processImpl(
 	m_sidechainRight.resize(count);
 	m_silenceLeft.assign(count, 0.0f);
 	m_silenceRight.assign(count, 0.0f);
-	m_outputLeft.resize(count);
-	m_outputRight.resize(count);
-	m_output2Left.resize(count);
-	m_output2Right.resize(count);
+	const auto outputInfos = m_host->outputBuses();
+	constexpr int maxOutputBuses = 4;
+	const int outputBusCount = std::clamp(
+		static_cast<int>(outputInfos.size()), 1, maxOutputBuses);
+	m_outputBusLeft.resize(static_cast<std::size_t>(outputBusCount));
+	m_outputBusRight.resize(static_cast<std::size_t>(outputBusCount));
+	for (int bus = 0; bus < outputBusCount; ++bus)
+	{
+		m_outputBusLeft[static_cast<std::size_t>(bus)].assign(count, 0.0f);
+		m_outputBusRight[static_cast<std::size_t>(bus)].assign(count, 0.0f);
+	}
 
 	for (std::size_t frame = 0; frame < count; ++frame)
 	{
@@ -183,10 +207,6 @@ Effect::ProcessStatus HostedEffect::processImpl(
 		m_inputRight[frame] = buffer[frame][1];
 		m_sidechainLeft[frame] = 0.0f;
 		m_sidechainRight[frame] = 0.0f;
-		m_outputLeft[frame] = 0.0f;
-		m_outputRight[frame] = 0.0f;
-		m_output2Left[frame] = 0.0f;
-		m_output2Right[frame] = 0.0f;
 	}
 
 	if (const auto* sidechain = sidechainBuffer();
@@ -213,8 +233,20 @@ Effect::ProcessStatus HostedEffect::processImpl(
 	float* inputs[2] = { m_inputLeft.data(), m_inputRight.data() };
 	float* sidechain[2] = { m_sidechainLeft.data(), m_sidechainRight.data() };
 	float* silence[2] = { m_silenceLeft.data(), m_silenceRight.data() };
-	float* outputs[2] = { m_outputLeft.data(), m_outputRight.data() };
-	float* outputs2[2] = { m_output2Left.data(), m_output2Right.data() };
+	std::vector<std::array<float*, 2>> outputChannels(
+		static_cast<std::size_t>(outputBusCount));
+	std::vector<PluginBusBlock> outputBusBlocks;
+	outputBusBlocks.reserve(static_cast<std::size_t>(outputBusCount));
+	for (int bus = 0; bus < outputBusCount; ++bus)
+	{
+		const auto index = static_cast<std::size_t>(bus);
+		outputChannels[index] = {
+			m_outputBusLeft[index].data(), m_outputBusRight[index].data() };
+		outputBusBlocks.push_back(
+			PluginBusBlock{ outputChannels[index].data(), 2 });
+	}
+	float* outputs[2] = {
+		m_outputBusLeft[0].data(), m_outputBusRight[0].data() };
 	std::vector<PluginBusBlock> inputBusBlocks;
 	inputBusBlocks.push_back(PluginBusBlock{ inputs, 2 });
 	const auto inputInfos = m_host->inputBuses();
@@ -224,10 +256,6 @@ Effect::ProcessStatus HostedEffect::processImpl(
 		inputBusBlocks.push_back(PluginBusBlock{
 			bus == m_sidechainBus ? sidechain : silence, 2 });
 	}
-	PluginBusBlock outputBuses[2] = {
-		PluginBusBlock{ outputs, 2 },
-		PluginBusBlock{ outputs2, 2 },
-	};
 	PluginProcessBlock block;
 	block.inputs = inputs;
 	block.outputs = outputs;
@@ -239,40 +267,49 @@ Effect::ProcessStatus HostedEffect::processImpl(
 		block.inputBuses = inputBusBlocks.data();
 		block.inputBusCount = static_cast<int>(inputBusBlocks.size());
 	}
-	const bool hasSecondOutput = m_host->outputBuses().size() > 1
-		&& secondaryOutputBuffer() != nullptr;
-	if (hasSecondOutput)
-	{
-		block.outputBuses = outputBuses;
-		block.outputBusCount = 2;
-	}
+	block.outputBuses = outputBusBlocks.data();
+	block.outputBusCount = static_cast<int>(outputBusBlocks.size());
 
 	if (!m_host->process(block))
 	{
 		return ProcessStatus::Continue;
 	}
 
-	if (hasSecondOutput && secondaryOutputBuffer()->frames() >= frames)
+	if (outputBusCount > 1 && secondaryOutputBuffer() != nullptr
+		&& secondaryOutputBuffer()->frames() >= frames)
 	{
+		const int selected = std::clamp(
+			m_secondaryOutputBus, 1, outputBusCount - 1);
+		const auto& left =
+			m_outputBusLeft[static_cast<std::size_t>(selected)];
+		const auto& right =
+			m_outputBusRight[static_cast<std::size_t>(selected)];
+		const float gain = static_cast<float>(m_secondaryGain);
 		auto group = secondaryOutputBuffer()->groupBuffers(0);
 		if (group.channels() > 0)
 		{
-			std::copy(m_output2Left.begin(), m_output2Left.end(),
-				group.buffer(0).begin());
+			for (std::size_t frame = 0; frame < count; ++frame)
+			{
+				group.buffer(0)[frame] = left[frame] * gain;
+			}
 		}
 		if (group.channels() > 1)
 		{
-			std::copy(m_output2Right.begin(), m_output2Right.end(),
-				group.buffer(1).begin());
+			for (std::size_t frame = 0; frame < count; ++frame)
+			{
+				group.buffer(1)[frame] = right[frame] * gain;
+			}
 		}
 	}
 
 	const float dry = dryLevel();
 	const float wet = wetLevel();
+	const auto& mainLeft = m_outputBusLeft[0];
+	const auto& mainRight = m_outputBusRight[0];
 	for (std::size_t frame = 0; frame < count; ++frame)
 	{
-		buffer[frame][0] = dry * buffer[frame][0] + wet * m_outputLeft[frame];
-		buffer[frame][1] = dry * buffer[frame][1] + wet * m_outputRight[frame];
+		buffer[frame][0] = dry * buffer[frame][0] + wet * mainLeft[frame];
+		buffer[frame][1] = dry * buffer[frame][1] + wet * mainRight[frame];
 	}
 	return ProcessStatus::Continue;
 }

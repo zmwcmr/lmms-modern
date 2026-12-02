@@ -1037,6 +1037,19 @@ INCLUDE(InstallRequiredSystemLibraries)
 
 if(WANT_CLAP)
 	add_library(clapbase STATIC plugins/ClapBase/ClapPluginHost.cpp)
+	add_executable(lmms-clap-host
+		plugins/ClapBase/clap-host/main.cpp
+		plugins/ClapBase/ClapPluginHost.cpp
+		src/gui/X11EditorWindow.cpp)
+	target_include_directories(lmms-clap-host PRIVATE
+		"${CMAKE_SOURCE_DIR}/include"
+		"${CMAKE_BINARY_DIR}/src"
+		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include"
+		"${CMAKE_SOURCE_DIR}/plugins/Vst3Base"
+		"${CMAKE_SOURCE_DIR}/plugins/ClapBase"
+		"${CMAKE_SOURCE_DIR}/src/gui")
+	target_link_libraries(lmms-clap-host PRIVATE Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network X11 ${CMAKE_DL_LIBS} pthread)
+	install(TARGETS lmms-clap-host RUNTIME DESTINATION "${PLUGIN_DIR}")
 	target_include_directories(clapbase PRIVATE
 		"${CMAKE_SOURCE_DIR}/include"
 		"${CMAKE_BINARY_DIR}/src"

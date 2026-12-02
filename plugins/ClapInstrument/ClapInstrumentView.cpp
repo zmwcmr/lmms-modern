@@ -6,12 +6,17 @@
 
 #include "ClapInstrumentView.h"
 
+#include <QCoreApplication>
+#include <QGuiApplication>
+#include <QMessageBox>
 #include <QVBoxLayout>
 
 #include "AutomatableModel.h"
 #include "ConfigManager.h"
 #include "ClapInstrument.h"
+#include "ClapX11Editor.h"
 #include "ClapPluginHost.h"
+#include "ClapRemoteHostClient.h"
 #include "HostedPluginPanel.h"
 
 namespace lmms::gui
@@ -21,6 +26,7 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 	InstrumentView(instrument, parent),
 	m_instrument(dynamic_cast<ClapInstrument*>(instrument))
 {
+	setMinimumWidth(640);
 	auto* layout = new QVBoxLayout(this);
 	layout->setContentsMargins(0, 0, 0, 0);
 
@@ -31,59 +37,54 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 	};
 	actions.vendor = [] { return QStringLiteral("CLAP"); };
 	actions.hasEditor = [this] {
-		auto* host = m_instrument != nullptr
-			? dynamic_cast<ClapPluginHost*>(m_instrument->host()) : nullptr;
-		return host != nullptr && host->hasEditor();
+		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
+		if (host == nullptr) { return false; }
+		if (auto* local = dynamic_cast<ClapPluginHost*>(host))
+		{
+			return local->hasEditor() && ClapX11Editor::isAvailable();
+		}
+		return true;
 	};
 	actions.showEditor = [this] {
-		auto* host = m_instrument != nullptr
-			? dynamic_cast<ClapPluginHost*>(m_instrument->host()) : nullptr;
-		if (host != nullptr && m_editorHost != nullptr)
+		if (m_instrument == nullptr) { return; }
+		auto* host = m_instrument->host();
+		if (auto* local = dynamic_cast<ClapPluginHost*>(host))
 		{
-			m_editorHost->setAttribute(Qt::WA_NativeWindow);
-			if (host->openEditor(m_editorHost->winId()))
+			if (m_editor != nullptr && m_editor->isOpen())
 			{
-				int width = 0;
-				int height = 0;
-				const auto key = QStringLiteral("clapeditor/%1")
-					.arg(m_instrument->displayName());
-				const auto saved = ConfigManager::inst()->value(
-					QStringLiteral("plugin"), key).split(QLatin1Char('x'));
-				if (host->canResizeEditor() && saved.size() == 2)
-				{
-					host->resizeEditor(saved[0].toInt(), saved[1].toInt());
-				}
-				if (host->editorSize(width, height))
-				{
-					m_editorHost->setMinimumSize(width, height);
-				}
-				m_editorHost->show();
-				m_editorHost->setFocus();
+				m_editor->raise();
+				m_editor->activate();
+				return;
 			}
+			delete m_editor;
+			m_editor = new ClapX11Editor(local, m_instrument->displayName(),
+				[this] { delete m_editor; m_editor = nullptr; }, this);
+			return;
+		}
+		QString error;
+		if (!host->openPluginEditor(0, &error))
+		{
+			QMessageBox::warning(this, tr("Plugin GUI"),
+				error.isEmpty() ? tr("Could not open the plugin GUI.") : error);
 		}
 	};
 	actions.hideEditor = [this] {
-		auto* host = m_instrument != nullptr
-			? dynamic_cast<ClapPluginHost*>(m_instrument->host()) : nullptr;
-		if (host != nullptr)
+		if (m_instrument == nullptr) { return; }
+		auto* host = m_instrument->host();
+		if (dynamic_cast<ClapPluginHost*>(host) != nullptr)
 		{
-			int width = 0;
-			int height = 0;
-			if (host->editorSize(width, height))
-			{
-				ConfigManager::inst()->setValue(QStringLiteral("plugin"),
-					QStringLiteral("clapeditor/%1").arg(
-						m_instrument->displayName()),
-					QStringLiteral("%1x%2").arg(width).arg(height));
-			}
-			host->closeEditor();
+			if (m_editor != nullptr) { m_editor->close(); }
 		}
-		if (m_editorHost != nullptr) { m_editorHost->hide(); }
+		else { host->closePluginEditor(); }
 	};
 	actions.isEditorVisible = [this] {
-		auto* host = m_instrument != nullptr
-			? dynamic_cast<ClapPluginHost*>(m_instrument->host()) : nullptr;
-		return host != nullptr && host->isEditorOpen();
+		if (m_instrument == nullptr) { return false; }
+		auto* host = m_instrument->host();
+		if (dynamic_cast<ClapPluginHost*>(host) != nullptr)
+		{
+			return m_editor != nullptr && m_editor->isOpen();
+		}
+		return host->isPluginEditorOpen();
 	};
 	actions.isBypassed = [this] {
 		return m_instrument != nullptr && m_instrument->isBypassed();
@@ -91,10 +92,92 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.setBypassed = [this](bool bypassed) {
 		if (m_instrument != nullptr) { m_instrument->setBypassed(bypassed); }
 	};
+	actions.outputBuses = [this] {
+		std::vector<HostedOutputBus> result;
+		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
+		if (host != nullptr)
+		{
+			for (const auto& bus : host->outputBuses())
+			{
+				result.push_back(
+					{bus.name, bus.channels, bus.role == PluginBusRole::Main});
+			}
+		}
+		return result;
+	};
+	actions.secondaryOutputBus = [this] {
+		return m_instrument != nullptr ? m_instrument->secondaryOutputBus() : -1;
+	};
+	actions.setSecondaryOutputBus = [this](int bus) {
+		if (m_instrument != nullptr) { m_instrument->setSecondaryOutputBus(bus); }
+	};
+	actions.secondaryOutputGain = [this] {
+		return m_instrument != nullptr ? m_instrument->secondaryOutputGain() : 1.0;
+	};
+	actions.setSecondaryOutputGain = [this](double gain) {
+		if (m_instrument != nullptr) { m_instrument->setSecondaryOutputGain(gain); }
+	};
+	actions.missingResources = [this] {
+		return m_instrument != nullptr
+			? m_instrument->missingExternalResources() : QStringList();
+	};
+	actions.relocateResource = [this](const QString& oldPath,
+		const QString& newPath, QString* error) {
+		return m_instrument != nullptr
+			&& m_instrument->relocateExternalResource(oldPath, newPath, error);
+	};
+	actions.portabilityReport = [this] {
+		QString text;
+		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
+		if (host == nullptr) { return text; }
+		const auto state = host->saveState();
+		const auto size = state.primary.size() + state.secondary.size();
+		text = tr("Plugin: %1\nLocation: %2\nState size: %3 KiB")
+			.arg(m_instrument->displayName())
+			.arg(m_instrument->filePath())
+			.arg(QString::number(size / 1024.0, 'f', 1));
+		if (size > 4 * 1024 * 1024)
+		{
+			text += tr("\n\nWarning: the embedded state is large.");
+		}
+		const auto missing = m_instrument->missingExternalResources();
+		if (!missing.isEmpty())
+		{
+			text += tr("\n\nMissing external files:");
+			for (const auto& path : missing) { text += "\n  " + path; }
+		}
+		return text;
+	};
+	actions.saveAsDefault = [this](QString* error) {
+		return m_instrument != nullptr
+			&& m_instrument->saveAsDefault(error);
+	};
+	actions.storeSnapshot = [this](int slot) {
+		return m_instrument != nullptr && m_instrument->storeSnapshot(slot);
+	};
+	actions.recallSnapshot = [this](int slot) {
+		return m_instrument != nullptr && m_instrument->recallSnapshot(slot);
+	};
+	actions.hasSnapshot = [this](int slot) {
+		return m_instrument != nullptr && m_instrument->hasSnapshot(slot);
+	};
+	actions.canReload = [this] { return m_instrument != nullptr; };
+	actions.reload = [this] {
+		if (m_instrument == nullptr) { return; }
+		if (m_panel != nullptr) { m_panel->clearParameters(); }
+		m_instrument->reloadPlugin();
+		if (m_panel != nullptr) { m_panel->refresh(); }
+	};
 
 	m_panel = new HostedPluginPanel(actions, [this] {
 		std::vector<HostedParameterEntry> entries;
 		if (m_instrument == nullptr) { return entries; }
+		// One round trip for all display strings in the isolated host.
+		if (auto* remote =
+			dynamic_cast<ClapRemoteHostClient*>(m_instrument->host()))
+		{
+			remote->loadParameterDisplays();
+		}
 		const auto& models = m_instrument->parameterModels();
 		for (int index = 0; index < models.count(); ++index)
 		{
@@ -102,18 +185,62 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 			if (model == nullptr) { continue; }
 			const auto& info = models.parameter(index);
 			entries.push_back({info.name, info.unit, model,
-				model->isAutomatedOrControlled()});
+				model->isAutomatedOrControlled(),
+				[this, id = info.id](double value) {
+					auto* host = m_instrument != nullptr
+						? m_instrument->host() : nullptr;
+					if (auto* local = dynamic_cast<ClapPluginHost*>(host))
+					{
+						return local->parameterDisplayValue(id, value);
+					}
+					if (auto* remote =
+						dynamic_cast<ClapRemoteHostClient*>(host))
+					{
+						return remote->parameterDisplayValue(id, value);
+					}
+					return QString();
+				}});
 		}
 		return entries;
 	}, this);
+	auto rebuildParameters = [this] {
+		if (m_panel != nullptr) { m_panel->clearParameters(); }
+		if (m_instrument != nullptr) { m_instrument->initializeModels(); }
+		if (m_panel != nullptr) { m_panel->refresh(); }
+	};
+	if (m_instrument != nullptr)
+	{
+		if (auto* local = dynamic_cast<ClapPluginHost*>(m_instrument->host()))
+		{
+			local->setParamsRescanCallback(rebuildParameters);
+		}
+		if (auto* remote =
+			dynamic_cast<ClapRemoteHostClient*>(m_instrument->host()))
+		{
+			remote->setParamsRescanCallback(rebuildParameters);
+		}
+	}
 	layout->addWidget(m_panel);
-	m_editorHost = new QWidget(this);
-	m_editorHost->setMinimumSize(640, 480);
-	m_editorHost->hide();
-	layout->addWidget(m_editorHost, 1);
 	layout->addStretch();
 	m_panel->refresh();
 }
+
+ClapInstrumentView::~ClapInstrumentView()
+{
+	if (m_instrument == nullptr) { return; }
+	auto* host = m_instrument->host();
+	if (auto* local = dynamic_cast<ClapPluginHost*>(host))
+	{
+		local->setParamsRescanCallback({});
+	}
+	if (auto* remote = dynamic_cast<ClapRemoteHostClient*>(host))
+	{
+		remote->setParamsRescanCallback({});
+	}
+}
+
+
+
 
 void ClapInstrumentView::modelChanged()
 {

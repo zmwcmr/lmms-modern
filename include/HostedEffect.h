@@ -25,7 +25,10 @@
 #ifndef LMMS_HOSTED_EFFECT_H
 #define LMMS_HOSTED_EFFECT_H
 
+#include <algorithm>
+#include <functional>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "Effect.h"
@@ -54,8 +57,21 @@ public:
 	void loadSettings(const QDomElement& element) override;
 
 	QString nodeName() const override { return QStringLiteral("hostedeffect"); }
-	int controlCount() override { return m_models.count(); }
-	gui::EffectControlDialog* createView() override { return nullptr; }
+	int controlCount() override
+	{
+		return std::max(m_models.count(), m_createView ? 1 : 0);
+	}
+	gui::EffectControlDialog* createView() override
+	{
+		return m_createView ? m_createView() : nullptr;
+	}
+
+	//! Format-specific view factory. Without it the effect has no dialog.
+	void setCreateViewCallback(
+		std::function<gui::EffectControlDialog*()> callback)
+	{
+		m_createView = std::move(callback);
+	}
 
 	HostedPluginModels& parameterModels() { return m_models; }
 	const HostedPluginModels& parameterModels() const { return m_models; }
@@ -63,6 +79,7 @@ public:
 private:
 	PluginHost* m_host;
 	HostedPluginModels m_models;
+	std::function<gui::EffectControlDialog*()> m_createView;
 };
 
 /*! Effect wrapper that owns a PluginHost.
@@ -95,6 +112,17 @@ public:
 	{
 		return m_host != nullptr && m_host->outputBuses().size() > 1;
 	}
+	//! Plugin output bus (1-based) routed to the mixer's extra output.
+	int secondaryOutputBus() const { return m_secondaryOutputBus; }
+	void setSecondaryOutputBus(int bus)
+	{
+		m_secondaryOutputBus = std::max(1, bus);
+	}
+	double secondaryOutputGain() const { return m_secondaryGain; }
+	void setSecondaryOutputGain(double gain)
+	{
+		m_secondaryGain = std::clamp(gain, 0.0, 4.0);
+	}
 
 	void initializeModels();
 
@@ -115,10 +143,10 @@ private:
 	std::vector<float> m_silenceLeft;
 	std::vector<float> m_silenceRight;
 	int m_sidechainBus = 1;
-	std::vector<float> m_outputLeft;
-	std::vector<float> m_outputRight;
-	std::vector<float> m_output2Left;
-	std::vector<float> m_output2Right;
+	std::vector<std::vector<float>> m_outputBusLeft;
+	std::vector<std::vector<float>> m_outputBusRight;
+	int m_secondaryOutputBus = 1;
+	double m_secondaryGain = 1.0;
 	PluginTransportInfo m_lastTransport;
 	bool m_transportKnown = false;
 	bool m_bypassed = false;
