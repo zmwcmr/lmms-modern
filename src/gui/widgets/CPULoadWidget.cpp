@@ -164,7 +164,7 @@ void CPULoadWidget::paintEvent( QPaintEvent *  )
 				auto color = image.pixelColor(x, image.height() / 2);
 				const QPointF end(ledOrigin.x() + litWidth, ledOrigin.y() + ledSize.height() / 2.0);
 				QRadialGradient spill(end, 3.5);
-				color.setAlphaF(0.32);
+				color.setAlphaF(0.32f);
 				spill.setColorAt(0, color);
 				color.setAlphaF(0);
 				spill.setColorAt(1, color);

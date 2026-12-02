@@ -31,6 +31,7 @@
 #include <mutex>
 #include <vector>
 
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
 

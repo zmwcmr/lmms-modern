@@ -18,7 +18,10 @@ TARGET_INCLUDE_DIRECTORIES(lmms-vst3-scanner
 
 # This executable compiles Vst3List.cpp directly instead of linking vst3base,
 # so it must not see the DLL import declarations from vst3base_export.h.
-TARGET_COMPILE_DEFINITIONS(lmms-vst3-scanner PRIVATE VST3BASE_STATIC_DEFINE)
+TARGET_COMPILE_DEFINITIONS(lmms-vst3-scanner PRIVATE
+	VST3BASE_STATIC_DEFINE
+	LMMS_STATIC_DEFINE
+)
 
 TARGET_LINK_LIBRARIES(lmms-vst3-scanner Qt${QT_VERSION_MAJOR}::Core)
 
