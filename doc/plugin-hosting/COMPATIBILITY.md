@@ -30,7 +30,8 @@
 | 采样精确 MIDI 偏移 | 完成 | `Vst3Host`（`sampleOffset`）, `Vst2` (`sendMidi`) |
 | LV2 worker / options / state | 完成 | `src/core/lv2/Lv2Worker.cpp`, `Lv2Options.cpp` |
 | CLAP 乐器托管 | 完成 | `plugins/ClapBase/ClapPluginHost.cpp`, `plugins/ClapInstrument` |
-| CLAP 效果托管 | 完成（DSP；无编辑/参数面板） | `plugins/ClapEffect`, `HostedEffectControls::createView()` 返回空 |
+| CLAP 效果托管 | 完成（含编辑/参数面板） | `plugins/ClapEffect` |
+| CLAP 效果面板 | 完成 2026-12-02 | `ClapEffectControlDialog.cpp`（Bypass、Show GUI、参数、侧链） |
 | CLAP 扫描与缓存 | 完成 | `src/core/ClapScan.cpp`, `PluginScanManagerDialog.cpp` |
 | CLAP 参数枚举与状态 chunk | 完成 | `ClapPluginHost::refreshParameters/saveState/loadState` |
 | CLAP 乐器编辑器（进程内 + 隔离宿主） | 完成 2026-12-02 | `ClapX11Editor.cpp`, `clap-host/main.cpp`, `X11EditorWindow.cpp` |
@@ -213,12 +214,17 @@ VST2/VST3/CLAP 可单独触发重扫。
 
 已验证：Dexed 1.1.0、OB-Xf 1.0.3、sforzando 在隔离宿主与进程内
 两种模式下都能显示并交互；transport 已送入 `process->transport`，
-插件 GUI 的参数变化会回传模型并生成撤销检查点。
+插件 GUI 的参数变化会回传模型并生成撤销检查点。CLAP 效果的
+`Controls` 窗口提供 Bypass、Show GUI、参数旋钮与侧链选择，进程内和
+隔离宿主两种路径都能打开。
+
+`ClapEffect::nodeName()` 曾返回 `clapeffect`，而 `EffectChain` 用
+`effect` 标签匹配，导致效果被替换成 DummyEffect；现已改回基类实现。
 
 仍缺：`clap.render` 的 offline 语义、`clap_host_gui` / `clap_host_state` /
 `clap_host_latency` / `clap_host_log` / `clap_host_thread-check` 扩展、
-CLAP 效果编辑器/参数面板、Routing/A/B/Portability 等面板动作、
-多输出/侧链实测、Surge XT/Vital 矩阵。
+乐器/效果的 Routing/A/B/Portability 面板动作、多输出/侧链实测、
+Surge XT/Vital 矩阵。
 
 ## 4. 与 Carla/Ardour 的结构性差异
 

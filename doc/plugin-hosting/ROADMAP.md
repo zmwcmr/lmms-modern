@@ -293,7 +293,7 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
     同时提供 tempo、拍号、beats/seconds 位置、小节起点/编号、循环与
     播放状态。
   - 仍缺：`clap.render` 的 offline 语义；`clap_host_gui` / `state` /
-    `latency` / `log` / `thread-check` 等 host 扩展；CLAP 效果编辑器。
+    `latency` / `log` / `thread-check` 等 host 扩展。
 - **H4 编辑器**（已完成 2026-12-02，X11）
   - `clap.gui`：X11/XWayland 浮动窗口（复用 `X11EditorWindow`）；
     进程内与隔离宿主两种路径共用同一窗口实现。
@@ -302,8 +302,10 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
     这是 JUCE（Dexed、OB-Xf）与 ARIA（sforzando）编辑器能显示的关键。
   - 按插件报告尺寸设置窗口，非可缩放插件设置固定尺寸；关闭/重开、
     窗口管理器关闭、隔离宿主关闭均已处理。
+  - 效果面板已接入：`ClapEffectControlDialog` 提供 Bypass、Show GUI、
+    参数旋钮和侧链输入选择，进程内与隔离宿主都可打开。
   - 仍缺：只支持 floating 的插件仍会额外创建一个空容器窗口；
-    CLAP 效果还没有编辑器/参数面板；原生 Wayland 不支持，只走 XWayland。
+    原生 Wayland 不支持，只走 XWayland。
 - **H5 参数与自动化**（大部分完成 2026-12-02）
   - 参数 ID/名称/范围/默认值/步进进入 `HostedPluginModels`，面板可
     列出并绑定自动化；采样精确参数变化已送入插件。
@@ -311,14 +313,15 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
     `PARAM_GESTURE_BEGIN/END` 在主线程更新模型并添加撤销检查点；
     隔离宿主通过共享内存回传，`ClapInstrument` / `ClapEffect` 用
     16ms 定时器派发。
+  - 效果参数也走同一套回传与模型绑定，效果对话框的旋钮可编辑参数。
   - 仍缺：插件原生显示值（目前只有 unit/step 回退）、参数分组；
     `clap_host_params.rescan` 仍是空实现。
 - **H6 路由**（部分完成 2026-12-02）
   - 所有输入/输出 audio port 暴露为总线；`HostedInstrument` /
     `HostedEffect` 的通用总线处理与远程共享音频块都支持多总线。
-  - 仍缺：`ClapInstrumentView` 没有接 Routing 动作，用户目前无法在
-    面板里选择额外输出/侧链；真实多输出/侧链 CLAP 插件未实测；
-    每端口 pin 映射。
+  - `ClapEffectControlDialog` 已提供侧链输入选择；`ClapInstrumentView`
+    仍未接 Routing 动作，因此乐器无法在面板里配置额外输出/侧链。
+  - 仍缺：真实多输出/侧链 CLAP 插件未实测；每端口 pin 映射。
 - **H7 验收**（部分完成 2026-12-02）
   - 已在 X11 下验证 Dexed 1.1.0、OB-Xf 1.0.3、sforzando（ARIA）的
     加载、处理、状态、编辑器、关闭/重开。
@@ -388,10 +391,10 @@ E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 | E 预设与状态 | 4.5/5 ≈ 90% | E5 程序/单元与预设同步 |
 | F 稳定性 | 2.5/5 = 50% | F3 崩溃报告、F4 资源限制、F5 长稳 |
 | G 导出与离线 | 2.5/4 ≈ 63% | G3 freeze/bounce；G2/G4 的插件扩展与采样率变化 |
-| H CLAP | 5/7 ≈ 71% | H3 host 扩展/offline、H4 效果/浮动窗口、H6 路由面板、H7 插件矩阵 |
+| H CLAP | 5.2/7 ≈ 74% | H3 host 扩展/offline、H4 浮动窗口、H6 路由面板、H7 插件矩阵 |
 | I 体验/性能 | 0.5/7 ≈ 7% | I1 CLAP 缩放、I2–I7 |
 
-里程碑：**M2 已完成**；M1/M3 约 65%；M4 约 57%；M5 约 71%；
+里程碑：**M2 已完成**；M1/M3 约 65%；M4 约 57%；M5 约 74%；
 M6 约 7%。
 
 ### 2026-12-02 本轮进展
@@ -411,16 +414,18 @@ M6 约 7%。
   速度、拍号、位置、循环与播放状态。
 - CLAP 参数回传/手势已实现：插件 GUI 改参数会更新 LMMS 模型并生成
   撤销检查点；进程内与隔离宿主两条路径都验证过。
+- CLAP 效果面板已实现：Bypass、Show GUI、参数旋钮、侧链输入选择；
+  并修复 `ClapEffect::nodeName()` 返回 `clapeffect` 导致效果链把它
+  替换成 DummyEffect 的问题。
 - 已手工验证：Dexed 1.1.0、OB-Xf 1.0.3、sforzando（ARIA）在
   隔离宿主与进程内两种模式下都能显示并交互。
 
 ### 建议的下一步
 
-1. **H4/E**：给 `ClapEffect` 增加编辑器/参数面板
-   （`HostedEffectControls::createView()`），并把 Routing、A/B、
-   Portability 动作接到 `ClapInstrumentView`。
-2. **H3**：补 `clap.render` 的 offline 语义与
+1. **H3**：补 `clap.render` 的 offline 语义与
    `clap_host_gui/state/latency/log/thread-check` 扩展。
-3. **H5**：插件原生显示值与参数分组；`clap_host_params.rescan`。
-4. **H6/H7**：用多输出/侧链 CLAP 插件和 Surge XT/Vital 做验收。
+2. **H5**：插件原生显示值与参数分组；`clap_host_params.rescan`。
+3. **H6**：把 Routing、A/B、Portability 动作接到 `ClapInstrumentView`
+   和效果对话框；用多输出/侧链 CLAP 插件验收。
+4. **H7**：Surge XT/Vital 等更多插件矩阵。
 5. **D3–D5、F4/F5**：后台扫描、资源限制与长稳，补齐 M3/M4。
