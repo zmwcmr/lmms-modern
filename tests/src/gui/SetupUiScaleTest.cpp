@@ -3,6 +3,8 @@
 #include <QComboBox>
 #include <QGroupBox>
 #include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QSlider>
 #include <QSpinBox>
@@ -204,6 +206,119 @@ private slots:
 		QCOMPARE(buffer->value(), 32); // 1000 frames rounds to 1024
 		QTest::mouseClick(buffer, Qt::MiddleButton);
 		QCOMPARE(buffer->value(), int(lmms::DEFAULT_AUDIO_BUFFER_SIZE / 32));
+	}
+
+	void spinBoxHoverSeparatesValueAndArrows()
+	{
+		lmms::gui::SetupDialog dialog;
+		const auto themeDir = QDir::cleanPath(QCoreApplication::applicationDirPath()
+			+ QStringLiteral("/../../data/themes/default"));
+		QDir::setSearchPaths(QStringLiteral("resources"), {themeDir});
+		QFile style(themeDir + QStringLiteral("/style.css"));
+		QVERIFY(style.open(QIODevice::ReadOnly));
+		dialog.setStyleSheet(QString::fromUtf8(style.readAll()));
+		dialog.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+		dialog.activateWindow();
+		auto* spin = dialog.findChild<QSpinBox*>("uiScaleSpinBox");
+		QVERIFY(spin && spin->isEnabled());
+		spin->setValue(100);
+		const auto moveTo = [spin](QPoint pos) {
+			QCursor::setPos(spin->mapToGlobal(pos));
+			QTest::qWait(80);
+		};
+		moveTo(QPoint(20, spin->height() / 2));
+		QTRY_VERIFY(spin->property("lmmsSpinEditHover").toBool());
+		const auto valueHover = spin->grab().toImage();
+		const qreal dpr = valueHover.devicePixelRatio();
+		const auto pixel = [dpr](const QImage& image, int x, int y) {
+			return image.pixelColor(qRound(x * dpr), qRound(y * dpr));
+		};
+		const int valueX = spin->width() / 2;
+		const int arrowX = spin->width() - 20;
+		const int upY = spin->height() / 4;
+		const int downY = spin->height() * 3 / 4;
+		QVERIFY(pixel(valueHover, valueX, upY) != pixel(valueHover, arrowX, upY));
+
+		moveTo(QPoint(spin->width() - 10, upY));
+		QTRY_VERIFY(!spin->property("lmmsSpinEditHover").toBool());
+		const auto upHover = spin->grab().toImage();
+		QVERIFY(pixel(upHover, arrowX, upY) != pixel(upHover, arrowX, downY));
+		QCOMPARE(pixel(upHover, valueX, upY), pixel(upHover, arrowX, downY));
+
+		moveTo(QPoint(spin->width() - 10, downY));
+		const auto downHover = spin->grab().toImage();
+		QVERIFY(pixel(downHover, arrowX, upY) != pixel(downHover, arrowX, downY));
+		QCOMPARE(pixel(downHover, valueX, upY), pixel(downHover, arrowX, upY));
+
+		// Clicking the value keeps keyboard focus, but moving away must clear
+		// its hover fill even if the line edit retains focus.
+		moveTo(QPoint(20, spin->height() / 2));
+		QTest::mouseClick(spin, Qt::LeftButton, Qt::NoModifier, QPoint(20, spin->height() / 2));
+		QVERIFY(spin->hasFocus());
+		QCursor::setPos(dialog.mapToGlobal(QPoint(dialog.width() - 10, dialog.height() - 10)));
+		QTRY_VERIFY(!spin->property("lmmsSpinEditHover").toBool());
+		const auto focusedAway = spin->grab().toImage();
+		QCOMPARE(pixel(focusedAway, valueX, upY), pixel(focusedAway, arrowX, downY));
+
+		QSpinBox firstField(&dialog), secondField(&dialog);
+		firstField.setGeometry(200, 80, 200, 30);
+		secondField.setGeometry(200, 120, 200, 30);
+		firstField.show();
+		secondField.show();
+		auto* first = &firstField;
+		auto* second = &secondField;
+		QTest::qWait(80);
+		const auto unfocusedImage = first->grab().toImage();
+		QCursor::setPos(first->mapToGlobal(QPoint(20, first->height() / 2)));
+		QTRY_VERIFY(first->property("lmmsSpinEditHover").toBool());
+		QTest::mouseClick(first, Qt::LeftButton, Qt::NoModifier, QPoint(20, first->height() / 2));
+		QCursor::setPos(second->mapToGlobal(QPoint(20, second->height() / 2)));
+		QTRY_VERIFY(second->property("lmmsSpinEditHover").toBool());
+		QTRY_VERIFY(!first->property("lmmsSpinEditHover").toBool());
+		const auto firstImage = first->grab().toImage();
+		const auto secondImage = second->grab().toImage();
+		QCOMPARE(pixel(firstImage, 100, 6), QColor("#292f34"));
+		QCOMPARE(pixel(secondImage, 100, 6), QColor("#494e52"));
+		QCOMPARE(pixel(firstImage, 100, 0), pixel(unfocusedImage, 100, 0));
+		QCOMPARE(pixel(firstImage, 0, 15), pixel(unfocusedImage, 0, 15));
+	}
+
+	void pathEntriesMatchSettingsFields()
+	{
+		lmms::gui::SetupDialog dialog;
+		const auto themeDir = QDir::cleanPath(QCoreApplication::applicationDirPath()
+			+ QStringLiteral("/../../data/themes/default"));
+		QDir::setSearchPaths(QStringLiteral("resources"), {themeDir});
+		QFile style(themeDir + QStringLiteral("/style.css"));
+		QVERIFY(style.open(QIODevice::ReadOnly));
+		dialog.setStyleSheet(QString::fromUtf8(style.readAll()));
+		QFont font = dialog.font();
+		font.setPointSizeF(font.pointSizeF() * 1.5);
+		dialog.setFont(font);
+		dialog.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+		auto* tabs = dialog.findChild<lmms::gui::TabBar*>();
+		QVERIFY(tabs);
+		tabs->setActiveTab(4);
+		QCoreApplication::processEvents();
+
+		int paths = 0;
+		for (auto* field : dialog.findChildren<QLineEdit*>())
+		{
+			if (!field->property("lmmsPathField").toBool()) { continue; }
+			++paths;
+			auto* group = qobject_cast<QGroupBox*>(field->parentWidget());
+			QVERIFY(group);
+			auto* browse = group->findChild<QPushButton*>();
+			QVERIFY(browse);
+			QCOMPARE(field->accessibleName(), group->title());
+			QVERIFY(!browse->accessibleName().isEmpty());
+			QVERIFY(field->height() >= field->fontMetrics().height() + 6);
+			QCOMPARE(browse->height(), field->height());
+			QCOMPARE(field->palette().color(QPalette::Base), QColor("#1b2024"));
+		}
+		QVERIFY(paths >= 6);
 	}
 
 	void cleanupTestCase() { lmms::Engine::destroy(); }

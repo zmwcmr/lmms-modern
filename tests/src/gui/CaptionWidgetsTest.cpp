@@ -1,3 +1,5 @@
+#include <QDir>
+#include <QFile>
 #include <QVBoxLayout>
 #include <QtTest>
 
@@ -56,6 +58,34 @@ private slots:
 
 		setBaseFont(originalFont);
 		QApplication::setFont(originalFont);
+	}
+
+	void themedComboKeepsItsSplitInteraction()
+	{
+		using namespace lmms::gui;
+		const auto themeDir = QDir::cleanPath(QCoreApplication::applicationDirPath()
+			+ QStringLiteral("/../../data/themes/default"));
+		QDir::setSearchPaths(QStringLiteral("resources"), {themeDir});
+		QFile style(themeDir + QStringLiteral("/style.css"));
+		QVERIFY(style.open(QIODevice::ReadOnly));
+		ComboBox combo;
+		QVERIFY(!combo.modernStyle()); // Other themes retain the original renderer.
+		combo.model()->addItem(QStringLiteral("First"));
+		combo.model()->addItem(QStringLiteral("Second"));
+		combo.setStyleSheet(QString::fromUtf8(style.readAll()));
+		combo.resize(180, 30);
+		combo.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&combo));
+		QVERIFY(combo.modernStyle());
+		QTest::mouseClick(&combo, Qt::LeftButton, Qt::NoModifier, QPoint(20, 15));
+		QCOMPARE(combo.model()->value(), 1);
+		auto* menu = combo.findChild<QMenu*>();
+		QVERIFY(menu);
+		QVERIFY(!menu->isVisible());
+		QTest::mouseClick(&combo, Qt::LeftButton, Qt::NoModifier, QPoint(173, 15));
+		QTRY_VERIFY(menu->isVisible());
+		QCOMPARE(combo.model()->value(), 1);
+		menu->hide();
 	}
 
 	void lcdCaptionsUseScaledAuxiliaryFont()

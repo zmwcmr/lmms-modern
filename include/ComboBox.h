@@ -39,7 +39,10 @@ class LMMS_EXPORT ComboBox : public QWidget, public IntModelView
 	Q_OBJECT
 	Q_PROPERTY(QColor textColor READ textColor WRITE setTextColor)
 	Q_PROPERTY(QColor textShadowColor READ textShadowColor WRITE setTextShadowColor)
+	Q_PROPERTY(bool modernStyle READ modernStyle WRITE setModernStyle)
 public:
+	bool modernStyle() const;
+	void setModernStyle(bool enabled);
 	QColor textColor() const;
 	void setTextColor(const QColor& color);
 	QColor textShadowColor() const;
@@ -74,6 +77,7 @@ public slots:
 
 
 protected:
+	bool event(QEvent* event) override;
 	void changeEvent(QEvent* event) override;
 	void contextMenuEvent( QContextMenuEvent* event ) override;
 	void mousePressEvent( QMouseEvent* event ) override;

@@ -23,6 +23,8 @@
  */
 
 
+#include <QAbstractSpinBox>
+#include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
@@ -45,6 +47,7 @@
 #include <QSlider>
 #include <QSpinBox>
 #include <QStyleOptionSlider>
+#include <QStyleOptionSpinBox>
 #include <QToolButton>
 #include <QWheelEvent>
 
@@ -96,6 +99,56 @@ namespace lmms::gui
 
 namespace
 {
+// A spin box receives hover for the entire widget, including its buttons.
+// Track the value area separately so the three surfaces can light independently.
+class SetupSpinHover : public QObject
+{
+public:
+	explicit SetupSpinHover(QWidget* dialog) : QObject(dialog), m_dialog(dialog)
+	{
+		qApp->installEventFilter(this);
+	}
+
+protected:
+	bool eventFilter(QObject* watched, QEvent* event) override
+	{
+		auto* widget = qobject_cast<QWidget*>(watched);
+		if (!widget) { return false; }
+		auto* spin = qobject_cast<QAbstractSpinBox*>(widget);
+		if (!spin) { spin = qobject_cast<QAbstractSpinBox*>(widget->parentWidget()); }
+		if (!spin || !m_dialog->isAncestorOf(spin)) { return false; }
+		if (event->type() == QEvent::Polish || event->type() == QEvent::Show)
+		{
+			spin->setAttribute(Qt::WA_Hover);
+		}
+		if (event->type() != QEvent::HoverMove && event->type() != QEvent::HoverEnter
+			&& event->type() != QEvent::HoverLeave && event->type() != QEvent::Enter
+			&& event->type() != QEvent::Leave && event->type() != QEvent::MouseMove)
+		{
+			return false;
+		}
+		QStyleOptionSpinBox option;
+		option.initFrom(spin);
+		option.buttonSymbols = spin->buttonSymbols();
+		const auto up = spin->style()->subControlRect(QStyle::CC_SpinBox, &option, QStyle::SC_SpinBoxUp, spin);
+		const auto down = spin->style()->subControlRect(QStyle::CC_SpinBox, &option, QStyle::SC_SpinBoxDown, spin);
+		const QPoint pos = spin->mapFromGlobal(QCursor::pos());
+		const bool overValue = spin->isEnabled() && spin->rect().contains(pos)
+			&& !up.contains(pos) && !down.contains(pos);
+		if (spin->property("lmmsSpinEditHover").toBool() != overValue)
+		{
+			spin->setProperty("lmmsSpinEditHover", overValue);
+			spin->style()->unpolish(spin);
+			spin->style()->polish(spin);
+			spin->update();
+		}
+		return false;
+	}
+
+private:
+	QWidget* m_dialog;
+};
+
 // Qt's stylesheet slider renderer does not draw tick marks once the groove
 // and handle are customized. Keep the settings' discrete steps visible.
 class SetupSlider : public QSlider
@@ -344,6 +397,7 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 	m_themeDir(QDir::toNativeSeparators(ConfigManager::inst()->themeDir())),
 	m_backgroundPicFile(QDir::toNativeSeparators(ConfigManager::inst()->backgroundPicFile()))
 {
+	new SetupSpinHover(this);
 	setWindowIcon(embed::getIconPixmap("setup_general"));
 	setWindowTitle(tr("Settings"));
 	setWindowFlag(Qt::WindowContextHelpButtonHint, false);
@@ -1089,13 +1143,18 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 		QHBoxLayout * pathEntryLayout = new QHBoxLayout(pathEntryGroupBox);
 
 		lineEdit = new QLineEdit(content, pathEntryGroupBox);
+		lineEdit->setProperty("lmmsPathField", true);
+		lineEdit->setAccessibleName(caption);
 		connect(lineEdit, SIGNAL(textChanged(const QString&)),
 			this, setSlot);
 
 		pathEntryLayout->addWidget(lineEdit, 1);
 
 		auto selectBtn = new QPushButton(embed::getIconPixmap(pixmap, 14, 14), "", pathEntryGroupBox);
-		selectBtn->setFixedSize(24, 24);
+		selectBtn->setFixedWidth(24);
+		selectBtn->setMinimumHeight(24);
+		selectBtn->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+		selectBtn->setAccessibleName(tr("Browse: %1").arg(caption));
 		connect(selectBtn, SIGNAL(clicked()), this, openSlot);
 
 		pathEntryLayout->addWidget(selectBtn, 0);

@@ -95,7 +95,8 @@ lmms--gui--LedCheckBox {
 }
 
 lmms--gui--ComboBox {
-	qproperty-textColor: #e0e0e0;
+	qproperty-modernStyle: true;
+	qproperty-textColor: #d1d8e4;
 	qproperty-textShadowColor: #404040;
 }
 
@@ -145,9 +146,16 @@ QLineEdit QToolButton:hover {
 	border-radius: 4px;
 }
 
-/* text box when it wants text */
+/* Mouse focus is neutral; the accent is reserved for keyboard navigation. */
 
 QLineEdit:focus {
+	border: 1px solid #68747c;
+}
+QLineEdit[lmmsKeyboardFocus="true"]:focus { border: 1px solid #0bd556; }
+
+QComboBox[lmmsKeyboardFocus="true"]:focus,
+QSpinBox[lmmsKeyboardFocus="true"]:focus,
+QDoubleSpinBox[lmmsKeyboardFocus="true"]:focus {
 	border: 1px solid #0bd556;
 }
 
@@ -159,35 +167,74 @@ QTextEdit, QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focu
 	selection-background-color: #0f5c2c;
 }
 
-/* Settings fields use flat surfaces and compact arrow controls. */
-lmms--gui--SetupDialog QComboBox,
+/* A darker well with a shaded top edge and a lit lower edge makes paths
+   read as editable fields recessed into the settings surface. */
+lmms--gui--SetupDialog QLineEdit[lmmsPathField="true"] {
+	color: #d1d8e4;
+	background: #1b2024;
+	border: 1px solid #171c1f;
+	border-top-color: #101416;
+	border-bottom-color: #485157;
+	border-radius: 6px;
+	padding: 3px 7px;
+	selection-background-color: #0f5c2c;
+}
+lmms--gui--SetupDialog QLineEdit[lmmsPathField="true"]:hover:enabled {
+	background: #3d4145;
+}
+lmms--gui--SetupDialog QLineEdit[lmmsPathField="true"][lmmsKeyboardFocus="true"]:focus {
+	border: 1px solid #0bd556;
+}
+lmms--gui--SetupDialog QLineEdit[lmmsPathField="true"]:disabled {
+	color: #7b858c;
+	background: #202629;
+	border: 1px solid #1b2023;
+	border-bottom-color: #343c40;
+}
+
+/* Standard dropdowns and settings number fields use the same recessed surface. */
+QComboBox,
 lmms--gui--SetupDialog QSpinBox,
 lmms--gui--SetupDialog QDoubleSpinBox {
 	color: #d1d8e4;
-	background: #2a3136;
-	border: 1px solid #485157;
-	border-radius: 4px;
+	background: #292f34;
+	border: 1px solid #171c1f;
+	border-top-color: #394147;
+	border-bottom-color: #15191c;
+	border-radius: 6px;
 	padding: 3px 27px 3px 7px;
 	selection-background-color: #0f5c2c;
 }
 
-lmms--gui--SetupDialog QComboBox:hover,
-lmms--gui--SetupDialog QSpinBox:hover,
-lmms--gui--SetupDialog QDoubleSpinBox:hover {
-	background: #353e43;
+QComboBox:hover {
+	/* 15% white over the opaque #292f34 field surface. */
+	background-color: #494e52;
 }
 
-lmms--gui--SetupDialog QComboBox:focus,
-lmms--gui--SetupDialog QSpinBox:focus,
-lmms--gui--SetupDialog QDoubleSpinBox:focus {
-	border: 1px solid #0b9e46;
+lmms--gui--SetupDialog QSpinBox[lmmsSpinEditHover="true"]:hover:enabled,
+lmms--gui--SetupDialog QDoubleSpinBox[lmmsSpinEditHover="true"]:hover:enabled {
+	background-color: #494e52;
 }
 
-lmms--gui--SetupDialog QComboBox:disabled,
+/* Keep the vertical groove continuous beneath both arrow hit areas. */
+lmms--gui--SetupDialog QSpinBox,
+lmms--gui--SetupDialog QDoubleSpinBox {
+	background-image: url("resources:settings_spin_groove.svg");
+	background-repeat: repeat-y;
+	background-position: right center;
+}
+
+QComboBox[lmmsKeyboardFocus="true"]:focus,
+lmms--gui--SetupDialog QSpinBox[lmmsKeyboardFocus="true"]:focus,
+lmms--gui--SetupDialog QDoubleSpinBox[lmmsKeyboardFocus="true"]:focus {
+	border: 1px solid #0bd556;
+}
+
+QComboBox:disabled,
 lmms--gui--SetupDialog QSpinBox:disabled,
 lmms--gui--SetupDialog QDoubleSpinBox:disabled {
 	color: #7b858c;
-	background: #252b2f;
+	background-color: #252b2f;
 	border: 1px solid #1b2023;
 }
 
@@ -202,15 +249,15 @@ lmms--gui--SetupDialog QDoubleSpinBox QLineEdit {
 lmms--gui--SetupDialog QSpinBox QLineEdit:disabled,
 lmms--gui--SetupDialog QDoubleSpinBox QLineEdit:disabled { color: #7b858c; }
 
-lmms--gui--SetupDialog QComboBox::drop-down {
+QComboBox::drop-down {
 	subcontrol-origin: border;
 	subcontrol-position: top right;
 	width: 24px;
 	border: none;
-	border-left: 1px solid #485157;
+	background: transparent;
 }
 
-lmms--gui--SetupDialog QComboBox::down-arrow,
+QComboBox::down-arrow,
 lmms--gui--SetupDialog QSpinBox::down-arrow,
 lmms--gui--SetupDialog QDoubleSpinBox::down-arrow {
 	image: url("resources:settings_arrow_down.svg");
@@ -225,7 +272,7 @@ lmms--gui--SetupDialog QDoubleSpinBox::up-arrow {
 	height: 10px;
 }
 
-lmms--gui--SetupDialog QComboBox::down-arrow:disabled,
+QComboBox::down-arrow:disabled,
 lmms--gui--SetupDialog QSpinBox::down-arrow:disabled,
 lmms--gui--SetupDialog QDoubleSpinBox::down-arrow:disabled {
 	image: url("resources:settings_arrow_down_disabled.svg");
@@ -240,29 +287,52 @@ lmms--gui--SetupDialog QDoubleSpinBox::up-button,
 lmms--gui--SetupDialog QSpinBox::down-button,
 lmms--gui--SetupDialog QDoubleSpinBox::down-button {
 	subcontrol-origin: border;
-	width: 24px;
+	width: 22px;
 	border: none;
-	border-left: 1px solid #485157;
-	background: transparent;
+	background-color: #292f34;
 }
 lmms--gui--SetupDialog QSpinBox::up-button,
-lmms--gui--SetupDialog QDoubleSpinBox::up-button { subcontrol-position: top right; }
+lmms--gui--SetupDialog QDoubleSpinBox::up-button {
+	subcontrol-position: top right;
+	margin: 1px 1px 0 0;
+	border-bottom: 1px solid #171d20;
+	border-top-right-radius: 5px;
+}
 lmms--gui--SetupDialog QSpinBox::down-button,
-lmms--gui--SetupDialog QDoubleSpinBox::down-button { subcontrol-position: bottom right; }
+lmms--gui--SetupDialog QDoubleSpinBox::down-button {
+	subcontrol-position: bottom right;
+	margin: 0 1px 1px 0;
+	border-top: 1px solid #505a60;
+	border-bottom-right-radius: 5px;
+}
 lmms--gui--SetupDialog QSpinBox::up-button:hover,
 lmms--gui--SetupDialog QDoubleSpinBox::up-button:hover,
 lmms--gui--SetupDialog QSpinBox::down-button:hover,
-lmms--gui--SetupDialog QDoubleSpinBox::down-button:hover { background: #465057; }
+lmms--gui--SetupDialog QDoubleSpinBox::down-button:hover {
+	background-color: #494e52;
+}
 lmms--gui--SetupDialog QSpinBox::up-button:pressed,
 lmms--gui--SetupDialog QDoubleSpinBox::up-button:pressed,
 lmms--gui--SetupDialog QSpinBox::down-button:pressed,
-lmms--gui--SetupDialog QDoubleSpinBox::down-button:pressed,
-lmms--gui--SetupDialog QComboBox:on { background: #20272a; }
+lmms--gui--SetupDialog QDoubleSpinBox::down-button:pressed {
+	background-color: #252d31;
+}
+lmms--gui--SetupDialog QSpinBox::up-button:disabled,
+lmms--gui--SetupDialog QDoubleSpinBox::up-button:disabled,
+lmms--gui--SetupDialog QSpinBox::down-button:disabled,
+lmms--gui--SetupDialog QDoubleSpinBox::down-button:disabled {
+	background-color: #252b2f;
+}
+lmms--gui--SetupDialog QSpinBox::up-button:disabled,
+lmms--gui--SetupDialog QDoubleSpinBox::up-button:disabled { border-bottom-color: #202629; }
+lmms--gui--SetupDialog QSpinBox::down-button:disabled,
+lmms--gui--SetupDialog QDoubleSpinBox::down-button:disabled { border-top-color: #384044; }
+QComboBox:on { background: #20272a; }
 
-lmms--gui--SetupDialog QComboBox QAbstractItemView {
+QComboBox QAbstractItemView {
 	color: #d1d8e4;
 	background: #242a2f;
-	border: 1px solid #485157;
+	border: 1px solid #454e54;
 	selection-color: #e4ebe8;
 	selection-background-color: #3b4844;
 	outline: none;
@@ -296,9 +366,9 @@ lmms--gui--ProjectNotes QTextEdit {
    1px border they always reserve (see the QToolButton rules below). Item
    views draw their own single outline below. */
 
-QTreeView:focus,
-QListView:focus,
-QTableView:focus {
+QTreeView[lmmsKeyboardFocus="true"]:focus,
+QListView[lmmsKeyboardFocus="true"]:focus,
+QTableView[lmmsKeyboardFocus="true"]:focus {
 	outline: 1px solid #0bd556;
 	outline-offset: -1px;
 }
@@ -779,6 +849,11 @@ QPushButton {
 	color: #d1d8e4;
 }
 
+/* A default action is slightly brighter, without borrowing the focus ring. */
+QDialog QPushButton:default {
+	background: rgba(255, 255, 255, 19);
+}
+
 QPushButton:hover {
 	background: rgba(255, 255, 255, 23);
 }
@@ -789,18 +864,20 @@ QPushButton:pressed {
 	border-bottom-color: rgba(255, 255, 255, 18);
 }
 
+QDialog QPushButton:default:hover { background: rgba(255, 255, 255, 23); }
+QDialog QPushButton:default:pressed {
+	background: rgba(0, 0, 0, 36);
+	border-top-color: rgba(0, 0, 0, 90);
+	border-bottom-color: rgba(255, 255, 255, 18);
+}
+
 QPushButton:disabled {
 	color: rgba(209, 216, 228, 120);
 }
 
-/* Dialogs: same plate, a little more horizontal padding, and a quiet accent
-   outline for the default (Enter) button. */
+/* Dialogs use the same plate, with a little more horizontal padding. */
 QDialog QPushButton {
 	padding: 2px 6px;
-}
-
-QDialog QPushButton:default {
-	border: 1px solid rgba(11, 213, 86, 140);
 }
 
 /* track label buttons - the part that contains the icon and track title */
