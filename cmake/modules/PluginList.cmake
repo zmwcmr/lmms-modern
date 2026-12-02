@@ -30,6 +30,7 @@ SET(LMMS_PLUGIN_LIST
 	CarlaBase
 	CarlaPatchbay
 	CarlaRack
+	ClapInstrument
 	Compressor
 	CrossoverEQ
 	Delay
