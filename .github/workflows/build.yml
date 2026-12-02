@@ -15,6 +15,7 @@ jobs:
         -DTARGET_UARCH=official
         -DUSE_COMPILE_CACHE=ON
         -DWANT_DEBUG_CPACK=ON
+        -DWANT_QT6=OFF
       CCACHE_MAXSIZE: 0
       CCACHE_NOCOMPRESS: 1
     steps:
@@ -109,6 +110,7 @@ jobs:
         -DTARGET_UARCH=official
         -DUSE_COMPILE_CACHE=ON
         -DWANT_DEBUG_CPACK=ON
+        -DWANT_QT6=OFF
       CCACHE_MAXSIZE: 0
       CCACHE_NOCOMPRESS: 1
       DEBIAN_FRONTEND: noninteractive
@@ -299,6 +301,7 @@ jobs:
         -DCMAKE_BUILD_TYPE=RelWithDebInfo
         -DTARGET_UARCH=official
         -DUSE_COMPILE_CACHE=ON
+        -DWANT_QT6=OFF
       CCACHE_MAXSIZE: 0
       CCACHE_NOCOMPRESS: 1
     steps:
