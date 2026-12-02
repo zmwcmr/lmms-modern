@@ -1030,5 +1030,5 @@ if(WANT_CLAP)
 		"${CMAKE_SOURCE_DIR}/include"
 		"${CMAKE_BINARY_DIR}/src"
 		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include")
-	target_link_libraries(clapbase PRIVATE Qt5::Core)
+	target_link_libraries(clapbase PRIVATE Qt${QT_VERSION_MAJOR}::Core)
 endif()
