@@ -249,8 +249,8 @@ SysEx 的插件收到消息。
 
 CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
 
-状态（2026-12-02）：**H1–H6 功能完成；H7 验收待补**。能力清单、已知限制和
-验收步骤见 [`formats/clap.md`](formats/clap.md)。
+状态（2026-12-02）：**H1–H6 功能完成；H7 验收进行中（Surge XT 已通过）**。
+能力清单、已知限制和验收步骤见 [`formats/clap.md`](formats/clap.md)。
 
 - **H1 SDK 与开关**（已完成 2026-12-01）
   - CLAP 1.2.2 头文件已 vendor 到 `src/3rdparty/clap/include`；
@@ -346,8 +346,10 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
 - **H7 验收**（部分完成 2026-12-02）
   - 已在 X11 下验证 Dexed 1.1.0、OB-Xf 1.0.3、sforzando（ARIA）的
     加载、处理、状态、编辑器、关闭/重开。
-  - 仍缺：Surge XT、Vital 等其它开源 CLAP，以及自动化/多输出/长稳
-    插件矩阵。
+  - Surge XT 1.9（Nightly）的乐器与效果 CLAP 已验证：扫描、参数
+    （61 个效果参数）、`value_to_text`、编辑器、关闭/重开；Surge 的
+    thread-check 暴露并推动了 `start_processing()` 的音频线程修复。
+  - 仍缺：Vital 等其它开源 CLAP，以及自动化/多输出/长稳插件矩阵。
 
 **风险**：CLAP 的 thread-check 比 VST3 严格（host 线程语义）；
 `clap.gui` 在不同工具包上的窗口嵌入差异；SDK 版本兼容。

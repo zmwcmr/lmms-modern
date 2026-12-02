@@ -27,9 +27,10 @@ external SDK is required.
 
 `ClapScan` looks in:
 
-1. `~/.clap`,
-2. `/usr/lib/clap`,
-3. `/usr/local/lib/clap`.
+1. every directory in `CLAP_PATH` (colon separated),
+2. `~/.clap`,
+3. `/usr/lib/clap`,
+4. `/usr/local/lib/clap`.
 
 The result is cached in `~/.cache/lmms/plugin-scan-clap.json`. The plugin
 browser's **Scan manager** can scan, disable, clear and re-scan CLAP entries;
@@ -92,7 +93,9 @@ that process:
   the client,
 - a two second timeout returns silence if the host stops responding,
 - a watchdog restarts a crashed host and restores the cached state and
-  current parameter values.
+  current parameter values,
+- `start_processing()` is deferred to the first `process()` so plugins that
+  validate the calling thread (Surge XT) see the audio thread.
 
 Environment switches:
 
@@ -100,6 +103,7 @@ Environment switches:
 LMMS_CLAP_INPROCESS=1        # force the in-process DSP/editor path
 LMMS_CLAP_HOST=/path         # override lmms-clap-host
 LMMS_CLAP_REMOTE_RESTART=0   # disable the watchdog
+CLAP_PATH=/path:/path        # extra bundle directories for scanning
 ```
 
 The host is Linux/X11 only.
@@ -142,7 +146,8 @@ Status as of 2026-12-02: **H1–H6 feature complete; H7 validation pending.**
 | Effects | params, A/B, Portability, sidechain, extra output | UI + unit tested |
 | Transport | tempo/time signature/position/loop/offline | implemented |
 | Multi-output audio | real multi-output CLAP effect routed to mixer | **pending** |
-| Plugin matrix | Surge XT, Vital and other open-source CLAP plugins | **pending** |
+| Plugin matrix | Surge XT instrument + effects | done |
+| Plugin matrix | Vital and other open-source CLAP plugins | **pending** |
 | Long run | crash/restart, many instances, automation soak | **pending** |
 
 To exercise a plugin:

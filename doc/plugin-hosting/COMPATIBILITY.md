@@ -216,8 +216,9 @@ VST2/VST3/CLAP 可单独触发重扫。
   关闭请求从 X11 事件泵中排队后再销毁。
 
 已验证：Dexed 1.1.0、OB-Xf 1.0.3、sforzando 在隔离宿主与进程内
-两种模式下都能显示并交互；transport 已送入 `process->transport`，
-插件 GUI 的参数变化会回传模型并生成撤销检查点。CLAP 效果的
+两种模式下都能显示并交互；Surge XT 1.9（Nightly）的乐器与效果也通过
+了扫描、参数、显示值、编辑器和关闭/重开；transport 已送入
+`process->transport`，插件 GUI 的参数变化会回传模型并生成撤销检查点。CLAP 效果的
 `Controls` 窗口提供 Bypass、Show GUI、参数旋钮与侧链选择，进程内和
 隔离宿主两种路径都能打开。
 
@@ -244,7 +245,7 @@ VST2/VST3/CLAP 可单独触发重扫。
 `clap_host_thread-check` 用 load/process 时记录的线程 id 判断。
 
 仍缺：真实多输出/侧链 CLAP 插件的音频路由验收、每端口 pin 映射、
-Surge XT/Vital 矩阵。
+Vital 等其它插件矩阵。
 
 ## 4. 与 Carla/Ardour 的结构性差异
 
