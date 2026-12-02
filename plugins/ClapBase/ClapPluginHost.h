@@ -215,6 +215,7 @@ private:
 	double m_sampleRate = 44100.0;
 	int m_maxBlockSize = 512;
 	bool m_active = false;
+	bool m_processingStarted = false;
 	int m_latency = 0;
 	int m_tail = 0;
 	std::function<void(uint32_t, bool)> m_gestureCallback;

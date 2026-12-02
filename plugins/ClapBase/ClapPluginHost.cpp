@@ -463,10 +463,7 @@ bool ClapPluginHost::load(const PluginLoadRequest& request,
 		m_active = m_plugin->activate(m_plugin, m_sampleRate, 1,
 			static_cast<uint32_t>(m_maxBlockSize));
 	}
-	if (m_active && m_plugin->start_processing != nullptr)
-	{
-		m_plugin->start_processing(m_plugin);
-	}
+	m_processingStarted = false;
 	if (m_plugin->get_extension != nullptr)
 	{
 		m_paramsExtension =
@@ -499,10 +496,11 @@ void ClapPluginHost::unload()
 {
 	if (m_plugin != nullptr)
 	{
-		if (m_active && m_plugin->stop_processing != nullptr)
+		if (m_processingStarted && m_plugin->stop_processing != nullptr)
 		{
 			m_plugin->stop_processing(m_plugin);
 		}
+		m_processingStarted = false;
 		if (m_active && m_plugin->deactivate != nullptr)
 		{
 			m_plugin->deactivate(m_plugin);
@@ -1108,6 +1106,18 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 		|| block.outputChannels <= 0)
 	{
 		return false;
+	}
+	// start_processing() is an audio-thread call. Defer it to the first
+	// process() so plugins that validate the calling thread (Surge XT)
+	// do not see the load-time main thread.
+	if (!m_processingStarted)
+	{
+		if (m_plugin->start_processing != nullptr
+			&& !m_plugin->start_processing(m_plugin))
+		{
+			return false;
+		}
+		m_processingStarted = true;
 	}
 	const auto* ports = static_cast<const clap_plugin_audio_ports*>(
 		m_plugin->get_extension != nullptr
