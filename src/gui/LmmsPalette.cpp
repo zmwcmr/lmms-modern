@@ -89,6 +89,8 @@ STYLECOLOR(inactiveTitleText, setInactiveTitleText, "_lmms_inactiveTitleText", Q
 STYLECOLOR(titleText, setTitleText, "_lmms_titleText", QColor(64, 64, 64))
 STYLECOLOR(mdiButton, setMdiButton, "_lmms_mdiButton", QColor(223, 228, 236))
 STYLECOLOR(frameInner, setFrameInner, "_lmms_frameInner", QColor(0, 0, 0))
+STYLECOLOR(activeTitleMarkerColor, setActiveTitleMarkerColor, "_lmms_activeTitleMarkerColor", QColor{})
+STYLECOLOR(groupBoxHeaderColor, setGroupBoxHeaderColor, "_lmms_groupBoxHeaderColor", QColor{})
 STYLECOLOR(linkColor, setLinkColor, "_lmms_linkColor", text())
 STYLECOLOR(iconColor, setIconColor, "_lmms_iconColor", text())
 STYLECOLOR(iconDisabledColor, setIconDisabledColor, "_lmms_iconDisabledColor", QColor(209, 216, 228, 102))

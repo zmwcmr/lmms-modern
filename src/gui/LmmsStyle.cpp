@@ -175,7 +175,8 @@ void drawLitIndicator(QPainter* painter, const QRectF& slot, bool radio, bool en
 void resetStyleColors()
 {
 	for (const auto* key : {"_lmms_activeTitleText", "_lmms_inactiveTitleText", "_lmms_titleText",
-		"_lmms_mdiButton", "_lmms_frameInner", "_lmms_linkColor"})
+		"_lmms_mdiButton", "_lmms_frameInner", "_lmms_linkColor",
+		"_lmms_activeTitleMarkerColor", "_lmms_groupBoxHeaderColor"})
 	{
 		qApp->setProperty(key, QVariant{});
 	}

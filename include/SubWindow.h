@@ -134,7 +134,7 @@ signals:
 	void focusLost();
 
 private:
-	//! Cross-fades the title bar between the inactive and active colours.
+	//! Animates the title bar's active appearance.
 	void animateActivation(bool active);
 
 	//! Hides QMdiSubWindow's own stock title buttons, which LMMS replaces.

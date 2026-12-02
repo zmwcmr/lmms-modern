@@ -2,6 +2,10 @@
  * LMMS style sheet *
  ********************/
 
+/* Default surfaces (ui-spec §3.1):
+   workspace #1b2025, canvas #1f2329, panel #262b30, controls #2b3035.
+   The palette block below uses the same values for native Qt widgets. */
+
 /* most foreground text items */
 QLabel, QTreeWidget, QListWidget, QGroupBox, QMenuBar, QCheckBox {
 	color: #d1d8e4;
@@ -11,7 +15,7 @@ QTabBar::tab { color: #d1d8e4; }
 
 QTreeView {
 	outline: none;
-	alternate-background-color: #22272c;
+	alternate-background-color: #21262b;
 }
 
 QTreeWidget::item {
@@ -57,17 +61,17 @@ QTreeWidget#pluginBrowserTree:focus {
 }
 
 QMdiArea {
-	background-color: #171a1d;
+	background-color: #1b2025;
 }
 
 QSplitter::handle:horizontal {
-	background: #3c444e;
-	border-left: 1px solid #1e2226;
-	border-right: 1px solid #1e2226;
+	background: #2b3035;
+	border-left: 1px solid #262b30;
+	border-right: 1px solid #262b30;
 }
 
 QSplitter::handle:horizontal:hover {
-	background: #596068;
+	background: #4b4f53;
 }
 
 /* Group boxes use the body size at the title weight, like custom GroupBox titles. */
@@ -106,16 +110,16 @@ lmms--gui--ComboBox {
 
 lmms--gui--AutomationEditor {
 	color: #ffffff;
-	background-color: #1c2024;
-	qproperty-backgroundShade: rgba(255, 255, 255, 15);
+	background-color: #1f2329;
+	qproperty-backgroundShade: rgba(255, 255, 255, 3);
 	qproperty-nodeInValueColor: rgba(103, 73, 194, 150);
 	qproperty-nodeOutValueColor: rgba(125, 40, 40, 150);
 	qproperty-nodeTangentLineColor: rgba(200, 200, 200, 255);
 	qproperty-crossColor: rgba(215, 210, 254, 150);
 	/* Grid colors */
-	qproperty-lineColor: #292929;
-	qproperty-beatLineColor: #4a3bba;
-	qproperty-barLineColor: #8173fe;
+	qproperty-lineColor: #262b30;
+	qproperty-beatLineColor: #2b3035;
+	qproperty-barLineColor: #353a3f;
 
 	qproperty-graphColor: rgba(69,42,153,180);
 	qproperty-scaleColor: #262b30;
@@ -128,8 +132,8 @@ lmms--gui--AutomationEditor {
 
 QLineEdit {
 	border-radius: 4px;
-	border: 1px;
-	background: #101213;
+	border: 1px solid #373c42;
+	background: #1f2329;
 }
 
 QLineEdit:read-only {
@@ -335,8 +339,8 @@ QComboBox:on { background: #20272a; }
 
 QComboBox QAbstractItemView {
 	color: #d1d8e4;
-	background: #242a2f;
-	border: 1px solid #454e54;
+	background: #262b30;
+	border: 1px solid #373c42;
 	selection-color: #e4ebe8;
 	selection-background-color: #454a4e;
 	outline: none;
@@ -397,12 +401,12 @@ QSplashScreen QLabel {
 
 QMenu {
 	border-top: 2px solid #08993E;
-	background-color: #252a30;
+	background-color: #262b30;
 }
 
 QMenu::separator {
 	height: 1.0px;
-	background: #323940;
+	background: #2b3035;
 	margin-left: 0x;
 	margin-right: 0px;
 }
@@ -415,12 +419,12 @@ QMenu::item {
 
 QMenu::item:selected {
 	color: #d1d8e4;
-	background-color: #383b3e;
+	background-color: #464b4f;
 }
 
 QMenu::item:disabled {
 	color: #707880;
-	background-color: #252a30;
+	background-color: #262b30;
 	padding: 4px 32px 4px 20px;
 }
 
@@ -449,8 +453,8 @@ lmms--gui--PositionLine {
 }
 
 lmms--gui--PianoRoll {
-	background-color: #1c2024;
-	qproperty-backgroundShade: rgba(255, 255, 255, 10);
+	background-color: #1f2329;
+	qproperty-backgroundShade: rgba(255, 255, 255, 3);
 	qproperty-noteModeColor: #0bd556;
 	qproperty-noteColor: #0bd556;
 	qproperty-stepNoteColor: #9b1313;
@@ -481,9 +485,9 @@ lmms--gui--PianoRoll {
 	qproperty-blackKeyDisabledBackground: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #606060, stop:1 #505050);
 
 	/* Grid colors */
-	qproperty-lineColor: #292929;
-	qproperty-beatLineColor: #2d6b45;
-	qproperty-barLineColor: #42a065;
+	qproperty-lineColor: #262b30;
+	qproperty-beatLineColor: #2b3035;
+	qproperty-barLineColor: #353a3f;
 
 	/* Text on the white piano keys */
 	qproperty-textColor: #000;
@@ -492,17 +496,17 @@ lmms--gui--PianoRoll {
 }
 
 lmms--gui--TabWidget {
-	background-color: #252a30;
-	qproperty-tabText: rgba(255, 255, 255, 180);
-	qproperty-tabTitleText: #fff;
-	qproperty-tabSelected: #1c4933;
-	qproperty-tabTextSelected: rgba(255, 255, 255, 255);
-	qproperty-tabBackground: #181b1f;
-	qproperty-tabBorder: #181b1f;
+	background-color: #262b30;
+	qproperty-tabText: #d1d8e4;
+	qproperty-tabTitleText: #d1d8e4;
+	qproperty-tabSelected: #32373d;
+	qproperty-tabTextSelected: #d1d8e4;
+	qproperty-tabBackground: #2b3035;
+	qproperty-tabBorder: #373c42;
 }
 
 lmms--gui--GroupBox {
-	background-color: #252a30;
+	background-color: #262b30;
 }
 
 /* main toolbar oscilloscope - can have transparent bg now */
@@ -536,17 +540,17 @@ lmms--gui--CPULoadWidget {
 /* background for song editor and pattern editor */
 
 lmms--gui--TrackContainerView QFrame {
-	background-color: #252a30;
+	background-color: #262b30;
 }
 
 /* background for track controls */
 lmms--gui--TrackView > QWidget {
-	background-color: #353c44;
+	background-color: #2b3035;
 }
 
 /* background of the whole track */
 lmms--gui--TrackView {
-	qproperty-trackBackground: #1c2024;
+	qproperty-trackBackground: #1f2329;
 }
 
 
@@ -555,15 +559,15 @@ lmms--gui--TrackView {
 /* track background config */
 lmms--gui--TrackContentWidget {
 	/* colors */
-	qproperty-darkerColor: #1c2024;
-	qproperty-lighterColor: #22272c;
-	qproperty-coarseGridColor: #46505a;
-	qproperty-fineGridColor: #30373f;
-	qproperty-horizontalColor: #46505a;
+	qproperty-darkerColor: #1f2329;
+	qproperty-lighterColor: #21262b;
+	qproperty-coarseGridColor: #353a3f;
+	qproperty-fineGridColor: #262b30;
+	qproperty-horizontalColor: #2b3035;
 	qproperty-embossColor: rgba(0, 0, 0, 0);
 	
 	/* line widths */
-	qproperty-coarseGridWidth: 2;
+	qproperty-coarseGridWidth: 1;
 	qproperty-fineGridWidth: 1;
 	qproperty-horizontalWidth: 1;
 	qproperty-embossWidth: 0;
@@ -665,7 +669,7 @@ lmms--gui--SetupDialog QSlider::handle:horizontal:pressed {
 /* window that shows up when you add effects */
 
 lmms--gui--EffectSelectDialog QScrollArea {
-	background: #252a30;
+	background: #262b30;
 }
 
 lmms--gui--SetupDialog QScrollArea {
@@ -675,7 +679,7 @@ lmms--gui--SetupDialog QScrollArea {
 /* the inner boxes in LADSPA effect windows */
 
 lmms--gui--EffectControlDialog QGroupBox {
-	background: #252a30;
+	background: #262b30;
 	margin-top: 1ex;
 	padding: 10px 2px 1px;
 	border-radius: 4px;
@@ -687,7 +691,7 @@ lmms--gui--EffectControlDialog QGroupBox {
 lmms--gui--EffectControlDialog QGroupBox::title {
 	subcontrol-origin: margin;
 	subcontrol-position: top center;
-	background: #252a30;
+	background: #262b30;
 	color: #d1d8e4;
 	border-radius: 2px;
 	border: none;
@@ -697,13 +701,13 @@ lmms--gui--EffectControlDialog QGroupBox::title {
 /* main toolbar */
 
 QWidget#mainToolbar {
-	background: #2c3239;
+	background: #2b3035;
 }
 
 /* smaller toolbars */
 
 QToolBar {
-	background: #2c3239;
+	background: #2b3035;
 	border: none;
 	padding: 2px;
 	spacing: 0;
@@ -887,37 +891,39 @@ QDialog QPushButton {
 /* track label buttons - the part that contains the icon and track title */
 
 lmms--gui--TrackLabelButton {
-	background-color: #353c44;
-	border: 1px solid #353c44;
+	background-color: #2b3035;
+	border: 1px solid #2b3035;
 	font-weight: normal;
 	padding: 2px 1px;
 }
 
 lmms--gui--TrackLabelButton:hover {
-	background: #535960;
-	border: 1px solid #515B66;
+	/* 15% white over the controls surface. */
+	background: #4b4f53;
+	border: 1px solid #373c42;
 	border-radius: none;
 }
 
 lmms--gui--TrackLabelButton:pressed {
-	background: #262B30;
+	background: #25292e;
 	border-radius: none;
 }
 
 lmms--gui--TrackLabelButton:checked {
-	border: 1px solid #485059;
-	background: #1C1F24;
+	border: 1px solid #373c42;
+	background: #1f2329;
 	border-radius: none;
 }
 
 lmms--gui--TrackLabelButton:hover:checked {
-	border: 1px solid #606d7b;
-	background: #3e4045;
+	border: 1px solid #373c42;
+	/* 15% white over the recessed checked surface. */
+	background: #404449;
 }
 
 lmms--gui--TrackLabelButton:checked:pressed {
-	border: 1px solid #2f353b;
-	background: #0e1012;
+	border: 1px solid #373c42;
+	background: #1b1e23;
 	font-weight: 500;
 }
 
@@ -925,7 +931,7 @@ lmms--gui--TrackLabelButton:checked:pressed {
 
 lmms--gui--SideBar {
 	subcontrol-position: center;
-	background: #252a30;
+	background: #262b30;
 }
 
 /* The sidebar pages keep the shared plate (§2.4.3) so they read as the same
@@ -954,7 +960,7 @@ lmms--gui--SideBar QToolButton[lmmsRole="nav"]:checked:pressed {
 /* piano widget */
 
 lmms--gui--PianoView {
-	background-color: #14171a;
+	background-color: #1f2329;
 }
 
 /* font sizes for text buttons */
@@ -966,13 +972,13 @@ lmms--gui--ControllerRackView QPushButton {
 }
 
 lmms--gui--MixerChannelView {
-	background: #1c2024;
+	background: #1f2329;
 	color: #d1d8e4;
-	qproperty-backgroundActive: #353c44;
-	qproperty-strokeOuterActive: #252a30;
-	qproperty-strokeOuterInactive: #252a30;
-	qproperty-strokeInnerActive: #0C0D0F;
-	qproperty-strokeInnerInactive: #0C0D0F;
+	qproperty-backgroundActive: #32373d;
+	qproperty-strokeOuterActive: #262b30;
+	qproperty-strokeOuterInactive: #262b30;
+	qproperty-strokeInnerActive: #373c42;
+	qproperty-strokeInnerInactive: #2b3035;
 }
 
 lmms--gui--MixerChannelView QGraphicsView {
@@ -1089,10 +1095,10 @@ lmms--gui--PatternClipView {
 
 /* Subwindows in MDI-Area */
 lmms--gui--SubWindow {
-	color: #2c3239;
-	qproperty-activeColor: #353c44;
-	qproperty-borderColor: #4a535d;
-	qproperty-titleSeparatorColor: #20262b;
+	color: #2b3035;
+	qproperty-activeColor: #2b3035;
+	qproperty-borderColor: #373c42;
+	qproperty-titleSeparatorColor: #1f2329;
 }
 
 /* Subwindow title text: the title tier is DemiBold (ui-spec §1.1). */
@@ -1399,9 +1405,9 @@ lmms--gui--BarModelEditor {
 /* status bar (hints while hovering controls, short messages) */
 
 QStatusBar {
-	background-color: #252a30;
+	background-color: #262b30;
 	color: #d1d8e4;
-	border-top: 1px solid #101213;
+	border-top: 1px solid #2b3035;
 }
 
 QStatusBar::item {
@@ -1414,16 +1420,18 @@ lmms--gui--LmmsPalette {
 	qproperty-activeTitleText: #ffffff;
 	qproperty-inactiveTitleText: #c0c0c0;
 	qproperty-titleText: #404040;
-	qproperty-frameInner: #000000;
-	qproperty-background: #252a30;
+	qproperty-frameInner: #373c42;
+	qproperty-activeTitleMarkerColor: #9da8b5;
+	qproperty-groupBoxHeaderColor: #2b3035;
+	qproperty-background: #262b30;
 	qproperty-windowText: #d1d8e4;
-	qproperty-base: #1c2024;
+	qproperty-base: #1f2329;
 	qproperty-text: #d1d8e4;
-	qproperty-button: #353c44;
+	qproperty-button: #2b3035;
 	qproperty-shadow: rgb(0,0,0);
 	qproperty-buttonText: #d1d8e4;
 	qproperty-brightText: #d1d8e4;
-	qproperty-highlight: #252a30;
+	qproperty-highlight: #262b30;
 	qproperty-highlightedText: #d1d8e4;
 	qproperty-linkColor: #8cfab6;
 	qproperty-iconColor: #d1d8e4;

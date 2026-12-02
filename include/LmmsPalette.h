@@ -52,6 +52,8 @@ class LMMS_EXPORT LmmsPalette : public QWidget
 	Q_PROPERTY(QColor titleText READ titleText WRITE setTitleText)
 	Q_PROPERTY(QColor mdiButton READ mdiButton WRITE setMdiButton)
 	Q_PROPERTY(QColor frameInner READ frameInner WRITE setFrameInner)
+	Q_PROPERTY(QColor activeTitleMarkerColor READ activeTitleMarkerColor WRITE setActiveTitleMarkerColor)
+	Q_PROPERTY(QColor groupBoxHeaderColor READ groupBoxHeaderColor WRITE setGroupBoxHeaderColor)
 	Q_PROPERTY(QColor iconColor READ iconColor WRITE setIconColor)
 	Q_PROPERTY(QColor iconDisabledColor READ iconDisabledColor WRITE setIconDisabledColor)
 	Q_PROPERTY(QColor iconAccentColor READ iconAccentColor WRITE setIconAccentColor)
@@ -88,6 +90,8 @@ public:
 	ACCESSMET( titleText, setTitleText )
 	ACCESSMET( mdiButton, setMdiButton )
 	ACCESSMET( frameInner, setFrameInner )
+	ACCESSMET( activeTitleMarkerColor, setActiveTitleMarkerColor )
+	ACCESSMET( groupBoxHeaderColor, setGroupBoxHeaderColor )
 
 	QColor iconColor() const;
 	void setIconColor(const QColor& color);
