@@ -43,6 +43,7 @@ namespace lmms
 namespace
 {
 
+#if defined(Q_OS_LINUX)
 constexpr int kFirstDisplay = 99;
 constexpr int kLastDisplay = 199;
 
@@ -79,6 +80,7 @@ QString findXvfb()
 	}
 	return QStandardPaths::findExecutable(QStringLiteral("Xvfb"));
 }
+#endif
 
 bool autoStartEnabled()
 {
@@ -156,8 +158,8 @@ bool HeadlessXServer::ensureForProject(const QString& projectFile,
 		return true;
 	}
 
-	const bool displayWasSet = !qEnvironmentVariableIsEmpty("DISPLAY");
 #if defined(Q_OS_LINUX)
+	const bool displayWasSet = !qEnvironmentVariableIsEmpty("DISPLAY");
 	if (displayWasSet)
 	{
 		// A stale cookie or a dead server leaves DISPLAY set but unusable.
