@@ -237,6 +237,9 @@ int main(int argc, char** argv)
 		int waitMs = 50;
 		const int timerDelay = host->nextTimerDelayMs();
 		if (timerDelay >= 0) { waitMs = std::min(waitMs, std::max(1, timerDelay)); }
+		// POSIX descriptors registered by the plugin (e.g. its X11 connection)
+		// have to be polled often enough for the GUI to stay responsive.
+		if (host->hasRegisteredPosixFds()) { waitMs = std::min(waitMs, 10); }
 		timespec waitTime = {};
 		clock_gettime(CLOCK_REALTIME, &waitTime);
 		waitTime.tv_nsec += static_cast<long>(waitMs) * 1000000L;

@@ -88,6 +88,11 @@ public:
 	int nextTimerDelayMs() const;
 	bool registerTimer(uint32_t periodMs, uint32_t* timerId);
 	bool unregisterTimer(uint32_t timerId);
+	//! True when the plugin registered POSIX file descriptors to poll.
+	bool hasRegisteredPosixFds() const { return !m_posixFds.empty(); }
+	bool registerPosixFd(int fd, int32_t flags);
+	bool modifyPosixFd(int fd, int32_t flags);
+	bool unregisterPosixFd(int fd);
 	bool openEditor(quintptr parentWindow = 0, QString* error = nullptr);
 	void closeEditor();
 	bool isEditorOpen() const { return m_editorOpen; }
@@ -112,6 +117,7 @@ private:
 	clap_host* ensureHost();
 	void refreshParameters();
 	void destroyPlugin();
+	void runPosixFds();
 
 	struct HostTimer
 	{
@@ -141,6 +147,7 @@ private:
 	bool m_editorOpen = false;
 	std::vector<HostTimer> m_timers;
 	uint32_t m_nextTimerId = 1;
+	std::map<int, int32_t> m_posixFds;
 	std::recursive_mutex m_mutex;
 };
 

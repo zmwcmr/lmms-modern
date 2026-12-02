@@ -27,6 +27,7 @@
 #ifdef LMMS_HAVE_CLAP
 
 #include <dlfcn.h>
+#include <poll.h>
 
 #include <clap/clap.h>
 
@@ -114,6 +115,18 @@ const clap_host_timer_support g_hostTimerSupport = {
 	hostTimerUnregister,
 };
 
+bool CLAP_ABI hostPosixRegister(const clap_host* host, int fd,
+	clap_posix_fd_flags_t flags);
+bool CLAP_ABI hostPosixModify(const clap_host* host, int fd,
+	clap_posix_fd_flags_t flags);
+bool CLAP_ABI hostPosixUnregister(const clap_host* host, int fd);
+
+const clap_host_posix_fd_support g_hostPosixFd = {
+	hostPosixRegister,
+	hostPosixModify,
+	hostPosixUnregister,
+};
+
 uint32_t CLAP_ABI inputEventsSize(const clap_input_events* list)
 {
 	return static_cast<uint32_t>(
@@ -140,6 +153,10 @@ const void* CLAP_ABI hostGetExtension(const clap_host*, const char* id)
 	{
 		return &g_hostTimerSupport;
 	}
+	if (id != nullptr && std::strcmp(id, CLAP_EXT_POSIX_FD_SUPPORT) == 0)
+	{
+		return &g_hostPosixFd;
+	}
 	return nullptr;
 }
 
@@ -160,6 +177,29 @@ bool CLAP_ABI hostTimerUnregister(const clap_host* host, clap_id timerId)
 	if (host == nullptr) { return false; }
 	auto* self = static_cast<ClapPluginHost*>(host->host_data);
 	return self != nullptr && self->unregisterTimer(timerId);
+}
+
+bool CLAP_ABI hostPosixRegister(const clap_host* host, int fd,
+	clap_posix_fd_flags_t flags)
+{
+	if (host == nullptr) { return false; }
+	auto* self = static_cast<ClapPluginHost*>(host->host_data);
+	return self != nullptr && self->registerPosixFd(fd, flags);
+}
+
+bool CLAP_ABI hostPosixModify(const clap_host* host, int fd,
+	clap_posix_fd_flags_t flags)
+{
+	if (host == nullptr) { return false; }
+	auto* self = static_cast<ClapPluginHost*>(host->host_data);
+	return self != nullptr && self->modifyPosixFd(fd, flags);
+}
+
+bool CLAP_ABI hostPosixUnregister(const clap_host* host, int fd)
+{
+	if (host == nullptr) { return false; }
+	auto* self = static_cast<ClapPluginHost*>(host->host_data);
+	return self != nullptr && self->unregisterPosixFd(fd);
 }
 
 } // namespace
@@ -338,6 +378,7 @@ void ClapPluginHost::unload()
 	m_active = false;
 	m_parameters.clear();
 	m_timers.clear();
+	m_posixFds.clear();
 }
 
 
@@ -350,6 +391,8 @@ void ClapPluginHost::onMainThread()
 	{
 		m_plugin->on_main_thread(m_plugin);
 	}
+
+	runPosixFds();
 
 	if (m_timers.empty()) { return; }
 	const auto now = std::chrono::steady_clock::now();
@@ -419,6 +462,82 @@ bool ClapPluginHost::unregisterTimer(uint32_t timerId)
 	if (it == m_timers.end()) { return false; }
 	m_timers.erase(it);
 	return true;
+}
+
+
+
+
+void ClapPluginHost::runPosixFds()
+{
+	if (m_plugin == nullptr || m_posixFds.empty()) { return; }
+	const auto* support = static_cast<const clap_plugin_posix_fd_support*>(
+		m_plugin->get_extension != nullptr
+			? m_plugin->get_extension(m_plugin, CLAP_EXT_POSIX_FD_SUPPORT)
+			: nullptr);
+	if (support == nullptr || support->on_fd == nullptr) { return; }
+
+	std::vector<pollfd> fds;
+	fds.reserve(m_posixFds.size());
+	for (const auto& entry : m_posixFds)
+	{
+		short events = 0;
+		if ((entry.second & CLAP_POSIX_FD_READ) != 0) { events |= POLLIN; }
+		if ((entry.second & CLAP_POSIX_FD_WRITE) != 0) { events |= POLLOUT; }
+		fds.push_back({entry.first, events, 0});
+	}
+	if (::poll(fds.data(), static_cast<nfds_t>(fds.size()), 0) <= 0)
+	{
+		return;
+	}
+
+	std::vector<std::pair<int, int32_t>> ready;
+	ready.reserve(fds.size());
+	for (const auto& entry : fds)
+	{
+		int32_t flags = 0;
+		if ((entry.revents & POLLIN) != 0) { flags |= CLAP_POSIX_FD_READ; }
+		if ((entry.revents & POLLOUT) != 0) { flags |= CLAP_POSIX_FD_WRITE; }
+		if ((entry.revents & (POLLERR | POLLHUP | POLLNVAL)) != 0)
+		{
+			flags |= CLAP_POSIX_FD_ERROR;
+		}
+		if (flags != 0) { ready.push_back({entry.fd, flags}); }
+	}
+	for (const auto& entry : ready)
+	{
+		// An earlier callback may have unregistered this descriptor.
+		if (m_posixFds.find(entry.first) == m_posixFds.end()) { continue; }
+		support->on_fd(m_plugin, entry.first, entry.second);
+	}
+}
+
+
+
+
+bool ClapPluginHost::registerPosixFd(int fd, int32_t flags)
+{
+	if (fd < 0) { return false; }
+	m_posixFds[fd] = flags;
+	return true;
+}
+
+
+
+
+bool ClapPluginHost::modifyPosixFd(int fd, int32_t flags)
+{
+	const auto it = m_posixFds.find(fd);
+	if (it == m_posixFds.end()) { return false; }
+	it->second = flags;
+	return true;
+}
+
+
+
+
+bool ClapPluginHost::unregisterPosixFd(int fd)
+{
+	return m_posixFds.erase(fd) > 0;
 }
 
 
@@ -943,6 +1062,10 @@ void ClapPluginHost::onMainThread() {}
 int ClapPluginHost::nextTimerDelayMs() const { return -1; }
 bool ClapPluginHost::registerTimer(uint32_t, uint32_t*) { return false; }
 bool ClapPluginHost::unregisterTimer(uint32_t) { return false; }
+bool ClapPluginHost::registerPosixFd(int, int32_t) { return false; }
+bool ClapPluginHost::modifyPosixFd(int, int32_t) { return false; }
+bool ClapPluginHost::unregisterPosixFd(int) { return false; }
+void ClapPluginHost::runPosixFds() {}
 bool ClapPluginHost::setParameter(uint32_t, double, int) { return false; }
 double ClapPluginHost::parameterValue(uint32_t) const { return 0.0; }
 void ClapPluginHost::sendMidi(const PluginMidiEvent&) {}
