@@ -63,6 +63,16 @@ bool readMessage(QLocalSocket& socket, QJsonObject& message, QByteArray& buffer)
 	}
 }
 
+void pumpX11()
+{
+	if (g_display == nullptr) { return; }
+	while (XPending(g_display) > 0)
+	{
+		XEvent event;
+		XNextEvent(g_display, &event);
+	}
+}
+
 void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 {
 	static QByteArray pending;
@@ -114,6 +124,18 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 						XMapWindow(g_display, g_editorWindow);
 						XFlush(g_display);
 						ok = host->openEditor(g_editorWindow, &error);
+						if (ok)
+						{
+							int width = 0;
+							int height = 0;
+							if (host->editorSize(width, height))
+							{
+								XResizeWindow(g_display, g_editorWindow,
+									static_cast<unsigned>(width),
+									static_cast<unsigned>(height));
+							}
+							XSync(g_display, False);
+						}
 					}
 				}
 				QJsonObject reply;
@@ -215,6 +237,7 @@ int main(int argc, char** argv)
 	while (!g_stop)
 	{
 		handleMessages(socket, host);
+		pumpX11();
 		timespec waitTime = {};
 		clock_gettime(CLOCK_REALTIME, &waitTime);
 		waitTime.tv_nsec += 50000000;
