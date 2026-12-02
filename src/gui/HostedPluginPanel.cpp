@@ -81,6 +81,82 @@ protected:
 	}
 };
 
+//! A row that wraps onto a second (or third) line instead of squeezing its
+//! buttons until their labels are clipped. The hosted plugin toolbar has to
+//! fit into plugin windows that are only a few hundred pixels wide.
+class WrappingLayout : public QLayout
+{
+public:
+	explicit WrappingLayout(QWidget* parent = nullptr, int margin = 0, int spacing = 6)
+		: QLayout(parent)
+	{
+		setContentsMargins(margin, margin, margin, margin);
+		setSpacing(spacing);
+	}
+
+	~WrappingLayout() override
+	{
+		while (QLayoutItem* item = takeAt(0)) { delete item; }
+	}
+
+	void addItem(QLayoutItem* item) override { m_items.append(item); }
+	int count() const override { return m_items.size(); }
+	QLayoutItem* itemAt(int index) const override { return m_items.value(index); }
+	QLayoutItem* takeAt(int index) override
+	{
+		return index >= 0 && index < m_items.size() ? m_items.takeAt(index) : nullptr;
+	}
+
+	Qt::Orientations expandingDirections() const override { return {}; }
+	bool hasHeightForWidth() const override { return true; }
+	int heightForWidth(int width) const override { return doLayout(QRect(0, 0, width, 0), true); }
+
+	void setGeometry(const QRect& rect) override
+	{
+		QLayout::setGeometry(rect);
+		doLayout(rect, false);
+	}
+
+	QSize sizeHint() const override { return minimumSize(); }
+
+	QSize minimumSize() const override
+	{
+		QSize size;
+		for (const auto* item : m_items) { size = size.expandedTo(item->minimumSize()); }
+		const auto margins = contentsMargins();
+		return size + QSize(margins.left() + margins.right(), margins.top() + margins.bottom());
+	}
+
+private:
+	int doLayout(const QRect& rect, bool testOnly) const
+	{
+		const auto margins = contentsMargins();
+		const QRect area = rect.adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom());
+		int x = area.x();
+		int y = area.y();
+		int lineHeight = 0;
+		for (auto* item : m_items)
+		{
+			if (item->isEmpty()) { continue; }
+			const QSize hint = item->sizeHint();
+			int nextX = x + hint.width() + spacing();
+			if (nextX - spacing() > area.right() + 1 && lineHeight > 0)
+			{
+				x = area.x();
+				y += lineHeight + spacing();
+				nextX = x + hint.width() + spacing();
+				lineHeight = 0;
+			}
+			if (!testOnly) { item->setGeometry(QRect(QPoint(x, y), hint)); }
+			x = nextX;
+			lineHeight = qMax(lineHeight, hint.height());
+		}
+		return y + lineHeight - rect.y() + margins.bottom();
+	}
+
+	QList<QLayoutItem*> m_items;
+};
+
 } // namespace
 
 
@@ -99,7 +175,7 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	m_parameterProvider(std::move(parameters))
 {
 	setMinimumWidth(360);
-	setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+	setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 	m_outerLayout = new QVBoxLayout(this);
 	m_outerLayout->setContentsMargins(0, 0, 0, 0);
 	m_outerLayout->setSpacing(4);
@@ -114,7 +190,10 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	infoRow->addWidget(m_vendor);
 	m_outerLayout->addLayout(infoRow);
 
-	auto* toolbar = new QHBoxLayout();
+	// The toolbar holds a lot of short controls; wrap them instead of
+	// squashing the labels when the panel is narrow (plugin windows and the
+	// instrument tab are often only a few hundred pixels wide).
+	auto* toolbar = new WrappingLayout();
 	m_guiButton = new LedCheckBox(tr("Plugin GUI"), this, QString(),
 		LedCheckBox::LedColor::Green);
 	m_guiButton->setToolTip(tr(
@@ -152,7 +231,6 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	m_helpButton = new QPushButton(tr("Help"), this);
 	m_helpButton->setCheckable(true);
 	toolbar->addWidget(m_helpButton);
-	toolbar->addStretch();
 	m_outerLayout->addLayout(toolbar);
 
 	auto* presetRow = new QHBoxLayout();
