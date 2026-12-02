@@ -642,6 +642,14 @@ bool Vst3RemoteHostClient::transferBlock(int frames)
 			target.data2 = source.data2;
 			target.sampleOffset = source.sampleOffset;
 			target.value = source.value;
+			target.sysexSize = std::min<int32_t>(
+				static_cast<int32_t>(source.sysex.size()),
+				static_cast<int32_t>(sizeof(target.sysex)));
+			if (target.sysexSize > 0)
+			{
+				std::memcpy(target.sysex, source.sysex.constData(),
+					static_cast<size_t>(target.sysexSize));
+			}
 		}
 		const int parameterCount = std::min(
 			static_cast<int>(m_pendingParameters.size()),

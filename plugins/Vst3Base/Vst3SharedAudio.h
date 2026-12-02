@@ -46,6 +46,8 @@ struct SharedMidiEvent
 	int32_t data2 = 0;
 	int32_t sampleOffset = 0;
 	float value = 0.0f;
+	int32_t sysexSize = 0;
+	uint8_t sysex[512] = {};
 };
 
 struct SharedParameterEvent
