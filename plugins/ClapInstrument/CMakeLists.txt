@@ -16,6 +16,7 @@ BUILD_PLUGIN(clapinstrument
 	../ClapBase/ClapPluginHost.cpp
 	../ClapBase/ClapRemoteHostClient.cpp
 	../ClapBase/ClapX11Editor.cpp
+	${CMAKE_SOURCE_DIR}/src/gui/X11EditorWindow.cpp
 	ClapInstrument.h
 	ClapInstrumentView.h
 	ClapSubPluginFeatures.h
@@ -26,3 +27,7 @@ BUILD_PLUGIN(clapinstrument
 )
 
 TARGET_LINK_LIBRARIES(clapinstrument Qt5::Network)
+
+IF(LMMS_BUILD_LINUX)
+	TARGET_LINK_LIBRARIES(clapinstrument X11)
+ENDIF()

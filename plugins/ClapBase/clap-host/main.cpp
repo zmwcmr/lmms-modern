@@ -105,12 +105,19 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 				else
 				{
 					if (!g_editor) { g_editor = std::make_unique<lmms::X11EditorWindow>(); }
-					if (g_editor->open({"CLAP editor", 80, 80, 800, 600}))
+					if (g_editor->open({"CLAP editor", 80, 80, 800, 600,
+						0, false, true}))
 					{
 						XSetErrorHandler(ignoreXError);
 						g_editor->closeRequested = [host] {
 							host->closeEditor();
 							if (g_editor) { g_editor->close(); }
+						};
+						g_editor->resized = [host](int width, int height) {
+							if (host->canResizeEditor())
+							{
+								host->resizeEditor(width, height);
+							}
 						};
 						ok = host->openEditor(g_editor->window(), &error);
 						if (ok)
@@ -120,9 +127,14 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 							if (host->editorSize(width, height))
 							{
 								g_editor->resize(width, height);
+								if (!host->canResizeEditor())
+								{
+									g_editor->setFixedSize(width, height);
+								}
 							}
 							g_editor->show();
 						}
+						else { g_editor->close(); }
 					}
 					else { error = QStringLiteral("Could not create the X11 window."); }
 				}
@@ -222,10 +234,13 @@ int main(int argc, char** argv)
 		handleMessages(socket, host);
 		QCoreApplication::processEvents();
 		host->onMainThread();
+		int waitMs = 50;
+		const int timerDelay = host->nextTimerDelayMs();
+		if (timerDelay >= 0) { waitMs = std::min(waitMs, std::max(1, timerDelay)); }
 		timespec waitTime = {};
 		clock_gettime(CLOCK_REALTIME, &waitTime);
-		waitTime.tv_nsec += 50000000;
-		if (waitTime.tv_nsec >= 1000000000)
+		waitTime.tv_nsec += static_cast<long>(waitMs) * 1000000L;
+		while (waitTime.tv_nsec >= 1000000000)
 		{
 			waitTime.tv_sec += 1;
 			waitTime.tv_nsec -= 1000000000;

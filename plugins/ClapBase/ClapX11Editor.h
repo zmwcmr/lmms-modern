@@ -13,6 +13,8 @@
 #include <QObject>
 #include <QString>
 
+class QTimer;
+
 namespace lmms
 {
 
@@ -36,6 +38,7 @@ public:
 private:
 	ClapPluginHost* m_host = nullptr;
 	std::unique_ptr<X11EditorWindow> m_window;
+	QTimer* m_pump = nullptr;
 	std::function<void()> m_closed;
 	bool m_open = false;
 };

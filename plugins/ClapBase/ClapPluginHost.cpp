@@ -105,6 +105,15 @@ const clap_host_params g_hostParams = {
 	hostParamsRequestFlush,
 };
 
+bool CLAP_ABI hostTimerRegister(const clap_host* host, uint32_t periodMs,
+	clap_id* timerId);
+bool CLAP_ABI hostTimerUnregister(const clap_host* host, clap_id timerId);
+
+const clap_host_timer_support g_hostTimerSupport = {
+	hostTimerRegister,
+	hostTimerUnregister,
+};
+
 uint32_t CLAP_ABI inputEventsSize(const clap_input_events* list)
 {
 	return static_cast<uint32_t>(
@@ -127,12 +136,31 @@ const void* CLAP_ABI hostGetExtension(const clap_host*, const char* id)
 	{
 		return &g_hostParams;
 	}
+	if (id != nullptr && std::strcmp(id, CLAP_EXT_TIMER_SUPPORT) == 0)
+	{
+		return &g_hostTimerSupport;
+	}
 	return nullptr;
 }
 
 void CLAP_ABI hostRequestRestart(const clap_host*) {}
 void CLAP_ABI hostRequestProcess(const clap_host*) {}
 void CLAP_ABI hostRequestCallback(const clap_host*) {}
+
+bool CLAP_ABI hostTimerRegister(const clap_host* host, uint32_t periodMs,
+	clap_id* timerId)
+{
+	if (host == nullptr || timerId == nullptr) { return false; }
+	auto* self = static_cast<ClapPluginHost*>(host->host_data);
+	return self != nullptr && self->registerTimer(periodMs, timerId);
+}
+
+bool CLAP_ABI hostTimerUnregister(const clap_host* host, clap_id timerId)
+{
+	if (host == nullptr) { return false; }
+	auto* self = static_cast<ClapPluginHost*>(host->host_data);
+	return self != nullptr && self->unregisterTimer(timerId);
+}
 
 } // namespace
 
@@ -309,6 +337,7 @@ void ClapPluginHost::unload()
 	m_entry = nullptr;
 	m_active = false;
 	m_parameters.clear();
+	m_timers.clear();
 }
 
 
@@ -316,10 +345,80 @@ void ClapPluginHost::unload()
 
 void ClapPluginHost::onMainThread()
 {
-	if (m_plugin != nullptr && m_plugin->on_main_thread != nullptr)
+	if (m_plugin == nullptr) { return; }
+	if (m_plugin->on_main_thread != nullptr)
 	{
 		m_plugin->on_main_thread(m_plugin);
 	}
+
+	if (m_timers.empty()) { return; }
+	const auto now = std::chrono::steady_clock::now();
+	std::vector<uint32_t> due;
+	due.reserve(m_timers.size());
+	for (auto& timer : m_timers)
+	{
+		if (now >= timer.due)
+		{
+			timer.due = now + std::chrono::milliseconds(timer.periodMs);
+			due.push_back(timer.id);
+		}
+	}
+	if (due.empty()) { return; }
+
+	const auto* support = static_cast<const clap_plugin_timer_support*>(
+		m_plugin->get_extension != nullptr
+			? m_plugin->get_extension(m_plugin, CLAP_EXT_TIMER_SUPPORT)
+			: nullptr);
+	if (support == nullptr || support->on_timer == nullptr) { return; }
+	for (const uint32_t id : due)
+	{
+		// The callback may unregister its own timer.
+		const bool alive = std::any_of(m_timers.begin(), m_timers.end(),
+			[id](const HostTimer& timer) { return timer.id == id; });
+		if (alive) { support->on_timer(m_plugin, id); }
+	}
+}
+
+
+
+
+int ClapPluginHost::nextTimerDelayMs() const
+{
+	if (m_timers.empty()) { return -1; }
+	auto next = m_timers.front().due;
+	for (const auto& timer : m_timers)
+	{
+		next = std::min(next, timer.due);
+	}
+	const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+		next - std::chrono::steady_clock::now()).count();
+	return static_cast<int>(std::clamp<long long>(remaining, 0, 50));
+}
+
+
+
+
+bool ClapPluginHost::registerTimer(uint32_t periodMs, uint32_t* timerId)
+{
+	if (timerId == nullptr) { return false; }
+	const uint32_t id = m_nextTimerId++;
+	m_timers.push_back({id, std::max<uint32_t>(periodMs, 1),
+		std::chrono::steady_clock::now()
+			+ std::chrono::milliseconds(std::max<uint32_t>(periodMs, 1))});
+	*timerId = id;
+	return true;
+}
+
+
+
+
+bool ClapPluginHost::unregisterTimer(uint32_t timerId)
+{
+	const auto it = std::find_if(m_timers.begin(), m_timers.end(),
+		[timerId](const HostTimer& timer) { return timer.id == timerId; });
+	if (it == m_timers.end()) { return false; }
+	m_timers.erase(it);
+	return true;
 }
 
 
@@ -840,6 +939,10 @@ PluginHostCapabilities ClapPluginHost::capabilities() const { return {}; }
 bool ClapPluginHost::load(const PluginLoadRequest&, QString*) { return false; }
 void ClapPluginHost::unload() {}
 bool ClapPluginHost::isLoaded() const { return false; }
+void ClapPluginHost::onMainThread() {}
+int ClapPluginHost::nextTimerDelayMs() const { return -1; }
+bool ClapPluginHost::registerTimer(uint32_t, uint32_t*) { return false; }
+bool ClapPluginHost::unregisterTimer(uint32_t) { return false; }
 bool ClapPluginHost::setParameter(uint32_t, double, int) { return false; }
 double ClapPluginHost::parameterValue(uint32_t) const { return 0.0; }
 void ClapPluginHost::sendMidi(const PluginMidiEvent&) {}

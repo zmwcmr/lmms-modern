@@ -25,10 +25,12 @@
 #ifndef LMMS_CLAP_PLUGIN_HOST_H
 #define LMMS_CLAP_PLUGIN_HOST_H
 
+#include <chrono>
 #include <functional>
 #include <map>
 #include <mutex>
 #include <memory>
+#include <vector>
 
 #include "PluginHost.h"
 #include "lmms_export.h"
@@ -82,6 +84,10 @@ public:
 	bool isPluginEditorOpen() const override { return isEditorOpen(); }
 	void onMainThread();
 	bool hasEditor() const;
+	//! Milliseconds until the next host timer is due, or -1 when idle.
+	int nextTimerDelayMs() const;
+	bool registerTimer(uint32_t periodMs, uint32_t* timerId);
+	bool unregisterTimer(uint32_t timerId);
 	bool openEditor(quintptr parentWindow = 0, QString* error = nullptr);
 	void closeEditor();
 	bool isEditorOpen() const { return m_editorOpen; }
@@ -107,6 +113,13 @@ private:
 	void refreshParameters();
 	void destroyPlugin();
 
+	struct HostTimer
+	{
+		uint32_t id = 0;
+		uint32_t periodMs = 0;
+		std::chrono::steady_clock::time_point due;
+	};
+
 	void* m_library = nullptr;
 	const clap_plugin_entry* m_entry = nullptr;
 	const clap_plugin* m_plugin = nullptr;
@@ -126,6 +139,8 @@ private:
 	std::function<void(uint32_t, bool)> m_gestureCallback;
 	const void* m_guiExtension = nullptr;
 	bool m_editorOpen = false;
+	std::vector<HostTimer> m_timers;
+	uint32_t m_nextTimerId = 1;
 	std::recursive_mutex m_mutex;
 };
 

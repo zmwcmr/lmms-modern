@@ -6,6 +6,9 @@
 
 #include "ClapX11Editor.h"
 
+#include <QMetaObject>
+#include <QTimer>
+
 #include "ClapPluginHost.h"
 #include "X11EditorWindow.h"
 
@@ -19,18 +22,52 @@ ClapX11Editor::ClapX11Editor(ClapPluginHost* host, const QString& title,
 	m_window(std::make_unique<X11EditorWindow>(this)),
 	m_closed(std::move(closed))
 {
-	if (m_host == nullptr || !m_window->open({title, 80, 80, 800, 600})) { return; }
+	if (m_host == nullptr
+		|| !m_window->open({title, 80, 80, 800, 600, 0, false, true}))
+	{
+		return;
+	}
 	m_window->closeRequested = [this] {
-		close();
-		if (m_closed) { m_closed(); }
+		// This runs from inside the X11 event pump; deleting the editor here
+		// would destroy the window while its own event loop is on the stack.
+		QMetaObject::invokeMethod(this, [this] {
+			close();
+			if (m_closed) { m_closed(); }
+		}, Qt::QueuedConnection);
+	};
+	m_window->resized = [this](int width, int height) {
+		if (m_host != nullptr && m_host->canResizeEditor())
+		{
+			m_host->resizeEditor(width, height);
+		}
 	};
 	if (!m_host->openEditor(m_window->window()))
 	{
 		m_window->close();
 		return;
 	}
+	int width = 0;
+	int height = 0;
+	if (m_host->editorSize(width, height))
+	{
+		m_window->resize(width, height);
+		if (!m_host->canResizeEditor())
+		{
+			m_window->setFixedSize(width, height);
+		}
+	}
 	m_window->show();
 	m_open = true;
+
+	// CLAP GUI toolkits (notably JUCE) pump their toolkit messages from a
+	// host timer. The Qt event loop has to drive those callbacks, or the
+	// editor window stays black.
+	m_pump = new QTimer(this);
+	m_pump->setInterval(16);
+	connect(m_pump, &QTimer::timeout, this, [this] {
+		if (m_host != nullptr) { m_host->onMainThread(); }
+	});
+	m_pump->start();
 }
 
 ClapX11Editor::~ClapX11Editor()
@@ -55,6 +92,12 @@ void ClapX11Editor::activate()
 
 void ClapX11Editor::close()
 {
+	if (m_pump != nullptr)
+	{
+		m_pump->stop();
+		m_pump->deleteLater();
+		m_pump = nullptr;
+	}
 	if (m_host != nullptr) { m_host->closeEditor(); }
 	if (m_window) { m_window->close(); }
 	m_open = false;
