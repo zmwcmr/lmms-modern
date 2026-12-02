@@ -7,12 +7,15 @@
 #ifndef LMMS_CLAP_REMOTE_HOST_CLIENT_H
 #define LMMS_CLAP_REMOTE_HOST_CLIENT_H
 
+#include <atomic>
 #include <functional>
-#include <utility>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <utility>
 #include <vector>
+
+#include <QObject>
 
 #include "PluginHost.h"
 
@@ -21,13 +24,14 @@ class QLocalServer;
 class QLocalSocket;
 class QProcess;
 class QSharedMemory;
+class QTimer;
 
 namespace lmms
 {
 
 std::unique_ptr<PluginHost> makeClapPluginHost();
 
-class ClapRemoteHostClient : public PluginHost
+class ClapRemoteHostClient : public QObject, public PluginHost
 {
 public:
 	ClapRemoteHostClient();
@@ -84,6 +88,7 @@ public:
 private:
 	bool start(const PluginLoadRequest& request, QString* error);
 	void stop();
+	void onWatchdog();
 	void sendMessage(const QJsonObject& message);
 	bool waitReady(QString* error);
 
@@ -104,6 +109,7 @@ private:
 	bool m_pendingDirty = false;
 	bool m_pendingParamsRescan = false;
 
+	QTimer* m_watchdog = nullptr;
 	QProcess* m_process = nullptr;
 	QLocalServer* m_server = nullptr;
 	QLocalSocket* m_socket = nullptr;
@@ -124,6 +130,13 @@ private:
 	double m_tempo = 120.0;
 	bool m_playing = false;
 	PluginTransportInfo m_transport;
+	PluginLoadRequest m_loadRequest;
+	QByteArray m_cachedStatePrimary;
+	QByteArray m_cachedStateSecondary;
+	std::atomic<bool> m_running{false};
+	bool m_started = false;
+	bool m_stopping = false;
+	bool m_autoRestart = true;
 	int m_latency = 0;
 	bool m_editorOpen = false;
 	int m_blockSize = 512;
