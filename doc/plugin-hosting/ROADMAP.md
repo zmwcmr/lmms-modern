@@ -261,7 +261,8 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
     pitch bend、channel/poly pressure、program change、SysEx；host
     params 扩展提供 rescan/clear/flush 回调。
   - latency 与 tail 扩展已读取。
-  - 仍缺：参数 gesture、多总线、Hosted 接线。
+  - process 输出事件中识别 `PARAM_GESTURE_BEGIN/END` 并回调。
+  - 仍缺：多总线、Hosted 接线。
 - **H4 编辑器**
   - `clap.gui`：X11/XWayland 浮动窗口（复用 `X11EditorWindow`）、
     resize、scale；必要时进程外编辑器。
