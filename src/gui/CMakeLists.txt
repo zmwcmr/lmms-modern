@@ -123,6 +123,7 @@ SET(LMMS_SRCS
 	gui/widgets/LeftRightNav.cpp
 	gui/widgets/MeterDialog.cpp
 	gui/widgets/MixerChannelLcdSpinBox.cpp
+	gui/widgets/NeonGlow.cpp
 	gui/widgets/NeonIconLight.cpp
 	gui/widgets/NeonToolButtons.cpp
 	gui/widgets/NStateButton.cpp

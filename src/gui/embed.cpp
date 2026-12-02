@@ -34,6 +34,9 @@
 #include <QResource>
 #include <QScreen>
 #include <QSvgRenderer>
+#include <QXmlStreamReader>
+
+#include "NeonGlow.h"
 
 namespace lmms::embed {
 
@@ -99,6 +102,23 @@ auto loadSvgPixmap(const QString& resourceName, int width, int height, const QCo
 	QPainter painter(&image);
 	renderer.render(&painter);
 	painter.end();
+
+	// LCD sprite sheets opt in with their number of character cells. Keep
+	// their enabled and disabled rows separate when applying the glow.
+	const auto lcdColumns = QLatin1String("data-lmms-lcd-columns");
+	if (!tint.isValid() && svgText.contains(lcdColumns))
+	{
+		QXmlStreamReader xml(svgText);
+		if (xml.readNextStartElement())
+		{
+			const int columns = xml.attributes().value(lcdColumns).toInt();
+			if (columns > 0 && columns <= image.width() && image.height() >= 2)
+			{
+				image.setDevicePixelRatio(devicePixelRatio);
+				gui::neon::addLcdGlow(image, columns);
+			}
+		}
+	}
 
 	if (tint.isValid())
 	{

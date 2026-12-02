@@ -60,6 +60,12 @@ public:
 	//! Drive the light manually (menu open/close, model changes).
 	void setLit(bool lit);
 
+	//! Apply the larger paint bounds without changing the button's size hint.
+	void applyTo(QIcon& icon, QSize& iconSize) const;
+
+protected:
+	bool eventFilter(QObject* object, QEvent* event) override;
+
 private:
 	bool isNeonTheme() const;
 	bool animationsEnabled() const;
@@ -68,8 +74,6 @@ private:
 	void fadeOut();
 	bool isAttacking() const;
 	void rebuild();
-	//! \p base tinted with the lit colour plus its 1 px halo.
-	QPixmap litPixmap(const QPixmap& base) const;
 
 	QAbstractButton* const m_button;
 	const int m_iconSize;
@@ -77,6 +81,9 @@ private:
 	QString m_offGlyph;
 	QString m_onGlyph;
 	QIcon m_baseIcon;
+	QIcon m_paintedIcon;
+	QSize m_paintedSize;
+	qint64 m_sourceKey = 0;
 	qreal m_level = 0.0;
 	bool m_pendingFade = false;
 	QVariantAnimation m_animation;

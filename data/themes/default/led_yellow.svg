@@ -1,11 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="14" viewBox="0 0 16 14">
   <defs>
+    <radialGradient id="halo">
+      <stop offset="62.5%" stop-color="#00c7bb" stop-opacity="0.47"/>
+      <stop offset="81.25%" stop-color="#00c7bb" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#00c7bb" stop-opacity="0"/>
+    </radialGradient>
     <radialGradient id="led" cx="50%" cy="50%" r="50%">
       <stop offset="0" stop-color="#c0fffb"/>
       <stop offset="1" stop-color="#00c7bb"/>
     </radialGradient>
   </defs>
-  <rect x="0" y="0" width="16" height="14" rx="4" fill="#00c7bb" fill-opacity="0.16"/>
-  <rect x="1.5" y="1.5" width="13" height="11" rx="3.5" fill="#00c7bb" fill-opacity="0.37"/>
+  <rect width="16" height="14" fill="url(#halo)"/>
   <rect x="3.5" y="2.5" width="9" height="9" rx="3" fill="url(#led)" stroke="#40ded6" stroke-width="1"/>
 </svg>

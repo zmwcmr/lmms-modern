@@ -38,6 +38,7 @@
 
 #include "ConfigManager.h"
 #include "LmmsStyle.h"
+#include "NeonGlow.h"
 #include "ToolButton.h"
 #include "embed.h"
 
@@ -142,48 +143,90 @@ protected:
 			option.state |= QStyle::State_Sunken | QStyle::State_MouseOver;
 		}
 		option.icon = m_button->icon();
+		auto* style = m_button->style();
+		const QRect plate = style->subControlRect(QStyle::CC_ToolButton, &option,
+			QStyle::SC_ToolButton, m_button);
+		// The default plate has two pixels of padding inside its styled border.
+		const int inset = style->pixelMetric(QStyle::PM_DefaultFrameWidth, &option, m_button) + 2;
+		const QRect contents = plate.adjusted(inset, inset, -inset, -inset);
+		const auto coreSize = option.iconSize.boundedTo(contents.size());
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-		const auto source = option.icon.pixmap(option.iconSize, m_button->devicePixelRatioF());
+		const auto source = option.icon.pixmap(coreSize, m_button->devicePixelRatioF());
 #else
-		const auto source = option.icon.pixmap(m_button->window()->windowHandle(), option.iconSize);
+		const auto source = option.icon.pixmap(m_button->window()->windowHandle(), coreSize);
 #endif
 		if (source.isNull()) return false;
 
-		// Composite in raster pixels and restore the icon's scale for Qt's label painter.
-		QImage icon = source.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
-		icon.setDevicePixelRatio(1.0);
-		const auto tint = [](QImage& image, const QColor& color, qreal opacity = 1.0) {
-			QPainter painter(&image);
-			painter.setCompositionMode(QPainter::CompositionMode_SourceAtop);
-			painter.setOpacity(opacity);
-			painter.fillRect(image.rect(), color);
-		};
-		// The recording light reuses the position line's recording colour so the
-		// button and the timeline never disagree.
+		// The recording light shares its hue with the timeline. Unlit record
+		// glyphs are drawn in the ordinary toolbar ink.
 		const QColor lightColor(m_record ? "#e5484d" : "#18ed72");
-		QImage result(icon.size(), QImage::Format_ARGB32_Premultiplied);
-		result.fill(Qt::transparent);
-		QPainter iconPainter(&result);
-		if (m_lightLevel > 0.0)
+		const int radius = m_button->property("lmmsSize") == QLatin1String("compact")
+			? neon::CompactRadius : neon::ToolbarRadius;
+		// Recording icons are already custom-painted in standby to replace their
+		// baked-in red. Keep the padded raster and its placement in every state:
+		// Qt can round padded and unpadded icons differently at fractional DPR.
+		const bool paddedIcon = m_record || m_lightLevel > 0.0;
+		const bool sourceChanged = m_sourceKey != source.cacheKey();
+		if (sourceChanged)
 		{
-			auto glow = icon;
-			tint(glow, lightColor);
-			iconPainter.setOpacity(0.13 * m_lightLevel);
-			const int offset = qMax(1, qRound(source.devicePixelRatioF()));
-			for (const QPoint delta : {QPoint(-offset, 0), QPoint(offset, 0), QPoint(0, -offset), QPoint(0, offset)})
-				iconPainter.drawImage(delta, glow);
-			iconPainter.setOpacity(1.0);
+			QPixmap empty(source.size());
+			empty.setDevicePixelRatio(source.devicePixelRatioF());
+			empty.fill(Qt::transparent);
+			m_emptyIcon = QIcon(empty);
 		}
-		// The record glyphs are semantic red in the artwork. Paint them in the
-		// ordinary ink while idle so only an active recording looks lit.
-		if (m_record) { tint(icon, embed::iconColor(embed::IconRole::Normal)); }
-		if (m_lightLevel > 0.0) { tint(icon, lightColor, m_lightLevel); }
-		iconPainter.drawImage(0, 0, icon);
-		iconPainter.end();
-		result.setDevicePixelRatio(source.devicePixelRatioF());
-		option.icon = QIcon(QPixmap::fromImage(result));
+		if (sourceChanged || m_renderedLevel != m_lightLevel)
+		{
+			auto base = source;
+			if (m_record)
+			{
+				auto image = source.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+				neon::tint(image, embed::iconColor(embed::IconRole::Normal), 1.0);
+				base = QPixmap::fromImage(image);
+			}
+			const auto icon = paddedIcon
+				? neon::buttonIcon(base, radius, lightColor, m_lightLevel) : base;
+			m_renderedIcon = QIcon(icon);
+			m_renderedSize = embed::logicalSize(icon);
+			m_sourceKey = source.cacheKey();
+			m_renderedLevel = m_lightLevel;
+		}
 		QPainter painter(m_button);
-		m_button->style()->drawComplexControl(QStyle::CC_ToolButton, &option, &painter, m_button);
+		if (paddedIcon && option.toolButtonStyle != Qt::ToolButtonTextOnly)
+		{
+			// Leave space for the original glyph when Qt lays out the text.
+			// Draw the light separately because Qt scales a padded icon down
+			// to fit the original content rect during its normal label pass.
+			option.icon = m_emptyIcon;
+			style->drawComplexControl(QStyle::CC_ToolButton, &option, &painter, m_button);
+
+			QRect iconRect = contents;
+			const QSize glyphSize = embed::logicalSize(source);
+			if (option.toolButtonStyle == Qt::ToolButtonTextUnderIcon)
+			{
+				iconRect.setHeight(glyphSize.height() + 4);
+			}
+			else if (option.toolButtonStyle == Qt::ToolButtonTextBesideIcon)
+			{
+				iconRect.setWidth(glyphSize.width() + 4);
+				iconRect = QStyle::visualRect(option.direction, contents, iconRect);
+			}
+			auto label = option;
+			// Press feedback belongs to the plate for recording controls.
+			if (m_record) { label.state &= ~QStyle::State_Sunken; }
+			label.toolButtonStyle = Qt::ToolButtonIconOnly;
+			label.rect = iconRect.adjusted(-radius, -radius, radius, radius);
+			label.icon = m_renderedIcon;
+			label.iconSize = m_renderedSize;
+			painter.save();
+			painter.setClipRect(plate, Qt::IntersectClip);
+			style->drawControl(QStyle::CE_ToolButtonLabel, &label, &painter, m_button);
+			painter.restore();
+		}
+		else
+		{
+			option.icon = m_renderedIcon;
+			style->drawComplexControl(QStyle::CC_ToolButton, &option, &painter, m_button);
+		}
 		// The arrow is part of the same control, so it lights up together with
 		// the icon instead of staying ink coloured.
 		if (m_lightLevel > 0.0 && m_button->menu()
@@ -309,10 +352,15 @@ private:
 
 	QToolButton* const m_button;
 	const bool m_record;
+	bool m_menuOpen = false;
 	bool m_lit;
 	qreal m_lightLevel;
+	QIcon m_emptyIcon;
+	QIcon m_renderedIcon;
+	QSize m_renderedSize;
+	qint64 m_sourceKey = 0;
+	qreal m_renderedLevel = -1.0;
 	bool m_fadePending = false;
-	bool m_menuOpen = false;
 	QVariantAnimation m_lightAnimation;
 };
 

@@ -565,9 +565,9 @@ QToolButton::menu-button {
 	border-bottom-left-radius: 0;
 }
 
-/* Role-based button surface (ui-spec §2.4). One translucent plate for every
-   migrated button: it reads as a slightly raised sheet on any background and
-   only the icon carries the state. Sizes come from lmmsSize. */
+/* Role-based button surface (ui-spec §2.4). The shared plate handles hover
+   and press. The icon painter adds a local reflection when the icon lights
+   up. Sizes come from lmmsSize. */
 QToolButton[lmmsRole],
 QPushButton[lmmsRole],
 QToolButton[lmmsRole]::menu-button {

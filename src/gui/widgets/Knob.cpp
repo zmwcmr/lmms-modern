@@ -32,6 +32,7 @@
 #include "FontHelper.h"
 #include "InlineValueEditor.h"
 #include "lmms_math.h"
+#include "NeonGlow.h"
 
 #include <algorithm>
 
@@ -392,7 +393,8 @@ void Knob::drawKnob( QPainter * _p )
 	QColor currentArcColor = enabled ? m_arcActiveColor : m_arcInactiveColor;
 	QColor currentLineColor = enabled ? m_lineActiveColor : m_lineInactiveColor;
 
-	if( updateAngle() == false && !m_cache.isNull() )
+	const qreal dpr = devicePixelRatioF();
+	if (!updateAngle() && !m_cache.isNull() && qFuzzyCompare(m_cache.devicePixelRatio(), dpr))
 	{
 		_p->drawImage( 0, 0, m_cache );
 		return;
@@ -401,7 +403,6 @@ void Knob::drawKnob( QPainter * _p )
 	// Render the cache at the widget's device resolution. Otherwise the
 	// logical-size image gets upscaled on HiDPI screens, which blurs both the
 	// knob artwork and the vector arc and line drawn on top of it.
-	const qreal dpr = devicePixelRatioF();
 	m_cache = QImage( (QSizeF(size()) * dpr).toSize(), QImage::Format_ARGB32 );
 	m_cache.setDevicePixelRatio( dpr );
 	m_cache.fill( qRgba( 0, 0, 0, 0 ) );
@@ -461,76 +462,65 @@ void Knob::drawKnob( QPainter * _p )
 
 	const bool smallKnob = m_knobNum == KnobType::Small17;
 	const qreal arcLineWidth = smallKnob ? 1.4 : 2.0;
-	const qreal arcRectSize = knobSize.width() - arcLineWidth;
-	const QRectF arcRect( mid.x() - arcRectSize / 2.0, mid.y() - arcRectSize / 2.0,
-						  arcRectSize, arcRectSize );
+	const bool neonStyle = m_knobNum != KnobType::Vintage32
+		&& ConfigManager::inst()->themeDir() == ConfigManager::inst()->defaultThemeDir()
+		&& m_lineActiveColor.green() > m_lineActiveColor.red() * 1.3
+		&& m_lineActiveColor.green() > m_lineActiveColor.blue() * 1.15;
+	// Leave room for the halo inside the widget's existing bounds. The small
+	// knob needs a little more space between its value arc and its face.
+	const qreal inset = neonStyle ? (smallKnob ? 2.0 : neon::CompactRadius) : 0.0;
+	const qreal arcSize = knobSize.width() - arcLineWidth - 2 * inset;
+	const QRectF arcRect(mid.x() - arcSize / 2.0, mid.y() - arcSize / 2.0, arcSize, arcSize);
 
 	p.setPen(QPen(currentArcColor, arcLineWidth));
-	p.drawArc( arcRect, 315*16, static_cast<int>( 16 * m_totalAngle ) );
+	p.drawArc(arcRect, 315 * 16, static_cast<int>(16 * m_totalAngle));
 
-	const bool neonPointer = enabled && m_knobNum != KnobType::Vintage32
-		&& ConfigManager::inst()->themeDir() == ConfigManager::inst()->defaultThemeDir()
-		&& currentLineColor.green() > currentLineColor.red() * 1.3
-		&& currentLineColor.green() > currentLineColor.blue() * 1.15;
-	const int arcStart = (90-centerAngle)*16;
-	const int arcSpan = -16*(m_angle-centerAngle);
-	if (neonPointer && arcSpan != 0)
+	const int arcStart = (90 - centerAngle) * 16;
+	const int arcSpan = -16 * (m_angle - centerAngle);
+	QLineF pointer;
+	switch (m_knobNum)
 	{
-		auto glow = currentLineColor;
-		glow.setAlpha(smallKnob ? 22 : 28);
-		p.setPen(QPen(glow, smallKnob ? 3.5 : 5.0));
-		p.drawArc(arcRect, arcStart, arcSpan);
-		glow.setAlpha(smallKnob ? 40 : 50);
-		p.setPen(QPen(glow, smallKnob ? 2.5 : 3.5));
-		p.drawArc(arcRect, arcStart, arcSpan);
+	case KnobType::Small17:
+		pointer = calculateLine(mid, radius - 3);
+		break;
+	case KnobType::Bright26:
+		pointer = calculateLine(mid, radius - 5);
+		break;
+	case KnobType::Dark28:
+	{
+		const float rb = qMax<float>((radius - 10) / 3.0, 0.0);
+		const float re = qMax<float>(radius - 4, 0.0);
+		pointer = calculateLine(mid, re, rb).translated(1, 1);
+		break;
 	}
-	p.setPen(QPen(currentLineColor, arcLineWidth));
-	p.drawArc(arcRect, arcStart, arcSpan);
+	case KnobType::Vintage32:
+		pointer = calculateLine(mid, radius - 2, 2);
+		break;
+	case KnobType::Styled:
+		break;
+	}
 
-	const auto drawPointer = [&](const QLineF& line) {
-		if (neonPointer)
-		{
-			auto glow = currentLineColor;
-			glow.setAlpha(smallKnob ? 22 : 32);
-			p.setPen(QPen(glow, smallKnob ? 4.0 : 6.0, Qt::SolidLine, Qt::RoundCap));
-			p.drawLine(line);
-			glow.setAlpha(smallKnob ? 45 : 65);
-			p.setPen(QPen(glow, smallKnob ? 2.7 : 4.0, Qt::SolidLine, Qt::RoundCap));
-			p.drawLine(line);
-		}
-		p.setPen(QPen(currentLineColor, arcLineWidth, Qt::SolidLine, Qt::RoundCap));
-		p.drawLine(line);
+	const auto drawValue = [&](QPainter& painter, const QColor& color) {
+		painter.setPen(QPen(color, arcLineWidth));
+		painter.drawArc(arcRect, arcStart, arcSpan);
+		painter.setPen(QPen(color, arcLineWidth, Qt::SolidLine, Qt::RoundCap));
+		painter.drawLine(pointer);
 	};
-	switch( m_knobNum )
+	if (enabled && neonStyle)
 	{
-		case KnobType::Small17:
+		// Use only the face's bounds for the blur; the caption sits below it.
+		QImage mask((QSizeF(width(), knobSize.height()) * dpr).toSize(),
+			QImage::Format_ARGB32_Premultiplied);
+		mask.setDevicePixelRatio(dpr);
+		mask.fill(Qt::transparent);
 		{
-			drawPointer( calculateLine( mid, radius-3 ) );
-			break;
+			QPainter light(&mask);
+			light.setRenderHint(QPainter::Antialiasing);
+			drawValue(light, Qt::white);
 		}
-		case KnobType::Bright26:
-		{
-			drawPointer( calculateLine( mid, radius-5 ) );
-			break;
-		}
-		case KnobType::Dark28:
-		{
-			const float rb = qMax<float>( ( radius - 10 ) / 3.0,
-									0.0 );
-			const float re = qMax<float>( ( radius - 4 ), 0.0 );
-			QLineF ln = calculateLine( mid, re, rb );
-			ln.translate( 1, 1 );
-			drawPointer( ln );
-			break;
-		}
-		case KnobType::Vintage32:
-		{
-			drawPointer( calculateLine( mid, radius-2, 2 ) );
-			break;
-		}
-		case KnobType::Styled:
-			break;
+		p.drawImage(0, 0, neon::halo(mask, neon::CompactRadius, currentLineColor, 0.72));
 	}
+	drawValue(p, currentLineColor);
 
 	p.end();
 

@@ -25,12 +25,16 @@
 #include "NeonIconLight.h"
 
 #include <QAbstractButton>
+#include <QEvent>
 #include <QIcon>
 #include <QPainter>
 #include <QPixmap>
+#include <QPushButton>
+#include <QStyleOptionButton>
 
 #include "ConfigManager.h"
 #include "LmmsStyle.h"
+#include "NeonGlow.h"
 #include "embed.h"
 
 namespace lmms::gui
@@ -40,12 +44,12 @@ namespace
 {
 constexpr int AttackMs = 140;
 constexpr int FadeMs = 500;
-constexpr qreal HaloOpacity = 0.25;
 }
 
 NeonIconLight::NeonIconLight(QAbstractButton* button, int iconSize, const QColor& litColor) :
 	QObject(button), m_button(button), m_iconSize(iconSize), m_litColor(litColor)
 {
+	m_button->installEventFilter(this);
 	m_animation.setEasingCurve(QEasingCurve::OutCubic);
 	connect(&m_animation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
 		m_level = value.toReal();
@@ -157,76 +161,85 @@ void NeonIconLight::fadeOut()
 
 void NeonIconLight::rebuild()
 {
-	// Buttons that hand in their own artwork (the sidebar pages) keep that
-	// pixmap; only the light is added on top of it.
+	m_paintedIcon = {};
+	const bool neonTheme = isNeonTheme();
+	QPixmap base;
 	if (!m_baseIcon.isNull())
 	{
-		if (!isNeonTheme()) { return; }
-
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-		const QPixmap base = m_baseIcon.pixmap(QSize(m_iconSize, m_iconSize), m_button->devicePixelRatioF());
-#else
-		const QPixmap base = m_baseIcon.pixmap(QSize(m_iconSize, m_iconSize));
-#endif
-		if (base.isNull()) { return; }
-		if (m_level <= 0.0) { m_button->setIcon(m_baseIcon); }
-		else { m_button->setIcon(QIcon(litPixmap(base))); }
-		return;
-	}
-
-	const bool on = !m_onGlyph.isEmpty() && m_button->isChecked();
-	const QString& glyph = on ? m_onGlyph : m_offGlyph;
-	if (glyph.isEmpty()) { return; }
-
-	if (!isNeonTheme())
-	{
-		m_button->setIcon(QIcon(embed::getIconPixmap(glyph.toStdString(), m_iconSize, m_iconSize)));
-		return;
-	}
-
-	const auto ink = embed::iconColor(m_button->isEnabled()
-		? embed::IconRole::Normal
-		: embed::IconRole::Disabled);
-	const QPixmap base = embed::getIconPixmap(glyph.toStdString(), m_iconSize, m_iconSize, ink);
-	if (base.isNull()) { return; }
-
-	if (m_level <= 0.0)
-	{
-		m_button->setIcon(QIcon(base));
-		return;
-	}
-
-	m_button->setIcon(QIcon(litPixmap(base)));
-}
-
-QPixmap NeonIconLight::litPixmap(const QPixmap& base) const
-{
-	const qreal dpr = base.devicePixelRatioF();
-	const QRectF logicalRect(QPointF(0, 0), QSizeF(base.size()) / dpr);
-
-	QPixmap tinted = base;
-	{
-		QPainter tint(&tinted);
-		tint.setCompositionMode(QPainter::CompositionMode_SourceAtop);
-		tint.setOpacity(m_level);
-		tint.fillRect(logicalRect, m_litColor);
-	}
-
-	QPixmap result(base.size());
-	result.setDevicePixelRatio(dpr);
-	result.fill(Qt::transparent);
-	QPainter paint(&result);
-	if (const qreal halo = HaloOpacity * m_level; halo > 0.0)
-	{
-		paint.setOpacity(halo);
-		for (const auto& offset : {QPoint{-1, 0}, QPoint{1, 0}, QPoint{0, -1}, QPoint{0, 1}})
+		if (!neonTheme || m_level <= 0.0 || !m_button->isEnabled())
 		{
-			paint.drawPixmap(offset, tinted);
+			m_button->update();
+			return;
+		}
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+		base = m_baseIcon.pixmap(QSize(m_iconSize, m_iconSize), m_button->devicePixelRatioF());
+#else
+		base = m_baseIcon.pixmap(QSize(m_iconSize, m_iconSize));
+#endif
+	}
+	else
+	{
+		const bool on = !m_onGlyph.isEmpty() && m_button->isChecked();
+		const QString& glyph = on ? m_onGlyph : m_offGlyph;
+		if (glyph.isEmpty()) { return; }
+		const auto ink = embed::iconColor(m_button->isEnabled()
+			? embed::IconRole::Normal : embed::IconRole::Disabled);
+		base = neonTheme ? embed::getIconPixmap(glyph.toStdString(), m_iconSize, m_iconSize, ink)
+			: embed::getIconPixmap(glyph.toStdString(), m_iconSize, m_iconSize);
+		if (base.cacheKey() != m_sourceKey)
+		{
+			// Replace only the source glyph, not the animated light on each frame.
+			m_sourceKey = base.cacheKey();
+			m_button->setIcon(QIcon(base));
 		}
 	}
-	paint.setOpacity(1.0);
-	paint.drawPixmap(0, 0, tinted);
-	return result;
+	if (neonTheme && m_button->isEnabled() && m_level > 0.0 && !base.isNull())
+	{
+		const auto lit = neon::buttonIcon(base, neon::CompactRadius, m_litColor, m_level);
+		m_paintedIcon = QIcon(lit);
+		m_paintedSize = embed::logicalSize(lit);
+	}
+	m_button->update();
+}
+
+void NeonIconLight::applyTo(QIcon& icon, QSize& iconSize) const
+{
+	if (m_paintedIcon.isNull()) { return; }
+	icon = m_paintedIcon;
+	iconSize = m_paintedSize;
+}
+
+bool NeonIconLight::eventFilter(QObject* object, QEvent* event)
+{
+	if (object != m_button) { return false; }
+	if (event->type() == QEvent::EnabledChange) { rebuild(); }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+	if (event->type() == QEvent::DevicePixelRatioChange && m_level > 0.0) { rebuild(); }
+#endif
+	if (event->type() != QEvent::Paint || m_paintedIcon.isNull()) { return false; }
+
+	// Sidebar buttons supply their own style option because their labels can
+	// be rotated. Plain icon buttons use the normal push-button style.
+	const auto* button = qobject_cast<const QPushButton*>(m_button);
+	if (!button) { return false; }
+
+	QStyleOptionButton option;
+	option.initFrom(button);
+	option.text = button->text();
+	option.icon = button->icon();
+	option.iconSize = button->iconSize();
+	if (button->isFlat()) { option.features |= QStyleOptionButton::Flat; }
+	if (button->menu()) { option.features |= QStyleOptionButton::HasMenu; }
+	if (button->autoDefault()) { option.features |= QStyleOptionButton::AutoDefaultButton; }
+	if (button->isDefault()) { option.features |= QStyleOptionButton::DefaultButton; }
+	if (button->isDown()) { option.state |= QStyle::State_Sunken; }
+	if (button->isChecked()) { option.state |= QStyle::State_On; }
+	if (!button->isFlat() && !button->isDown()) { option.state |= QStyle::State_Raised; }
+	applyTo(option.icon, option.iconSize);
+
+	QPainter painter(m_button);
+	button->style()->drawControl(QStyle::CE_PushButton, &option, &painter, button);
+	return true;
 }
 
 } // namespace lmms::gui

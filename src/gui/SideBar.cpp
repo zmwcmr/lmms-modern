@@ -451,8 +451,7 @@ public:
 		m_orientation( _orientation ),
 		m_labelAnimation(clock)
 	{
-		// ui-spec §2.4: the sidebar pages are nav buttons; the selected page is
-		// shown like a tab (filled surface), not with the neon icon light.
+		// Sidebar pages use the selected tab plate and a lit icon.
 		setProperty("lmmsRole", "nav");
 		setProperty("lmmsSize", "nav");
 		// ui-spec §2.4.2: the nav box carries a 24 px icon.
@@ -475,6 +474,13 @@ public:
 	}
 
 	~SideBarButton() override = default;
+
+	void setPageIcon(const QIcon& pageIcon)
+	{
+		setIcon(pageIcon);
+		m_iconLight = new NeonIconLight(this, icon::Medium, QColor("#18ed72"));
+		m_iconLight->setIcon(pageIcon);
+	}
 
 	void stopAnimation() { m_labelAnimation.stopUpdates(); }
 
@@ -552,6 +558,7 @@ protected:
 			p.save();
 			p.translate( height() - iconWidth, 0 );
 			icon.rect = QRect( 0, 0, iconWidth, width() );
+			if (m_iconLight) { m_iconLight->applyTo(icon.icon, icon.iconSize); }
 			p.drawControl( QStyle::CE_ToolButtonLabel, icon );
 			p.restore();
 
@@ -566,6 +573,7 @@ protected:
 			}
 			return;
 		}
+		if (m_iconLight) { m_iconLight->applyTo(opt.icon, opt.iconSize); }
 		p.drawComplexControl( QStyle::CC_ToolButton, opt );
 	}
 
@@ -586,6 +594,7 @@ private:
 	static constexpr int ButtonPadding = 8;
 	Qt::Orientation m_orientation;
 	SideBarAnimation m_labelAnimation;
+	NeonIconLight* m_iconLight = nullptr;
 	bool m_expanded = false;
 	int m_animationIconWidth = 0;
 	int m_animationLabelExtent = 0;
@@ -669,11 +678,7 @@ void SideBar::appendTab( SideBarWidget *widget )
 {
 	auto button = new SideBarButton(orientation(), this, m_frameClock);
 	button->setText( " " + widget->title() );
-	button->setIcon( widget->icon() );
-	// ui-spec §2.4.4: the current page lights its icon like a checked toggle;
-	// the plate itself stays flat.
-	auto* light = new NeonIconLight(button, icon::Medium, QColor("#18ed72"));
-	light->setIcon(widget->icon());
+	button->setPageIcon(widget->icon());
 	button->setLayoutDirection( Qt::RightToLeft );
 	button->setCheckable( true );
 	if (!m_panel)

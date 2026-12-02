@@ -19,13 +19,30 @@
       <stop offset="0.18" stop-color="#292f35"/>
       <stop offset="1" stop-color="#1a1e22"/>
     </linearGradient>
+    <!-- Match the compact three-pixel falloff after the handle transform. -->
+    <linearGradient id="light" x1="3" y1="0" x2="11" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0bd556" stop-opacity="0"/>
+      <stop offset=".19" stop-color="#0bd556" stop-opacity=".08"/>
+      <stop offset=".41" stop-color="#0bd556" stop-opacity=".28"/>
+      <stop offset=".5" stop-color="#0bd556" stop-opacity=".40"/>
+      <stop offset=".59" stop-color="#0bd556" stop-opacity=".28"/>
+      <stop offset=".81" stop-color="#0bd556" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#0bd556" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="light-end" cx="7" cy="4" r="4" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0bd556" stop-opacity=".40"/>
+      <stop offset=".19" stop-color="#0bd556" stop-opacity=".28"/>
+      <stop offset=".62" stop-color="#0bd556" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#0bd556" stop-opacity="0"/>
+    </radialGradient>
   </defs>
   <g transform="translate(22.5 8.6) scale(0.9167) rotate(90)">
   <rect x="0.5" y="0.5" width="13" height="23" rx="2.5" fill="url(#body)" stroke="#080a0c"/>
   <path d="M3 1.5h8a1.5 1.5 0 0 1 1.5 1.5" fill="none" stroke="#ffffff" stroke-opacity=".12" stroke-linecap="round"/>
   <path d="M2 4v16M12 4v16" fill="none" stroke="#000000" stroke-opacity=".18"/>
-  <path d="M7 4v16" fill="none" stroke="#0bd556" stroke-width="5" stroke-opacity=".10" stroke-linecap="round"/>
-  <path d="M7 4v16" fill="none" stroke="#0bd556" stroke-width="3.5" stroke-opacity=".22" stroke-linecap="round"/>
+  <path d="M3 4a4 4 0 0 1 8 0Z" fill="url(#light-end)"/>
+  <rect x="3" y="4" width="8" height="16" fill="url(#light)"/>
+  <path d="M3 4a4 4 0 0 1 8 0Z" fill="url(#light-end)" transform="translate(0 24) scale(1 -1)"/>
   <path d="M7 4v16" fill="none" stroke="#72f6a3" stroke-width="1.5" stroke-linecap="round"/>
   <path d="M3 22.5h8" fill="none" stroke="#000000" stroke-opacity=".3" stroke-linecap="round"/>
   </g>

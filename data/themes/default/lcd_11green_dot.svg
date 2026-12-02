@@ -1,7 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="6" height="22" viewBox="0 0 6 22">
+<svg data-lmms-lcd-columns="1" xmlns="http://www.w3.org/2000/svg" width="6" height="22" viewBox="0 0 6 22">
   <!-- DSEG7 Classic Mini Bold period, scaled to the existing dot cell. -->
   <rect width="6" height="22" fill="#000000"/>
-  <circle cx="2.5" cy="8.83" r="1.05" fill="#0bd556" opacity=".25"/>
   <circle cx="2.5" cy="8.83" r=".47" fill="#0bd556"/>
   <circle cx="2.5" cy="19.83" r=".47" fill="#02200d"/>
 </svg>

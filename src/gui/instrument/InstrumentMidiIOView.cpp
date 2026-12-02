@@ -38,7 +38,7 @@
 #include "GroupBox.h"
 #include "LcdSpinBox.h"
 #include "MidiClient.h"
-#include "NeonIconLight.h"
+#include "NeonToolButtons.h"
 
 namespace lmms::gui
 {
@@ -213,25 +213,17 @@ void InstrumentMidiIOView::modelChanged()
 
 	m_baseVelocitySpinBox->setModel( &mp->m_baseVelocityModel );
 
-	// ui-spec §2.4.1: a menu button lights up while its menu is open.
-	const auto lightForMenu = [](QToolButton* button, QMenu* menu) {
-		if (button->property("lmmsNeonLight").toBool()) { return; }
-		button->setProperty("lmmsNeonLight", true);
-		auto* light = new NeonIconLight(button, icon::Medium, QColor("#18ed72"));
-		light->setGlyph("piano");
-		QObject::connect(menu, &QMenu::aboutToShow, light, [light] { light->setLit(true); });
-		QObject::connect(menu, &QMenu::aboutToHide, light, [light] { light->setLit(false); });
-	};
+	// MIDI port buttons use the toolbar light while their menus are open.
 
 	if( m_rpBtn )
 	{
 		m_rpBtn->setMenu( mp->m_readablePortsMenu );
-		lightForMenu(m_rpBtn, mp->m_readablePortsMenu);
+		installNeonToolButton(m_rpBtn);
 	}
 	if( m_wpBtn )
 	{
 		m_wpBtn->setMenu( mp->m_writablePortsMenu );
-		lightForMenu(m_wpBtn, mp->m_writablePortsMenu);
+		installNeonToolButton(m_wpBtn);
 	}
 }
 

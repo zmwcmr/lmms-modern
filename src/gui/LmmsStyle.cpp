@@ -129,9 +129,7 @@ void drawThemeTriangle(QPainter* painter, const QRectF& rect, Qt::ArrowType dire
 	painter->restore();
 }
 
-//! Paints the lit check indicator: a bright core plus a glow ring inside
-//! \p slot. Shared by check boxes, radio buttons and checkable menu items so
-//! they always look identical.
+//! Paints the bright core and soft halo of a checked box or radio button.
 void drawLitIndicator(QPainter* painter, const QRectF& slot, bool radio, bool enabled,
 	const QColor& accent)
 {
@@ -149,14 +147,17 @@ void drawLitIndicator(QPainter* painter, const QRectF& slot, bool radio, bool en
 	painter->setRenderHint(QPainter::Antialiasing, true);
 	painter->setPen(Qt::NoPen);
 
+	const qreal haloRadius = std::min(slot.width(), slot.height()) / 2.0;
+	const qreal coreEdge = std::min(coreRect.width(), coreRect.height()) / (2.0 * haloRadius);
+	QRadialGradient halo(slot.center(), haloRadius);
 	QColor glow = core;
+	glow.setAlpha(enabled ? 120 : 63);
+	halo.setColorAt(coreEdge, glow);
 	glow.setAlpha(enabled ? 40 : 22);
-	painter->setBrush(glow);
-	face(slot, 4);
-
-	glow.setAlpha(enabled ? 95 : 45);
-	painter->setBrush(glow);
-	face(slot.adjusted(1.5, 1.5, -1.5, -1.5), 3.5);
+	halo.setColorAt((coreEdge + 1.0) / 2.0, glow);
+	glow.setAlpha(0);
+	halo.setColorAt(1.0, glow);
+	painter->fillRect(slot, halo);
 
 	QRadialGradient gradient(coreRect.center(), coreRect.width() / 2.0);
 	gradient.setColorAt(0.0, enabled ? core.lighter(150) : core.lighter(115));
