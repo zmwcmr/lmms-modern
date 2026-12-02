@@ -24,7 +24,6 @@ public:
 	void loadSettings(const QDomElement& parent) override;
 	QString nodeName() const override { return QStringLiteral("clapeffect"); }
 
-	gui::PluginView* instantiateView(QWidget*) override { return nullptr; }
 
 private:
 	bool openPlugin();
