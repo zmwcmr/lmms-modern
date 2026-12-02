@@ -13,9 +13,11 @@ BUILD_PLUGIN(clapinstrument
 	ClapInstrumentView.cpp
 	ClapSubPluginFeatures.cpp
 	../ClapBase/ClapPluginHost.cpp
+	../ClapBase/ClapX11Editor.cpp
 	ClapInstrument.h
 	ClapInstrumentView.h
 	ClapSubPluginFeatures.h
 	../ClapBase/ClapPluginHost.h
+	../ClapBase/ClapX11Editor.h
 	MOCFILES ClapInstrument.h ClapInstrumentView.h
 )

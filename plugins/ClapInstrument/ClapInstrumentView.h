@@ -13,6 +13,7 @@ namespace lmms
 {
 
 class ClapInstrument;
+class ClapX11Editor;
 
 namespace gui
 {
@@ -35,7 +36,7 @@ private:
 
 	ClapInstrument* m_instrument = nullptr;
 	HostedPluginPanel* m_panel = nullptr;
-	QWidget* m_editorHost = nullptr;
+	ClapX11Editor* m_editor = nullptr;
 };
 
 } // namespace gui
