@@ -150,6 +150,7 @@ private:
 	bool m_oneInstrumentTrackWindow;
 	bool m_sideBarOnRight;
 	bool m_uiAnimations;
+	QSpinBox* m_uiScaleSpinBox;
 	bool m_letPreviewsFinish;
 	bool m_soloLegacyBehavior;
 	bool m_trackDeletionWarning;

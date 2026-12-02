@@ -34,6 +34,7 @@ set(LMMS_TESTS
 	src/gui/ToolButtonTest.cpp
 	src/gui/UiFeedbackTest.cpp
 	src/gui/CaptionWidgetsTest.cpp
+	src/gui/SetupUiScaleTest.cpp
 	src/gui/BarModelEditorTest.cpp
 	src/gui/PianoRollRecordingTest.cpp
 	src/gui/FontScaleTest.cpp
@@ -197,6 +198,7 @@ foreach(font_size 9 18)
 endforeach()
 
 add_executable(UiScaleStartupTest src/gui/UiScaleStartupTest.cpp)
+target_include_directories(UiScaleStartupTest PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_link_libraries(UiScaleStartupTest PRIVATE ${QT_LIBRARIES} ${QT_QTTEST_LIBRARY})
 target_compile_features(UiScaleStartupTest PRIVATE cxx_std_20)
 target_compile_definitions(UiScaleStartupTest PRIVATE
