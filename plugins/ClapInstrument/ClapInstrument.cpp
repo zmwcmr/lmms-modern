@@ -14,6 +14,7 @@
 #include "ClapSubPluginFeatures.h"
 #include "Engine.h"
 #include "InstrumentPlayHandle.h"
+#include "InstrumentTrack.h"
 #include "PluginScanResult.h"
 #include "Track.h"
 
@@ -107,6 +108,17 @@ gui::PluginView* ClapInstrument::instantiateView(QWidget* parent)
 QString ClapInstrument::nodeName() const
 {
 	return QStringLiteral("clapinstrument");
+}
+
+extern "C"
+{
+
+PLUGIN_EXPORT Plugin* lmms_plugin_main(Model* parent, void* data)
+{
+	return new ClapInstrument(static_cast<InstrumentTrack*>(parent),
+		static_cast<const Plugin::Descriptor::SubPluginFeatures::Key*>(data));
+}
+
 }
 
 } // namespace lmms

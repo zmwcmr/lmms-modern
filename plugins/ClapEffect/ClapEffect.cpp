@@ -84,4 +84,15 @@ void ClapEffect::loadSettings(const QDomElement& parent)
 	HostedEffect::loadSettings(parent);
 }
 
+extern "C"
+{
+
+PLUGIN_EXPORT Plugin* lmms_plugin_main(Model* parent, void* data)
+{
+	return new ClapEffect(parent,
+		static_cast<const Plugin::Descriptor::SubPluginFeatures::Key*>(data));
+}
+
+}
+
 } // namespace lmms
