@@ -52,7 +52,7 @@
 
 namespace {
 
-HANDLE getRemotePluginJob()
+[[maybe_unused]] HANDLE getRemotePluginJob()
 {
 	static const auto job = []
 	{
