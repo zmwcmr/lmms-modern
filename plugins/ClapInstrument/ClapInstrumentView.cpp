@@ -9,6 +9,7 @@
 #include <QVBoxLayout>
 
 #include "AutomatableModel.h"
+#include "ConfigManager.h"
 #include "ClapInstrument.h"
 #include "ClapPluginHost.h"
 #include "HostedPluginPanel.h"
@@ -44,18 +45,39 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 			{
 				int width = 0;
 				int height = 0;
+				const auto key = QStringLiteral("clapeditor/%1")
+					.arg(m_instrument->displayName());
+				const auto saved = ConfigManager::inst()->value(
+					QStringLiteral("plugin"), key).split(QLatin1Char('x'));
+				if (host->canResizeEditor() && saved.size() == 2)
+				{
+					host->resizeEditor(saved[0].toInt(), saved[1].toInt());
+				}
 				if (host->editorSize(width, height))
 				{
 					m_editorHost->setMinimumSize(width, height);
 				}
 				m_editorHost->show();
+				m_editorHost->setFocus();
 			}
 		}
 	};
 	actions.hideEditor = [this] {
 		auto* host = m_instrument != nullptr
 			? dynamic_cast<ClapPluginHost*>(m_instrument->host()) : nullptr;
-		if (host != nullptr) { host->closeEditor(); }
+		if (host != nullptr)
+		{
+			int width = 0;
+			int height = 0;
+			if (host->editorSize(width, height))
+			{
+				ConfigManager::inst()->setValue(QStringLiteral("plugin"),
+					QStringLiteral("clapeditor/%1").arg(
+						m_instrument->displayName()),
+					QStringLiteral("%1x%2").arg(width).arg(height));
+			}
+			host->closeEditor();
+		}
 		if (m_editorHost != nullptr) { m_editorHost->hide(); }
 	};
 	actions.isEditorVisible = [this] {
