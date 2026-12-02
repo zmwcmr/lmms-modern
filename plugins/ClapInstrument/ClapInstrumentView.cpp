@@ -42,6 +42,12 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 			m_editorHost->setAttribute(Qt::WA_NativeWindow);
 			if (host->openEditor(m_editorHost->winId()))
 			{
+				int width = 0;
+				int height = 0;
+				if (host->editorSize(width, height))
+				{
+					m_editorHost->setMinimumSize(width, height);
+				}
 				m_editorHost->show();
 			}
 		}

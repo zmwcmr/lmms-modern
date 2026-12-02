@@ -76,6 +76,10 @@ public:
 	bool openEditor(quintptr parentWindow = 0, QString* error = nullptr);
 	void closeEditor();
 	bool isEditorOpen() const { return m_editorOpen; }
+	bool editorSize(int& width, int& height) const;
+	bool canResizeEditor() const;
+	void resizeEditor(int width, int height);
+	void setEditorScale(double scale);
 	int latencySamples() const override { return m_latency; }
 	int tailSamples() const { return m_tail; }
 
