@@ -95,6 +95,30 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 				reply.insert(QStringLiteral("error"), error);
 				sendMessage(socket, reply);
 			}
+			else if (type == QLatin1String("parameters"))
+			{
+				QJsonArray parameters;
+				for (const auto& parameter : host->parameters())
+				{
+					QJsonObject object;
+					object.insert(QStringLiteral("id"),
+						static_cast<double>(parameter.id));
+					object.insert(QStringLiteral("name"), parameter.name);
+					object.insert(QStringLiteral("unit"), parameter.unit);
+					object.insert(QStringLiteral("min"), parameter.min);
+					object.insert(QStringLiteral("max"), parameter.max);
+					object.insert(QStringLiteral("default"),
+						parameter.defaultValue);
+					object.insert(QStringLiteral("steps"), parameter.stepCount);
+					object.insert(QStringLiteral("value"),
+						host->parameterValue(parameter.id));
+					parameters.append(object);
+				}
+				QJsonObject reply;
+				reply.insert(QStringLiteral("type"), QStringLiteral("parameters"));
+				reply.insert(QStringLiteral("parameters"), parameters);
+				sendMessage(socket, reply);
+			}
 			else if (type == QLatin1String("parameter-displays"))
 			{
 				QJsonArray values;
@@ -265,6 +289,7 @@ int main(int argc, char** argv)
 		event.begin = begin ? 1 : 0;
 	});
 	host->setDirtyCallback([audio] { audio->dirtyFlag = 1; });
+	host->setParamsRescanCallback([audio] { audio->paramsChanged = 1; });
 
 	QByteArray readBuffer;
 	QJsonObject load;

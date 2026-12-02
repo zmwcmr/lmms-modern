@@ -12,6 +12,7 @@
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLayout>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
@@ -187,24 +188,86 @@ ClapEffectControlDialog::ClapEffectControlDialog(ClapEffect* effect) :
 		layout->addWidget(m_guiButton);
 	}
 
-	if (m_effect->hostedControls().parameterModels().count() == 0)
-	{
-		layout->addWidget(new QLabel(tr("No automatable parameters reported."),
-			this));
-		return;
-	}
-
-	if (auto* remote = dynamic_cast<ClapRemoteHostClient*>(host))
-	{
-		remote->loadParameterDisplays();
-	}
-	const auto& models = m_effect->hostedControls().parameterModels();
-	layout->addWidget(new QLabel(tr("Parameters: %1").arg(models.count()), this));
+	m_parameterCount = new QLabel(this);
+	layout->addWidget(m_parameterCount);
 
 	auto* scrollArea = new QScrollArea(this);
 	scrollArea->setWidgetResizable(true);
-	auto* parameterWidget = new QWidget(scrollArea);
-	auto* grid = new QGridLayout(parameterWidget);
+	m_parameterWidget = new QWidget(scrollArea);
+	m_parameterGrid = new QGridLayout(m_parameterWidget);
+	scrollArea->setWidget(m_parameterWidget);
+	scrollArea->setMinimumSize(420, 300);
+	layout->addWidget(scrollArea);
+	rebuildParameters();
+
+	auto rescan = [this] {
+		clearParameterWidgets();
+		if (m_effect != nullptr) { m_effect->initializeModels(); }
+		rebuildParameters();
+	};
+	if (auto* local = dynamic_cast<ClapPluginHost*>(host))
+	{
+		local->setParamsRescanCallback(rescan);
+	}
+	if (auto* remote = dynamic_cast<ClapRemoteHostClient*>(host))
+	{
+		remote->setParamsRescanCallback(rescan);
+	}
+}
+
+
+
+
+ClapEffectControlDialog::~ClapEffectControlDialog()
+{
+	if (m_effect == nullptr) { return; }
+	auto* host = m_effect->host();
+	if (auto* local = dynamic_cast<ClapPluginHost*>(host))
+	{
+		local->setParamsRescanCallback({});
+	}
+	if (auto* remote = dynamic_cast<ClapRemoteHostClient*>(host))
+	{
+		remote->setParamsRescanCallback({});
+	}
+}
+
+
+
+
+void ClapEffectControlDialog::clearParameterWidgets()
+{
+	if (m_parameterGrid == nullptr) { return; }
+	while (QLayoutItem* item = m_parameterGrid->takeAt(0))
+	{
+		if (QWidget* widget = item->widget()) { delete widget; }
+		delete item;
+	}
+}
+
+
+
+
+void ClapEffectControlDialog::rebuildParameters()
+{
+	if (m_effect == nullptr || m_parameterGrid == nullptr) { return; }
+	clearParameterWidgets();
+	const auto& models = m_effect->hostedControls().parameterModels();
+	if (m_parameterCount != nullptr)
+	{
+		m_parameterCount->setText(tr("Parameters: %1").arg(models.count()));
+	}
+	if (models.count() == 0)
+	{
+		m_parameterGrid->addWidget(new QLabel(
+			tr("No automatable parameters reported."), m_parameterWidget),
+			0, 0);
+		return;
+	}
+	if (auto* remote = dynamic_cast<ClapRemoteHostClient*>(m_effect->host()))
+	{
+		remote->loadParameterDisplays();
+	}
 	constexpr int columns = 3;
 	const int shown = std::min(models.count(), 64);
 	for (int index = 0; index < shown; ++index)
@@ -212,7 +275,7 @@ ClapEffectControlDialog::ClapEffectControlDialog(ClapEffect* effect) :
 		auto* const parameter = models.model(index);
 		if (parameter == nullptr) { continue; }
 		const auto& info = models.parameter(index);
-		auto* cell = new QWidget(parameterWidget);
+		auto* cell = new QWidget(m_parameterWidget);
 		auto* cellLayout = new QVBoxLayout(cell);
 		cellLayout->setContentsMargins(0, 0, 0, 0);
 		cellLayout->setSpacing(2);
@@ -229,18 +292,16 @@ ClapEffectControlDialog::ClapEffectControlDialog(ClapEffect* effect) :
 			});
 		cellLayout->addWidget(knob, 0, Qt::AlignHCenter);
 		cellLayout->addWidget(valueLabel, 0, Qt::AlignHCenter);
-		grid->addWidget(cell, index / columns, index % columns,
+		m_parameterGrid->addWidget(cell, index / columns, index % columns,
 			Qt::AlignHCenter);
 	}
 	if (models.count() > shown)
 	{
-		grid->addWidget(new QLabel(tr("Showing the first %1 parameters.")
-			.arg(shown), parameterWidget), (shown + columns - 1) / columns, 0,
-			1, columns);
+		m_parameterGrid->addWidget(new QLabel(
+			tr("Showing the first %1 parameters.").arg(shown),
+			m_parameterWidget), (shown + columns - 1) / columns, 0, 1,
+			columns);
 	}
-	scrollArea->setWidget(parameterWidget);
-	scrollArea->setMinimumSize(420, 300);
-	layout->addWidget(scrollArea);
 }
 
 

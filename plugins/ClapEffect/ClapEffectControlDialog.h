@@ -11,7 +11,10 @@
 
 #include "EffectControlDialog.h"
 
+class QGridLayout;
+class QLabel;
 class QPushButton;
+class QWidget;
 
 namespace lmms
 {
@@ -27,12 +30,14 @@ class ClapEffectControlDialog : public EffectControlDialog
 	Q_OBJECT
 public:
 	explicit ClapEffectControlDialog(ClapEffect* effect);
-	~ClapEffectControlDialog() override = default;
+	~ClapEffectControlDialog() override;
 
 private:
 	void storeSnapshot(int slot);
 	void recallSnapshot(int slot);
 	QString formatValue(uint32_t id, double value);
+	void clearParameterWidgets();
+	void rebuildParameters();
 
 	ClapEffect* m_effect = nullptr;
 	ClapX11Editor* m_editor = nullptr;
@@ -40,6 +45,9 @@ private:
 	QByteArray m_snapshotPrimary[2];
 	QByteArray m_snapshotSecondary[2];
 	bool m_hasSnapshot[2] = {};
+	QWidget* m_parameterWidget = nullptr;
+	QGridLayout* m_parameterGrid = nullptr;
+	QLabel* m_parameterCount = nullptr;
 };
 
 } // namespace gui

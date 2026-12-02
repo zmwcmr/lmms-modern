@@ -82,7 +82,15 @@ int64_t CLAP_ABI memoryRead(const clap_istream* stream, void* buffer,
 	return count;
 }
 
-void CLAP_ABI hostParamsRescan(const clap_host*, clap_param_rescan_flags) {}
+void CLAP_ABI hostParamsRescan(const clap_host* host,
+	clap_param_rescan_flags)
+{
+	if (host == nullptr) { return; }
+	if (auto* self = static_cast<ClapPluginHost*>(host->host_data))
+	{
+		self->markParamsRescan();
+	}
+}
 void CLAP_ABI hostParamsClear(const clap_host*, clap_id, clap_param_clear_flags) {}
 void CLAP_ABI hostParamsRequestFlush(const clap_host*) {}
 
@@ -557,12 +565,20 @@ void ClapPluginHost::onMainThread()
 	}
 
 	bool dirty = false;
+	bool rescanParameters = false;
 	{
 		std::lock_guard<std::mutex> lock(m_feedbackMutex);
 		dirty = m_pendingDirty;
 		m_pendingDirty = false;
+		rescanParameters = m_pendingParamsRescan;
+		m_pendingParamsRescan = false;
 	}
 	if (dirty && m_dirtyCallback) { m_dirtyCallback(); }
+	if (rescanParameters)
+	{
+		refreshParameters();
+		if (m_paramsRescanCallback) { m_paramsRescanCallback(); }
+	}
 
 	if (m_hasPendingRenderMode)
 	{
@@ -1037,6 +1053,15 @@ void ClapPluginHost::markDirty()
 
 
 
+void ClapPluginHost::markParamsRescan()
+{
+	std::lock_guard<std::mutex> lock(m_feedbackMutex);
+	m_pendingParamsRescan = true;
+}
+
+
+
+
 void ClapPluginHost::applyRenderMode(bool offline)
 {
 	if (m_plugin == nullptr || m_renderExtension == nullptr) { return; }
@@ -1429,6 +1454,7 @@ bool ClapPluginHost::isMainThread() const { return false; }
 bool ClapPluginHost::isAudioThread() const { return false; }
 void ClapPluginHost::refreshLatency() {}
 void ClapPluginHost::markDirty() {}
+void ClapPluginHost::markParamsRescan() {}
 bool ClapPluginHost::process(const PluginProcessBlock&) { return false; }
 PluginStateBlob ClapPluginHost::saveState(QString*) { return {}; }
 bool ClapPluginHost::loadState(const PluginStateBlob&, QString*) { return false; }

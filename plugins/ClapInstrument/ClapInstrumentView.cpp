@@ -203,10 +203,44 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 		}
 		return entries;
 	}, this);
+	auto rebuildParameters = [this] {
+		if (m_panel != nullptr) { m_panel->clearParameters(); }
+		if (m_instrument != nullptr) { m_instrument->initializeModels(); }
+		if (m_panel != nullptr) { m_panel->refresh(); }
+	};
+	if (m_instrument != nullptr)
+	{
+		if (auto* local = dynamic_cast<ClapPluginHost*>(m_instrument->host()))
+		{
+			local->setParamsRescanCallback(rebuildParameters);
+		}
+		if (auto* remote =
+			dynamic_cast<ClapRemoteHostClient*>(m_instrument->host()))
+		{
+			remote->setParamsRescanCallback(rebuildParameters);
+		}
+	}
 	layout->addWidget(m_panel);
 	layout->addStretch();
 	m_panel->refresh();
 }
+
+ClapInstrumentView::~ClapInstrumentView()
+{
+	if (m_instrument == nullptr) { return; }
+	auto* host = m_instrument->host();
+	if (auto* local = dynamic_cast<ClapPluginHost*>(host))
+	{
+		local->setParamsRescanCallback({});
+	}
+	if (auto* remote = dynamic_cast<ClapRemoteHostClient*>(host))
+	{
+		remote->setParamsRescanCallback({});
+	}
+}
+
+
+
 
 void ClapInstrumentView::modelChanged()
 {

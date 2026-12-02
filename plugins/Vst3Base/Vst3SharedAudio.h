@@ -105,6 +105,8 @@ struct SharedAudio
 
 	// Set by the plugin through clap_host_state.mark_dirty().
 	int32_t dirtyFlag = 0;
+	// Set when the plugin asked to rescan its parameters.
+	int32_t paramsChanged = 0;
 
 	int32_t inputBusCount = 0;
 	int32_t outputBusCount = 0;

@@ -25,7 +25,7 @@ class ClapInstrumentView : public InstrumentView
 	Q_OBJECT
 public:
 	ClapInstrumentView(Instrument* instrument, QWidget* parent);
-	~ClapInstrumentView() override = default;
+	~ClapInstrumentView() override;
 
 	QSize sizeHint() const override { return QSize(380, 360); }
 	QSize minimumSizeHint() const override { return QSize(320, 240); }

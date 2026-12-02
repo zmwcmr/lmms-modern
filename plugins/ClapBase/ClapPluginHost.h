@@ -108,6 +108,10 @@ public:
 	{
 		m_dirtyCallback = std::move(callback);
 	}
+	void setParamsRescanCallback(std::function<void()> callback)
+	{
+		m_paramsRescanCallback = std::move(callback);
+	}
 	void setEditorResizeCallback(std::function<bool(int, int)> callback)
 	{
 		m_editorResizeCallback = std::move(callback);
@@ -167,6 +171,7 @@ public:
 	bool isAudioThread() const;
 	void refreshLatency();
 	void markDirty();
+	void markParamsRescan();
 
 private:
 	clap_host* ensureHost();
@@ -216,6 +221,7 @@ private:
 	std::vector<ParameterFeedback> m_pendingFeedback;
 	std::function<void(uint32_t, double)> m_parameterChangeCallback;
 	std::function<void()> m_dirtyCallback;
+	std::function<void()> m_paramsRescanCallback;
 	std::function<bool(int, int)> m_editorResizeCallback;
 	std::function<bool()> m_editorShowCallback;
 	std::function<bool()> m_editorHideCallback;
@@ -228,6 +234,7 @@ private:
 	bool m_hasPendingRenderMode = false;
 	bool m_pendingOffline = false;
 	bool m_pendingDirty = false;
+	bool m_pendingParamsRescan = false;
 	std::thread::id m_mainThreadId;
 	std::thread::id m_audioThreadId;
 	std::recursive_mutex m_mutex;

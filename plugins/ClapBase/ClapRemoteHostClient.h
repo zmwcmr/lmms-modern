@@ -64,6 +64,9 @@ public:
 	void setParameterGestureCallback(
 		std::function<void(uint32_t, bool)> callback);
 	void setDirtyCallback(std::function<void()> callback);
+	void setParamsRescanCallback(std::function<void()> callback);
+	//! Re-fetch the parameter list after a plugin rescan.
+	void reloadParameters();
 	//! Dispatch queued feedback; call from the GUI thread.
 	void dispatchFeedback();
 
@@ -97,7 +100,9 @@ private:
 	std::function<void(uint32_t, double)> m_parameterChangeCallback;
 	std::function<void(uint32_t, bool)> m_gestureCallback;
 	std::function<void()> m_dirtyCallback;
+	std::function<void()> m_paramsRescanCallback;
 	bool m_pendingDirty = false;
+	bool m_pendingParamsRescan = false;
 
 	QProcess* m_process = nullptr;
 	QLocalServer* m_server = nullptr;

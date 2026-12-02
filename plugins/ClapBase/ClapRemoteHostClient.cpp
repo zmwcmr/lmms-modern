@@ -126,6 +126,7 @@ void ClapRemoteHostClient::stop()
 		std::lock_guard<std::mutex> lock(m_feedbackMutex);
 		m_pendingFeedback.clear();
 		m_pendingDirty = false;
+		m_pendingParamsRescan = false;
 	}
 	m_audio = nullptr;
 }
@@ -496,6 +497,12 @@ bool ClapRemoteHostClient::process(const PluginProcessBlock& block)
 		std::lock_guard<std::mutex> lock(m_feedbackMutex);
 		m_pendingDirty = true;
 	}
+	if (audio->paramsChanged != 0)
+	{
+		audio->paramsChanged = 0;
+		std::lock_guard<std::mutex> lock(m_feedbackMutex);
+		m_pendingParamsRescan = true;
+	}
 	return true;
 }
 
@@ -528,17 +535,86 @@ void ClapRemoteHostClient::setDirtyCallback(std::function<void()> callback)
 
 
 
+void ClapRemoteHostClient::setParamsRescanCallback(
+	std::function<void()> callback)
+{
+	m_paramsRescanCallback = std::move(callback);
+}
+
+
+
+
+void ClapRemoteHostClient::reloadParameters()
+{
+	if (m_socket == nullptr) { return; }
+	QJsonObject request;
+	request.insert(QStringLiteral("type"), QStringLiteral("parameters"));
+	sendMessage(request);
+	while (true)
+	{
+		const int newline = m_readBuffer.indexOf('\n');
+		if (newline >= 0)
+		{
+			const auto document = QJsonDocument::fromJson(
+				m_readBuffer.left(newline));
+			m_readBuffer.remove(0, newline + 1);
+			if (!document.isObject()) { continue; }
+			const auto message = document.object();
+			if (message.value(QStringLiteral("type")).toString()
+					!= QLatin1String("parameters"))
+			{
+				continue;
+			}
+			m_parameters.clear();
+			m_values.clear();
+			m_displayCache.clear();
+			for (const auto& value : message.value(
+					QStringLiteral("parameters")).toArray())
+			{
+				const auto object = value.toObject();
+				PluginParameterInfo parameter;
+				parameter.id = static_cast<uint32_t>(
+					object.value(QStringLiteral("id")).toDouble());
+				parameter.name = object.value(QStringLiteral("name")).toString();
+				parameter.unit = object.value(QStringLiteral("unit")).toString();
+				parameter.min = object.value(QStringLiteral("min")).toDouble();
+				parameter.max = object.value(QStringLiteral("max")).toDouble();
+				parameter.defaultValue =
+					object.value(QStringLiteral("default")).toDouble();
+				parameter.stepCount = object.value(QStringLiteral("steps")).toInt();
+				m_parameters.push_back(parameter);
+				m_values[parameter.id] =
+					object.value(QStringLiteral("value")).toDouble();
+			}
+			return;
+		}
+		if (!m_socket->waitForReadyRead(1000)) { return; }
+		m_readBuffer += m_socket->readAll();
+	}
+}
+
+
+
+
 void ClapRemoteHostClient::dispatchFeedback()
 {
 	std::vector<Feedback> feedback;
 	bool dirty = false;
+	bool rescan = false;
 	{
 		std::lock_guard<std::mutex> lock(m_feedbackMutex);
 		feedback.swap(m_pendingFeedback);
 		dirty = m_pendingDirty;
 		m_pendingDirty = false;
+		rescan = m_pendingParamsRescan;
+		m_pendingParamsRescan = false;
 	}
 	if (dirty && m_dirtyCallback) { m_dirtyCallback(); }
+	if (rescan)
+	{
+		reloadParameters();
+		if (m_paramsRescanCallback) { m_paramsRescanCallback(); }
+	}
 	for (const auto& entry : feedback)
 	{
 		if (entry.isGesture)
