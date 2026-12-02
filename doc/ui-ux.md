@@ -127,6 +127,39 @@
 - `data/locale/en.ts` 由 Transifex 整体同步，本地不重新生成，避免一次上万行无意义 diff。
 - 其余 Title Case、`(s)` 复数、单位空格和组标题冒号已在 UI-4 的前十批中处理。
 
+### 3.4 插件面板字号审计（2026-12-02）
+
+15 个效果器面板各拍 100% 与 200% 两张（`ui-ux-shots/plugin-{100,200}-<key>.png`，200% 总览 `plugin-panels-200-sheet.png`）。
+
+- **100%：全部正常**（Compressor 的 800×560 是它的网格布局尺寸，不是缺陷）。
+- **200%：13/15 出现标签溢出或重叠**，只有 `stereoenhancer`、`stereomatrix` 可接受。
+
+| 面板 | 200% 症状 |
+| --- | --- |
+| `amplifier` | VOL/PAN、LEFT/RIGHT 两行标签互相挤压 |
+| `bitcrush` | IN/GAIN/NOISE/FREQ/STEREO 被面板边缘裁切 |
+| `compressor` | 尺寸固定，标签放大后互相挤压，右下角被截 |
+| `crossovereq` | 交叉推子区标签与 "1/2" 重叠 |
+| `delay` | DELAY/FDBK/RATE/AMNT 压到旋钮与背景 "LFO" 字样 |
+| `dualfilter` | FREQ/RESO/GAIN 横向连成一片，第二个滤波器被裁 |
+| `dynamicsprocessor` | INPUT/OUTPUT/ATTACK/RELEASE 被裁 |
+| `flanger` | DELAY/RATE/Invert/MAXIMUM 重叠 |
+| `frequencyshifter` | 背景 artwork 文字不缩放，与放大的标签重叠 |
+| `granularpitchshifter` | 顶部 Rand/Stereo 被 LCD 压住、DELAY 被裁 |
+| `multitapecho` | Length/Dry/Input/Size 横向重叠 |
+| `reverbsc` | 标签溢出面板 |
+| `waveshaper` | 底部 INPUT/OUTPUT/Clip input 叠在一起 |
+
+根因：面板里的标题与旋钮标签走 12/10 档位（随桌面字体放大），而 artwork、旋钮图元与固定布局不缩放；`setMinimumSize + adjustSize()` 只在部分面板（Bitcrush、DualFilter、CrossoverEQ…）带来有限增长，仍装不下放大后的文本。
+
+可选方案：
+
+- **A** 逐面板重排（UI-3 的延续，工作量最大）；
+- **B** 固定画布面板内的标题/标签改用设计字号（12/10px，不随桌面字体缩放），即"插件面板不跟随系统字号"，保持 artwork 比例；改动集中、风险低；
+- **C** 把字体缩放整体应用到面板（含 artwork），效果最好但需要重写绘制。
+
+建议先做 B，再按需对个别面板做 A/C。
+
 ---
 
 ## 4. UI 路线图
