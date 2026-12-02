@@ -250,7 +250,7 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
   - Scan manager 新增 “Scan CLAP”：扫描并写入 CLAP 缓存，条目可直接
     查看/禁用/清理。
   - 仍缺：插件列表展示与描述符注册。
-- **H3 DSP**（进行中 2026-12-02）
+- **H3 DSP**（进行中 2026-12-02，CLAP 乐器可构建）
   - `ClapPluginHost` 骨架：bundle 加载、factory `create_plugin`、
     init/activate/start_processing、立体声 audio ports 处理。
   - `WANT_CLAP=ON` 时构建 `clapbase` 静态目标，已在独立构建目录
@@ -264,7 +264,9 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
   - process 输出事件中识别 `PARAM_GESTURE_BEGIN/END` 并回调。
   - audio ports 全部枚举为 `PluginBusInfo`；process 按 bus 数组填充所有
     输入/输出端口，第二输入总线可接侧链。
-  - 仍缺：HostedInstrument/HostedEffect 接线与描述符。
+  - `clapinstrument` 插件目标已构建：从 CLAP 缓存枚举条目、通过
+    `HostedInstrument` 加载并播放。
+  - 仍缺：`clapeffect`、插件描述符安装、编辑器。
 - **H4 编辑器**
   - `clap.gui`：X11/XWayland 浮动窗口（复用 `X11EditorWindow`）、
     resize、scale；必要时进程外编辑器。
