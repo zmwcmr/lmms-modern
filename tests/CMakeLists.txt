@@ -1,5 +1,3 @@
-include(CTest)
-
 set(LMMS_TEST_CACHE_DIR "${CMAKE_CURRENT_BINARY_DIR}/test-cache")
 
 set(CMAKE_INCLUDE_CURRENT_DIR ON)

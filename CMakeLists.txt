@@ -27,6 +27,10 @@ endif()
 
 PROJECT(lmms)
 
+# Enable testing from the top level so `ctest` works from the build root.
+# The tests/ directory still registers the individual tests.
+INCLUDE(CTest)
+
 SET(CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake/modules" ${CMAKE_MODULE_PATH})
 SET(LMMS_BINARY_DIR ${CMAKE_BINARY_DIR})
 SET(LMMS_SOURCE_DIR ${CMAKE_SOURCE_DIR})
