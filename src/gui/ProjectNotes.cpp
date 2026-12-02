@@ -74,6 +74,8 @@ ProjectNotes::ProjectNotes()
 
 	setupActions();
 
+	setContextMenuPolicy(Qt::PreventContextMenu);
+
 	setCentralWidget( m_edit );
 	setWindowTitle( tr( "Project Notes" ) );
 	setWindowIcon( embed::getIconPixmap( "project_notes" ) );

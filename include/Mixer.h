@@ -64,7 +64,7 @@ public:
 	//! Extra outputs of the instrument/sample bus feeding this channel
 	std::vector<std::unique_ptr<AudioBuffer>> m_inputSecondaryBuffers;
 	std::atomic<int> m_sourceMultiOutputCount{0};
-	bool m_muteBeforeSolo;
+	bool m_muteBeforeSolo = false;
 	BoolModel m_muteModel;
 	BoolModel m_soloModel;
 	FloatModel m_volumeModel;
