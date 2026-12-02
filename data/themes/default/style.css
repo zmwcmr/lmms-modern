@@ -712,11 +712,13 @@ lmms--gui--SideBar {
 }
 
 /* The sidebar pages keep the shared plate (§2.4.3) so they read as the same
-   control as the toolbar; only the selected page adds a deeper fill, the way a
-   tab does, and it never lights up. */
+   control as the toolbar; the selected page adds a deeper fill and lights its
+   icon, the way a checked toggle does. The 2 px margin doubles as the 4 px
+   rhythm between two pages (SideBarButton::NavMargin matches it). */
 lmms--gui--SideBar QToolButton[lmmsRole="nav"] {
 	border-radius: 6px;
 	font-size: 12px;
+	margin: 2px;
 }
 
 lmms--gui--SideBar QToolButton[lmmsRole="nav"]:checked {

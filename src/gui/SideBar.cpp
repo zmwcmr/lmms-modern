@@ -39,6 +39,7 @@
 
 #include "embed.h"
 #include "LmmsStyle.h"
+#include "NeonIconLight.h"
 #include "SideBar.h"
 #include "SideBarWidget.h"
 
@@ -577,10 +578,10 @@ private:
 		return QSize( NavBox, NavBox );
 	}
 
-	// ui-spec §2.4.2: the nav box is a 30 px square. The stylesheet adds a 1 px
-	// margin around every tool button, so the size hint has to include it.
+	// ui-spec §2.4.2: the nav box is a 30 px square. The stylesheet adds a 2 px
+	// margin around every page, which the size hint has to include.
 	static constexpr int NavPlate = 30;
-	static constexpr int NavMargin = 1;
+	static constexpr int NavMargin = 2;
 	static constexpr int NavBox = NavPlate + 2 * NavMargin;
 	static constexpr int ButtonPadding = 8;
 	Qt::Orientation m_orientation;
@@ -669,6 +670,10 @@ void SideBar::appendTab( SideBarWidget *widget )
 	auto button = new SideBarButton(orientation(), this, m_frameClock);
 	button->setText( " " + widget->title() );
 	button->setIcon( widget->icon() );
+	// ui-spec §2.4.4: the current page lights its icon like a checked toggle;
+	// the plate itself stays flat.
+	auto* light = new NeonIconLight(button, icon::Medium, QColor("#18ed72"));
+	light->setIcon(widget->icon());
 	button->setLayoutDirection( Qt::RightToLeft );
 	button->setCheckable( true );
 	if (!m_panel)

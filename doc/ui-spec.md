@@ -162,7 +162,7 @@
 | `mode` | N 选 1 循环（自动滚动、停止行为） | regular / compact | 档位 | 档位指示；默认档不亮 |
 | `menu` | 菜单或下拉（轨道操作齿轮、工具下拉） | regular / compact | 打开 / 关闭 | 菜单打开期间亮，关闭淡出 |
 | `transport` | 播放、录音 | regular | 进行中 | 录音中使用录制红常亮 |
-| `nav` | 侧栏页面按钮 | nav | 当前页 | 选中用填充加深（同 §3.1 标签页），不发光 |
+| `nav` | 侧栏页面按钮 | nav | 当前页 | 选中用填充加深（同 §3.1 标签页）并点亮图标 |
 | `dialog` | 对话框文字按钮 | dialog | 无 | 只有 hover / pressed / 焦点 |
 
 `action` 与 `transport` 的区别只在语义色：`transport` 的录音态使用录制红，其余行为与 `action` 相同。

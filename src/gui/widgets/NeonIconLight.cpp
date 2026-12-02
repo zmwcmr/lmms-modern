@@ -79,6 +79,18 @@ void NeonIconLight::setGlyph(std::string_view glyph)
 	rebuild();
 }
 
+void NeonIconLight::setIcon(const QIcon& icon)
+{
+	m_baseIcon = icon;
+	connect(m_button, &QAbstractButton::toggled, this, [this] {
+		rebuild();
+		animateTo(m_button->isChecked());
+	});
+
+	m_level = m_button->isChecked() ? 1.0 : 0.0;
+	rebuild();
+}
+
 void NeonIconLight::setLit(bool lit)
 {
 	animateTo(lit);
@@ -145,6 +157,23 @@ void NeonIconLight::fadeOut()
 
 void NeonIconLight::rebuild()
 {
+	// Buttons that hand in their own artwork (the sidebar pages) keep that
+	// pixmap; only the light is added on top of it.
+	if (!m_baseIcon.isNull())
+	{
+		if (!isNeonTheme()) { return; }
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+		const QPixmap base = m_baseIcon.pixmap(QSize(m_iconSize, m_iconSize), m_button->devicePixelRatioF());
+#else
+		const QPixmap base = m_baseIcon.pixmap(QSize(m_iconSize, m_iconSize));
+#endif
+		if (base.isNull()) { return; }
+		if (m_level <= 0.0) { m_button->setIcon(m_baseIcon); }
+		else { m_button->setIcon(QIcon(litPixmap(base))); }
+		return;
+	}
+
 	const bool on = !m_onGlyph.isEmpty() && m_button->isChecked();
 	const QString& glyph = on ? m_onGlyph : m_offGlyph;
 	if (glyph.isEmpty()) { return; }
@@ -167,6 +196,11 @@ void NeonIconLight::rebuild()
 		return;
 	}
 
+	m_button->setIcon(QIcon(litPixmap(base)));
+}
+
+QPixmap NeonIconLight::litPixmap(const QPixmap& base) const
+{
 	const qreal dpr = base.devicePixelRatioF();
 	const QRectF logicalRect(QPointF(0, 0), QSizeF(base.size()) / dpr);
 
@@ -192,7 +226,7 @@ void NeonIconLight::rebuild()
 	}
 	paint.setOpacity(1.0);
 	paint.drawPixmap(0, 0, tinted);
-	m_button->setIcon(QIcon(result));
+	return result;
 }
 
 } // namespace lmms::gui

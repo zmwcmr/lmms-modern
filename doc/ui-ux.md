@@ -471,6 +471,7 @@ Delay 回归：布局化提交只声明了 `resizeEvent()`/`updateBackground()` 
 
 ## 6. 变更记录
 
+- 2026-12-02：侧栏页面按钮补齐薄板材质、顶光方向与 30 px `nav` 盒（24 px 图标、4 px 间距）；当前页改为点亮图标。
 - 2026-11-30：删除 `classic` 主题（269 个 PNG、无 `@2x`、比 `default` 缺 29 个名字）；主题选择器只剩 `default` 与 `legacy` 快照。
 - 2026-11-29：新增 `ui-spec.md` §2.4 按钮规范并登记 UI-6；neon 光效已覆盖全部编辑器工具条、轨道头与混音台。
 - 2026-11-28：清理重复图标：`recover` 改为盾牌+勾，`progression_linear` 改为直线节点，删除未引用的 `note_eight`。
