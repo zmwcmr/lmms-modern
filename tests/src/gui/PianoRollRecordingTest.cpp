@@ -61,7 +61,9 @@ private slots:
 		QCoreApplication::processEvents();
 		delete m_gui;
 		m_gui = nullptr;
-		lmms::Engine::destroy();
+		// Do not call Engine::destroy() here: it clears the song and delivers
+		// queued track-removal events to views destroyed with the GUI, which
+		// crashes some Qt 5.15 builds. The process exits after this function.
 	}
 
 	void realTimeRecordIndicatorsFollowTheActiveMode()
