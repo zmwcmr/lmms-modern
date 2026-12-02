@@ -28,6 +28,7 @@
 #include <vector>
 
 #include <QPainter>
+#include <QtMath>
 #include <QRadialGradient> // IWYU pragma: keep
 
 namespace lmms::gui::neon
