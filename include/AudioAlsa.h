@@ -35,6 +35,9 @@
 #include <alsa/asoundlib.h>
 #include <QThread>
 
+#include <atomic>
+#include <cstdint>
+
 #include "AudioDevice.h"
 
 namespace lmms
@@ -79,6 +82,22 @@ public:
 
 	static QString probeDevice();
 
+	//! @brief Number of playback underruns that were recovered since start-up.
+	//!
+	//! Equivalent to JUCE's AudioIODevice::getXRunCount(): it lets a caller tell
+	//! "audio kept running" apart from "audio kept running because it underran".
+	std::uint64_t underrunCount() const noexcept
+	{
+		return m_underrunCount.load(std::memory_order_relaxed);
+	}
+
+	//! @brief Number of times the device stopped consuming data and the stream
+	//! had to be restarted.
+	std::uint64_t stallCount() const noexcept
+	{
+		return m_stallCount.load(std::memory_order_relaxed);
+	}
+
 	//! @brief Creates a list of all available devices.
 	//!
 	//! Uses the hints API of ALSA to collect all devices. This also includes plug devices. The reason to collect these
@@ -97,7 +116,10 @@ private:
 
 	int setHWParams( const ch_cnt_t _channels, snd_pcm_access_t _access );
 	int setSWParams();
-	int handleError( int _err );
+	int writeFrames(const float* samples, snd_pcm_uframes_t frames);
+	int fillPlaybackBuffer(const float* silence);
+	int recoverPlayback(int error, const float* silence);
+	int prepareAndStartPlayback(const float* silence);
 
 
 	snd_pcm_t * m_handle;
@@ -107,6 +129,9 @@ private:
 
 	snd_pcm_hw_params_t * m_hwParams;
 	snd_pcm_sw_params_t * m_swParams;
+
+	std::atomic<std::uint64_t> m_underrunCount{0};
+	std::atomic<std::uint64_t> m_stallCount{0};
 } ;
 
 } // namespace lmms

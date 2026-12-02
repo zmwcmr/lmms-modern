@@ -452,6 +452,7 @@ void ConfigManager::loadConfigFile(const QString & configFile)
 		return;
 	}
 
+	m_configFileInitialized = true;
 	QFile cfg_file(m_lmmsRcFile);
 	QDomDocument dom_tree;
 
@@ -657,6 +658,9 @@ void ConfigManager::loadConfigFile(const QString & configFile)
 
 void ConfigManager::saveConfigFile()
 {
+	// Embedded engines and tests can use in-memory defaults without opening a configuration file.
+	if (!m_configFileInitialized) { return; }
+
 	const QFileInfo cfgInfo(m_lmmsRcFile);
 	if (cfgInfo.exists() && !cfgInfo.isFile())
 	{
