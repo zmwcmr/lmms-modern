@@ -275,8 +275,9 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
     `set_parent` 嵌入 X11。Dexed 等仅嵌入插件可用。
   - 已提供 `editorSize/canResizeEditor/resizeEditor/setEditorScale`；
     嵌入时按插件报告尺寸设置容器最小值，关闭时记忆尺寸。
-  - 独立 Xlib 冒烟在 Dexed 嵌入时崩溃，需在 LMMS 内调试窗口生命周期。
-  - 仍缺：focus 显式转发与更广的真实插件矩阵。
+  - Dexed 嵌入崩溃已修复：不在 create 后调用 `set_scale`（Dexed 会在
+    该调用中崩溃）；嵌入冒烟成功，尺寸 866x674。
+  - 仍缺：更广的真实插件矩阵。
 - **H4 编辑器**
   - `clap.gui`：X11/XWayland 浮动窗口（复用 `X11EditorWindow`）、
     resize、scale；必要时进程外编辑器。
