@@ -51,7 +51,7 @@
 | SysEx | **有** | **有**（单宿主进程） | **有** | **有** | — |
 | 参数回传（插件 UI → 模型） | 有 | **有**（编辑器 + DSP） | 有（UI 事件） | **有**（输出事件 → 模型） | — |
 | 参数手势/触摸录制 | 部分 | **有**（撤销检查点） | 部分 | **有**（撤销检查点） | — |
-| 参数显示值（枚举/单位） | **有** | **有**（单宿主） | **有** | 部分（unit/step 回退，无原生字符串） | H5 |
+| 参数显示值（枚举/单位） | **有** | **有**（单宿主） | **有** | **有**（`value_to_text`，批量请求） | — |
 | 参数分组/单元树 | — | 部分（unit 列表） | — | — | B3 |
 | 多输出（多条额外总线） | **有**（通道对） | **有**（乐器 + 效果） | **有**（乐器 + 效果） | 部分（数据通路；面板未接线） | H6 |
 | 侧链输入 | 无 | **有**（可选总线） | **有**（可选总线） | 部分（数据通路；面板未接线） | H6 |
@@ -68,7 +68,7 @@
 | 导出尾部渲染 | **有** | **有** | **有** | **有**（固定 10s + 静音提前结束） | — |
 | 导出采样率/块大小一致性 | 复用引擎参数 | 复用引擎参数 | 复用引擎参数 | 部分（未监听 `sampleRateChanged`） | G4 |
 | 编辑器 DPI/缩放统一 | 部分 | 部分 | 部分（`LMMS_LV2_UI_SCALE`） | **无** | I1 |
-| CLAP 支持 | — | — | — | **有**（H1–H4 完成，H5/H6 大部分，H7 部分） | H |
+| CLAP 支持 | — | — | — | **有**（H1–H5 大部分完成，H6–H7 部分） | H |
 
 ## 3. 具体证据
 
@@ -226,14 +226,18 @@ VST2/VST3/CLAP 可单独触发重扫。
 `ClapInstrumentView` 已接 Routing/A/B/Portability/Default/Reload；
 效果选择对话框新增 CLAP 分类按钮。
 
+参数显示值：进程内直接调用 `value_to_text`；隔离宿主新增
+`parameter-displays` 批量请求，避免逐参数往返。远程客户端的参数
+存储从“按数组下标”改为“按 CLAP 参数 ID”，修复了参数编辑被丢弃
+以及模型初始值显示为 0 的问题。
+
 宿主扩展：`clap_host_gui` 的 resize/show/hide/closed 已接到进程内
 `ClapX11Editor` 与隔离宿主的 `X11EditorWindow`；`mark_dirty` 通过
 `SharedAudio::dirtyFlag` 回到客户端并标记工程已修改；
 `clap_host_thread-check` 用 load/process 时记录的线程 id 判断。
 
-仍缺：`clap_host_params.rescan`、插件原生显示值与参数分组、
-效果对话框的 Routing/A/B/Portability、多输出/侧链实测、
-Surge XT/Vital 矩阵。
+仍缺：`clap_host_params.rescan`、参数分组、效果对话框的
+Routing/A/B/Portability、多输出/侧链实测、Surge XT/Vital 矩阵。
 
 ## 4. 与 Carla/Ardour 的结构性差异
 
