@@ -245,8 +245,9 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
   - 插件目录扫描在 H2 接入。
 - **H2 发现与扫描**（进行中 2026-12-02）
   - `PluginScanFormat::Clap`、缓存文件名与 Scan manager 格式项已加入。
-  - 仍缺：`.clap` bundle 扫描、`clap_entry` 加载、factory 枚举与
-    描述符注册。
+  - `ClapScan` 可扫描默认目录、`dlopen` bundle、读取 `clap_entry` 并
+    枚举 factory 插件，生成扫描条目。
+  - 仍缺：接入插件列表/缓存写入与描述符注册。
 - **H3 DSP**
   - audio ports（含侧链/多输出）、note ports、events、params（含
     flush/gestures）、state（stream 保存/恢复）、latency、tail、
