@@ -132,6 +132,7 @@ public:
 
 	void setParameterChangeCallback(
 		std::function<void(uint32_t, double)> callback) override;
+	void setParameterGestureCallback(ParameterGestureCallback callback) override;
 
 	//! The plugin closed its editor from inside the host process.
 	std::function<void()> editorClosed;
@@ -195,6 +196,7 @@ private:
 	int m_editorHeight = 0;
 	std::function<void(int, int)> m_editorResizeCallback;
 	std::function<void(uint32_t, double)> m_parameterChangeCallback;
+	std::function<void(uint32_t, bool)> m_parameterGestureCallback;
 	std::atomic<bool> m_running{false};
 	bool m_started = false;
 	bool m_stopping = false;

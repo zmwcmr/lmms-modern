@@ -960,6 +960,16 @@ void Vst3RemoteHostClient::processIncoming()
 				editorClosed();
 			}
 		}
+		else if (type == QLatin1String("gesture"))
+		{
+			const auto id = static_cast<uint32_t>(
+				message.value(QStringLiteral("id")).toDouble());
+			if (m_parameterGestureCallback)
+			{
+				m_parameterGestureCallback(id,
+					message.value(QStringLiteral("begin")).toBool());
+			}
+		}
 		else if (type == QLatin1String("parameter"))
 		{
 			const auto id = static_cast<uint32_t>(
@@ -1119,6 +1129,15 @@ void Vst3RemoteHostClient::setParameterChangeCallback(
 	std::function<void(uint32_t, double)> callback)
 {
 	m_parameterChangeCallback = std::move(callback);
+}
+
+
+
+
+void Vst3RemoteHostClient::setParameterGestureCallback(
+	ParameterGestureCallback callback)
+{
+	m_parameterGestureCallback = std::move(callback);
 }
 
 QString Vst3RemoteHostClient::parameterDisplayValue(uint32_t id,
