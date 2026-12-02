@@ -328,32 +328,37 @@ private:
 	bool m_scheduled = false;
 };
 
+void attachLightToButton(QToolButton* button)
+{
+	const bool overflow = button->objectName() == QLatin1String("qt_toolbar_ext_button");
+	// ui-spec §2.4: every toolbar button is an action unless its owner tagged it
+	// as a toggle, mode, menu or transport button. The overflow button is a menu
+	// button but keeps its custom ellipsis painting.
+	if (!button->property("lmmsRole").isValid())
+	{
+		button->setProperty("lmmsRole", overflow ? "menu" : "action");
+	}
+	if (!button->property("lmmsSize").isValid()) { button->setProperty("lmmsSize", "regular"); }
+
+	if (overflow)
+	{
+		if (!button->property("lmmsOverflowFilter").toBool())
+		{
+			button->installEventFilter(new ToolBarOverflowFilter(button));
+			button->setProperty("lmmsOverflowFilter", true);
+		}
+		return;
+	}
+	if (button->property("lmmsNeonLight").toBool()) { return; }
+	button->setProperty("lmmsNeonLight", true);
+	button->installEventFilter(new NeonToolButtonFilter(button));
+}
+
 void attachLight(QToolBar* bar)
 {
 	for (auto* button : bar->findChildren<QToolButton*>())
 	{
-		const bool overflow = button->objectName() == QLatin1String("qt_toolbar_ext_button");
-		// ui-spec §2.4: every toolbar button is an action unless its owner
-		// tagged it as a toggle, mode, menu or transport button. The overflow
-		// button is a menu button but keeps its custom ellipsis painting.
-		if (!button->property("lmmsRole").isValid())
-		{
-			button->setProperty("lmmsRole", overflow ? "menu" : "action");
-		}
-		if (!button->property("lmmsSize").isValid()) { button->setProperty("lmmsSize", "regular"); }
-
-		if (overflow)
-		{
-			if (!button->property("lmmsOverflowFilter").toBool())
-			{
-				button->installEventFilter(new ToolBarOverflowFilter(button));
-				button->setProperty("lmmsOverflowFilter", true);
-			}
-			continue;
-		}
-		if (button->property("lmmsNeonLight").toBool()) { continue; }
-		button->setProperty("lmmsNeonLight", true);
-		button->installEventFilter(new NeonToolButtonFilter(button));
+		attachLightToButton(button);
 	}
 }
 
@@ -365,6 +370,11 @@ void installNeonToolButtons(QToolBar* bar)
 	bar->setProperty("lmmsNeonToolButtons", true);
 	bar->installEventFilter(new ToolBarWatcher(bar));
 	attachLight(bar);
+}
+
+void installNeonToolButton(QToolButton* button)
+{
+	if (button) { attachLightToButton(button); }
 }
 
 } // namespace lmms::gui
