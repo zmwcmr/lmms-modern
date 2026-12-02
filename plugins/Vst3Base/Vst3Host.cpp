@@ -1150,6 +1150,7 @@ struct Vst3Host::Impl
 	int timeSigNumerator = 4;
 	int timeSigDenominator = 4;
 	bool cycleActive = false;
+	bool offline = false;
 	qint64 projectTimeSamples = -1;
 	bool playing = false;
 	int64_t projectTime = 0;
@@ -1213,7 +1214,8 @@ struct Vst3Host::Impl
 	void setupParameters();
 	void setupPrograms();
 	void setupBuses();
-	bool setupProcessing();
+	bool setupProcessing(bool offlineMode = false);
+	bool applyOffline(bool value);
 	void ensureBufferSize(int frames);
 	void fillInputBuffer(int bus, int channel, const float* source, int frames);
 	void clearOutputBuffers(int frames);
@@ -1876,10 +1878,32 @@ void Vst3Host::Impl::setupBuses()
 	ensureBufferSize(maxBlockSize);
 }
 
-bool Vst3Host::Impl::setupProcessing()
+bool Vst3Host::Impl::applyOffline(bool value)
+{
+	if (offline == value) { return true; }
+	if (active)
+	{
+		v3_cpp_obj(processor)->set_processing(processor, false);
+		v3_cpp_obj(component)->set_active(component, false);
+		active = false;
+	}
+	offline = value;
+	if (!setupProcessing(offline))
+	{
+		offline = !value;
+		setupProcessing(offline);
+		return false;
+	}
+	return true;
+}
+
+
+
+
+bool Vst3Host::Impl::setupProcessing(bool offlineMode)
 {
 	v3_process_setup setup = {};
-	setup.process_mode = V3_REALTIME;
+	setup.process_mode = offlineMode ? V3_OFFLINE : V3_REALTIME;
 	setup.symbolic_sample_size = V3_SAMPLE_32;
 	setup.max_block_size = maxBlockSize;
 	setup.sample_rate = sampleRate;
@@ -1905,7 +1929,7 @@ void Vst3Host::Impl::ensureBufferSize(int frames)
 		maxBlockSize = frames;
 		allocatedFrames = 0;
 		v3_process_setup setup = {};
-		setup.process_mode = V3_REALTIME;
+		setup.process_mode = offline ? V3_OFFLINE : V3_REALTIME;
 		setup.symbolic_sample_size = V3_SAMPLE_32;
 		setup.max_block_size = maxBlockSize;
 		setup.sample_rate = sampleRate;
@@ -2336,6 +2360,7 @@ void Vst3Host::setTransport(const PluginTransportInfo& info)
 	m_impl->cycleStartQuarters = info.cycleStartQuarters;
 	m_impl->cycleEndQuarters = info.cycleEndQuarters;
 	m_impl->projectTimeSamples = info.projectTimeSamples;
+	m_impl->applyOffline(info.offline);
 }
 
 
