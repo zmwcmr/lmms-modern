@@ -320,12 +320,13 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
     插件通过 `mark_dirty` 或参数回传会把工程标记为已修改。
   - 仍缺：插件原生显示值（目前只有 unit/step 回退）、参数分组；
     `clap_host_params.rescan` 仍是空实现。
-- **H6 路由**（部分完成 2026-12-02）
+- **H6 路由**（大部分完成 2026-12-02）
   - 所有输入/输出 audio port 暴露为总线；`HostedInstrument` /
     `HostedEffect` 的通用总线处理与远程共享音频块都支持多总线。
-  - `ClapEffectControlDialog` 已提供侧链输入选择；`ClapInstrumentView`
-    仍未接 Routing 动作，因此乐器无法在面板里配置额外输出/侧链。
-  - 仍缺：真实多输出/侧链 CLAP 插件未实测；每端口 pin 映射。
+  - `ClapInstrumentView` 已接 Routing、A/B、Portability、Default 与
+    Reload；效果对话框已提供侧链选择。
+  - 仍缺：效果对话框的 Routing/A/B/Portability；真实多输出/侧链
+    CLAP 插件未实测；每端口 pin 映射。
 - **H7 验收**（部分完成 2026-12-02）
   - 已在 X11 下验证 Dexed 1.1.0、OB-Xf 1.0.3、sforzando（ARIA）的
     加载、处理、状态、编辑器、关闭/重开。
@@ -395,10 +396,10 @@ E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 | E 预设与状态 | 4.5/5 ≈ 90% | E5 程序/单元与预设同步 |
 | F 稳定性 | 2.5/5 = 50% | F3 崩溃报告、F4 资源限制、F5 长稳 |
 | G 导出与离线 | 2.5/4 ≈ 63% | G3 freeze/bounce；G2/G4 的插件扩展与采样率变化 |
-| H CLAP | 5.4/7 ≈ 77% | H5 显示值/分组/参数重扫、H6 路由面板、H7 插件矩阵 |
+| H CLAP | 5.6/7 ≈ 80% | H5 显示值/分组/参数重扫、H6 效果面板/实测、H7 插件矩阵 |
 | I 体验/性能 | 0.5/7 ≈ 7% | I1 CLAP 缩放、I2–I7 |
 
-里程碑：**M2 已完成**；M1/M3 约 65%；M4 约 57%；M5 约 77%；
+里程碑：**M2 已完成**；M1/M3 约 65%；M4 约 57%；M5 约 80%；
 M6 约 7%。
 
 ### 2026-12-02 本轮进展
@@ -424,14 +425,17 @@ M6 约 7%。
 - CLAP host 扩展补齐：gui/state/latency/log/thread-check；`clap.render`
   跟随 transport 的 offline 标志切换实时/离线模式；参数回传和
   `mark_dirty` 都会标记工程已修改。
+- `ClapInstrumentView` 接入 Routing/A/B/Portability/Default/Reload；
+  效果选择对话框新增 CLAP 分类；`ClapEffectControlDialog` 已有侧链。
+- 修复最小 CLAP 工程加载时 `loadSettings()` 把 `file`/`id` 覆盖成空值
+  的问题（现在只在非空且变化时更新/重载）。
 - 已手工验证：Dexed 1.1.0、OB-Xf 1.0.3、sforzando（ARIA）在
   隔离宿主与进程内两种模式下都能显示并交互。
 
 ### 建议的下一步
 
 1. **H5**：插件原生显示值与参数分组；`clap_host_params.rescan`。
-2. **H6**：把 Routing、A/B、Portability 动作接到 `ClapInstrumentView`
-   和效果对话框；用多输出/侧链 CLAP 插件验收。
+2. **H6**：给效果对话框补 Routing/A/B/Portability；用多输出/侧链
+   CLAP 插件验收。
 3. **H7**：Surge XT/Vital 等更多插件矩阵。
-4. **UI**：给效果选择对话框补 CLAP 分类按钮。
-5. **D3–D5、F4/F5**：后台扫描、资源限制与长稳，补齐 M3/M4。
+4. **D3–D5、F4/F5**：后台扫描、资源限制与长稳，补齐 M3/M4。
