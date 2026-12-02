@@ -22,6 +22,7 @@
 #include <X11/Xlib.h>
 
 #include "ClapPluginHost.h"
+#include "X11EditorWindow.h"
 #include "Vst3SharedAudio.h"
 
 namespace
@@ -30,8 +31,7 @@ namespace
 sem_t* g_request = SEM_FAILED;
 sem_t* g_done = SEM_FAILED;
 std::atomic<bool> g_stop{false};
-Display* g_display = nullptr;
-Window g_editorWindow = 0;
+std::unique_ptr<lmms::X11EditorWindow> g_editor;
 
 void stopHandler(int)
 {
@@ -64,16 +64,6 @@ bool readMessage(QLocalSocket& socket, QJsonObject& message, QByteArray& buffer)
 }
 
 int ignoreXError(Display*, XErrorEvent*) { return 0; }
-
-void pumpX11()
-{
-	if (g_display == nullptr) { return; }
-	while (XPending(g_display) > 0)
-	{
-		XEvent event;
-		XNextEvent(g_display, &event);
-	}
-}
 
 void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 {
@@ -114,35 +104,27 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 				}
 				else
 				{
-					if (g_display == nullptr)
+					if (!g_editor) { g_editor = std::make_unique<lmms::X11EditorWindow>(); }
+					if (g_editor->open({"CLAP editor", 80, 80, 800, 600}))
 					{
-						g_display = XOpenDisplay(nullptr);
 						XSetErrorHandler(ignoreXError);
-					}
-					if (g_display != nullptr && g_editorWindow == 0)
-					{
-						g_editorWindow = XCreateSimpleWindow(g_display,
-							DefaultRootWindow(g_display), 80, 80, 800, 600, 0, 0, 0);
-						XStoreName(g_display, g_editorWindow, "CLAP editor");
-					}
-					if (g_editorWindow != 0)
-					{
-						XMapWindow(g_display, g_editorWindow);
-						XFlush(g_display);
-						ok = host->openEditor(g_editorWindow, &error);
+						g_editor->closeRequested = [host] {
+							host->closeEditor();
+							if (g_editor) { g_editor->close(); }
+						};
+						ok = host->openEditor(g_editor->window(), &error);
 						if (ok)
 						{
 							int width = 0;
 							int height = 0;
 							if (host->editorSize(width, height))
 							{
-								XResizeWindow(g_display, g_editorWindow,
-									static_cast<unsigned>(width),
-									static_cast<unsigned>(height));
+								g_editor->resize(width, height);
 							}
-							XSync(g_display, False);
+							g_editor->show();
 						}
 					}
+					else { error = QStringLiteral("Could not create the X11 window."); }
 				}
 				QJsonObject reply;
 				reply.insert(QStringLiteral("type"), QStringLiteral("editor"));
@@ -153,12 +135,7 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 			else if (type == QLatin1String("close-editor"))
 			{
 				host->closeEditor();
-				if (g_display != nullptr && g_editorWindow != 0)
-				{
-					XDestroyWindow(g_display, g_editorWindow);
-					XFlush(g_display);
-					g_editorWindow = 0;
-				}
+				if (g_editor) { g_editor->close(); }
 			}
 			else if (type == QLatin1String("set-state"))
 			{
@@ -243,7 +220,7 @@ int main(int argc, char** argv)
 	while (!g_stop)
 	{
 		handleMessages(socket, host);
-		pumpX11();
+		QCoreApplication::processEvents();
 		timespec waitTime = {};
 		clock_gettime(CLOCK_REALTIME, &waitTime);
 		waitTime.tv_nsec += 50000000;
@@ -330,12 +307,7 @@ int main(int argc, char** argv)
 	}
 
 	host->closeEditor();
-	if (g_display != nullptr && g_editorWindow != 0)
-	{
-		XDestroyWindow(g_display, g_editorWindow);
-		XFlush(g_display);
-	}
-	if (g_display != nullptr) { XCloseDisplay(g_display); }
+	if (g_editor) { g_editor->close(); g_editor.reset(); }
 	host->unload();
 	delete host;
 	sem_close(g_request);
