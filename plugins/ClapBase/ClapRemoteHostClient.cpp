@@ -379,6 +379,44 @@ bool ClapRemoteHostClient::process(const PluginProcessBlock& block)
 	return true;
 }
 
+bool ClapRemoteHostClient::openPluginEditor(quintptr, QString* error)
+{
+	if (m_socket == nullptr) { return false; }
+	QJsonObject request;
+	request.insert(QStringLiteral("type"), QStringLiteral("open-editor"));
+	sendMessage(request);
+	while (true)
+	{
+		const int newline = m_readBuffer.indexOf('\n');
+		if (newline >= 0)
+		{
+			const auto document = QJsonDocument::fromJson(
+				m_readBuffer.left(newline));
+			m_readBuffer.remove(0, newline + 1);
+			if (!document.isObject()) { continue; }
+			const auto message = document.object();
+			if (message.value(QStringLiteral("type")).toString()
+					!= QLatin1String("editor"))
+			{
+				continue;
+			}
+			m_editorOpen = message.value(QStringLiteral("ok")).toBool();
+			if (error) { *error = message.value(QStringLiteral("error")).toString(); }
+			return m_editorOpen;
+		}
+		if (!m_socket->waitForReadyRead(3000)) { return false; }
+		m_readBuffer += m_socket->readAll();
+	}
+}
+
+void ClapRemoteHostClient::closePluginEditor()
+{
+	m_editorOpen = false;
+	QJsonObject request;
+	request.insert(QStringLiteral("type"), QStringLiteral("close-editor"));
+	sendMessage(request);
+}
+
 PluginStateBlob ClapRemoteHostClient::saveState(QString* error)
 {
 	PluginStateBlob blob;

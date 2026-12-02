@@ -296,6 +296,17 @@ public:
 
 	//! Editor creation is unified in a later stage; adapters may return
 	//! `PluginEditorHandle::Kind::Unavailable` until then.
+	//! Open/close the plugin's native editor as a floating window.
+	virtual bool openPluginEditor(quintptr parentWindow = 0,
+		QString* error = nullptr)
+	{
+		Q_UNUSED(parentWindow)
+		if (error) { *error = QStringLiteral("No editor support."); }
+		return false;
+	}
+	virtual void closePluginEditor() {}
+	virtual bool isPluginEditorOpen() const { return false; }
+
 	virtual PluginEditorHandle createEditor(quintptr parentWindow = 0,
 		QString* error = nullptr)
 	{

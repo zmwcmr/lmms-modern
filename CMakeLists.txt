@@ -1035,7 +1035,7 @@ if(WANT_CLAP)
 		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include"
 		"${CMAKE_SOURCE_DIR}/plugins/Vst3Base"
 		"${CMAKE_SOURCE_DIR}/plugins/ClapBase")
-	target_link_libraries(lmms-clap-host PRIVATE Qt5::Core Qt5::Network ${CMAKE_DL_LIBS} pthread)
+	target_link_libraries(lmms-clap-host PRIVATE Qt5::Core Qt5::Network X11 ${CMAKE_DL_LIBS} pthread)
 	install(TARGETS lmms-clap-host RUNTIME DESTINATION "${PLUGIN_DIR}")
 	target_include_directories(clapbase PRIVATE
 		"${CMAKE_SOURCE_DIR}/include"

@@ -51,6 +51,11 @@ public:
 	void setPlaying(bool playing) override { m_playing = playing; }
 	void setTransport(const PluginTransportInfo& info) override;
 
+	bool openPluginEditor(quintptr parentWindow = 0,
+		QString* error = nullptr) override;
+	void closePluginEditor() override;
+	bool isPluginEditorOpen() const override { return m_editorOpen; }
+
 	PluginStateBlob saveState(QString* error = nullptr) override;
 	bool loadState(const PluginStateBlob& state,
 		QString* error = nullptr) override;
@@ -85,6 +90,7 @@ private:
 	bool m_playing = false;
 	PluginTransportInfo m_transport;
 	int m_latency = 0;
+	bool m_editorOpen = false;
 	int m_blockSize = 512;
 };
 

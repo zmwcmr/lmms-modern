@@ -19,6 +19,8 @@
 
 #include <semaphore.h>
 
+#include <X11/Xlib.h>
+
 #include "ClapPluginHost.h"
 #include "Vst3SharedAudio.h"
 
@@ -28,6 +30,8 @@ namespace
 sem_t* g_request = SEM_FAILED;
 sem_t* g_done = SEM_FAILED;
 std::atomic<bool> g_stop{false};
+Display* g_display = nullptr;
+Window g_editorWindow = 0;
 
 void stopHandler(int)
 {
@@ -82,6 +86,46 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 					QString::fromLatin1(state.secondary.toBase64()));
 				reply.insert(QStringLiteral("error"), error);
 				sendMessage(socket, reply);
+			}
+			else if (type == QLatin1String("open-editor"))
+			{
+				QString error;
+				bool ok = false;
+				if (!host->hasEditor())
+				{
+					error = QStringLiteral("The CLAP plugin has no GUI.");
+				}
+				else
+				{
+					if (g_display == nullptr) { g_display = XOpenDisplay(nullptr); }
+					if (g_display != nullptr && g_editorWindow == 0)
+					{
+						g_editorWindow = XCreateSimpleWindow(g_display,
+							DefaultRootWindow(g_display), 80, 80, 800, 600, 0, 0, 0);
+						XStoreName(g_display, g_editorWindow, "CLAP editor");
+					}
+					if (g_editorWindow != 0)
+					{
+						XMapWindow(g_display, g_editorWindow);
+						XFlush(g_display);
+						ok = host->openEditor(g_editorWindow, &error);
+					}
+				}
+				QJsonObject reply;
+				reply.insert(QStringLiteral("type"), QStringLiteral("editor"));
+				reply.insert(QStringLiteral("ok"), ok);
+				reply.insert(QStringLiteral("error"), error);
+				sendMessage(socket, reply);
+			}
+			else if (type == QLatin1String("close-editor"))
+			{
+				host->closeEditor();
+				if (g_display != nullptr && g_editorWindow != 0)
+				{
+					XDestroyWindow(g_display, g_editorWindow);
+					XFlush(g_display);
+					g_editorWindow = 0;
+				}
 			}
 			else if (type == QLatin1String("set-state"))
 			{
@@ -251,6 +295,13 @@ int main(int argc, char** argv)
 		sem_post(g_done);
 	}
 
+	host->closeEditor();
+	if (g_display != nullptr && g_editorWindow != 0)
+	{
+		XDestroyWindow(g_display, g_editorWindow);
+		XFlush(g_display);
+	}
+	if (g_display != nullptr) { XCloseDisplay(g_display); }
 	host->unload();
 	delete host;
 	sem_close(g_request);
