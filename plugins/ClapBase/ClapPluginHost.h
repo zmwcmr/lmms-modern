@@ -1,0 +1,93 @@
+/*
+ * ClapPluginHost.h - minimal CLAP PluginHost adapter
+ *
+ * Copyright (c) 2026 LMMS contributors
+ *
+ * This file is part of LMMS - https://lmms.io
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public
+ * License as published by the Free Software Foundation; either
+ * version 2 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this program (see COPYING); if not, write to the
+ * Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+ * Boston, MA 02110-1301 USA.
+ *
+ */
+
+#ifndef LMMS_CLAP_PLUGIN_HOST_H
+#define LMMS_CLAP_PLUGIN_HOST_H
+
+#include <memory>
+
+#include "PluginHost.h"
+#include "lmms_export.h"
+
+struct clap_host;
+struct clap_plugin;
+struct clap_plugin_entry;
+
+namespace lmms
+{
+
+/*! Minimal in-process CLAP host.
+ *
+ *  This first slice covers bundle loading, plugin instantiation, activation
+ *  and stereo audio processing. Parameters, state, events and the editor are
+ *  filled in by the following H3 steps.
+ */
+class LMMS_EXPORT ClapPluginHost : public PluginHost
+{
+public:
+	ClapPluginHost();
+	~ClapPluginHost() override;
+
+	PluginFormat format() const override;
+	PluginHostCapabilities capabilities() const override;
+
+	bool load(const PluginLoadRequest& request,
+		QString* error = nullptr) override;
+	void unload() override;
+	bool isLoaded() const override;
+
+	const std::vector<PluginParameterInfo>& parameters() const override
+	{
+		return m_parameters;
+	}
+	bool setParameter(uint32_t id, double value,
+		int sampleOffset = 0) override;
+	double parameterValue(uint32_t id) const override;
+
+	void sendMidi(const PluginMidiEvent& event) override;
+	bool process(const PluginProcessBlock& block) override;
+
+	int latencySamples() const override { return 0; }
+
+	PluginStateBlob saveState(QString* error = nullptr) override;
+	bool loadState(const PluginStateBlob& state,
+		QString* error = nullptr) override;
+
+private:
+	clap_host* ensureHost();
+	void destroyPlugin();
+
+	void* m_library = nullptr;
+	const clap_plugin_entry* m_entry = nullptr;
+	const clap_plugin* m_plugin = nullptr;
+	std::unique_ptr<clap_host> m_host;
+	std::vector<PluginParameterInfo> m_parameters;
+	double m_sampleRate = 44100.0;
+	int m_maxBlockSize = 512;
+	bool m_active = false;
+};
+
+} // namespace lmms
+
+#endif

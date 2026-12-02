@@ -43,6 +43,7 @@ enum class PluginFormat
 	Vst2,
 	Vst3,
 	Lv2,
+	Clap,
 };
 
 /*! How parameter IDs are interpreted by an adapter. */
