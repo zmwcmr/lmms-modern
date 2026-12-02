@@ -75,7 +75,7 @@ LV2_SYMBOL_EXPORT const LV2_Descriptor* lv2_descriptor(uint32_t index)
 
 /* --- the crashing UI --------------------------------------------------- */
 
-typedef struct { } UiCrash;
+typedef struct { int unused; } UiCrash;
 
 static LV2UI_Handle ui_instantiate(const LV2UI_Descriptor* descriptor,
 	const char* pluginUri, const char* bundlePath, LV2UI_Write_Function write,
