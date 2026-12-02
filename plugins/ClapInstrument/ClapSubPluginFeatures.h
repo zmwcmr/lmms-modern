@@ -21,6 +21,8 @@ public:
 		KeyList& keyList) const override;
 	QString displayName(const Key& key) const override;
 	QString description(const Key& key) const override;
+	bool canRescan() const override { return true; }
+	void rescan() override;
 
 private:
 	Plugin::Type m_type;

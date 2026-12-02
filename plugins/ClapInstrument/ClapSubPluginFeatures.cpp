@@ -6,6 +6,7 @@
 
 #include "ClapSubPluginFeatures.h"
 
+#include "ClapScan.h"
 #include "PluginScanCache.h"
 
 namespace lmms
@@ -17,7 +18,11 @@ void ClapSubPluginFeatures::listSubPluginKeys(const Plugin::Descriptor* desc,
 	const auto path = PluginScanCache::defaultCachePath(PluginScanFormat::Clap);
 	if (path.isEmpty()) { return; }
 	PluginScanCache cache(PluginScanFormat::Clap);
-	if (!cache.load(path)) { return; }
+	if (!cache.load(path) || cache.entries().empty())
+	{
+		refreshClapScanCache();
+		cache.load(path);
+	}
 	for (const auto& entry : cache.entries())
 	{
 		if (entry.disabled) { continue; }
@@ -31,6 +36,14 @@ void ClapSubPluginFeatures::listSubPluginKeys(const Plugin::Descriptor* desc,
 		keyList.push_back(key);
 	}
 }
+
+void ClapSubPluginFeatures::rescan()
+{
+	refreshClapScanCache();
+}
+
+
+
 
 QString ClapSubPluginFeatures::displayName(const Key& key) const
 {
