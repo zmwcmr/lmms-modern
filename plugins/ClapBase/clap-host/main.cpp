@@ -59,6 +59,49 @@ bool readMessage(QLocalSocket& socket, QJsonObject& message, QByteArray& buffer)
 	}
 }
 
+void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
+{
+	while (socket.bytesAvailable() > 0)
+	{
+		const auto data = socket.readAll();
+		for (const auto& line : data.split('\n'))
+		{
+			const auto document = QJsonDocument::fromJson(line);
+			if (!document.isObject()) { continue; }
+			const auto message = document.object();
+			const auto type = message.value(QStringLiteral("type")).toString();
+			if (type == QLatin1String("get-state"))
+			{
+				QString error;
+				const auto state = host->saveState(&error);
+				QJsonObject reply;
+				reply.insert(QStringLiteral("type"), QStringLiteral("state"));
+				reply.insert(QStringLiteral("primary"),
+					QString::fromLatin1(state.primary.toBase64()));
+				reply.insert(QStringLiteral("secondary"),
+					QString::fromLatin1(state.secondary.toBase64()));
+				reply.insert(QStringLiteral("error"), error);
+				sendMessage(socket, reply);
+			}
+			else if (type == QLatin1String("set-state"))
+			{
+				lmms::PluginStateBlob state;
+				state.primary = QByteArray::fromBase64(
+					message.value(QStringLiteral("primary")).toString().toLatin1());
+				state.secondary = QByteArray::fromBase64(
+					message.value(QStringLiteral("secondary")).toString().toLatin1());
+				QString error;
+				const bool ok = host->loadState(state, &error);
+				QJsonObject reply;
+				reply.insert(QStringLiteral("type"), QStringLiteral("state-loaded"));
+				reply.insert(QStringLiteral("ok"), ok);
+				reply.insert(QStringLiteral("error"), error);
+				sendMessage(socket, reply);
+			}
+		}
+	}
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -122,9 +165,18 @@ int main(int argc, char** argv)
 
 	while (!g_stop)
 	{
-		if (sem_wait(g_request) != 0)
+		handleMessages(socket, host);
+		timespec waitTime = {};
+		clock_gettime(CLOCK_REALTIME, &waitTime);
+		waitTime.tv_nsec += 50000000;
+		if (waitTime.tv_nsec >= 1000000000)
 		{
-			if (errno == EINTR) { continue; }
+			waitTime.tv_sec += 1;
+			waitTime.tv_nsec -= 1000000000;
+		}
+		if (sem_timedwait(g_request, &waitTime) != 0)
+		{
+			if (errno == EINTR || errno == ETIMEDOUT) { continue; }
 			break;
 		}
 		if (g_stop) { break; }

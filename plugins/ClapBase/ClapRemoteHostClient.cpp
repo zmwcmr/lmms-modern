@@ -379,7 +379,71 @@ bool ClapRemoteHostClient::process(const PluginProcessBlock& block)
 	return true;
 }
 
-PluginStateBlob ClapRemoteHostClient::saveState(QString*) { return {}; }
-bool ClapRemoteHostClient::loadState(const PluginStateBlob&, QString*) { return false; }
+PluginStateBlob ClapRemoteHostClient::saveState(QString* error)
+{
+	PluginStateBlob blob;
+	if (m_socket == nullptr) { return blob; }
+	QJsonObject request;
+	request.insert(QStringLiteral("type"), QStringLiteral("get-state"));
+	sendMessage(request);
+	while (true)
+	{
+		const int newline = m_readBuffer.indexOf('\n');
+		if (newline >= 0)
+		{
+			const auto document = QJsonDocument::fromJson(
+				m_readBuffer.left(newline));
+			m_readBuffer.remove(0, newline + 1);
+			if (!document.isObject()) { continue; }
+			const auto message = document.object();
+			if (message.value(QStringLiteral("type")).toString()
+					!= QLatin1String("state"))
+			{
+				continue;
+			}
+			blob.primary = QByteArray::fromBase64(
+				message.value(QStringLiteral("primary")).toString().toLatin1());
+			blob.secondary = QByteArray::fromBase64(
+				message.value(QStringLiteral("secondary")).toString().toLatin1());
+			if (error) { *error = message.value(QStringLiteral("error")).toString(); }
+			return blob;
+		}
+		if (!m_socket->waitForReadyRead(2000)) { return blob; }
+		m_readBuffer += m_socket->readAll();
+	}
+}
+
+bool ClapRemoteHostClient::loadState(const PluginStateBlob& state, QString* error)
+{
+	if (m_socket == nullptr) { return false; }
+	QJsonObject request;
+	request.insert(QStringLiteral("type"), QStringLiteral("set-state"));
+	request.insert(QStringLiteral("primary"),
+		QString::fromLatin1(state.primary.toBase64()));
+	request.insert(QStringLiteral("secondary"),
+		QString::fromLatin1(state.secondary.toBase64()));
+	sendMessage(request);
+	while (true)
+	{
+		const int newline = m_readBuffer.indexOf('\n');
+		if (newline >= 0)
+		{
+			const auto document = QJsonDocument::fromJson(
+				m_readBuffer.left(newline));
+			m_readBuffer.remove(0, newline + 1);
+			if (!document.isObject()) { continue; }
+			const auto message = document.object();
+			if (message.value(QStringLiteral("type")).toString()
+					!= QLatin1String("state-loaded"))
+			{
+				continue;
+			}
+			if (error) { *error = message.value(QStringLiteral("error")).toString(); }
+			return message.value(QStringLiteral("ok")).toBool();
+		}
+		if (!m_socket->waitForReadyRead(2000)) { return false; }
+		m_readBuffer += m_socket->readAll();
+	}
+}
 
 } // namespace lmms
