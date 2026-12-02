@@ -34,6 +34,7 @@ set(LMMS_TESTS
 	src/gui/ToolButtonTest.cpp
 	src/gui/UiFeedbackTest.cpp
 	src/gui/CaptionWidgetsTest.cpp
+	src/gui/SetupUiScaleTest.cpp
 	src/gui/BarModelEditorTest.cpp
 	src/gui/PianoRollRecordingTest.cpp
 	src/gui/FontScaleTest.cpp
@@ -180,6 +181,31 @@ foreach(LMMS_TEST_SRC IN LISTS LMMS_TESTS)
 	target_compile_features(${LMMS_TEST_NAME} PRIVATE cxx_std_20)
 	target_compile_definitions(${LMMS_TEST_NAME} PRIVATE LMMS_TESTING)
 endforeach()
+
+# These modules are opened through the same effect interface used by LMMS.
+add_executable(EffectPanelLayoutTest src/gui/EffectPanelLayoutTest.cpp)
+target_include_directories(EffectPanelLayoutTest PRIVATE $<TARGET_PROPERTY:lmmsobjs,INCLUDE_DIRECTORIES>)
+target_static_libraries(EffectPanelLayoutTest PRIVATE lmmsobjs)
+target_link_libraries(EffectPanelLayoutTest PRIVATE ${QT_LIBRARIES} ${QT_QTTEST_LIBRARY})
+target_compile_features(EffectPanelLayoutTest PRIVATE cxx_std_20)
+target_compile_definitions(EffectPanelLayoutTest PRIVATE LMMS_TESTING)
+set_target_properties(EffectPanelLayoutTest PROPERTIES ENABLE_EXPORTS TRUE)
+add_dependencies(EffectPanelLayoutTest delay multitapecho waveshaper)
+foreach(font_size 9 18)
+	add_test(NAME EffectPanelLayoutTest_${font_size} COMMAND EffectPanelLayoutTest)
+	set_tests_properties(EffectPanelLayoutTest_${font_size} PROPERTIES ENVIRONMENT
+		"XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR};LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;LMMS_THEME_PATH=${CMAKE_SOURCE_DIR}/data/themes/default;LMMS_PANEL_TEST_FONT_PT=${font_size}")
+endforeach()
+
+add_executable(UiScaleStartupTest src/gui/UiScaleStartupTest.cpp)
+target_include_directories(UiScaleStartupTest PRIVATE "${CMAKE_SOURCE_DIR}/include")
+target_link_libraries(UiScaleStartupTest PRIVATE ${QT_LIBRARIES} ${QT_QTTEST_LIBRARY})
+target_compile_features(UiScaleStartupTest PRIVATE cxx_std_20)
+target_compile_definitions(UiScaleStartupTest PRIVATE
+	LMMS_TEST_EXECUTABLE="$<TARGET_FILE:lmms>"
+	LMMS_TEST_THEME="${CMAKE_SOURCE_DIR}/data/themes/default")
+add_dependencies(UiScaleStartupTest lmms)
+add_test(NAME UiScaleStartupTest COMMAND UiScaleStartupTest)
 
 if(WANT_VST3)
 	# The preset container is pure Qt and does not need the VST3 host

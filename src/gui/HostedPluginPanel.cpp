@@ -795,8 +795,8 @@ void HostedPluginPanel::rebuildParameters()
 		}
 		else if (auto* intModel = dynamic_cast<IntModel*>(entry.model))
 		{
-			const int digits = std::max(1,
-				QString::number(static_cast<int>(intModel->maxValue())).size());
+			const int digits = std::max(1, static_cast<int>(
+				QString::number(static_cast<int>(intModel->maxValue())).size()));
 			control = std::make_unique<LcdControl>(digits, row);
 		}
 		else if (dynamic_cast<BoolModel*>(entry.model) != nullptr)

@@ -27,6 +27,7 @@
 #include <QDebug>
 #include <QMetaObject>
 
+#include "FontHelper.h"
 #include "Vst3Host.h"
 #include "X11EditorWindow.h"
 
@@ -73,6 +74,10 @@ Vst3X11Editor::Vst3X11Editor(Vst3HostBase* host, const QString& title,
 			m_host->resizeEditor(width, height);
 		}
 	};
+
+	// The plugin draws into this X11 window, so the interface scale has to be
+	// passed through the host API; Qt cannot scale it for us here.
+	m_host->setEditorContentScale(static_cast<float>(gui::pluginUiScale()));
 
 	QString error;
 	if (!m_host->openEditor(

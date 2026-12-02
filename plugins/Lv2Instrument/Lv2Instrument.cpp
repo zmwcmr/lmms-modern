@@ -33,6 +33,7 @@
 
 #include "AudioEngine.h"
 #include "Engine.h"
+#include "FontHelper.h"
 #include "InstrumentPlayHandle.h"
 #include "InstrumentTrack.h"
 #include "Lv2SubPluginFeatures.h"
@@ -244,7 +245,7 @@ void Lv2Instrument::requestShowEditor()
 {
 	if (auto* client = remoteClient())
 	{
-		client->showUi(1.0f);
+		client->showUi(static_cast<float>(gui::pluginUiScale()));
 	}
 }
 
