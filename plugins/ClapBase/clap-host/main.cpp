@@ -65,10 +65,15 @@ bool readMessage(QLocalSocket& socket, QJsonObject& message, QByteArray& buffer)
 
 void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 {
-	while (socket.bytesAvailable() > 0)
+	static QByteArray pending;
+	if (socket.bytesAvailable() == 0) { socket.waitForReadyRead(0); }
+	pending += socket.readAll();
+	while (true)
 	{
-		const auto data = socket.readAll();
-		for (const auto& line : data.split('\n'))
+		const int newline = pending.indexOf('\n');
+		if (newline < 0) { break; }
+		const auto line = pending.left(newline);
+		pending.remove(0, newline + 1);
 		{
 			const auto document = QJsonDocument::fromJson(line);
 			if (!document.isObject()) { continue; }

@@ -35,30 +35,54 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 	};
 	actions.vendor = [] { return QStringLiteral("CLAP"); };
 	actions.hasEditor = [this] {
-		auto* host = m_instrument != nullptr
-			? dynamic_cast<ClapPluginHost*>(m_instrument->host()) : nullptr;
-		return host != nullptr && host->hasEditor()
-			&& ClapX11Editor::isAvailable();
+		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
+		if (host == nullptr) { return false; }
+		if (auto* local = dynamic_cast<ClapPluginHost*>(host))
+		{
+			return local->hasEditor() && ClapX11Editor::isAvailable();
+		}
+		return true;
 	};
 	actions.showEditor = [this] {
-		auto* host = m_instrument != nullptr
-			? dynamic_cast<ClapPluginHost*>(m_instrument->host()) : nullptr;
-		if (host == nullptr) { return; }
-		if (m_editor != nullptr && m_editor->isOpen())
+		if (m_instrument == nullptr) { return; }
+		auto* host = m_instrument->host();
+		if (auto* local = dynamic_cast<ClapPluginHost*>(host))
 		{
-			m_editor->raise();
-			m_editor->activate();
+			if (m_editor != nullptr && m_editor->isOpen())
+			{
+				m_editor->raise();
+				m_editor->activate();
+				return;
+			}
+			delete m_editor;
+			m_editor = new ClapX11Editor(local, m_instrument->displayName(),
+				[this] { delete m_editor; m_editor = nullptr; }, this);
 			return;
 		}
-		delete m_editor;
-		m_editor = new ClapX11Editor(host, m_instrument->displayName(),
-			[this] { delete m_editor; m_editor = nullptr; }, this);
+		QString error;
+		if (!host->openPluginEditor(0, &error))
+		{
+			QMessageBox::warning(this, tr("Plugin GUI"),
+				error.isEmpty() ? tr("Could not open the plugin GUI.") : error);
+		}
 	};
 	actions.hideEditor = [this] {
-		if (m_editor != nullptr) { m_editor->close(); }
+		if (m_instrument == nullptr) { return; }
+		auto* host = m_instrument->host();
+		if (auto* local = dynamic_cast<ClapPluginHost*>(host))
+		{
+			if (m_editor != nullptr) { m_editor->close(); }
+		}
+		else { host->closePluginEditor(); }
 	};
 	actions.isEditorVisible = [this] {
-		return m_editor != nullptr && m_editor->isOpen();
+		if (m_instrument == nullptr) { return false; }
+		auto* host = m_instrument->host();
+		if (auto* local = dynamic_cast<ClapPluginHost*>(host))
+		{
+			return m_editor != nullptr && m_editor->isOpen();
+		}
+		return host->isPluginEditorOpen();
 	};
 	actions.isBypassed = [this] {
 		return m_instrument != nullptr && m_instrument->isBypassed();
