@@ -954,6 +954,27 @@ double ClapPluginHost::parameterValue(uint32_t id) const
 	return it != m_values.end() ? it->second : 0.0;
 }
 
+
+
+
+QString ClapPluginHost::parameterDisplayValue(uint32_t id, double value)
+{
+	const auto* params = static_cast<const clap_plugin_params*>(
+		m_paramsExtension);
+	if (m_plugin == nullptr || params == nullptr
+		|| params->value_to_text == nullptr)
+	{
+		return {};
+	}
+	char buffer[256] = {};
+	if (!params->value_to_text(m_plugin, id, value, buffer,
+			static_cast<uint32_t>(sizeof(buffer))))
+	{
+		return {};
+	}
+	return QString::fromUtf8(buffer);
+}
+
 void ClapPluginHost::sendMidi(const PluginMidiEvent& event)
 {
 	m_pendingMidi.push_back(event);
@@ -1401,6 +1422,7 @@ bool ClapPluginHost::unregisterPosixFd(int) { return false; }
 void ClapPluginHost::runPosixFds() {}
 bool ClapPluginHost::setParameter(uint32_t, double, int) { return false; }
 double ClapPluginHost::parameterValue(uint32_t) const { return 0.0; }
+QString ClapPluginHost::parameterDisplayValue(uint32_t, double) { return {}; }
 void ClapPluginHost::sendMidi(const PluginMidiEvent&) {}
 void ClapPluginHost::setTransport(const PluginTransportInfo&) {}
 bool ClapPluginHost::isMainThread() const { return false; }

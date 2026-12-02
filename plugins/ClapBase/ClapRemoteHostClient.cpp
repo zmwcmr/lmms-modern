@@ -121,6 +121,7 @@ void ClapRemoteHostClient::stop()
 	}
 	m_parameters.clear();
 	m_values.clear();
+	m_displayCache.clear();
 	{
 		std::lock_guard<std::mutex> lock(m_feedbackMutex);
 		m_pendingFeedback.clear();
@@ -257,7 +258,8 @@ bool ClapRemoteHostClient::waitReady(QString* error)
 					object.value(QStringLiteral("default")).toDouble();
 				parameter.stepCount = object.value(QStringLiteral("steps")).toInt();
 				m_parameters.push_back(parameter);
-				m_values.push_back(object.value(QStringLiteral("value")).toDouble());
+				m_values[parameter.id] =
+					object.value(QStringLiteral("value")).toDouble();
 			}
 			return true;
 		}
@@ -268,7 +270,7 @@ bool ClapRemoteHostClient::waitReady(QString* error)
 
 bool ClapRemoteHostClient::setParameter(uint32_t id, double value, int sampleOffset)
 {
-	if (id >= m_values.size()) { return false; }
+	if (m_values.find(id) == m_values.end()) { return false; }
 	m_values[id] = value;
 	m_pendingParameters.push_back({id, value, sampleOffset});
 	return true;
@@ -276,7 +278,95 @@ bool ClapRemoteHostClient::setParameter(uint32_t id, double value, int sampleOff
 
 double ClapRemoteHostClient::parameterValue(uint32_t id) const
 {
-	return id < m_values.size() ? m_values[id] : 0.0;
+	const auto it = m_values.find(id);
+	return it != m_values.end() ? it->second : 0.0;
+}
+
+
+
+
+void ClapRemoteHostClient::loadParameterDisplays()
+{
+	if (m_socket == nullptr) { return; }
+	QJsonObject request;
+	request.insert(QStringLiteral("type"), QStringLiteral("parameter-displays"));
+	sendMessage(request);
+	while (true)
+	{
+		const int newline = m_readBuffer.indexOf('\n');
+		if (newline >= 0)
+		{
+			const auto document = QJsonDocument::fromJson(
+				m_readBuffer.left(newline));
+			m_readBuffer.remove(0, newline + 1);
+			if (!document.isObject()) { continue; }
+			const auto message = document.object();
+			if (message.value(QStringLiteral("type")).toString()
+					!= QLatin1String("parameter-displays"))
+			{
+				continue;
+			}
+			for (const auto& value : message.value(
+					QStringLiteral("values")).toArray())
+			{
+				const auto object = value.toObject();
+				const auto id = static_cast<uint32_t>(
+					object.value(QStringLiteral("id")).toDouble());
+				m_displayCache[id] = {
+					object.value(QStringLiteral("value")).toDouble(),
+					object.value(QStringLiteral("text")).toString()};
+			}
+			return;
+		}
+		if (!m_socket->waitForReadyRead(1000)) { return; }
+		m_readBuffer += m_socket->readAll();
+	}
+}
+
+
+
+
+QString ClapRemoteHostClient::parameterDisplayValue(uint32_t id, double value)
+{
+	const auto cached = m_displayCache.find(id);
+	if (cached != m_displayCache.end() && cached->second.first == value)
+	{
+		return cached->second.second;
+	}
+	if (m_socket == nullptr) { return {}; }
+	QJsonObject request;
+	request.insert(QStringLiteral("type"), QStringLiteral("parameter-string"));
+	request.insert(QStringLiteral("id"), static_cast<double>(id));
+	request.insert(QStringLiteral("value"), value);
+	sendMessage(request);
+	while (true)
+	{
+		const int newline = m_readBuffer.indexOf('\n');
+		if (newline >= 0)
+		{
+			const auto document = QJsonDocument::fromJson(
+				m_readBuffer.left(newline));
+			m_readBuffer.remove(0, newline + 1);
+			if (!document.isObject()) { continue; }
+			const auto message = document.object();
+			if (message.value(QStringLiteral("type")).toString()
+					!= QLatin1String("parameter-string"))
+			{
+				continue;
+			}
+			if (static_cast<uint32_t>(
+					message.value(QStringLiteral("id")).toDouble()) != id)
+			{
+				continue;
+			}
+			const QString text =
+				message.value(QStringLiteral("value")).toString();
+			m_displayCache[id] = {value, text};
+			return text;
+		}
+		if (!m_socket->waitForReadyRead(1000)) { return {}; }
+		m_readBuffer += m_socket->readAll();
+	}
 }
 
 void ClapRemoteHostClient::sendMidi(const PluginMidiEvent& event)

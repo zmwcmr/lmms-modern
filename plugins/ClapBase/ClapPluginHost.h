@@ -73,6 +73,8 @@ public:
 	bool setParameter(uint32_t id, double value,
 		int sampleOffset = 0) override;
 	double parameterValue(uint32_t id) const override;
+	//! Plugin-native display text for a parameter value, if available.
+	QString parameterDisplayValue(uint32_t id, double value);
 
 	void sendMidi(const PluginMidiEvent& event) override;
 	bool process(const PluginProcessBlock& block) override;

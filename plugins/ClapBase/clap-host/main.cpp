@@ -95,6 +95,40 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 				reply.insert(QStringLiteral("error"), error);
 				sendMessage(socket, reply);
 			}
+			else if (type == QLatin1String("parameter-displays"))
+			{
+				QJsonArray values;
+				for (const auto& parameter : host->parameters())
+				{
+					const double value = host->parameterValue(parameter.id);
+					QJsonObject object;
+					object.insert(QStringLiteral("id"),
+						static_cast<double>(parameter.id));
+					object.insert(QStringLiteral("value"), value);
+					object.insert(QStringLiteral("text"),
+						host->parameterDisplayValue(parameter.id, value));
+					values.append(object);
+				}
+				QJsonObject reply;
+				reply.insert(QStringLiteral("type"),
+					QStringLiteral("parameter-displays"));
+				reply.insert(QStringLiteral("values"), values);
+				sendMessage(socket, reply);
+			}
+			else if (type == QLatin1String("parameter-string"))
+			{
+				const auto id = static_cast<uint32_t>(
+					message.value(QStringLiteral("id")).toDouble());
+				const double value =
+					message.value(QStringLiteral("value")).toDouble();
+				QJsonObject reply;
+				reply.insert(QStringLiteral("type"),
+					QStringLiteral("parameter-string"));
+				reply.insert(QStringLiteral("id"), static_cast<double>(id));
+				reply.insert(QStringLiteral("value"),
+					host->parameterDisplayValue(id, value));
+				sendMessage(socket, reply);
+			}
 			else if (type == QLatin1String("open-editor"))
 			{
 				QString error;

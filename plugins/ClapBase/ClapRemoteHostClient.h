@@ -9,6 +9,7 @@
 
 #include <functional>
 #include <utility>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -46,6 +47,10 @@ public:
 	}
 	bool setParameter(uint32_t id, double value, int sampleOffset = 0) override;
 	double parameterValue(uint32_t id) const override;
+	//! Plugin-native display text for a parameter value, if available.
+	QString parameterDisplayValue(uint32_t id, double value);
+	//! Fetch display text for all current parameter values in one round trip.
+	void loadParameterDisplays();
 	void sendMidi(const PluginMidiEvent& event) override;
 	bool process(const PluginProcessBlock& block) override;
 
@@ -107,7 +112,8 @@ private:
 	QString m_doneName;
 	QByteArray m_readBuffer;
 	std::vector<PluginParameterInfo> m_parameters;
-	std::vector<double> m_values;
+	std::map<uint32_t, double> m_values;
+	std::map<uint32_t, std::pair<double, QString>> m_displayCache;
 	std::vector<PendingParameter> m_pendingParameters;
 	std::vector<PluginMidiEvent> m_pendingMidi;
 	double m_tempo = 120.0;

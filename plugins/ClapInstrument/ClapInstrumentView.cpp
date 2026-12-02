@@ -16,6 +16,7 @@
 #include "ClapInstrument.h"
 #include "ClapX11Editor.h"
 #include "ClapPluginHost.h"
+#include "ClapRemoteHostClient.h"
 #include "HostedPluginPanel.h"
 
 namespace lmms::gui
@@ -171,6 +172,12 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 	m_panel = new HostedPluginPanel(actions, [this] {
 		std::vector<HostedParameterEntry> entries;
 		if (m_instrument == nullptr) { return entries; }
+		// One round trip for all display strings in the isolated host.
+		if (auto* remote =
+			dynamic_cast<ClapRemoteHostClient*>(m_instrument->host()))
+		{
+			remote->loadParameterDisplays();
+		}
 		const auto& models = m_instrument->parameterModels();
 		for (int index = 0; index < models.count(); ++index)
 		{
@@ -178,7 +185,21 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 			if (model == nullptr) { continue; }
 			const auto& info = models.parameter(index);
 			entries.push_back({info.name, info.unit, model,
-				model->isAutomatedOrControlled()});
+				model->isAutomatedOrControlled(),
+				[this, id = info.id](double value) {
+					auto* host = m_instrument != nullptr
+						? m_instrument->host() : nullptr;
+					if (auto* local = dynamic_cast<ClapPluginHost*>(host))
+					{
+						return local->parameterDisplayValue(id, value);
+					}
+					if (auto* remote =
+						dynamic_cast<ClapRemoteHostClient*>(host))
+					{
+						return remote->parameterDisplayValue(id, value);
+					}
+					return QString();
+				}});
 		}
 		return entries;
 	}, this);
