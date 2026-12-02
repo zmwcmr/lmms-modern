@@ -58,6 +58,8 @@ public:
 		QString* error = nullptr) override;
 	void unload() override;
 	bool isLoaded() const override;
+	std::vector<PluginBusInfo> inputBuses() const override;
+	std::vector<PluginBusInfo> outputBuses() const override;
 
 	const std::vector<PluginParameterInfo>& parameters() const override
 	{

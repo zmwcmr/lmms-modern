@@ -321,6 +321,64 @@ bool ClapPluginHost::isLoaded() const
 
 
 
+std::vector<PluginBusInfo> ClapPluginHost::inputBuses() const
+{
+	std::vector<PluginBusInfo> buses;
+	const auto* ports = static_cast<const clap_plugin_audio_ports*>(
+		m_plugin != nullptr && m_plugin->get_extension != nullptr
+			? m_plugin->get_extension(m_plugin, CLAP_EXT_AUDIO_PORTS) : nullptr);
+	if (ports == nullptr || ports->count == nullptr || ports->get == nullptr)
+	{
+		return buses;
+	}
+	for (uint32_t index = 0; index < ports->count(m_plugin, true); ++index)
+	{
+		clap_audio_port_info info = {};
+		if (!ports->get(m_plugin, index, true, &info)) { continue; }
+		PluginBusInfo bus;
+		bus.name = QString::fromUtf8(info.name);
+		bus.channels = static_cast<int>(info.channel_count);
+		bus.isInput = true;
+		bus.role = index == 0 ? PluginBusRole::Main
+			: (bus.name.contains(QStringLiteral("side"), Qt::CaseInsensitive)
+				? PluginBusRole::Sidechain : PluginBusRole::Auxiliary);
+		bus.optional = index != 0;
+		buses.push_back(bus);
+	}
+	return buses;
+}
+
+
+
+
+std::vector<PluginBusInfo> ClapPluginHost::outputBuses() const
+{
+	std::vector<PluginBusInfo> buses;
+	const auto* ports = static_cast<const clap_plugin_audio_ports*>(
+		m_plugin != nullptr && m_plugin->get_extension != nullptr
+			? m_plugin->get_extension(m_plugin, CLAP_EXT_AUDIO_PORTS) : nullptr);
+	if (ports == nullptr || ports->count == nullptr || ports->get == nullptr)
+	{
+		return buses;
+	}
+	for (uint32_t index = 0; index < ports->count(m_plugin, false); ++index)
+	{
+		clap_audio_port_info info = {};
+		if (!ports->get(m_plugin, index, false, &info)) { continue; }
+		PluginBusInfo bus;
+		bus.name = QString::fromUtf8(info.name);
+		bus.channels = static_cast<int>(info.channel_count);
+		bus.isInput = false;
+		bus.role = index == 0 ? PluginBusRole::Main
+			: PluginBusRole::Auxiliary;
+		buses.push_back(bus);
+	}
+	return buses;
+}
+
+
+
+
 void ClapPluginHost::refreshParameters()
 {
 	m_parameters.clear();
@@ -400,21 +458,50 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 			: nullptr);
 	if (ports == nullptr || ports->get == nullptr) { return false; }
 
-	clap_audio_buffer input = {};
-	clap_audio_buffer output = {};
-	clap_audio_port_info info = {};
-	if (ports->count(m_plugin, false) > 0
-		&& ports->get(m_plugin, 0, false, &info)
-		&& block.inputs != nullptr && block.inputChannels > 0)
+	const uint32_t inputPortCount = ports->count(m_plugin, true);
+	const uint32_t outputPortCount = ports->count(m_plugin, false);
+	std::vector<clap_audio_buffer> inputs(inputPortCount);
+	std::vector<clap_audio_buffer> outputs(outputPortCount);
+	for (uint32_t port = 0; port < inputPortCount; ++port)
 	{
-		input.data32 = const_cast<float**>(block.inputs);
-		input.channel_count = static_cast<uint32_t>(
-			std::min(block.inputChannels, static_cast<int>(info.channel_count)));
+		clap_audio_port_info info = {};
+		if (!ports->get(m_plugin, port, true, &info)) { continue; }
+		if (block.inputBusCount > 0 && block.inputBuses != nullptr
+			&& port < static_cast<uint32_t>(block.inputBusCount))
+		{
+			const auto& bus = block.inputBuses[port];
+			inputs[port].data32 = const_cast<float**>(bus.channels);
+			inputs[port].channel_count = static_cast<uint32_t>(
+				std::min(bus.channelCount, static_cast<int>(info.channel_count)));
+		}
+		else if (port == 0 && block.inputs != nullptr)
+		{
+			inputs[port].data32 = const_cast<float**>(block.inputs);
+			inputs[port].channel_count = static_cast<uint32_t>(
+				std::min(block.inputChannels,
+					static_cast<int>(info.channel_count)));
+		}
 	}
-	if (!ports->get(m_plugin, 0, true, &info)) { return false; }
-	output.data32 = const_cast<float**>(block.outputs);
-	output.channel_count = static_cast<uint32_t>(
-		std::min(block.outputChannels, static_cast<int>(info.channel_count)));
+	for (uint32_t port = 0; port < outputPortCount; ++port)
+	{
+		clap_audio_port_info info = {};
+		if (!ports->get(m_plugin, port, false, &info)) { continue; }
+		if (block.outputBusCount > 0 && block.outputBuses != nullptr
+			&& port < static_cast<uint32_t>(block.outputBusCount))
+		{
+			const auto& bus = block.outputBuses[port];
+			outputs[port].data32 = const_cast<float**>(bus.channels);
+			outputs[port].channel_count = static_cast<uint32_t>(
+				std::min(bus.channelCount, static_cast<int>(info.channel_count)));
+		}
+		else if (port == 0 && block.outputs != nullptr)
+		{
+			outputs[port].data32 = const_cast<float**>(block.outputs);
+			outputs[port].channel_count = static_cast<uint32_t>(
+				std::min(block.outputChannels,
+					static_cast<int>(info.channel_count)));
+		}
+	}
 
 	std::vector<clap_event_param_value> paramEvents;
 	paramEvents.reserve(m_pendingParams.size());
@@ -543,10 +630,10 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 	process.in_events = &inEvents;
 	process.out_events = &outEvents;
 	process.steady_time = -1;
-	process.audio_inputs = &input;
-	process.audio_inputs_count = block.inputs != nullptr ? 1 : 0;
-	process.audio_outputs = &output;
-	process.audio_outputs_count = 1;
+	process.audio_inputs = inputs.data();
+	process.audio_inputs_count = static_cast<uint32_t>(inputs.size());
+	process.audio_outputs = outputs.data();
+	process.audio_outputs_count = static_cast<uint32_t>(outputs.size());
 	const bool ok = m_plugin->process(m_plugin, &process)
 		== CLAP_PROCESS_CONTINUE;
 	if (m_gestureCallback)
