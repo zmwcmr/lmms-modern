@@ -1054,6 +1054,11 @@ if(WANT_CLAP)
 		"${CMAKE_SOURCE_DIR}/src/gui")
 	target_link_libraries(lmms-clap-host PRIVATE Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network X11 ${CMAKE_DL_LIBS} pthread)
 	install(TARGETS lmms-clap-host RUNTIME DESTINATION "${PLUGIN_DIR}")
+	# The remote-client test lives in tests/, which is configured before this
+	# target; attach the build dependency now that the executable exists.
+	if(TARGET ClapRemoteHostClientTest)
+		add_dependencies(ClapRemoteHostClientTest lmms-clap-host)
+	endif()
 	target_include_directories(clapbase PRIVATE
 		"${CMAKE_SOURCE_DIR}/include"
 		"${CMAKE_BINARY_DIR}/src"

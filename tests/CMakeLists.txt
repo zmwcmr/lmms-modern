@@ -165,8 +165,20 @@ foreach(LMMS_TEST_SRC IN LISTS LMMS_TESTS)
 
 	add_executable(${LMMS_TEST_NAME} ${LMMS_TEST_SRC})
 	add_test(NAME ${LMMS_TEST_NAME} COMMAND ${LMMS_TEST_NAME})
-	set_tests_properties(${LMMS_TEST_NAME} PROPERTIES
-		ENVIRONMENT "XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")
+	# QApplication-based tests share the X server: another test can move
+	# the pointer or steal focus between a synthetic hover and a pixel
+	# comparison. Serialize those tests, but keep the headless ones
+	# parallel.
+	file(READ "${CMAKE_CURRENT_SOURCE_DIR}/${LMMS_TEST_SRC}"
+		LMMS_TEST_SOURCE)
+	if(LMMS_TEST_SOURCE MATCHES "QTEST_MAIN")
+		set_tests_properties(${LMMS_TEST_NAME} PROPERTIES
+			ENVIRONMENT "XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}"
+			RESOURCE_LOCK "qt-gui")
+	else()
+		set_tests_properties(${LMMS_TEST_NAME} PROPERTIES
+			ENVIRONMENT "XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")
+	endif()
 
 	# TODO CMake 3.12: Propagate usage requirements by linking to lmmsobjs
 	target_include_directories(${LMMS_TEST_NAME} PRIVATE $<TARGET_PROPERTY:lmmsobjs,INCLUDE_DIRECTORIES>)
@@ -192,8 +204,9 @@ set_target_properties(EffectPanelLayoutTest PROPERTIES ENABLE_EXPORTS TRUE)
 add_dependencies(EffectPanelLayoutTest delay multitapecho waveshaper)
 foreach(font_size 9 18)
 	add_test(NAME EffectPanelLayoutTest_${font_size} COMMAND EffectPanelLayoutTest)
-	set_tests_properties(EffectPanelLayoutTest_${font_size} PROPERTIES ENVIRONMENT
-		"XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR};LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;LMMS_THEME_PATH=${CMAKE_SOURCE_DIR}/data/themes/default;LMMS_PANEL_TEST_FONT_PT=${font_size}")
+	set_tests_properties(EffectPanelLayoutTest_${font_size} PROPERTIES
+		ENVIRONMENT "XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR};LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;LMMS_THEME_PATH=${CMAKE_SOURCE_DIR}/data/themes/default;LMMS_PANEL_TEST_FONT_PT=${font_size}"
+		RESOURCE_LOCK "qt-gui")
 endforeach()
 
 add_executable(UiScaleStartupTest src/gui/UiScaleStartupTest.cpp)
@@ -205,6 +218,7 @@ target_compile_definitions(UiScaleStartupTest PRIVATE
 	LMMS_TEST_THEME="${CMAKE_SOURCE_DIR}/data/themes/default")
 add_dependencies(UiScaleStartupTest lmms)
 add_test(NAME UiScaleStartupTest COMMAND UiScaleStartupTest)
+set_tests_properties(UiScaleStartupTest PROPERTIES RESOURCE_LOCK "qt-gui")
 
 if(WANT_VST3)
 	# The preset container is pure Qt and does not need the VST3 host
@@ -255,7 +269,8 @@ if(WANT_SFZ)
 	add_dependencies(SfizzPlayerTest sfizzplayer)
 	add_test(NAME SfizzPlayerTest COMMAND SfizzPlayerTest)
 	set_tests_properties(SfizzPlayerTest PROPERTIES
-		ENVIRONMENT "LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")
+		ENVIRONMENT "LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}"
+		RESOURCE_LOCK "qt-gui")
 endif()
 
 if(WANT_SFZ)
@@ -296,7 +311,8 @@ if(TARGET Lv2ProcTest AND TARGET lmms-lv2-host AND TARGET FakeLv2Gain)
 	# executable, just like plugins resolve them from the lmms binary.
 	set_target_properties(Lv2ProcTest PROPERTIES ENABLE_EXPORTS TRUE)
 	set_tests_properties(Lv2ProcTest PROPERTIES
-		ENVIRONMENT "LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")
+		ENVIRONMENT "LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}"
+		RESOURCE_LOCK "qt-gui")
 endif()
 
 if(TARGET vstbase)
@@ -340,6 +356,93 @@ if(TARGET vstbase AND TARGET FakeCrashVst)
 	add_test(NAME Vst2CrashTest COMMAND Vst2CrashTest)
 	set_tests_properties(Vst2CrashTest PROPERTIES
 		ENVIRONMENT "LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")
+endif()
+
+if(WANT_CLAP)
+	# A real CLAP bundle with one instrument and one effect class. The tests
+	# load it through the same dlopen path as a user-installed plugin.
+	add_library(FakeClap MODULE plugins/fake-clap/fake-clap.c)
+	target_include_directories(FakeClap PRIVATE
+		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include")
+	set_target_properties(FakeClap PROPERTIES
+		PREFIX ""
+		SUFFIX ".clap"
+		OUTPUT_NAME "fake-clap"
+		C_STANDARD 11
+		C_STANDARD_REQUIRED ON
+		LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/clap")
+
+	add_executable(ClapScanTest src/core/ClapScanTest.cpp)
+	target_include_directories(ClapScanTest PRIVATE
+		$<TARGET_PROPERTY:lmmsobjs,INCLUDE_DIRECTORIES>
+		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include")
+	target_static_libraries(ClapScanTest PRIVATE lmmsobjs)
+	target_link_libraries(ClapScanTest PRIVATE
+		${QT_LIBRARIES}
+		${QT_QTTEST_LIBRARY}
+	)
+	target_compile_features(ClapScanTest PRIVATE cxx_std_20)
+	target_compile_definitions(ClapScanTest PRIVATE
+		LMMS_TESTING
+		LMMS_FAKE_CLAP_BUNDLE="$<TARGET_FILE:FakeClap>"
+	)
+	add_dependencies(ClapScanTest FakeClap)
+	add_test(NAME ClapScanTest COMMAND ClapScanTest)
+	set_tests_properties(ClapScanTest PROPERTIES
+		ENVIRONMENT "XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")
+
+	add_executable(ClapPluginHostTest
+		src/core/ClapPluginHostTest.cpp
+		"${CMAKE_SOURCE_DIR}/plugins/ClapBase/ClapPluginHost.cpp"
+	)
+	target_include_directories(ClapPluginHostTest PRIVATE
+		$<TARGET_PROPERTY:lmmsobjs,INCLUDE_DIRECTORIES>
+		"${CMAKE_SOURCE_DIR}/plugins/ClapBase"
+		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include"
+	)
+	target_static_libraries(ClapPluginHostTest PRIVATE lmmsobjs)
+	target_link_libraries(ClapPluginHostTest PRIVATE
+		${QT_LIBRARIES}
+		${QT_QTTEST_LIBRARY}
+	)
+	target_compile_features(ClapPluginHostTest PRIVATE cxx_std_20)
+	target_compile_definitions(ClapPluginHostTest PRIVATE
+		LMMS_TESTING
+		LMMS_FAKE_CLAP_BUNDLE="$<TARGET_FILE:FakeClap>"
+	)
+	add_dependencies(ClapPluginHostTest FakeClap)
+	add_test(NAME ClapPluginHostTest COMMAND ClapPluginHostTest)
+	set_tests_properties(ClapPluginHostTest PROPERTIES
+		ENVIRONMENT "XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")
+
+	add_executable(ClapRemoteHostClientTest
+		src/core/ClapRemoteHostClientTest.cpp
+		"${CMAKE_SOURCE_DIR}/plugins/ClapBase/ClapRemoteHostClient.cpp"
+		"${CMAKE_SOURCE_DIR}/plugins/ClapBase/ClapPluginHost.cpp"
+	)
+	target_include_directories(ClapRemoteHostClientTest PRIVATE
+		$<TARGET_PROPERTY:lmmsobjs,INCLUDE_DIRECTORIES>
+		"${CMAKE_SOURCE_DIR}/plugins/ClapBase"
+		"${CMAKE_SOURCE_DIR}/plugins/Vst3Base"
+		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include"
+	)
+	target_static_libraries(ClapRemoteHostClientTest PRIVATE lmmsobjs)
+	target_link_libraries(ClapRemoteHostClientTest PRIVATE
+		${QT_LIBRARIES}
+		${QT_QTTEST_LIBRARY}
+		Qt${QT_VERSION_MAJOR}::Network
+	)
+	target_compile_features(ClapRemoteHostClientTest PRIVATE cxx_std_20)
+	target_compile_definitions(ClapRemoteHostClientTest PRIVATE
+		LMMS_TESTING
+		LMMS_FAKE_CLAP_BUNDLE="$<TARGET_FILE:FakeClap>"
+		LMMS_TEST_CLAP_HOST="$<TARGET_FILE:lmms-clap-host>"
+	)
+	add_dependencies(ClapRemoteHostClientTest FakeClap)
+	add_test(NAME ClapRemoteHostClientTest
+		COMMAND ClapRemoteHostClientTest)
+	set_tests_properties(ClapRemoteHostClientTest PROPERTIES
+		ENVIRONMENT "XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")
 endif()
 
 # Load/save/load helper used by the local stress harness. Not registered as
@@ -396,6 +499,7 @@ if(LMMS_BUILD_LINUX AND WANT_VST3 AND TARGET fake-vst3)
 	)
 	add_dependencies(Vst3AutomationTest fake-vst3)
 	add_test(NAME Vst3AutomationTest COMMAND Vst3AutomationTest)
+	set_tests_properties(Vst3AutomationTest PROPERTIES RESOURCE_LOCK "qt-gui")
 
 	add_executable(Vst3PluginHostTest
 		src/core/Vst3PluginHostTest.cpp
@@ -425,6 +529,7 @@ if(LMMS_BUILD_LINUX AND WANT_VST3 AND TARGET fake-vst3)
 	)
 	add_dependencies(Vst3PluginHostTest fake-vst3)
 	add_test(NAME Vst3PluginHostTest COMMAND Vst3PluginHostTest)
+	set_tests_properties(Vst3PluginHostTest PROPERTIES RESOURCE_LOCK "qt-gui")
 
 	if(TARGET lmms-vst3-host)
 		add_executable(Vst3RemoteBusTest
@@ -479,6 +584,7 @@ if(LMMS_BUILD_LINUX AND WANT_VST3 AND TARGET fake-vst3 AND TARGET vst3instrument
 	set_target_properties(Vst3ProjectTest PROPERTIES ENABLE_EXPORTS TRUE)
 	add_dependencies(Vst3ProjectTest fake-vst3 vst3instrument lmms-vst3-host)
 	add_test(NAME Vst3ProjectTest COMMAND Vst3ProjectTest)
+	set_tests_properties(Vst3ProjectTest PROPERTIES RESOURCE_LOCK "qt-gui")
 endif()
 
 if(TARGET Lv2HostClientTest AND TARGET lmms-lv2-host AND TARGET FakeLv2Gain)
