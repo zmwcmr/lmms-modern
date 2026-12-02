@@ -55,6 +55,7 @@ ClapInstrument::ClapInstrument(InstrumentTrack* instrumentTrack,
 		setDisplayName(key->name);
 	}
 	const bool loaded = openPlugin();
+	if (loaded) { initializeModels(); }
 	Engine::audioEngine()->addPlayHandle(
 		new InstrumentPlayHandle(this, instrumentTrack));
 	if (!loaded)
@@ -93,7 +94,8 @@ void ClapInstrument::loadSettings(const QDomElement& parent)
 {
 	m_path = parent.attribute(QStringLiteral("file"));
 	m_classId = parent.attribute(QStringLiteral("id"));
-	openPlugin();
+	const bool loaded = openPlugin();
+	if (loaded) { initializeModels(); }
 	HostedInstrument::loadSettings(parent);
 }
 

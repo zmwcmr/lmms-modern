@@ -48,7 +48,9 @@ ClapEffect::ClapEffect(Model* parent,
 		m_classId = key->attributes.value(QStringLiteral("id"));
 		setDisplayName(key->name);
 	}
-	if (!openPlugin())
+	const bool loaded = openPlugin();
+	if (loaded) { initializeModels(); }
+	if (!loaded)
 	{
 		setDontRun(true);
 		collectErrorForUI(tr("The CLAP effect %1 could not be loaded.")
@@ -80,7 +82,8 @@ void ClapEffect::loadSettings(const QDomElement& parent)
 {
 	m_path = parent.attribute(QStringLiteral("file"));
 	m_classId = parent.attribute(QStringLiteral("id"));
-	openPlugin();
+	const bool loaded = openPlugin();
+	if (loaded) { initializeModels(); }
 	HostedEffect::loadSettings(parent);
 }
 
