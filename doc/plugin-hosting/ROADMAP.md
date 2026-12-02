@@ -271,9 +271,9 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
   - 真实插件冒烟：Dexed.clap 成功加载、182 个参数、process 返回继续。
   - `clap.gui` 浮动 X11 编辑器：create/show/hide/destroy，乐器面板可
     打开/关闭。
-  - 真实插件检查：Dexed 只支持嵌入 X11，不支持 floating，因此 GUI
-    按钮会保持禁用；需要嵌入窗口宿主。
-  - 仍缺：嵌入窗口、resize/scale/focus 与更广的真实插件矩阵。
+  - 乐器视图创建原生 QWidget 容器；优先 floating，不支持时用
+    `set_parent` 嵌入 X11。Dexed 等仅嵌入插件可用。
+  - 仍缺：resize/scale/focus、窗口状态记忆与更广的真实插件矩阵。
 - **H4 编辑器**
   - `clap.gui`：X11/XWayland 浮动窗口（复用 `X11EditorWindow`）、
     resize、scale；必要时进程外编辑器。
