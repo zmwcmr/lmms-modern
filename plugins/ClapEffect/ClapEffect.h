@@ -25,6 +25,8 @@ public:
 	void saveSettings(QDomDocument& doc, QDomElement& parent) override;
 	void loadSettings(const QDomElement& parent) override;
 
+	const QString& filePath() const { return m_path; }
+
 private:
 	bool openPlugin();
 	void connectHostFeedback();

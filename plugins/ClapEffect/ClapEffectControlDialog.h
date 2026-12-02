@@ -7,6 +7,8 @@
 #ifndef LMMS_GUI_CLAP_EFFECT_CONTROL_DIALOG_H
 #define LMMS_GUI_CLAP_EFFECT_CONTROL_DIALOG_H
 
+#include <QByteArray>
+
 #include "EffectControlDialog.h"
 
 class QPushButton;
@@ -28,9 +30,16 @@ public:
 	~ClapEffectControlDialog() override = default;
 
 private:
+	void storeSnapshot(int slot);
+	void recallSnapshot(int slot);
+	QString formatValue(uint32_t id, double value);
+
 	ClapEffect* m_effect = nullptr;
 	ClapX11Editor* m_editor = nullptr;
 	QPushButton* m_guiButton = nullptr;
+	QByteArray m_snapshotPrimary[2];
+	QByteArray m_snapshotSecondary[2];
+	bool m_hasSnapshot[2] = {};
 };
 
 } // namespace gui

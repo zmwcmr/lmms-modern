@@ -9,6 +9,8 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QGridLayout>
+#include <QGuiApplication>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
@@ -20,8 +22,10 @@
 
 #include "ClapEffect.h"
 #include "ClapPluginHost.h"
+#include "ClapRemoteHostClient.h"
 #include "ClapX11Editor.h"
 #include "Knob.h"
+#include "Model.h"
 
 namespace lmms::gui
 {
@@ -39,6 +43,50 @@ ClapEffectControlDialog::ClapEffectControlDialog(ClapEffect* effect) :
 	const QString name = m_effect->displayName();
 	layout->addWidget(new QLabel(name.isEmpty()
 		? tr("No CLAP plugin loaded") : tr("Plugin: %1").arg(name), this));
+
+	auto* toolbar = new QHBoxLayout();
+	auto* snapshotA = new QPushButton(tr("A"), this);
+	auto* snapshotB = new QPushButton(tr("B"), this);
+	snapshotA->setToolTip(tr("Recall A (Shift-click to store)"));
+	snapshotB->setToolTip(tr("Recall B (Shift-click to store)"));
+	auto* portability = new QPushButton(tr("Portability..."), this);
+	toolbar->addWidget(snapshotA);
+	toolbar->addWidget(snapshotB);
+	toolbar->addWidget(portability);
+	toolbar->addStretch();
+	layout->addLayout(toolbar);
+	connect(snapshotA, &QPushButton::clicked, this, [this](bool) {
+		if (QGuiApplication::keyboardModifiers() & Qt::ShiftModifier)
+		{
+			storeSnapshot(0);
+		}
+		else { recallSnapshot(0); }
+	});
+	connect(snapshotB, &QPushButton::clicked, this, [this](bool) {
+		if (QGuiApplication::keyboardModifiers() & Qt::ShiftModifier)
+		{
+			storeSnapshot(1);
+		}
+		else { recallSnapshot(1); }
+	});
+	connect(portability, &QPushButton::clicked, this, [this] {
+		auto* effectHost = m_effect->host();
+		QString text = tr("No CLAP plugin loaded.");
+		if (effectHost != nullptr)
+		{
+			const auto state = effectHost->saveState();
+			const auto size = state.primary.size() + state.secondary.size();
+			text = tr("Plugin: %1\nLocation: %2\nState size: %3 KiB")
+				.arg(m_effect->displayName())
+				.arg(m_effect->filePath())
+				.arg(QString::number(size / 1024.0, 'f', 1));
+			if (size > 4 * 1024 * 1024)
+			{
+				text += tr("\n\nWarning: the embedded state is large.");
+			}
+		}
+		QMessageBox::information(this, tr("Portability"), text);
+	});
 
 	auto* bypass = new QCheckBox(tr("Bypass"), this);
 	bypass->setToolTip(tr(
@@ -146,6 +194,10 @@ ClapEffectControlDialog::ClapEffectControlDialog(ClapEffect* effect) :
 		return;
 	}
 
+	if (auto* remote = dynamic_cast<ClapRemoteHostClient*>(host))
+	{
+		remote->loadParameterDisplays();
+	}
 	const auto& models = m_effect->hostedControls().parameterModels();
 	layout->addWidget(new QLabel(tr("Parameters: %1").arg(models.count()), this));
 
@@ -160,10 +212,25 @@ ClapEffectControlDialog::ClapEffectControlDialog(ClapEffect* effect) :
 		auto* const parameter = models.model(index);
 		if (parameter == nullptr) { continue; }
 		const auto& info = models.parameter(index);
-		auto* knob = new Knob(KnobType::Bright26, info.name, parameterWidget);
+		auto* cell = new QWidget(parameterWidget);
+		auto* cellLayout = new QVBoxLayout(cell);
+		cellLayout->setContentsMargins(0, 0, 0, 0);
+		cellLayout->setSpacing(2);
+		auto* knob = new Knob(KnobType::Bright26, info.name, cell);
 		knob->setModel(parameter);
 		knob->setHintText(info.name, info.unit);
-		grid->addWidget(knob, index / columns, index % columns, Qt::AlignHCenter);
+		auto* valueLabel = new QLabel(
+			formatValue(info.id, parameter->value()), cell);
+		valueLabel->setAlignment(Qt::AlignHCenter);
+		QObject::connect(parameter, &Model::dataChanged, valueLabel,
+			[this, parameter, valueLabel, id = info.id] {
+				valueLabel->setText(
+					formatValue(id, parameter->value()));
+			});
+		cellLayout->addWidget(knob, 0, Qt::AlignHCenter);
+		cellLayout->addWidget(valueLabel, 0, Qt::AlignHCenter);
+		grid->addWidget(cell, index / columns, index % columns,
+			Qt::AlignHCenter);
 	}
 	if (models.count() > shown)
 	{
@@ -174,6 +241,56 @@ ClapEffectControlDialog::ClapEffectControlDialog(ClapEffect* effect) :
 	scrollArea->setWidget(parameterWidget);
 	scrollArea->setMinimumSize(420, 300);
 	layout->addWidget(scrollArea);
+}
+
+
+
+
+void ClapEffectControlDialog::storeSnapshot(int slot)
+{
+	if (m_effect == nullptr || slot < 0 || slot > 1) { return; }
+	auto* host = m_effect->host();
+	if (host == nullptr) { return; }
+	const auto state = host->saveState();
+	m_snapshotPrimary[slot] = state.primary;
+	m_snapshotSecondary[slot] = state.secondary;
+	m_hasSnapshot[slot] = true;
+}
+
+
+
+
+void ClapEffectControlDialog::recallSnapshot(int slot)
+{
+	if (m_effect == nullptr || slot < 0 || slot > 1
+		|| !m_hasSnapshot[slot])
+	{
+		return;
+	}
+	auto* host = m_effect->host();
+	if (host == nullptr) { return; }
+	PluginStateBlob state;
+	state.primary = m_snapshotPrimary[slot];
+	state.secondary = m_snapshotSecondary[slot];
+	host->loadState(state);
+	m_effect->hostedControls().parameterModels().refreshFromHost();
+}
+
+
+
+
+QString ClapEffectControlDialog::formatValue(uint32_t id, double value)
+{
+	auto* host = m_effect != nullptr ? m_effect->host() : nullptr;
+	if (auto* local = dynamic_cast<ClapPluginHost*>(host))
+	{
+		return local->parameterDisplayValue(id, value);
+	}
+	if (auto* remote = dynamic_cast<ClapRemoteHostClient*>(host))
+	{
+		return remote->parameterDisplayValue(id, value);
+	}
+	return {};
 }
 
 } // namespace lmms::gui
