@@ -37,10 +37,11 @@ private slots:
 		m_track = new lmms::InstrumentTrack(lmms::Engine::getSong());
 		m_clip = new lmms::MidiClip(m_track);
 		m_roll = m_gui->pianoRoll();
+		QVERIFY(m_roll != nullptr);
 		m_roll->setCurrentMidiClip(m_clip);
-		m_gui->mainWindow()->show();
-		m_roll->show();
-		QCoreApplication::processEvents();
+		// The assertions inspect state and render individual buttons; showing
+		// the MDI workspace in offscreen mode is not needed and crashes some
+		// Qt 5.15 builds while the first paint is processed.
 	}
 
 	void cleanupTestCase()
@@ -48,7 +49,12 @@ private slots:
 		m_roll->stop();
 		m_roll->setCurrentMidiClip(nullptr);
 		delete m_track;
+		m_track = nullptr;
+		// Deliver the track-removal notifications while the views still exist.
+		// Otherwise Engine::destroy() processes them against destroyed views.
+		QCoreApplication::processEvents();
 		delete m_gui;
+		m_gui = nullptr;
 		lmms::Engine::destroy();
 	}
 
