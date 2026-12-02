@@ -27,6 +27,7 @@
 
 #include <functional>
 #include <map>
+#include <mutex>
 #include <memory>
 
 #include "PluginHost.h"
@@ -117,6 +118,7 @@ private:
 	std::function<void(uint32_t, bool)> m_gestureCallback;
 	const void* m_guiExtension = nullptr;
 	bool m_editorOpen = false;
+	std::recursive_mutex m_mutex;
 };
 
 } // namespace lmms

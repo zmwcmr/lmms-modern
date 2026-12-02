@@ -324,6 +324,7 @@ bool ClapPluginHost::hasEditor() const
 
 bool ClapPluginHost::openEditor(quintptr parentWindow, QString* error)
 {
+	std::lock_guard<std::recursive_mutex> lock(m_mutex);
 	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
 	if (gui == nullptr || gui->create == nullptr || gui->show == nullptr)
 	{
@@ -417,6 +418,7 @@ void ClapPluginHost::setEditorScale(double scale)
 
 void ClapPluginHost::closeEditor()
 {
+	std::lock_guard<std::recursive_mutex> lock(m_mutex);
 	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
 	if (gui == nullptr || !m_editorOpen) { return; }
 	if (gui->hide != nullptr) { gui->hide(m_plugin); }
@@ -557,6 +559,7 @@ void ClapPluginHost::sendMidi(const PluginMidiEvent& event)
 
 bool ClapPluginHost::process(const PluginProcessBlock& block)
 {
+	std::lock_guard<std::recursive_mutex> lock(m_mutex);
 	if (m_plugin == nullptr || m_plugin->process == nullptr
 		|| block.frames <= 0 || block.outputs == nullptr
 		|| block.outputChannels <= 0)

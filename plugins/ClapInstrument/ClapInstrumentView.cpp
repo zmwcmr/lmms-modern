@@ -6,6 +6,9 @@
 
 #include "ClapInstrumentView.h"
 
+#include <QCoreApplication>
+#include <QGuiApplication>
+#include <QMessageBox>
 #include <QVBoxLayout>
 
 #include "AutomatableModel.h"
@@ -40,7 +43,16 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 			? dynamic_cast<ClapPluginHost*>(m_instrument->host()) : nullptr;
 		if (host != nullptr && m_editorHost != nullptr)
 		{
+			if (QGuiApplication::platformName() != QLatin1String("xcb"))
+			{
+				QMessageBox::warning(this, tr("Plugin GUI"),
+					tr("CLAP plugin editors require X11 or XWayland."));
+				return;
+			}
 			m_editorHost->setAttribute(Qt::WA_NativeWindow);
+			// Realize and map the parent before the plugin embeds into it.
+			m_editorHost->show();
+			QCoreApplication::processEvents();
 			if (host->openEditor(m_editorHost->winId()))
 			{
 				int width = 0;
