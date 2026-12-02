@@ -27,7 +27,7 @@ BUILD_PLUGIN(clapeffect
 	MOCFILES ClapEffect.h ClapEffectControlDialog.h
 )
 
-TARGET_LINK_LIBRARIES(clapeffect Qt5::Network)
+TARGET_LINK_LIBRARIES(clapeffect Qt${QT_VERSION_MAJOR}::Network)
 
 IF(LMMS_BUILD_LINUX)
 	TARGET_LINK_LIBRARIES(clapeffect X11)

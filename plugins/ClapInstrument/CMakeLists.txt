@@ -26,7 +26,7 @@ BUILD_PLUGIN(clapinstrument
 	MOCFILES ClapInstrument.h ClapInstrumentView.h
 )
 
-TARGET_LINK_LIBRARIES(clapinstrument Qt5::Network)
+TARGET_LINK_LIBRARIES(clapinstrument Qt${QT_VERSION_MAJOR}::Network)
 
 IF(LMMS_BUILD_LINUX)
 	TARGET_LINK_LIBRARIES(clapinstrument X11)
