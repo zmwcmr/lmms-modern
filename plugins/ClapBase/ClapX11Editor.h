@@ -36,6 +36,8 @@ public:
 	void close();
 
 private:
+	void startPump();
+
 	ClapPluginHost* m_host = nullptr;
 	std::unique_ptr<X11EditorWindow> m_window;
 	QTimer* m_pump = nullptr;

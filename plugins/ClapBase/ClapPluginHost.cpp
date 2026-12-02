@@ -743,6 +743,28 @@ bool ClapPluginHost::hasEditor() const
 		|| gui->is_api_supported(m_plugin, CLAP_WINDOW_API_X11, false);
 }
 
+
+
+
+bool ClapPluginHost::supportsEmbeddedEditor() const
+{
+	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
+	return m_plugin != nullptr && gui != nullptr
+		&& gui->is_api_supported != nullptr
+		&& gui->is_api_supported(m_plugin, CLAP_WINDOW_API_X11, false);
+}
+
+
+
+
+bool ClapPluginHost::supportsFloatingEditor() const
+{
+	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
+	return m_plugin != nullptr && gui != nullptr
+		&& gui->is_api_supported != nullptr
+		&& gui->is_api_supported(m_plugin, CLAP_WINDOW_API_X11, true);
+}
+
 bool ClapPluginHost::openEditor(quintptr parentWindow, QString* error)
 {
 	std::lock_guard<std::recursive_mutex> lock(m_mutex);

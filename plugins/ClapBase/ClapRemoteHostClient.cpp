@@ -60,6 +60,11 @@ ClapRemoteHostClient::~ClapRemoteHostClient()
 
 QString ClapRemoteHostClient::hostExecutable()
 {
+	const auto override = qEnvironmentVariable("LMMS_CLAP_HOST");
+	if (!override.isEmpty() && QFileInfo::exists(override))
+	{
+		return override;
+	}
 	const auto candidate = runtimePath();
 	if (QFileInfo::exists(candidate)) { return candidate; }
 	const auto plugins = QDir(QCoreApplication::applicationDirPath()).filePath(

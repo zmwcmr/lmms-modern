@@ -22,8 +22,21 @@ ClapX11Editor::ClapX11Editor(ClapPluginHost* host, const QString& title,
 	m_window(std::make_unique<X11EditorWindow>(this)),
 	m_closed(std::move(closed))
 {
-	if (m_host == nullptr
-		|| !m_window->open({title, 80, 80, 800, 600, 0, false, true}))
+	if (m_host == nullptr) { return; }
+	if (m_host->editorUsesFloatingWindow())
+	{
+		if (!m_host->openEditor(0)) { return; }
+		m_host->setEditorClosedCallback([this](bool) {
+			QMetaObject::invokeMethod(this, [this] {
+				close();
+				if (m_closed) { m_closed(); }
+			}, Qt::QueuedConnection);
+		});
+		m_open = true;
+		startPump();
+		return;
+	}
+	if (!m_window->open({title, 80, 80, 800, 600, 0, false, true}))
 	{
 		return;
 	}
@@ -83,6 +96,14 @@ ClapX11Editor::ClapX11Editor(ClapPluginHost* host, const QString& title,
 	m_window->show();
 	m_open = true;
 
+	startPump();
+}
+
+
+
+
+void ClapX11Editor::startPump()
+{
 	// CLAP GUI toolkits (notably JUCE) pump their toolkit messages from a
 	// host timer. The Qt event loop has to drive those callbacks, or the
 	// editor window stays black.

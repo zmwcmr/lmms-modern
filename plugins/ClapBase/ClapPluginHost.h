@@ -88,6 +88,12 @@ public:
 	bool isPluginEditorOpen() const override { return isEditorOpen(); }
 	void onMainThread();
 	bool hasEditor() const;
+	bool supportsEmbeddedEditor() const;
+	bool supportsFloatingEditor() const;
+	bool editorUsesFloatingWindow() const
+	{
+		return supportsFloatingEditor() && !supportsEmbeddedEditor();
+	}
 	//! Milliseconds until the next host timer is due, or -1 when idle.
 	int nextTimerDelayMs() const;
 	bool registerTimer(uint32_t periodMs, uint32_t* timerId);
