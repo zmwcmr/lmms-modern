@@ -327,9 +327,9 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
   - 所有输入/输出 audio port 暴露为总线；`HostedInstrument` /
     `HostedEffect` 的通用总线处理与远程共享音频块都支持多总线。
   - `ClapInstrumentView` 已接 Routing、A/B、Portability、Default 与
-    Reload；效果对话框已提供侧链选择。
-  - 仍缺：效果对话框的 Routing/A/B/Portability；真实多输出/侧链
-    CLAP 插件未实测；每端口 pin 映射。
+    Reload；效果对话框已提供 A/B、Portability、侧链选择和参数值显示。
+  - 仍缺：效果对话框的额外输出 Routing；真实多输出/侧链 CLAP 插件
+    未实测；每端口 pin 映射。
 - **H7 验收**（部分完成 2026-12-02）
   - 已在 X11 下验证 Dexed 1.1.0、OB-Xf 1.0.3、sforzando（ARIA）的
     加载、处理、状态、编辑器、关闭/重开。
@@ -399,10 +399,10 @@ E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 | E 预设与状态 | 4.5/5 ≈ 90% | E5 程序/单元与预设同步 |
 | F 稳定性 | 2.5/5 = 50% | F3 崩溃报告、F4 资源限制、F5 长稳 |
 | G 导出与离线 | 2.5/4 ≈ 63% | G3 freeze/bounce；G2/G4 的插件扩展与采样率变化 |
-| H CLAP | 5.8/7 ≈ 83% | H5 参数分组/重扫、H6 效果面板/实测、H7 插件矩阵 |
+| H CLAP | 6/7 ≈ 86% | H5 参数分组/重扫、H6 效果 Routing/实测、H7 插件矩阵 |
 | I 体验/性能 | 0.5/7 ≈ 7% | I1 CLAP 缩放、I2–I7 |
 
-里程碑：**M2 已完成**；M1/M3 约 65%；M4 约 57%；M5 约 83%；
+里程碑：**M2 已完成**；M1/M3 约 65%；M4 约 57%；M5 约 86%；
 M6 约 7%。
 
 ### 2026-12-02 本轮进展
@@ -435,13 +435,15 @@ M6 约 7%。
 - CLAP 参数显示值接入 `value_to_text`（进程内直接调用，隔离宿主批量
   请求）；同时修复远程客户端按数组下标而非参数 ID 存值的问题，远程
   参数编辑现在能真正到达插件。
+- CLAP 效果对话框补齐 A/B 快照、Portability，以及每个参数旋钮下方的
+  插件原生显示值。
 - 已手工验证：Dexed 1.1.0、OB-Xf 1.0.3、sforzando（ARIA）在
   隔离宿主与进程内两种模式下都能显示并交互。
 
 ### 建议的下一步
 
 1. **H5**：参数分组；`clap_host_params.rescan`。
-2. **H6**：给效果对话框补 Routing/A/B/Portability；用多输出/侧链
-   CLAP 插件验收。
+2. **H6**：给效果对话框补额外输出 Routing；用多输出/侧链 CLAP
+   插件验收。
 3. **H7**：Surge XT/Vital 等更多插件矩阵。
 4. **D3–D5、F4/F5**：后台扫描、资源限制与长稳，补齐 M3/M4。
