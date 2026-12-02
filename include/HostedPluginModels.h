@@ -66,6 +66,12 @@ public:
 	//! Push model changes for the next process() call.
 	void queueChanges(int frames);
 
+	//! Update one model from a plugin-originated value (raw parameter range).
+	void setValueFromHost(uint32_t id, double value);
+
+	//! Add an undo checkpoint when the plugin finishes a parameter gesture.
+	void applyParameterGesture(uint32_t id, bool begin);
+
 	//! Refresh all models from the host, e.g. after restoring state.
 	void refreshFromHost();
 

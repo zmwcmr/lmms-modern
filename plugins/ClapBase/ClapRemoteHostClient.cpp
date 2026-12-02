@@ -121,6 +121,10 @@ void ClapRemoteHostClient::stop()
 	}
 	m_parameters.clear();
 	m_values.clear();
+	{
+		std::lock_guard<std::mutex> lock(m_feedbackMutex);
+		m_pendingFeedback.clear();
+	}
 	m_audio = nullptr;
 }
 
@@ -377,7 +381,69 @@ bool ClapRemoteHostClient::process(const PluginProcessBlock& block)
 			}
 		}
 	}
+
+	const int feedbackCount = std::min(audio->feedbackCount,
+		vst3::maxFeedbackEvents);
+	if (feedbackCount > 0)
+	{
+		std::vector<Feedback> incoming;
+		incoming.reserve(static_cast<size_t>(feedbackCount));
+		for (int index = 0; index < feedbackCount; ++index)
+		{
+			const auto& event = audio->feedback[index];
+			incoming.push_back({event.id, event.value,
+				event.isGesture != 0, event.begin != 0});
+		}
+		audio->feedbackCount = 0;
+		std::lock_guard<std::mutex> lock(m_feedbackMutex);
+		m_pendingFeedback.insert(m_pendingFeedback.end(),
+			incoming.begin(), incoming.end());
+	}
 	return true;
+}
+
+
+
+
+void ClapRemoteHostClient::setParameterChangeCallback(
+	std::function<void(uint32_t, double)> callback)
+{
+	m_parameterChangeCallback = std::move(callback);
+}
+
+
+
+
+void ClapRemoteHostClient::setParameterGestureCallback(
+	std::function<void(uint32_t, bool)> callback)
+{
+	m_gestureCallback = std::move(callback);
+}
+
+
+
+
+void ClapRemoteHostClient::dispatchFeedback()
+{
+	std::vector<Feedback> feedback;
+	{
+		std::lock_guard<std::mutex> lock(m_feedbackMutex);
+		feedback.swap(m_pendingFeedback);
+	}
+	for (const auto& entry : feedback)
+	{
+		if (entry.isGesture)
+		{
+			if (m_gestureCallback)
+			{
+				m_gestureCallback(entry.id, entry.gestureBegin);
+			}
+		}
+		else if (m_parameterChangeCallback)
+		{
+			m_parameterChangeCallback(entry.id, entry.value);
+		}
+	}
 }
 
 bool ClapRemoteHostClient::openPluginEditor(quintptr, QString* error)

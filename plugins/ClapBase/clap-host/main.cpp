@@ -192,6 +192,21 @@ int main(int argc, char** argv)
 	if (!shared.attach()) { return 4; }
 	auto* const audio = static_cast<lmms::vst3::SharedAudio*>(shared.data());
 	auto* const host = new lmms::ClapPluginHost;
+	host->setParameterChangeCallback([audio](uint32_t id, double value) {
+		if (audio->feedbackCount >= lmms::vst3::maxFeedbackEvents) { return; }
+		auto& event = audio->feedback[audio->feedbackCount++];
+		event = {};
+		event.id = id;
+		event.value = value;
+	});
+	host->setParameterGestureCallback([audio](uint32_t id, bool begin) {
+		if (audio->feedbackCount >= lmms::vst3::maxFeedbackEvents) { return; }
+		auto& event = audio->feedback[audio->feedbackCount++];
+		event = {};
+		event.id = id;
+		event.isGesture = 1;
+		event.begin = begin ? 1 : 0;
+	});
 
 	QByteArray readBuffer;
 	QJsonObject load;
@@ -322,6 +337,7 @@ int main(int argc, char** argv)
 			block.outputBusCount = static_cast<int>(outputBuses.size());
 		}
 		host->process(block);
+		host->onMainThread();
 		sem_post(g_done);
 	}
 

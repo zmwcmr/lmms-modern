@@ -27,6 +27,7 @@
 
 #include <chrono>
 #include <functional>
+#include <utility>
 #include <map>
 #include <mutex>
 #include <memory>
@@ -93,6 +94,13 @@ public:
 	bool registerPosixFd(int fd, int32_t flags);
 	bool modifyPosixFd(int fd, int32_t flags);
 	bool unregisterPosixFd(int fd);
+	//! Called on the main thread when the plugin changes a parameter value.
+	void setParameterChangeCallback(
+		std::function<void(uint32_t, double)> callback)
+	{
+		m_parameterChangeCallback = std::move(callback);
+	}
+	void setTransport(const PluginTransportInfo& info) override;
 	bool openEditor(quintptr parentWindow = 0, QString* error = nullptr);
 	void closeEditor();
 	bool isEditorOpen() const { return m_editorOpen; }
@@ -126,6 +134,14 @@ private:
 		std::chrono::steady_clock::time_point due;
 	};
 
+	struct ParameterFeedback
+	{
+		uint32_t id = 0;
+		double value = 0.0;
+		bool isGesture = false;
+		bool gestureBegin = false;
+	};
+
 	void* m_library = nullptr;
 	const clap_plugin_entry* m_entry = nullptr;
 	const clap_plugin* m_plugin = nullptr;
@@ -148,6 +164,11 @@ private:
 	std::vector<HostTimer> m_timers;
 	uint32_t m_nextTimerId = 1;
 	std::map<int, int32_t> m_posixFds;
+	std::mutex m_feedbackMutex;
+	std::vector<ParameterFeedback> m_pendingFeedback;
+	std::function<void(uint32_t, double)> m_parameterChangeCallback;
+	PluginTransportInfo m_transport;
+	bool m_transportValid = false;
 	std::recursive_mutex m_mutex;
 };
 

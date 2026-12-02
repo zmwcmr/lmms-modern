@@ -7,8 +7,10 @@
 #include "ClapEffect.h"
 
 #include <QDomElement>
+#include <QTimer>
 
 #include "AudioEngine.h"
+#include "ClapPluginHost.h"
 #include "ClapRemoteHostClient.h"
 #include "ClapSubPluginFeatures.h"
 #include "Engine.h"
@@ -68,7 +70,53 @@ bool ClapEffect::openPlugin()
 		? Engine::audioEngine()->outputSampleRate() : 44100.0;
 	request.maxBlockSize = Engine::audioEngine() != nullptr
 		? std::max<int>(Engine::audioEngine()->framesPerPeriod(), 4096) : 4096;
-	return host()->load(request);
+	const bool loaded = host()->load(request);
+	if (loaded) { connectHostFeedback(); }
+	return loaded;
+}
+
+
+
+
+void ClapEffect::connectHostFeedback()
+{
+	auto connectCallbacks = [this](auto* clapHost) {
+		if (clapHost == nullptr) { return; }
+		clapHost->setParameterChangeCallback(
+			[this](uint32_t id, double value) {
+				hostedControls().parameterModels().setValueFromHost(id, value);
+			});
+		clapHost->setParameterGestureCallback(
+			[this](uint32_t id, bool begin) {
+				hostedControls().parameterModels().applyParameterGesture(id, begin);
+			});
+	};
+	connectCallbacks(dynamic_cast<ClapPluginHost*>(host()));
+	connectCallbacks(dynamic_cast<ClapRemoteHostClient*>(host()));
+
+	if (m_feedbackTimer == nullptr)
+	{
+		m_feedbackTimer = new QTimer(this);
+		m_feedbackTimer->setInterval(16);
+		connect(m_feedbackTimer, &QTimer::timeout,
+			this, &ClapEffect::pumpHost);
+	}
+	m_feedbackTimer->start();
+}
+
+
+
+
+void ClapEffect::pumpHost()
+{
+	if (auto* local = dynamic_cast<ClapPluginHost*>(host()))
+	{
+		local->onMainThread();
+	}
+	else if (auto* remote = dynamic_cast<ClapRemoteHostClient*>(host()))
+	{
+		remote->dispatchFeedback();
+	}
 }
 
 void ClapEffect::saveSettings(QDomDocument& doc, QDomElement& parent)

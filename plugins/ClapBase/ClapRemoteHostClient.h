@@ -7,7 +7,10 @@
 #ifndef LMMS_CLAP_REMOTE_HOST_CLIENT_H
 #define LMMS_CLAP_REMOTE_HOST_CLIENT_H
 
+#include <functional>
+#include <utility>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #include "PluginHost.h"
@@ -50,6 +53,13 @@ public:
 	void setTempo(double bpm) override { m_tempo = bpm; }
 	void setPlaying(bool playing) override { m_playing = playing; }
 	void setTransport(const PluginTransportInfo& info) override;
+	//! Called on the main thread when the plugin changes a parameter value.
+	void setParameterChangeCallback(
+		std::function<void(uint32_t, double)> callback);
+	void setParameterGestureCallback(
+		std::function<void(uint32_t, bool)> callback);
+	//! Dispatch queued feedback; call from the GUI thread.
+	void dispatchFeedback();
 
 	bool openPluginEditor(quintptr parentWindow = 0,
 		QString* error = nullptr) override;
@@ -69,6 +79,17 @@ private:
 	bool waitReady(QString* error);
 
 	struct PendingParameter { uint32_t id; double value; int offset; };
+	struct Feedback
+	{
+		uint32_t id = 0;
+		double value = 0.0;
+		bool isGesture = false;
+		bool gestureBegin = false;
+	};
+	std::mutex m_feedbackMutex;
+	std::vector<Feedback> m_pendingFeedback;
+	std::function<void(uint32_t, double)> m_parameterChangeCallback;
+	std::function<void(uint32_t, bool)> m_gestureCallback;
 
 	QProcess* m_process = nullptr;
 	QLocalServer* m_server = nullptr;

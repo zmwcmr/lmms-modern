@@ -65,6 +65,17 @@ struct SharedBusInfo
 	char name[64] = {};
 };
 
+struct SharedFeedbackEvent
+{
+	uint32_t id = 0;
+	int32_t isGesture = 0;
+	int32_t begin = 0;
+	int32_t reserved = 0;
+	double value = 0.0;
+};
+
+inline constexpr int maxFeedbackEvents = maxParameterEvents * 2;
+
 struct SharedAudio
 {
 	uint32_t magic = sharedMagic;
@@ -86,6 +97,11 @@ struct SharedAudio
 	SharedMidiEvent midi[maxMidiEvents] = {};
 	int32_t parameterCount = 0;
 	SharedParameterEvent parameters[maxParameterEvents] = {};
+
+	// Plugin-originated parameter/gesture feedback, written by the host and
+	// consumed by the client after each processed block.
+	int32_t feedbackCount = 0;
+	SharedFeedbackEvent feedback[maxFeedbackEvents] = {};
 
 	int32_t inputBusCount = 0;
 	int32_t outputBusCount = 0;

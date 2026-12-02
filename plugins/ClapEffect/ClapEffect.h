@@ -9,6 +9,8 @@
 
 #include "HostedEffect.h"
 
+class QTimer;
+
 namespace lmms
 {
 
@@ -27,8 +29,12 @@ public:
 
 private:
 	bool openPlugin();
+	void connectHostFeedback();
+	void pumpHost();
+
 	QString m_path;
 	QString m_classId;
+	QTimer* m_feedbackTimer = nullptr;
 };
 
 } // namespace lmms

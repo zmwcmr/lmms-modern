@@ -32,6 +32,7 @@
 #include <clap/clap.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #include <QByteArray>
@@ -379,6 +380,11 @@ void ClapPluginHost::unload()
 	m_parameters.clear();
 	m_timers.clear();
 	m_posixFds.clear();
+	m_transportValid = false;
+	{
+		std::lock_guard<std::mutex> lock(m_feedbackMutex);
+		m_pendingFeedback.clear();
+	}
 }
 
 
@@ -393,6 +399,26 @@ void ClapPluginHost::onMainThread()
 	}
 
 	runPosixFds();
+
+	std::vector<ParameterFeedback> feedback;
+	{
+		std::lock_guard<std::mutex> lock(m_feedbackMutex);
+		feedback.swap(m_pendingFeedback);
+	}
+	for (const auto& entry : feedback)
+	{
+		if (entry.isGesture)
+		{
+			if (m_gestureCallback)
+			{
+				m_gestureCallback(entry.id, entry.gestureBegin);
+			}
+		}
+		else if (m_parameterChangeCallback)
+		{
+			m_parameterChangeCallback(entry.id, entry.value);
+		}
+	}
 
 	if (m_timers.empty()) { return; }
 	const auto now = std::chrono::steady_clock::now();
@@ -786,6 +812,15 @@ void ClapPluginHost::sendMidi(const PluginMidiEvent& event)
 
 
 
+void ClapPluginHost::setTransport(const PluginTransportInfo& info)
+{
+	m_transport = info;
+	m_transportValid = true;
+}
+
+
+
+
 bool ClapPluginHost::process(const PluginProcessBlock& block)
 {
 	std::lock_guard<std::recursive_mutex> lock(m_mutex);
@@ -940,9 +975,83 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 			midiEvents.push_back(midi);
 		}
 	}
+	clap_event_transport transportEvent = {};
+	const bool hasTransport = m_transportValid;
+	if (hasTransport)
+	{
+		const auto& transport = m_transport;
+		transportEvent.header.size = sizeof(transportEvent);
+		transportEvent.header.type = CLAP_EVENT_TRANSPORT;
+		transportEvent.header.time = 0;
+		transportEvent.flags = CLAP_TRANSPORT_HAS_BEATS_TIMELINE;
+		if (transport.tempo > 0.0)
+		{
+			transportEvent.flags |= CLAP_TRANSPORT_HAS_TEMPO
+				| CLAP_TRANSPORT_HAS_SECONDS_TIMELINE;
+		}
+		if (transport.timeSigNumerator > 0 && transport.timeSigDenominator > 0)
+		{
+			transportEvent.flags |= CLAP_TRANSPORT_HAS_TIME_SIGNATURE;
+		}
+		if (transport.playing)
+		{
+			transportEvent.flags |= CLAP_TRANSPORT_IS_PLAYING;
+		}
+		if (transport.cycleActive)
+		{
+			transportEvent.flags |= CLAP_TRANSPORT_IS_LOOP_ACTIVE;
+		}
+		transportEvent.song_pos_beats = static_cast<clap_beattime>(std::llround(
+			transport.projectTimeQuarters * CLAP_BEATTIME_FACTOR));
+		transportEvent.bar_start = static_cast<clap_beattime>(std::llround(
+			transport.barPositionQuarters * CLAP_BEATTIME_FACTOR));
+		transportEvent.tempo = transport.tempo;
+		transportEvent.tempo_inc = 0.0;
+		transportEvent.tsig_num = static_cast<uint16_t>(
+			std::max(transport.timeSigNumerator, 0));
+		transportEvent.tsig_denom = static_cast<uint16_t>(
+			std::max(transport.timeSigDenominator, 0));
+		if (transport.tempo > 0.0)
+		{
+			const double secondsPerQuarter = 60.0 / transport.tempo;
+			transportEvent.song_pos_seconds = static_cast<clap_sectime>(
+				std::llround(transport.projectTimeQuarters * secondsPerQuarter
+					* CLAP_SECTIME_FACTOR));
+		}
+		if (transport.cycleActive)
+		{
+			transportEvent.loop_start_beats = static_cast<clap_beattime>(
+				std::llround(transport.cycleStartQuarters * CLAP_BEATTIME_FACTOR));
+			transportEvent.loop_end_beats = static_cast<clap_beattime>(
+				std::llround(transport.cycleEndQuarters * CLAP_BEATTIME_FACTOR));
+			if (transport.tempo > 0.0)
+			{
+				const double secondsPerQuarter = 60.0 / transport.tempo;
+				transportEvent.loop_start_seconds = static_cast<clap_sectime>(
+					std::llround(transport.cycleStartQuarters * secondsPerQuarter
+						* CLAP_SECTIME_FACTOR));
+				transportEvent.loop_end_seconds = static_cast<clap_sectime>(
+					std::llround(transport.cycleEndQuarters * secondsPerQuarter
+						* CLAP_SECTIME_FACTOR));
+			}
+		}
+		const double beatsPerBar = transport.timeSigDenominator > 0
+			? transport.timeSigNumerator * 4.0 / transport.timeSigDenominator
+			: 4.0;
+		if (beatsPerBar > 0.0)
+		{
+			transportEvent.bar_number = static_cast<int32_t>(std::floor(
+				transport.projectTimeQuarters / beatsPerBar));
+		}
+	}
+
 	std::vector<const clap_event_header*> headers;
 	headers.reserve(paramEvents.size() + noteEvents.size()
-		+ midiEvents.size() + sysexEvents.size());
+		+ midiEvents.size() + sysexEvents.size() + (hasTransport ? 1 : 0));
+	if (hasTransport)
+	{
+		headers.push_back(&transportEvent.header);
+	}
 	for (const auto& event : paramEvents)
 	{
 		headers.push_back(&event.header);
@@ -970,6 +1079,7 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 
 	clap_process process = {};
 	process.frames_count = static_cast<uint32_t>(block.frames);
+	process.transport = hasTransport ? &transportEvent : nullptr;
 	process.in_events = &inEvents;
 	process.out_events = &outEvents;
 	process.steady_time = -1;
@@ -979,21 +1089,33 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 	process.audio_outputs_count = static_cast<uint32_t>(outputs.size());
 	const bool ok = m_plugin->process(m_plugin, &process)
 		== CLAP_PROCESS_CONTINUE;
-	if (m_gestureCallback)
+	std::vector<ParameterFeedback> feedback;
+	feedback.reserve(outputEventList.events.size());
+	for (const auto& storage : outputEventList.events)
 	{
-		for (const auto& storage : outputEventList.events)
+		const auto* header = reinterpret_cast<const clap_event_header*>(
+			storage.data());
+		if (header->type == CLAP_EVENT_PARAM_VALUE)
 		{
-			const auto* header = reinterpret_cast<const clap_event_header*>(
-				storage.data());
-			if (header->type == CLAP_EVENT_PARAM_GESTURE_BEGIN
-				|| header->type == CLAP_EVENT_PARAM_GESTURE_END)
-			{
-				const auto* gesture =
-					reinterpret_cast<const clap_event_param_gesture*>(header);
-				m_gestureCallback(gesture->param_id,
-					header->type == CLAP_EVENT_PARAM_GESTURE_BEGIN);
-			}
+			const auto* value =
+				reinterpret_cast<const clap_event_param_value*>(header);
+			m_values[value->param_id] = value->value;
+			feedback.push_back({value->param_id, value->value, false, false});
 		}
+		else if (header->type == CLAP_EVENT_PARAM_GESTURE_BEGIN
+			|| header->type == CLAP_EVENT_PARAM_GESTURE_END)
+		{
+			const auto* gesture =
+				reinterpret_cast<const clap_event_param_gesture*>(header);
+			feedback.push_back({gesture->param_id, 0.0, true,
+				header->type == CLAP_EVENT_PARAM_GESTURE_BEGIN});
+		}
+	}
+	if (!feedback.empty())
+	{
+		std::lock_guard<std::mutex> lock(m_feedbackMutex);
+		m_pendingFeedback.insert(m_pendingFeedback.end(),
+			feedback.begin(), feedback.end());
 	}
 	m_pendingParams.clear();
 	m_pendingMidi.clear();
@@ -1069,6 +1191,7 @@ void ClapPluginHost::runPosixFds() {}
 bool ClapPluginHost::setParameter(uint32_t, double, int) { return false; }
 double ClapPluginHost::parameterValue(uint32_t) const { return 0.0; }
 void ClapPluginHost::sendMidi(const PluginMidiEvent&) {}
+void ClapPluginHost::setTransport(const PluginTransportInfo&) {}
 bool ClapPluginHost::process(const PluginProcessBlock&) { return false; }
 PluginStateBlob ClapPluginHost::saveState(QString*) { return {}; }
 bool ClapPluginHost::loadState(const PluginStateBlob&, QString*) { return false; }

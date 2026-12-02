@@ -69,7 +69,7 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.hideEditor = [this] {
 		if (m_instrument == nullptr) { return; }
 		auto* host = m_instrument->host();
-		if (auto* local = dynamic_cast<ClapPluginHost*>(host))
+		if (dynamic_cast<ClapPluginHost*>(host) != nullptr)
 		{
 			if (m_editor != nullptr) { m_editor->close(); }
 		}
@@ -78,7 +78,7 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.isEditorVisible = [this] {
 		if (m_instrument == nullptr) { return false; }
 		auto* host = m_instrument->host();
-		if (auto* local = dynamic_cast<ClapPluginHost*>(host))
+		if (dynamic_cast<ClapPluginHost*>(host) != nullptr)
 		{
 			return m_editor != nullptr && m_editor->isOpen();
 		}
