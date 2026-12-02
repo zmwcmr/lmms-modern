@@ -245,6 +245,18 @@ bool ClapPluginHost::load(const PluginLoadRequest& request,
 		m_paramsExtension =
 			m_plugin->get_extension(m_plugin, CLAP_EXT_PARAMS);
 		m_stateExtension = m_plugin->get_extension(m_plugin, CLAP_EXT_STATE);
+		const auto* latency = static_cast<const clap_plugin_latency*>(
+			m_plugin->get_extension(m_plugin, CLAP_EXT_LATENCY));
+		if (latency != nullptr && latency->get != nullptr)
+		{
+			m_latency = static_cast<int>(latency->get(m_plugin));
+		}
+		const auto* tail = static_cast<const clap_plugin_tail*>(
+			m_plugin->get_extension(m_plugin, CLAP_EXT_TAIL));
+		if (tail != nullptr && tail->get != nullptr)
+		{
+			m_tail = static_cast<int>(tail->get(m_plugin));
+		}
 	}
 	refreshParameters();
 	return true;
@@ -406,6 +418,8 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 	}
 	std::vector<clap_event_note> noteEvents;
 	std::vector<clap_event_midi> midiEvents;
+	std::vector<clap_event_midi_sysex> sysexEvents;
+	std::vector<QByteArray> sysexDumps;
 	noteEvents.reserve(m_pendingMidi.size());
 	midiEvents.reserve(m_pendingMidi.size());
 	for (const auto& event : m_pendingMidi)
@@ -426,6 +440,20 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 			note.velocity = event.type == PluginMidiEvent::Type::NoteOn
 				? event.value : 0.0;
 			noteEvents.push_back(note);
+		}
+		else if (event.type == PluginMidiEvent::Type::SysEx)
+		{
+			sysexDumps.push_back(event.sysex);
+			clap_event_midi_sysex sysex = {};
+			sysex.header.size = sizeof(sysex);
+			sysex.header.type = CLAP_EVENT_MIDI_SYSEX;
+			sysex.header.time = static_cast<uint32_t>(
+				std::max(0, event.sampleOffset));
+			sysex.port_index = 0;
+			sysex.buffer = reinterpret_cast<const uint8_t*>(
+				sysexDumps.back().constData());
+			sysex.size = static_cast<uint32_t>(sysexDumps.back().size());
+			sysexEvents.push_back(sysex);
 		}
 		else
 		{
@@ -468,7 +496,7 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 	}
 	std::vector<const clap_event_header*> headers;
 	headers.reserve(paramEvents.size() + noteEvents.size()
-		+ midiEvents.size());
+		+ midiEvents.size() + sysexEvents.size());
 	for (const auto& event : paramEvents)
 	{
 		headers.push_back(&event.header);
@@ -478,6 +506,10 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 		headers.push_back(&event.header);
 	}
 	for (const auto& event : midiEvents)
+	{
+		headers.push_back(&event.header);
+	}
+	for (const auto& event : sysexEvents)
 	{
 		headers.push_back(&event.header);
 	}

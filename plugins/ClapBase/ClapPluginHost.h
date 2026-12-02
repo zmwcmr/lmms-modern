@@ -69,7 +69,8 @@ public:
 	void sendMidi(const PluginMidiEvent& event) override;
 	bool process(const PluginProcessBlock& block) override;
 
-	int latencySamples() const override { return 0; }
+	int latencySamples() const override { return m_latency; }
+	int tailSamples() const { return m_tail; }
 
 	PluginStateBlob saveState(QString* error = nullptr) override;
 	bool loadState(const PluginStateBlob& state,
@@ -94,6 +95,8 @@ private:
 	double m_sampleRate = 44100.0;
 	int m_maxBlockSize = 512;
 	bool m_active = false;
+	int m_latency = 0;
+	int m_tail = 0;
 };
 
 } // namespace lmms
