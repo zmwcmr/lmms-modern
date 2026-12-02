@@ -138,6 +138,8 @@ private slots:
 
 		button.setProperty(KeyboardFocusTracker::propertyName, false);
 		QApplication::processEvents();
+		// The ring fades out, so sample only after the animation has finished.
+		QTest::qWait(200);
 		const QImage plain = button.grab().toImage();
 
 		button.setProperty(KeyboardFocusTracker::propertyName, true);
@@ -168,6 +170,8 @@ private slots:
 
 		led->setProperty(KeyboardFocusTracker::propertyName, false);
 		QApplication::processEvents();
+		// The ring fades out, so sample only after the animation has finished.
+		QTest::qWait(200);
 		const QImage plain = led->grab().toImage();
 		QCOMPARE(greenPixels(plain), 0);
 	}
@@ -197,6 +201,9 @@ private:
 			for (int x = 0; x < image.width(); ++x)
 			{
 				const QColor pixel = image.pixelColor(x, y);
+				// Ignore the semi-transparent tail of the fade-out animation;
+				// only a fully painted ring counts as "drawn".
+				if (pixel.alpha() < 200) { continue; }
 				if (pixel.green() > 120 && pixel.green() > pixel.red() + 40
 					&& pixel.green() > pixel.blue() + 40)
 				{

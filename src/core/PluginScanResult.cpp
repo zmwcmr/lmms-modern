@@ -25,6 +25,7 @@ QString pluginScanFormatName(PluginScanFormat format)
 		case PluginScanFormat::Vst2: return QStringLiteral("vst2");
 		case PluginScanFormat::Vst3: return QStringLiteral("vst3");
 		case PluginScanFormat::Lv2: return QStringLiteral("lv2");
+		case PluginScanFormat::Clap: return QStringLiteral("clap");
 	}
 	return QStringLiteral("unknown");
 }
@@ -37,6 +38,7 @@ bool pluginScanFormatFromName(const QString& name, PluginScanFormat& format)
 	if (name == QLatin1String("vst2")) { format = PluginScanFormat::Vst2; return true; }
 	if (name == QLatin1String("vst3")) { format = PluginScanFormat::Vst3; return true; }
 	if (name == QLatin1String("lv2")) { format = PluginScanFormat::Lv2; return true; }
+	if (name == QLatin1String("clap")) { format = PluginScanFormat::Clap; return true; }
 	return false;
 }
 

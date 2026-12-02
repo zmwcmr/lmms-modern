@@ -1,0 +1,124 @@
+/*
+ * ClapPluginHost.h - minimal CLAP PluginHost adapter
+ *
+ * Copyright (c) 2026 LMMS contributors
+ *
+ * This file is part of LMMS - https://lmms.io
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public
+ * License as published by the Free Software Foundation; either
+ * version 2 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this program (see COPYING); if not, write to the
+ * Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+ * Boston, MA 02110-1301 USA.
+ *
+ */
+
+#ifndef LMMS_CLAP_PLUGIN_HOST_H
+#define LMMS_CLAP_PLUGIN_HOST_H
+
+#include <functional>
+#include <map>
+#include <memory>
+
+#include "PluginHost.h"
+#include "lmms_export.h"
+
+struct clap_host;
+struct clap_plugin;
+struct clap_plugin_entry;
+
+namespace lmms
+{
+
+/*! Minimal in-process CLAP host.
+ *
+ *  This first slice covers bundle loading, plugin instantiation, activation
+ *  and stereo audio processing. Parameters, state, events and the editor are
+ *  filled in by the following H3 steps.
+ */
+class LMMS_EXPORT ClapPluginHost : public PluginHost
+{
+public:
+	ClapPluginHost();
+	~ClapPluginHost() override;
+
+	PluginFormat format() const override;
+	PluginHostCapabilities capabilities() const override;
+
+	bool load(const PluginLoadRequest& request,
+		QString* error = nullptr) override;
+	void unload() override;
+	bool isLoaded() const override;
+	std::vector<PluginBusInfo> inputBuses() const override;
+	std::vector<PluginBusInfo> outputBuses() const override;
+
+	const std::vector<PluginParameterInfo>& parameters() const override
+	{
+		return m_parameters;
+	}
+	bool setParameter(uint32_t id, double value,
+		int sampleOffset = 0) override;
+	double parameterValue(uint32_t id) const override;
+
+	void sendMidi(const PluginMidiEvent& event) override;
+	bool process(const PluginProcessBlock& block) override;
+
+	bool hasEditor() const;
+	bool openEditor(quintptr parentWindow = 0, QString* error = nullptr);
+	void closeEditor();
+	bool isEditorOpen() const { return m_editorOpen; }
+	bool editorSize(int& width, int& height) const;
+	bool canResizeEditor() const;
+	void resizeEditor(int width, int height);
+	void setEditorScale(double scale);
+	int latencySamples() const override { return m_latency; }
+	int tailSamples() const { return m_tail; }
+
+	void setParameterGestureCallback(
+		std::function<void(uint32_t, bool)> callback)
+	{
+		m_gestureCallback = std::move(callback);
+	}
+
+	PluginStateBlob saveState(QString* error = nullptr) override;
+	bool loadState(const PluginStateBlob& state,
+		QString* error = nullptr) override;
+
+private:
+	clap_host* ensureHost();
+	void refreshParameters();
+	void destroyPlugin();
+
+	void* m_library = nullptr;
+	const clap_plugin_entry* m_entry = nullptr;
+	const clap_plugin* m_plugin = nullptr;
+	const void* m_paramsExtension = nullptr;
+	const void* m_stateExtension = nullptr;
+	std::unique_ptr<clap_host> m_host;
+	std::vector<PluginParameterInfo> m_parameters;
+	std::map<uint32_t, double> m_values;
+	struct PendingParam { uint32_t id = 0; double value = 0.0; };
+	std::vector<PendingParam> m_pendingParams;
+	std::vector<PluginMidiEvent> m_pendingMidi;
+	double m_sampleRate = 44100.0;
+	int m_maxBlockSize = 512;
+	bool m_active = false;
+	int m_latency = 0;
+	int m_tail = 0;
+	std::function<void(uint32_t, bool)> m_gestureCallback;
+	const void* m_guiExtension = nullptr;
+	bool m_editorOpen = false;
+};
+
+} // namespace lmms
+
+#endif

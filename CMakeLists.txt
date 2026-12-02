@@ -100,6 +100,11 @@ OPTION(WANT_SF2		"Include SoundFont2 player plugin" ON)
 OPTION(WANT_SFZ		"Include SFZ player plugin (vendored sfizz)" ON)
 OPTION(WANT_GIG		"Include GIG player plugin" ON)
 option(WANT_SID		"Include Sid instrument" ON)
+option(WANT_CLAP	"Build the experimental CLAP plugin host" ON)
+if(WANT_CLAP)
+	include_directories("${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include")
+	add_definitions(-DLMMS_HAVE_CLAP)
+endif()
 OPTION(WANT_STK		"Include Stk (Synthesis Toolkit) support" ON)
 OPTION(WANT_SWH		"Include Steve Harris's LADSPA plugins" ON)
 OPTION(WANT_TAP		"Include Tom's Audio Processing LADSPA plugins" ON)
@@ -118,7 +123,7 @@ option(WANT_DEBUG_GPROF	"Enable gprof profiler" OFF)
 OPTION(BUNDLE_QT_TRANSLATIONS	"Install Qt translation files for LMMS" OFF)
 option(WANT_DEBUG_CPACK "Show detailed logs for packaging commands" OFF)
 option(WANT_CPACK_TARBALL "Request CPack to create a tarball instead of an installer" OFF)
-option(WANT_QT6 "Build with experimental Qt6 support" OFF)
+option(WANT_QT6 "Build against Qt 6 (the supported toolkit)" ON)
 
 
 # Set the target microarchitecture
@@ -276,11 +281,11 @@ if(WANT_QT6)
 	else()
 		set(LMMS_QT_MIN_VERSION 6.0.0)
 	endif()
-	set(STATUS_QT6 "Enabled")
+	set(STATUS_QT6 "Enabled (default)")
 else()
 	set(QT_VERSION_MAJOR 5)
 	set(LMMS_QT_MIN_VERSION 5.15.0)
-	set(STATUS_QT6 "Disabled")
+	set(STATUS_QT6 "Disabled (legacy Qt 5)")
 endif()
 
 find_package(Qt${QT_VERSION_MAJOR} ${LMMS_QT_MIN_VERSION} COMPONENTS Core Gui Widgets Xml Svg Network REQUIRED)
@@ -998,7 +1003,7 @@ MESSAGE(
 "* Sanitize using UBSanitizer        : ${STATUS_UBSAN}\n"
 "* Sanitize using RealtimeSanitizer  : ${STATUS_RTSAN}\n"
 "* Debug assertions                  : ${STATUS_ASSERTIONS}\n"
-"* Experimental Qt6 support          : ${STATUS_QT6}\n"
+"* Qt 6 build                        : ${STATUS_QT6}\n"
 )
 
 MESSAGE(
@@ -1017,3 +1022,13 @@ if(MSVC)
 	SET(CMAKE_INSTALL_UCRT_LIBRARIES TRUE)
 endif()
 INCLUDE(InstallRequiredSystemLibraries)
+
+
+if(WANT_CLAP)
+	add_library(clapbase STATIC plugins/ClapBase/ClapPluginHost.cpp)
+	target_include_directories(clapbase PRIVATE
+		"${CMAKE_SOURCE_DIR}/include"
+		"${CMAKE_BINARY_DIR}/src"
+		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include")
+	target_link_libraries(clapbase PRIVATE Qt${QT_VERSION_MAJOR}::Core)
+endif()

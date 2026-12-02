@@ -38,7 +38,9 @@ TabBar::TabBar( QWidget * _parent, QBoxLayout::Direction _dir ) :
 	m_exclusive( false )
 {
 	m_layout->setContentsMargins(8, 8, 8, 8);
-	m_layout->setSpacing( 0 );
+	// Page buttons are separate targets, not a segmented control: keep a small
+	// gap so the rounded plates of adjacent tabs never touch.
+	m_layout->setSpacing( 6 );
 
 	setLayout( m_layout );
 }

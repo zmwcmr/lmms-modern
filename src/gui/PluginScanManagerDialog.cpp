@@ -43,7 +43,7 @@ namespace lmms::gui
 namespace
 {
 
-constexpr int formatCount = 3;
+constexpr int formatCount = 4;
 
 PluginScanFormat formatAt(int index)
 {
@@ -51,6 +51,7 @@ PluginScanFormat formatAt(int index)
 	{
 	case 1: return PluginScanFormat::Vst3;
 	case 2: return PluginScanFormat::Lv2;
+	case 3: return PluginScanFormat::Clap;
 	default: return PluginScanFormat::Vst2;
 	}
 }
@@ -74,6 +75,7 @@ PluginScanManagerDialog::PluginScanManagerDialog(QWidget* parent) :
 	m_format->addItem(pluginScanFormatName(PluginScanFormat::Vst2), 0);
 	m_format->addItem(pluginScanFormatName(PluginScanFormat::Vst3), 1);
 	m_format->addItem(pluginScanFormatName(PluginScanFormat::Lv2), 2);
+	m_format->addItem(pluginScanFormatName(PluginScanFormat::Clap), 3);
 	row->addWidget(m_format);
 	auto* refreshButton = new QPushButton(tr("Refresh"), this);
 	row->addWidget(refreshButton);

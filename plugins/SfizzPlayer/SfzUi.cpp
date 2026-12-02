@@ -182,7 +182,8 @@ bool readBank( const QString & bankFile, QDomDocument & document )
 			QStringLiteral( "<Key>.*?</Key>" ),
 			QRegularExpression::DotMatchesEverythingOption );
 	text.remove( keyElement );
-	return document.setContent( text );
+	// Qt 6 returns an explicit-bool ParseResult, Qt 5 a plain bool.
+	return static_cast<bool>( document.setContent( text ) );
 }
 
 //! Bank files which may describe \a sfzFile, nearest directory first
@@ -355,7 +356,7 @@ QString SfzUi::findFor( const QString & sfzFile )
 	bankText.remove( keyElement );
 
 	QDomDocument document;
-	if( !document.setContent( bankText ) ) { return QString(); }
+	if( !static_cast<bool>( document.setContent( bankText ) ) ) { return QString(); }
 
 	QDomElement program = document.documentElement().firstChildElement(
 			QStringLiteral( "AriaProgram" ) );

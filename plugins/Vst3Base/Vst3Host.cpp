@@ -23,6 +23,7 @@
  */
 
 #include "Vst3Host.h"
+#include "../../include/PluginTransportInfo.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1149,11 +1150,21 @@ struct Vst3Host::Impl
 	QString pluginVersion;
 	QString classId;
 	std::function<void(uint32_t, double)> parameterChangeCallback;
+	std::function<void(uint32_t, bool)> parameterGestureCallback;
 
 	double sampleRate = 44100.0;
 	int maxBlockSize = 512;
 	int allocatedFrames = 0;
 	double tempo = 120.0;
+	double projectTimeQuarters = 0.0;
+	double barPositionQuarters = 0.0;
+	double cycleStartQuarters = 0.0;
+	double cycleEndQuarters = 0.0;
+	int timeSigNumerator = 4;
+	int timeSigDenominator = 4;
+	bool cycleActive = false;
+	bool offline = false;
+	qint64 projectTimeSamples = -1;
 	bool playing = false;
 	int64_t projectTime = 0;
 
@@ -1216,7 +1227,8 @@ struct Vst3Host::Impl
 	void setupParameters();
 	void setupPrograms();
 	void setupBuses();
-	bool setupProcessing();
+	bool setupProcessing(bool offlineMode = false);
+	bool applyOffline(bool value);
 	void ensureBufferSize(int frames);
 	void fillInputBuffer(int bus, int channel, const float* source, int frames);
 	void clearOutputBuffers(int frames);
@@ -1360,7 +1372,12 @@ bool Vst3Host::Impl::load(const QString& bundlePath,
 		v3_cpp_obj(connectionController)->connect(connectionController, connectionComponent);
 	}
 
-	componentHandler.beginEdit = [](uint32_t) {};
+	componentHandler.beginEdit = [this](uint32_t id) {
+		if (parameterGestureCallback)
+		{
+			parameterGestureCallback(id, true);
+		}
+	};
 	componentHandler.performEdit = [this](uint32_t id, double value) {
 		parameterValues[id] = value;
 		if (parameterChangeCallback)
@@ -1368,7 +1385,12 @@ bool Vst3Host::Impl::load(const QString& bundlePath,
 			parameterChangeCallback(id, value);
 		}
 	};
-	componentHandler.endEdit = [](uint32_t) {};
+	componentHandler.endEdit = [this](uint32_t id) {
+		if (parameterGestureCallback)
+		{
+			parameterGestureCallback(id, false);
+		}
+	};
 	componentHandler.restartComponent = [](int32_t) {};
 	editorFrame.resizeView = [this](int width, int height) {
 		if (editorResizeCallback)
@@ -1869,10 +1891,32 @@ void Vst3Host::Impl::setupBuses()
 	ensureBufferSize(maxBlockSize);
 }
 
-bool Vst3Host::Impl::setupProcessing()
+bool Vst3Host::Impl::applyOffline(bool value)
+{
+	if (offline == value) { return true; }
+	if (active)
+	{
+		v3_cpp_obj(processor)->set_processing(processor, false);
+		v3_cpp_obj(component)->set_active(component, false);
+		active = false;
+	}
+	offline = value;
+	if (!setupProcessing(offline))
+	{
+		offline = !value;
+		setupProcessing(offline);
+		return false;
+	}
+	return true;
+}
+
+
+
+
+bool Vst3Host::Impl::setupProcessing(bool offlineMode)
 {
 	v3_process_setup setup = {};
-	setup.process_mode = V3_REALTIME;
+	setup.process_mode = offlineMode ? V3_OFFLINE : V3_REALTIME;
 	setup.symbolic_sample_size = V3_SAMPLE_32;
 	setup.max_block_size = maxBlockSize;
 	setup.sample_rate = sampleRate;
@@ -1898,7 +1942,7 @@ void Vst3Host::Impl::ensureBufferSize(int frames)
 		maxBlockSize = frames;
 		allocatedFrames = 0;
 		v3_process_setup setup = {};
-		setup.process_mode = V3_REALTIME;
+		setup.process_mode = offline ? V3_OFFLINE : V3_REALTIME;
 		setup.symbolic_sample_size = V3_SAMPLE_32;
 		setup.max_block_size = maxBlockSize;
 		setup.sample_rate = sampleRate;
@@ -2129,6 +2173,35 @@ QString Vst3Host::classId() const
 	return m_impl->classId;
 }
 
+QString Vst3Host::parameterDisplayValue(uint32_t id, double normalised)
+{
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	if (m_impl->controller != nullptr)
+	{
+		v3_str_128 text = {};
+		if (v3_cpp_obj(m_impl->controller)->get_parameter_string_for_value(
+				m_impl->controller, id, normalised, text) == V3_OK
+			&& text[0] != '\0')
+		{
+			return fromStr128(text);
+		}
+	}
+	return Vst3HostBase::parameterDisplayValue(id, normalised);
+}
+
+
+
+
+void Vst3Host::setParameterGestureCallback(
+	ParameterGestureCallback callback)
+{
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->parameterGestureCallback = std::move(callback);
+}
+
+
+
+
 void Vst3Host::setParameterChangeCallback(
 	std::function<void(uint32_t, double)> callback)
 {
@@ -2278,6 +2351,34 @@ void Vst3Host::setTempo(double bpm)
 	m_impl->tempo = bpm > 0.0 ? bpm : 120.0;
 }
 
+void Vst3HostBase::setTransport(const PluginTransportInfo& info)
+{
+	setTempo(info.tempo);
+	setPlaying(info.playing);
+}
+
+
+
+
+void Vst3Host::setTransport(const PluginTransportInfo& info)
+{
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->tempo = info.tempo > 0.0 ? info.tempo : 120.0;
+	m_impl->playing = info.playing;
+	m_impl->projectTimeQuarters = info.projectTimeQuarters;
+	m_impl->barPositionQuarters = info.barPositionQuarters;
+	m_impl->timeSigNumerator = std::clamp(info.timeSigNumerator, 1, 32);
+	m_impl->timeSigDenominator = std::clamp(info.timeSigDenominator, 1, 32);
+	m_impl->cycleActive = info.cycleActive;
+	m_impl->cycleStartQuarters = info.cycleStartQuarters;
+	m_impl->cycleEndQuarters = info.cycleEndQuarters;
+	m_impl->projectTimeSamples = info.projectTimeSamples;
+	m_impl->applyOffline(info.offline);
+}
+
+
+
+
 void Vst3Host::setPlaying(bool playing)
 {
 	m_impl->playing = playing;
@@ -2413,6 +2514,16 @@ void Vst3Host::process(const float* leftIn,
 			m_impl->inputEvents.addMidiData(offset, bytes, sizeof(bytes));
 			break;
 		}
+		case MidiType::SysEx:
+		{
+			if (!midi.sysex.isEmpty())
+			{
+				m_impl->inputEvents.addMidiData(offset,
+					reinterpret_cast<const uint8_t*>(midi.sysex.constData()),
+					static_cast<uint32_t>(midi.sysex.size()));
+			}
+			break;
+		}
 		}
 	}
 
@@ -2482,17 +2593,24 @@ void Vst3Host::process(const float* leftIn,
 	context.state = V3_PROCESS_CTX_PROJECT_TIME_VALID
 		| V3_PROCESS_CTX_CONT_TIME_VALID
 		| V3_PROCESS_CTX_TEMPO_VALID
-		| V3_PROCESS_CTX_TIME_SIG_VALID;
+		| V3_PROCESS_CTX_TIME_SIG_VALID
+		| V3_PROCESS_CTX_BAR_POSITION_VALID;
+	if (m_impl->cycleActive) { context.state |= V3_PROCESS_CTX_CYCLE_ACTIVE; }
 	if (m_impl->playing)
 	{
 		context.state |= V3_PROCESS_CTX_PLAYING;
 	}
 	context.sample_rate = m_impl->sampleRate;
-	context.project_time_in_samples = m_impl->projectTime;
-	context.continuous_time_in_samples = m_impl->projectTime;
+	context.project_time_in_samples = m_impl->projectTimeSamples >= 0
+		? m_impl->projectTimeSamples : m_impl->projectTime;
+	context.continuous_time_in_samples = context.project_time_in_samples;
+	context.project_time_quarters = m_impl->projectTimeQuarters;
+	context.bar_position_quarters = m_impl->barPositionQuarters;
 	context.bpm = m_impl->tempo;
-	context.time_sig_numerator = 4;
-	context.time_sig_denom = 4;
+	context.time_sig_numerator = m_impl->timeSigNumerator;
+	context.time_sig_denom = m_impl->timeSigDenominator;
+	context.cycle_start_quarters = m_impl->cycleStartQuarters;
+	context.cycle_end_quarters = m_impl->cycleEndQuarters;
 	processData.ctx = &context;
 
 	v3_cpp_obj(m_impl->processor)->process(m_impl->processor, &processData);

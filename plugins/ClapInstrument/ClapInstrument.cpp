@@ -1,0 +1,112 @@
+/*
+ * ClapInstrument.cpp - CLAP instrument host
+ *
+ * Copyright (c) 2026 LMMS contributors
+ */
+
+#include "ClapInstrument.h"
+
+#include <QDomElement>
+
+#include "AudioEngine.h"
+#include "ClapPluginHost.h"
+#include "ClapInstrumentView.h"
+#include "ClapSubPluginFeatures.h"
+#include "Engine.h"
+#include "InstrumentPlayHandle.h"
+#include "PluginScanResult.h"
+#include "Track.h"
+
+#include "embed.h"
+#include "plugin_export.h"
+
+namespace lmms
+{
+
+extern "C"
+{
+
+Plugin::Descriptor PLUGIN_EXPORT clapinstrument_plugin_descriptor =
+{
+	LMMS_STRINGIFY(PLUGIN_NAME),
+	"CLAP",
+	QT_TRANSLATE_NOOP("PluginBrowser", "CLAP instrument host"),
+	"LMMS developers",
+	0x0100,
+	Plugin::Type::Instrument,
+	new PixmapLoader("lmms-plugin-logo"),
+	nullptr,
+	new ClapSubPluginFeatures(Plugin::Type::Instrument),
+};
+
+}
+
+ClapInstrument::ClapInstrument(InstrumentTrack* instrumentTrack,
+	const Plugin::Descriptor::SubPluginFeatures::Key* key) :
+	HostedInstrument(instrumentTrack, &clapinstrument_plugin_descriptor, key,
+		std::make_unique<ClapPluginHost>(),
+		Flag::IsSingleStreamed | Flag::IsMidiBased)
+{
+	if (key != nullptr)
+	{
+		m_path = key->attributes.value(QStringLiteral("file"));
+		m_classId = key->attributes.value(QStringLiteral("id"));
+		setDisplayName(key->name);
+	}
+	const bool loaded = openPlugin();
+	Engine::audioEngine()->addPlayHandle(
+		new InstrumentPlayHandle(this, instrumentTrack));
+	if (!loaded)
+	{
+		collectErrorForUI(tr("The CLAP instrument %1 could not be loaded.")
+			.arg(m_path));
+	}
+}
+
+ClapInstrument::~ClapInstrument() = default;
+
+
+
+
+bool ClapInstrument::openPlugin()
+{
+	if (m_path.isEmpty() || m_classId.isEmpty()) { return false; }
+	PluginLoadRequest request;
+	request.path = m_path;
+	request.classId = m_classId;
+	request.sampleRate = Engine::audioEngine() != nullptr
+		? Engine::audioEngine()->outputSampleRate() : 44100.0;
+	request.maxBlockSize = Engine::audioEngine() != nullptr
+		? std::max<int>(Engine::audioEngine()->framesPerPeriod(), 4096) : 4096;
+	return host()->load(request);
+}
+
+void ClapInstrument::saveSettings(QDomDocument& doc, QDomElement& parent)
+{
+	parent.setAttribute(QStringLiteral("file"), m_path);
+	parent.setAttribute(QStringLiteral("id"), m_classId);
+	HostedInstrument::saveSettings(doc, parent);
+}
+
+void ClapInstrument::loadSettings(const QDomElement& parent)
+{
+	m_path = parent.attribute(QStringLiteral("file"));
+	m_classId = parent.attribute(QStringLiteral("id"));
+	openPlugin();
+	HostedInstrument::loadSettings(parent);
+}
+
+gui::PluginView* ClapInstrument::instantiateView(QWidget* parent)
+{
+	return new gui::ClapInstrumentView(this, parent);
+}
+
+
+
+
+QString ClapInstrument::nodeName() const
+{
+	return QStringLiteral("clapinstrument");
+}
+
+} // namespace lmms

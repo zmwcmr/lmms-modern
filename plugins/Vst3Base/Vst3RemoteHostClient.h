@@ -107,6 +107,7 @@ public:
 	void queueMidi(const MidiEvent& event) override;
 	void setTempo(double bpm) override;
 	void setPlaying(bool playing) override;
+	void setTransport(const PluginTransportInfo& info) override;
 	void process(const float* leftIn,
 		const float* rightIn,
 		float* leftOut,
@@ -116,6 +117,7 @@ public:
 		const std::vector<ProcessOutputBus>& outputs, int frames) override;
 
 	int latencySamples() const override { return m_latency; }
+	QString parameterDisplayValue(uint32_t id, double normalised) override;
 
 	bool hasEditor() const override { return m_hasEditor; }
 	bool openEditor(void* parentWindow, QString* error = nullptr) override;
@@ -130,6 +132,7 @@ public:
 
 	void setParameterChangeCallback(
 		std::function<void(uint32_t, double)> callback) override;
+	void setParameterGestureCallback(ParameterGestureCallback callback) override;
 
 	//! The plugin closed its editor from inside the host process.
 	std::function<void()> editorClosed;
@@ -193,6 +196,7 @@ private:
 	int m_editorHeight = 0;
 	std::function<void(int, int)> m_editorResizeCallback;
 	std::function<void(uint32_t, double)> m_parameterChangeCallback;
+	std::function<void(uint32_t, bool)> m_parameterGestureCallback;
 	std::atomic<bool> m_running{false};
 	bool m_started = false;
 	bool m_stopping = false;
@@ -212,6 +216,14 @@ private:
 	std::vector<PendingParameter> m_pendingParameters;
 	double m_tempo = 120.0;
 	bool m_playing = false;
+	double m_projectTimeQuarters = 0.0;
+	double m_barPositionQuarters = 0.0;
+	int m_timeSigNumerator = 4;
+	int m_timeSigDenominator = 4;
+	bool m_cycleActive = false;
+	double m_cycleStartQuarters = 0.0;
+	double m_cycleEndQuarters = 0.0;
+	bool m_offline = false;
 };
 
 } // namespace lmms

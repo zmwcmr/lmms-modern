@@ -64,6 +64,7 @@ set(LMMS_SRCS
 	core/HostedInstrument.cpp
 	core/HostedPluginModels.cpp
 	core/PluginProcessSupervisor.cpp
+	core/ClapScan.cpp
 	core/PluginScanCache.cpp
 	core/PluginScanResult.cpp
 	core/PluginTransport.cpp
