@@ -854,12 +854,11 @@ void Lv2ProcView::createUi()
 	};
 	m_resizeFeature = LV2_Feature{LV2_UI__resize, &m_resize};
 
-	// The floating UI is a raw X11 window managed outside Qt's Wayland
-	// surfaces, so Qt cannot scale it for us: the plugin only grows when the
-	// host passes a scale factor. Follow the interface scale (and the screen
-	// ratio) so the editor matches the rest of LMMS; LMMS_LV2_UI_SCALE can
-	// still pin a specific value.
-	qreal scale = pluginUiScale();
+	// Hand the plugin its natural pixel size by default. A UI that honours
+	// ui:scaleFactor renders a larger canvas but often keeps reporting the
+	// unscaled widget size, so the host window ends up too small and the editor
+	// is clipped. LMMS_LV2_UI_SCALE can still request a different factor.
+	qreal scale = 1.0;
 	if (const QByteArray override = qgetenv("LMMS_LV2_UI_SCALE");
 		!override.isEmpty())
 	{
@@ -973,9 +972,9 @@ void Lv2ProcView::createRemoteUi()
 		return;
 	}
 
-	// Same default as the in-process path: follow the interface scale, with
-	// LMMS_LV2_UI_SCALE as an explicit override.
-	float scale = static_cast<float>(pluginUiScale());
+	// Same default as the in-process path: the plugin's natural pixel size,
+	// with LMMS_LV2_UI_SCALE as an explicit override.
+	float scale = 1.0f;
 	if (const QByteArray override = qgetenv("LMMS_LV2_UI_SCALE");
 		!override.isEmpty())
 	{
@@ -1176,6 +1175,11 @@ void Lv2ProcView::resizeUiToPlugin()
 				std::max(m_x11Window->displayHeight() - 120, 240);
 			const int windowWidth = std::min(widgetWidth, maxWidth);
 			const int windowHeight = std::min(widgetHeight, maxHeight);
+			if (qEnvironmentVariableIsSet("LMMS_LV2_UI_DIAGNOSTICS"))
+			{
+				qWarning("[lv2-ui] widget %dx%d -> window %dx%d",
+					widgetWidth, widgetHeight, windowWidth, windowHeight);
+			}
 			m_x11Window->resize(windowWidth, windowHeight);
 			if (m_uiResizable
 				&& (windowWidth != widgetWidth || windowHeight != widgetHeight))
@@ -1250,6 +1254,11 @@ void Lv2ProcView::applyUiResize(int width, int height)
 	{
 		const QSize applied =
 			m_x11Window->resizeClamped(width, height, 80, 120);
+		if (qEnvironmentVariableIsSet("LMMS_LV2_UI_DIAGNOSTICS"))
+		{
+			qWarning("[lv2-ui] ui_resize requested %dx%d, applied %dx%d",
+				width, height, applied.width(), applied.height());
+		}
 		m_lastUiWidth = applied.width();
 		m_lastUiHeight = applied.height();
 		return;
@@ -1460,7 +1469,7 @@ void Lv2ProcView::setUiVisible(bool visible)
 		{
 			if (visible)
 			{
-				client->showUi(static_cast<float>(pluginUiScale()));
+				client->showUi(1.0f);
 			}
 			else
 			{

@@ -463,6 +463,14 @@ bool VstPlugin::processMessage( const message & _m )
 	case IdVstPluginEditorGeometry:
 		m_pluginGeometry = QSize( _m.getInt( 0 ),
 								  _m.getInt( 1 ) );
+		// A plugin may resize its editor after opening (audioMasterSizeWindow).
+		// The remote process resizes the floating window itself, but an
+		// embedded container has to follow, otherwise the plugin paints a
+		// larger canvas than the widget and the UI is clipped.
+		if ( m_pluginWidget )
+		{
+			m_pluginWidget->setFixedSize( m_pluginGeometry );
+		}
 			break;
 
 		case IdVstPluginName:
