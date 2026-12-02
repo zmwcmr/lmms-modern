@@ -72,6 +72,7 @@ public:
 
 
 protected:
+	bool event(QEvent* event) override;
 	void changeEvent(QEvent* event) override;
 	void paintEvent( QPaintEvent * _pe ) override;
 	void mousePressEvent( QMouseEvent * _me ) override;
@@ -89,6 +90,7 @@ private:
 
 	SampleFrame* m_buffer;
 	bool m_active;
+	bool m_hovered = false;
 	bool m_neonGlow = false;
 
 	QColor m_leftChannelColor;

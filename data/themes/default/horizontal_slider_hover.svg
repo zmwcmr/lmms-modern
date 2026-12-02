@@ -2,23 +2,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="28" height="48" viewBox="0 0 14 24">
   <defs>
     <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#535c64"/>
-      <stop offset="0.18" stop-color="#343c43"/>
-      <stop offset="1" stop-color="#20262a"/>
+      <stop offset="0" stop-color="#424950"/>
+      <stop offset="0.18" stop-color="#292f35"/>
+      <stop offset="1" stop-color="#1a1e22"/>
     </linearGradient>
     <linearGradient id="light" x1="3" y1="0" x2="11" y2="0" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#0bd556" stop-opacity="0"/>
-      <stop offset=".19" stop-color="#0bd556" stop-opacity=".23"/>
-      <stop offset=".41" stop-color="#0bd556" stop-opacity=".61"/>
-      <stop offset=".5" stop-color="#0bd556" stop-opacity=".85"/>
-      <stop offset=".59" stop-color="#0bd556" stop-opacity=".61"/>
-      <stop offset=".81" stop-color="#0bd556" stop-opacity=".23"/>
+      <stop offset=".19" stop-color="#0bd556" stop-opacity=".20"/>
+      <stop offset=".41" stop-color="#0bd556" stop-opacity=".55"/>
+      <stop offset=".5" stop-color="#0bd556" stop-opacity=".78"/>
+      <stop offset=".59" stop-color="#0bd556" stop-opacity=".55"/>
+      <stop offset=".81" stop-color="#0bd556" stop-opacity=".20"/>
       <stop offset="1" stop-color="#0bd556" stop-opacity="0"/>
     </linearGradient>
     <radialGradient id="light-end" cx="7" cy="4" r="4" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#0bd556" stop-opacity=".85"/>
-      <stop offset=".19" stop-color="#0bd556" stop-opacity=".61"/>
-      <stop offset=".62" stop-color="#0bd556" stop-opacity=".23"/>
+      <stop offset="0" stop-color="#0bd556" stop-opacity=".78"/>
+      <stop offset=".19" stop-color="#0bd556" stop-opacity=".55"/>
+      <stop offset=".62" stop-color="#0bd556" stop-opacity=".20"/>
       <stop offset="1" stop-color="#0bd556" stop-opacity="0"/>
     </radialGradient>
   </defs>
@@ -28,6 +28,7 @@
   <path d="M3 4a4 4 0 0 1 8 0Z" fill="url(#light-end)"/>
   <rect x="3" y="4" width="8" height="16" fill="url(#light)"/>
   <path d="M3 4a4 4 0 0 1 8 0Z" fill="url(#light-end)" transform="translate(0 24) scale(1 -1)"/>
-  <path d="M7 4v16" fill="none" stroke="#85ffb1" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M7 4v16" fill="none" stroke="#72f6a3" stroke-width="1.5" stroke-linecap="round"/>
   <path d="M3 22.5h8" fill="none" stroke="#000000" stroke-opacity=".3" stroke-linecap="round"/>
+  <rect x="1" y="1" width="12" height="22" rx="2" fill="#ffffff" fill-opacity="0.149"/>
 </svg>

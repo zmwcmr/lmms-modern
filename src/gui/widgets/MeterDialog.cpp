@@ -153,7 +153,9 @@ MeterDialog::MeterDialog( QWidget * _parent, bool _simple ) :
 void MeterDialog::updateCaptionLayout()
 {
 	const auto captionSize = m_numerator->labelSize(m_caption);
-	setMinimumWidth(captionSize.width());
+	// An explicit minimum overrides the layout's minimum in a constrained
+	// toolbar, so reserve enough room for both LCDs and the separator too.
+	setMinimumWidth(std::max(captionSize.width(), layout()->minimumSize().width()));
 	layout()->setContentsMargins(0, 0, 0, captionSize.height());
 	update();
 }

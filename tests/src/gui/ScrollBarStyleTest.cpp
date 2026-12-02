@@ -26,10 +26,12 @@
 
 #include <QDir>
 #include <QScrollBar>
+#include <QStyleOptionButton>
 #include <QtTest>
 
 #include "LmmsPalette.h"
 #include "LmmsStyle.h"
+#include "ControlHover.h"
 
 using namespace lmms::gui;
 
@@ -118,6 +120,52 @@ private slots:
 			QVERIFY2(image.pixelColor(image.width() / 2, y) != handle,
 				"a scroll bar without a range must not draw a handle");
 		}
+	}
+
+	void checkboxAndRadioHoverKeepsTheirState()
+	{
+		const auto render = [this](QStyle::PrimitiveElement element, QStyle::State state) {
+			QImage image(20, 20, QImage::Format_ARGB32_Premultiplied);
+			image.fill(Qt::transparent);
+			QPainter painter(&image);
+			QStyleOptionButton option;
+			option.rect = image.rect();
+			option.state = state;
+			m_style->drawPrimitive(element, &option, &painter);
+			return image;
+		};
+		for (auto element : {QStyle::PE_IndicatorCheckBox, QStyle::PE_IndicatorRadioButton})
+		{
+			for (auto state : {QStyle::State_Off, QStyle::State_On, QStyle::State_NoChange})
+			{
+				const auto enabled = QStyle::State_Enabled | state;
+				const auto normal = render(element, enabled);
+				const auto hovered = render(element, enabled | QStyle::State_MouseOver);
+				QVERIFY(normal != hovered);
+				const QRect core(3, 3, 14, 14);
+				for (int y = 0; y < normal.height(); ++y)
+				{
+					for (int x = 0; x < normal.width(); ++x)
+					{
+						if (!core.contains(x, y)) { QCOMPARE(hovered.pixel(x, y), normal.pixel(x, y)); }
+					}
+				}
+				QCOMPARE(render(element, state), render(element, state | QStyle::State_MouseOver));
+				QCOMPARE(render(element, enabled | QStyle::State_Sunken),
+					render(element, enabled | QStyle::State_Sunken | QStyle::State_MouseOver));
+			}
+		}
+	}
+
+	void sharedHoverOverlayUsesFifteenPercentWhite()
+	{
+		QImage image(24, 24, QImage::Format_ARGB32_Premultiplied);
+		image.fill(QColor(32, 40, 48));
+		QPainter painter(&image);
+		drawControlHover(painter, image.rect(), 3);
+		painter.end();
+		const auto blend = [](int base) { return qRound((base * 217.0 + 255 * 38.0) / 255.0); };
+		QCOMPARE(image.pixelColor(12, 12), QColor(blend(32), blend(40), blend(48)));
 	}
 
 private:

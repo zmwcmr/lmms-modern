@@ -1,5 +1,6 @@
 #include <QDir>
 #include <QFile>
+#include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QtTest>
 
@@ -8,8 +9,10 @@
 #include "FontHelper.h"
 #include "GroupBox.h"
 #include "LcdFloatSpinBox.h"
+#include "LcdSpinBox.h"
 #include "LcdWidget.h"
 #include "LedCheckBox.h"
+#include "MeterDialog.h"
 #include "PixmapButton.h"
 
 class CaptionWidgetsTest : public QObject
@@ -126,6 +129,43 @@ private slots:
 		QVERIFY(fractionalSize.height() > initialFractionalSize.height());
 		QVERIFY(integerSize.width() >= captionSize.width());
 		QVERIFY(fractionalSize.width() >= captionSize.width());
+	}
+
+	void meterKeepsDigitsSeparateWhenToolbarNarrows()
+	{
+		using namespace lmms::gui;
+		const auto themeDir = QDir::cleanPath(QCoreApplication::applicationDirPath()
+			+ QStringLiteral("/../../data/themes/default"));
+		QDir::setSearchPaths(QStringLiteral("artwork"), {themeDir});
+		QWidget host;
+		QHBoxLayout toolbar(&host);
+		toolbar.setSizeConstraint(QLayout::SetNoConstraint);
+		MeterDialog meter(&host, true);
+		QWidget other(&host);
+		other.setFixedWidth(100);
+		toolbar.addWidget(&meter);
+		toolbar.addWidget(&other);
+		host.resize(300, 80);
+		host.show();
+		QCoreApplication::processEvents();
+
+		auto* digits = meter.layout()->itemAt(0)->layout();
+		QVERIFY(digits);
+		const auto boxes = meter.findChildren<LcdSpinBox*>(QString{}, Qt::FindDirectChildrenOnly);
+		QCOMPARE(boxes.size(), 2);
+		auto* separator = digits->itemAt(2)->widget();
+		QVERIFY(separator);
+		for (const int width : {300, 180, 300})
+		{
+			host.resize(width, 80);
+			QCoreApplication::processEvents();
+			QVERIFY(meter.width() >= digits->minimumSize().width());
+			QVERIFY(meter.rect().contains(boxes.at(0)->geometry()));
+			QVERIFY(meter.rect().contains(boxes.at(1)->geometry()));
+			QVERIFY(meter.rect().contains(separator->geometry()));
+			QVERIFY(boxes.at(0)->geometry().right() < separator->geometry().left());
+			QVERIFY(separator->geometry().right() < boxes.at(1)->geometry().left());
+		}
 	}
 
 	void fitsCaptionsWhenApplicationFontChanges()

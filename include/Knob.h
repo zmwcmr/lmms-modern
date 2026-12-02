@@ -164,6 +164,7 @@ public:
 
 
 protected:
+	bool event(QEvent* event) override;
 	void paintEvent(QPaintEvent*) override;
 
 	void changeEvent(QEvent * ev) override;
@@ -217,6 +218,7 @@ private:
 	float m_totalAngle;
 	int m_angle;
 	QImage m_cache;
+	bool m_hovered = false;
 
 	// Styled knob stuff, could break out
 	QPointF m_centerPoint;

@@ -1,9 +1,12 @@
 #include <QLabel>
+#include <QDir>
+#include <QHoverEvent>
 #include <QtTest>
 
 #include "Engine.h"
 #include "InlineValueEditor.h"
 #include "LcdFloatSpinBox.h"
+#include "LcdSpinBox.h"
 
 using lmms::FloatModel;
 using lmms::gui::InlineValueEditor;
@@ -14,7 +17,13 @@ class LcdFloatSpinBoxTest : public QObject
 	Q_OBJECT
 
 private slots:
-	void initTestCase() { lmms::Engine::init(true); }
+	void initTestCase()
+	{
+		const auto theme = QDir::cleanPath(QCoreApplication::applicationDirPath() + "/../../data/themes/default");
+		QDir::setSearchPaths("resources", {theme});
+		QDir::setSearchPaths("artwork", {theme});
+		lmms::Engine::init(true);
+	}
 	void cleanupTestCase() { lmms::Engine::destroy(); }
 
 	void editsFloatValueInPlace()
@@ -40,6 +49,54 @@ private slots:
 		QTest::keyClick(editor, Qt::Key_Return);
 		QCOMPARE(model.value(), 442.5f);
 		QTRY_VERIFY(!spin.findChild<InlineValueEditor*>());
+	}
+
+	void numericControlsHighlightOnlyTheValueArea()
+	{
+		lmms::IntModel intModel{12, 0, 100};
+		lmms::gui::LcdSpinBox integer{3, nullptr};
+		integer.setModel(&intModel);
+		integer.setLabel("VALUE");
+		integer.show();
+		QCoreApplication::processEvents();
+		const auto normal = integer.grab().toImage();
+		sendHover(integer, QPoint(integer.width() / 2, integer.cellHeight() / 2));
+		QCOMPARE(integer.cursor().shape(), Qt::SizeVerCursor);
+		QVERIFY(integer.grab().toImage() != normal);
+		integer.setEnabled(false);
+		const auto disabled = integer.grab().toImage();
+		sendHover(integer, QPoint(integer.width() / 2, integer.cellHeight() / 2));
+		QCOMPARE(integer.grab().toImage(), disabled);
+		integer.setEnabled(true);
+		sendHover(integer, QPoint(integer.width() / 2, integer.cellHeight() / 2));
+		sendHover(integer, QPoint(integer.width() / 2, integer.height() - 1));
+		QCOMPARE(integer.cursor().shape(), Qt::ArrowCursor);
+		QCOMPARE(integer.grab().toImage(), normal);
+
+		FloatModel floatModel{4.f, 0.f, 10.f, 0.1f};
+		LcdFloatSpinBox floating{2, 2, QStringLiteral("test")};
+		floating.setModel(&floatModel);
+		floating.setLabel("VALUE");
+		floating.show();
+		QCoreApplication::processEvents();
+		const auto floatNormal = floating.grab().toImage();
+		sendHover(floating, QPoint(floating.width() / 2, 3));
+		QCOMPARE(floating.cursor().shape(), Qt::SizeVerCursor);
+		QVERIFY(floating.grab().toImage() != floatNormal);
+		sendHover(floating, QPoint(floating.width() / 2, floating.height() - 1));
+		QCOMPARE(floating.cursor().shape(), Qt::ArrowCursor);
+		QCOMPARE(floating.grab().toImage(), floatNormal);
+	}
+
+private:
+	static void sendHover(QWidget& widget, const QPoint& pos)
+	{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+		QHoverEvent event(QEvent::HoverMove, pos, pos, QPointF(-1, -1));
+#else
+		QHoverEvent event(QEvent::HoverMove, pos, QPointF(-1, -1));
+#endif
+		QApplication::sendEvent(&widget, &event);
 	}
 };
 

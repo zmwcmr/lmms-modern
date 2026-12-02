@@ -58,6 +58,7 @@
 #include "lmms_math.h"
 #include "CaptionMenu.h"
 #include "ConfigManager.h"
+#include "ControlHover.h"
 #include "DeprecationHelper.h"
 #include "GuiApplication.h"
 #include "KeyboardShortcuts.h"
@@ -88,6 +89,8 @@ Fader::Fader(FloatModel* model, const QString& name, QWidget* parent, bool model
 	}
 
 	setWindowTitle(name);
+	m_knobFace = opaquePixmapBounds(m_knob);
+	if (m_knobFace.isEmpty()) { m_knobFace = QRect(QPoint(0, 0), m_knobSize); }
 	setAttribute(Qt::WA_Hover);
 	setCursor(Qt::ArrowCursor);
 	// For now resize the widget to the size of the previous background image "fader_background.png" as it was found in the classic and default theme
@@ -117,6 +120,9 @@ Fader::Fader(FloatModel* model, const QString& name, QWidget* parent, const QPix
 	Fader(model, name, parent, modelIsLinear)
 {
 	m_knob = knob;
+	m_knobSize = embed::logicalSize(m_knob);
+	m_knobFace = opaquePixmapBounds(m_knob);
+	if (m_knobFace.isEmpty()) { m_knobFace = QRect(QPoint(0, 0), m_knobSize); }
 }
 
 void Fader::adjust(const Qt::KeyboardModifiers & modifiers, AdjustmentDirection direction)
@@ -160,12 +166,15 @@ void Fader::adjustByDialog()
 
 QRect Fader::knobHitRect() const
 {
-	return QRect(0, calculateKnobPosYFromModel() - m_knobSize.height(), width(), m_knobSize.height() + 1);
+	const QPoint origin((width() - m_knobSize.width()) / 2, calculateKnobPosYFromModel() - m_knobSize.height());
+	return m_knobFace.translated(origin);
 }
 
 void Fader::updateHoverCursor(const QPoint& pos)
 {
-	const auto shape = isEnabled() && model() && knobHitRect().contains(pos) ? Qt::SizeVerCursor : Qt::ArrowCursor;
+	const bool hovered = isEnabled() && model() && knobHitRect().contains(pos);
+	if (m_handleHovered != hovered) { m_handleHovered = hovered; update(); }
+	const auto shape = hovered ? Qt::SizeVerCursor : Qt::ArrowCursor;
 	if (cursor().shape() != shape)
 	{
 		setCursor(shape);
@@ -177,6 +186,10 @@ bool Fader::event(QEvent* event)
 	if (event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverMove)
 	{
 		updateHoverCursor(position(static_cast<QHoverEvent*>(event)));
+	}
+	else if (event->type() == QEvent::HoverLeave || event->type() == QEvent::EnabledChange)
+	{
+		if (m_handleHovered) { m_handleHovered = false; update(); }
 	}
 	return QWidget::event(event);
 }
@@ -262,7 +275,7 @@ void Fader::mousePressEvent(QMouseEvent* mouseEvent)
 			// If the users clicked on the knob we want to compensate for the offset to the center line
 			// of the knob when dealing with mouse move events.
 			// This will make it feel like the users have grabbed the knob where they clicked.
-			const auto knobCenterPos = knobHitArea.bottom() - (m_knobSize.height() / 2);
+			const auto knobCenterPos = calculateKnobPosYFromModel() - knobCenterOffset();
 			m_knobCenterOffset = localY - knobCenterPos;
 
 			// In this case we also will not call setVolumeByLocalPixelValue, i.e. we do not make any immediate
@@ -400,6 +413,26 @@ void Fader::adjustModelByDBDelta(float value)
 	}
 }
 
+int Fader::knobTopLimit() const
+{
+	return m_knobSize.height() - m_knobFace.top();
+}
+
+int Fader::knobBottomLimit() const
+{
+	return height() + m_knobSize.height() - (m_knobFace.bottom() + 1);
+}
+
+int Fader::knobCenterOffset() const
+{
+	return m_knobSize.height() - m_knobFace.center().y();
+}
+
+int Fader::knobPosForRatio(float ratio) const
+{
+	return qRound(knobBottomLimit() - (knobBottomLimit() - knobTopLimit()) * ratio);
+}
+
 int Fader::calculateKnobPosYFromModel() const
 {
 	auto* m = model();
@@ -421,7 +454,7 @@ int Fader::calculateKnobPosYFromModel() const
 		// Prevent dbFS calculations with zero or negative values
 		if (distanceToMin <= 0)
 		{
-			return height();
+			return knobBottomLimit();
 		}
 		else
 		{
@@ -431,10 +464,7 @@ int Fader::calculateKnobPosYFromModel() const
 
 			const auto scaledRatio = computeScaledRatio(actualDb);
 
-			// This returns results between:
-			// * m_knobSize.height()  for a ratio of 1
-			// * height()         for a ratio of 0
-			return height() - (height() - m_knobSize.height()) * scaledRatio;
+			return knobPosForRatio(scaledRatio);
 		}
 	}
 	else
@@ -445,10 +475,7 @@ int Fader::calculateKnobPosYFromModel() const
 
 		auto const ratio = (clampedValue - minV) / (maxV - minV);
 
-		// This returns results between:
-		// * m_knobSize.height()  for a ratio of 1
-		// * height()         for a ratio of 0
-		return height() - (height() - m_knobSize.height()) * ratio;
+		return knobPosForRatio(ratio);
 	}
 }
 
@@ -462,15 +489,15 @@ void Fader::setVolumeByLocalPixelValue(int y)
 
 	// The y parameter gives us where the mouse click went.
 	// Assume that the middle of the fader should go there.
-	int const lowerFaderKnob = y + (m_knobSize.height() / 2);
+	int const lowerFaderKnob = y + knobCenterOffset();
 
 	// In some cases we need the clamped lower position of the fader knob so we can ensure
 	// that we only set allowed values in the model range.
-	int const clampedLowerFaderKnob = std::clamp(lowerFaderKnob, m_knobSize.height(), height());
+	int const clampedLowerFaderKnob = std::clamp(lowerFaderKnob, knobTopLimit(), knobBottomLimit());
 
 	if (modelIsLinear())
 	{
-		if (lowerFaderKnob >= height())
+		if (lowerFaderKnob >= knobBottomLimit())
 		{
 			// Check the non-clamped value because otherwise we wouldn't be able to set -inf dB!
 			model()->setValue(0);
@@ -482,7 +509,7 @@ void Fader::setVolumeByLocalPixelValue(int y)
 
 			// First map the lower knob position to [0, 1] so that we can apply some curve mapping, e.g.
 			// square, cube, etc.
-			LinearMap<float> knobMap(float(m_knobSize.height()), 1., float(height()), 0.);
+			LinearMap<float> knobMap(float(knobTopLimit()), 1., float(knobBottomLimit()), 0.);
 
 			// Apply the inverse of what is done in calculateKnobPosYFromModel
 			auto const knobPos = std::pow(knobMap.map(clampedLowerFaderKnob), 1./c_dBScalingExponent);
@@ -504,7 +531,7 @@ void Fader::setVolumeByLocalPixelValue(int y)
 	}
 	else
 	{
-		LinearMap<float> valueMap(float(m_knobSize.height()), model()->maxValue(), float(height()), model()->minValue());
+		LinearMap<float> valueMap(float(knobTopLimit()), model()->maxValue(), float(knobBottomLimit()), model()->minValue());
 
 		model()->setValue(valueMap.map(clampedLowerFaderKnob));
 	}
@@ -631,6 +658,11 @@ void Fader::paintEvent(QPaintEvent* ev)
 
 	// Draw the knob
 	painter.drawPixmap((width() - m_knobSize.width()) / 2, calculateKnobPosYFromModel() - m_knobSize.height(), m_knob);
+	if (isEnabled() && m_handleHovered)
+	{
+		drawPixmapHover(painter, QPoint((width() - m_knobSize.width()) / 2,
+			calculateKnobPosYFromModel() - m_knobSize.height()), m_knob);
+	}
 }
 
 void Fader::paintLevels(QPaintEvent* ev, QPainter& painter, bool linear)
@@ -697,14 +729,6 @@ void Fader::paintLevels(QPaintEvent* ev, QPainter& painter, bool linear)
 
 	// Now clip everything to the paths of the meters
 	painter.setClipPath(path);
-	if (defaultTheme && isEnabled())
-	{
-		const QPointF center(width() / 2.0, calculateKnobPosYFromModel() - m_knobSize.height() / 2.0);
-		QRadialGradient reflection(center, 18.0);
-		reflection.setColorAt(0, QColor(11, 213, 86, 48));
-		reflection.setColorAt(1, QColor(11, 213, 86, 0));
-		painter.fillRect(rect(), reflection);
-	}
 
 	// This linear map performs the following mapping:
 	// Value (dbFS or linear) -> window coordinates of the widget
@@ -855,7 +879,7 @@ void Fader::paintFaderTicks(QPainter& painter)
 	for (float i = startValue; i >= c_faderMinDb; i-= stepSize)
 	{
 		const auto scaledRatio = computeScaledRatio(i);
-		const auto maxHeight = height() - (height() - m_knobSize.height()) * scaledRatio - (m_knobSize.height() / 2);
+		const auto maxHeight = knobPosForRatio(scaledRatio) - knobCenterOffset();
 
 		if (approximatelyEqual(i, 0.))
 		{

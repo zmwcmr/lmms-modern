@@ -62,6 +62,7 @@ public slots:
 	virtual void update();
 
 protected:
+	bool event(QEvent* event) override;
 	void changeEvent(QEvent* event) override;
 	void contextMenuEvent(QContextMenuEvent *me) override;
 	void mousePressEvent(QMouseEvent *me) override;

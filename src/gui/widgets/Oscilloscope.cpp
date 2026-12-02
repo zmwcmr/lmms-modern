@@ -29,6 +29,7 @@
 #include <QPainter>
 
 #include "Oscilloscope.h"
+#include "ControlHover.h"
 #include "GuiApplication.h"
 #include "FontHelper.h"
 #include "MainWindow.h"
@@ -60,6 +61,7 @@ Oscilloscope::Oscilloscope( QWidget * _p ) :
 	m_clippingColor(255, 64, 64)
 {
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	setCursor(Qt::PointingHandCursor);
 	setActive( ConfigManager::inst()->value( "ui", "displaywaveform").toInt() );
 
 	const f_cnt_t frames = Engine::audioEngine()->framesPerPeriod();
@@ -181,6 +183,16 @@ void Oscilloscope::changeEvent(QEvent* event)
 	}
 }
 
+bool Oscilloscope::event(QEvent* event)
+{
+	if (event->type() == QEvent::Enter || event->type() == QEvent::Leave)
+	{
+		m_hovered = event->type() == QEvent::Enter;
+		update();
+	}
+	return QWidget::event(event);
+}
+
 void Oscilloscope::paintEvent( QPaintEvent * )
 {
 	QPainter p( this );
@@ -239,6 +251,11 @@ void Oscilloscope::paintEvent( QPaintEvent * )
 		const auto hintRect = rect().adjusted(hintHorizontalPadding, hintVerticalPadding,
 			-hintHorizontalPadding, -hintVerticalPadding);
 		p.drawText(hintRect, Qt::AlignLeft | Qt::AlignBottom | Qt::TextSingleLine, tr("Click to enable"));
+	}
+
+	if (m_hovered && isEnabled())
+	{
+		drawControlHover(p, rect(), 5);
 	}
 }
 

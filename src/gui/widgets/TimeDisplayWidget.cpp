@@ -116,6 +116,19 @@ void TimeDisplayWidget::updateTime()
 
 
 
+bool TimeDisplayWidget::event(QEvent* event)
+{
+	if (event->type() == QEvent::Enter || event->type() == QEvent::Leave || event->type() == QEvent::EnabledChange)
+	{
+		const bool highlight = isEnabled() && (event->type() == QEvent::Enter
+			|| (event->type() == QEvent::EnabledChange && underMouse()));
+		m_majorLCD.setInteractionHighlight(highlight);
+		m_minorLCD.setInteractionHighlight(highlight);
+		m_milliSecondsLCD.setInteractionHighlight(highlight);
+	}
+	return QWidget::event(event);
+}
+
 void TimeDisplayWidget::mousePressEvent( QMouseEvent* mouseEvent )
 {
 	if( mouseEvent->button() == Qt::LeftButton )

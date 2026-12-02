@@ -31,6 +31,7 @@
 
 #include "LcdWidget.h"
 #include "DeprecationHelper.h"
+#include "ControlHover.h"
 #include "embed.h"
 #include "FontHelper.h"
 
@@ -104,6 +105,13 @@ void LcdWidget::setValue(float value)
 	{
 		setValue(static_cast<int>(value));
 	}
+}
+
+void LcdWidget::setInteractionHighlight(bool highlight)
+{
+	if (m_interactionHighlight == highlight) { return; }
+	m_interactionHighlight = highlight;
+	QWidget::update();
 }
 
 
@@ -208,6 +216,10 @@ void LcdWidget::paintEvent( QPaintEvent* )
 		opt.rect = QRect(displayLeft, 0, lcdWidth - 1, m_cellHeight + 2 * margin);
 
 		style()->drawPrimitive(QStyle::PE_Frame, &opt, &p, this);
+	}
+	if (isEnabled() && m_interactionHighlight)
+	{
+		drawControlHover(p, QRectF(displayLeft, 0, lcdWidth, m_cellHeight + 2), 0);
 	}
 
 	// Label

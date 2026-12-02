@@ -80,6 +80,12 @@ LcdFloatSpinBox::LcdFloatSpinBox(int numWhole, int numFrac, const QString& style
 
 void LcdFloatSpinBox::layoutSetup(const QString &style)
 {
+	setAttribute(Qt::WA_Hover);
+	setCursor(Qt::ArrowCursor);
+	// The two displays form one input; let the parent receive hover and mouse
+	// events even when the pointer is over a digit or the decimal separator.
+	m_wholeDisplay.setAttribute(Qt::WA_TransparentForMouseEvents);
+	m_fractionDisplay.setAttribute(Qt::WA_TransparentForMouseEvents);
 	// Assemble the LCD parts
 	auto lcdLayout = new QHBoxLayout();
 
@@ -89,6 +95,7 @@ void LcdFloatSpinBox::layoutSetup(const QString &style)
 	lcdLayout->addWidget(&m_wholeDisplay);
 
 	auto dotLabel = new QLabel("", this);
+	dotLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
 	QPixmap dotPixmap(embed::getIconPixmap(QString("lcd_" + style + "_dot").toUtf8().constData()));
 	dotLabel->setPixmap(dotPixmap.copy(0, 0, dotPixmap.size().width(), dotPixmap.size().height() / 2));
 	lcdLayout->addWidget(dotLabel);
@@ -106,6 +113,21 @@ void LcdFloatSpinBox::layoutSetup(const QString &style)
 	outerLayout->setContentsMargins(0, 0, 0, 0);
 	outerLayout->setSpacing(0);
 	outerLayout->setSizeConstraint(QLayout::SetFixedSize);
+}
+
+bool LcdFloatSpinBox::event(QEvent* event)
+{
+	if (event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverMove
+		|| event->type() == QEvent::HoverLeave || event->type() == QEvent::EnabledChange)
+	{
+		const bool overValue = isEnabled() && (event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverMove)
+			&& m_wholeDisplay.geometry().united(m_fractionDisplay.geometry()).contains(
+				position(static_cast<QHoverEvent*>(event)));
+		setCursor(overValue ? Qt::SizeVerCursor : Qt::ArrowCursor);
+		m_wholeDisplay.setInteractionHighlight(overValue);
+		m_fractionDisplay.setInteractionHighlight(overValue);
+	}
+	return QWidget::event(event);
 }
 
 
