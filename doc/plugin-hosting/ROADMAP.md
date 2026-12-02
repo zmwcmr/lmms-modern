@@ -247,6 +247,9 @@ SysEx 的插件收到消息。
 
 CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
 
+状态（2026-12-02）：**H1–H6 功能完成；H7 验收待补**。能力清单、已知限制和
+验收步骤见 [`formats/clap.md`](formats/clap.md)。
+
 - **H1 SDK 与开关**（已完成 2026-12-01）
   - CLAP 1.2.2 头文件已 vendor 到 `src/3rdparty/clap/include`；
     `WANT_CLAP` 构建选项（默认 OFF）加入头文件搜索路径。
@@ -307,8 +310,9 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
     窗口管理器关闭、隔离宿主关闭均已处理。
   - 效果面板已接入：`ClapEffectControlDialog` 提供 Bypass、Show GUI、
     参数旋钮和侧链输入选择，进程内与隔离宿主都可打开。
-  - 仍缺：只支持 floating 的插件仍会额外创建一个空容器窗口；
-    原生 Wayland 不支持，只走 XWayland。
+  - 只支持 floating 的插件直接使用插件自己的窗口，不再额外创建空容器；
+    raise/activate 只能尽力而为。
+  - 仍缺：原生 Wayland 不支持，只走 XWayland。
 - **H5 参数与自动化**（已完成 2026-12-02）
   - 参数 ID/名称/范围/默认值/步进进入 `HostedPluginModels`，面板可
     列出并绑定自动化；采样精确参数变化已送入插件。
@@ -326,7 +330,7 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
     清空/重建参数模型与面板；隔离宿主通过 `SharedAudio::paramsChanged`
     回到客户端后重新拉取参数列表。
   - CLAP 参数没有分组/单元元数据，因此不做分组（与 VST3 unit 不同）。
-- **H6 路由**（基本完成 2026-12-02）
+- **H6 路由**（功能完成 2026-12-02，待真实音频验收）
   - 所有输入/输出 audio port 暴露为总线；`HostedInstrument` /
     `HostedEffect` 的通用总线处理与远程共享音频块都支持多总线。
   - `ClapInstrumentView` 已接 Routing、A/B、Portability、Default 与
@@ -406,7 +410,7 @@ E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 | E 预设与状态 | 4.5/5 ≈ 90% | E5 程序/单元与预设同步 |
 | F 稳定性 | 2.5/5 = 50% | F3 崩溃报告、F4 资源限制、F5 长稳 |
 | G 导出与离线 | 2.5/4 ≈ 63% | G3 freeze/bounce；G2/G4 的插件扩展与采样率变化 |
-| H CLAP | 6.1/7 ≈ 87% | H6 真实音频路由验收、H7 插件矩阵 |
+| H CLAP | 6.1/7 ≈ 87%（H1–H6 功能完成，H7 待验收） | H6 真实音频路由验收、H7 插件矩阵 |
 | I 体验/性能 | 0.5/7 ≈ 7% | I1 CLAP 缩放、I2–I7 |
 
 里程碑：**M2 已完成**；M1/M3 约 65%；M4 约 57%；M5 约 87%；

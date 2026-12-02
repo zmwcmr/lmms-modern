@@ -3,6 +3,8 @@
 - 快照：2026-12-02，`feature/vst-improvements`
 - 阅读方式：这张表只描述**当前代码**；要做的事在 [`ROADMAP.md`](ROADMAP.md)。
 - 证据：括号内为代码位置；行号会随代码变化，优先按符号名查找。
+- CLAP 状态（2026-12-02）：H1–H6 功能完成，H7 验收待补；详见
+  [`formats/clap.md`](formats/clap.md)。
 
 ## 1. 已具备的能力
 
