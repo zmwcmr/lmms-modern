@@ -145,6 +145,22 @@ void Vst3ParameterModels::queueChanges(int frames)
 	}
 }
 
+void Vst3ParameterModels::applyParameterGesture(uint32_t id, bool begin)
+{
+	if (begin) { return; }
+	for (std::size_t index = 0; index < m_parameters.size(); ++index)
+	{
+		if (m_parameters[index].id == id && index < m_models.size())
+		{
+			m_models[index]->addJournalCheckPoint();
+			return;
+		}
+	}
+}
+
+
+
+
 void Vst3ParameterModels::refreshFromHost()
 {
 	if (m_host == nullptr)

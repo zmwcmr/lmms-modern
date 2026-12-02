@@ -162,6 +162,9 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 	m_host->setParameterChangeCallback([this](uint32_t id, double value) {
 		m_parameterModels.setValueFromHost(id, value);
 	});
+	m_host->setParameterGestureCallback([this](uint32_t id, bool begin) {
+		m_parameterModels.applyParameterGesture(id, begin);
+	});
 
 	setDisplayName(m_host->name());
 	m_file = file;

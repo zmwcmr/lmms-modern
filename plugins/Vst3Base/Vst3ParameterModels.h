@@ -62,6 +62,8 @@ public:
 	//! Apply a value the plugin changed itself (e.g. from its editor) without
 	//! queueing it back to the host.
 	void setValueFromHost(uint32_t id, double value);
+	//! End a plugin gesture and write one undo checkpoint.
+	void applyParameterGesture(uint32_t id, bool begin);
 
 	void saveSettings(QDomDocument& doc, QDomElement& parent) const;
 	void loadSettings(const QDomElement& parent);
