@@ -24,8 +24,15 @@ SET(SFIZZ_USE_SYSTEM_GHC_FS   OFF CACHE BOOL "" FORCE)
 SET(SFIZZ_USE_SYSTEM_SIMDE    OFF CACHE BOOL "" FORCE)
 SET(ENABLE_LTO                OFF CACHE BOOL "" FORCE)
 
-ADD_SUBDIRECTORY("${CMAKE_SOURCE_DIR}/src/3rdparty/sfizz"
-	"${CMAKE_BINARY_DIR}/3rdparty/sfizz" EXCLUDE_FROM_ALL)
+# Mark the vendored engine as a system subtree so its targets use the
+# third-party warning flags (-w) instead of the project's -Werror set.
+if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.25")
+	ADD_SUBDIRECTORY("${CMAKE_SOURCE_DIR}/src/3rdparty/sfizz"
+		"${CMAKE_BINARY_DIR}/3rdparty/sfizz" EXCLUDE_FROM_ALL SYSTEM)
+else()
+	ADD_SUBDIRECTORY("${CMAKE_SOURCE_DIR}/src/3rdparty/sfizz"
+		"${CMAKE_BINARY_DIR}/3rdparty/sfizz" EXCLUDE_FROM_ALL)
+endif()
 
 INCLUDE(BuildPlugin)
 
