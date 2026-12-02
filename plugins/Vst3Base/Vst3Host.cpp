@@ -52,6 +52,10 @@
 #include <QSocketNotifier>
 #include <QTimer>
 
+#ifdef Q_OS_LINUX
+#include <fcntl.h>
+#endif
+
 #include "travesty/view.h"
 
 namespace
@@ -562,11 +566,20 @@ private:
 			}
 		}
 		auto* notifier = new QSocketNotifier(fd, QSocketNotifier::Read);
-		QObject::connect(notifier, &QSocketNotifier::activated, notifier,
-			[handler, fd] {
-				v3_cpp_obj(handler)->on_fd_is_set(handler, fd);
-			});
+		const auto dispatch = [handler, fd] {
+			v3_cpp_obj(handler)->on_fd_is_set(handler, fd);
+		};
+		QObject::connect(notifier, &QSocketNotifier::activated, notifier, dispatch);
 		loop->m_eventHandlers.push_back({handler, fd, notifier});
+#ifdef Q_OS_LINUX
+		// XCB can queue startup events internally before the socket is readable.
+		// Give nonblocking handlers one chance to drain them after attachment.
+		const int flags = fcntl(fd, F_GETFL);
+		if (flags >= 0 && (flags & O_NONBLOCK))
+		{
+			QTimer::singleShot(0, notifier, dispatch);
+		}
+#endif
 		return V3_OK;
 	}
 
