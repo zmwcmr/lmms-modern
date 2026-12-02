@@ -70,9 +70,8 @@ namespace
 {
 QString scaledStyleSheet(QString css)
 {
-	// Theme files use design pixels for font sizes. Scale only the font-size
-	// declarations so the three text tiers follow the application font while
-	// layout dimensions keep their existing behaviour.
+	// Theme files use design pixels. In the startup fallback, scale only font
+	// declarations; with unified UI scaling, scaledFontSize keeps design sizes.
 	static const QRegularExpression fontSizeRe(QStringLiteral(R"((font-size\s*:\s*)(\d+)(\s*px))"));
 
 	QString scaled;

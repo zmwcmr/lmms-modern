@@ -51,6 +51,7 @@ class LMMS_EXPORT GuiApplication : public QObject
 	Q_OBJECT;
 public:
 	explicit GuiApplication();
+	explicit GuiApplication(bool fontScaleHandledByUi);
 	~GuiApplication() override;
 
 	static GuiApplication* instance();

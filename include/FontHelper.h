@@ -86,20 +86,16 @@ inline qreal& fontScaleStorage()
 
 } // namespace detail
 
-//! Locks the scale factor to \p font. The application font is replaced by the
-//! body font at startup, so the desktop font has to be recorded before that
-//! happens; otherwise every later call would scale from an already scaled
-//! base.
-inline void setBaseFont(const QFont& font)
+//! Locks the text scale to the desktop font, unless Qt already incorporates
+//! that preference into the UI scale. Call before replacing the application
+//! font with the body font, so fallback scaling uses the original desktop font.
+inline void setBaseFont(const QFont& font, bool fontScaleHandledByUi = false)
 {
-	detail::fontScaleStorage() = detail::scaleFactorFor(font);
+	detail::fontScaleStorage() = fontScaleHandledByUi ? 1.0 : detail::scaleFactorFor(font);
 }
 
-//! The base sizes above are design pixels for the 9 pt font that corresponds
-//! to 12 px at 96 DPI. Scale them with the desktop font so that text in
-//! custom-painted widgets follows the desktop font setting instead of staying
-//! at a fixed pixel size. Sizes are never shrunk below the design size, so
-//! users who prefer a smaller system font still get the intended layout.
+//! Text-only fallback multiplier. Unified UI scaling keeps this at 1, because
+//! Qt already applies the desktop font preference to all logical pixels.
 inline qreal fontScaleFactor()
 {
 	auto& scale = detail::fontScaleStorage();

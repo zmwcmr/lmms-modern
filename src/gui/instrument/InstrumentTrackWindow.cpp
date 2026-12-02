@@ -808,12 +808,17 @@ void InstrumentTrackWindow::adjustTabSize(QWidget *w)
 {
 	if (!w) { return; }
 
-	// A fixed-size instrument page (Sf2Player, GigPlayer, ...) keeps its
-	// artwork size: pin the tab to that height (a minimum alone lets the layout
-	// squeeze it until the piano view covers the artwork) and centre the page
-	// instead of leaving all the extra width on the right.
-	if (w->minimumSize() == w->maximumSize() && w->parentWidget())
+	// A page with a fixed canvas keeps its own size: pin the tab to that height
+	// (a minimum alone lets the layout squeeze it until the piano view covers
+	// the artwork) and centre the page instead of stretching it, which left
+	// either dead space or a tiled artwork behind the panel.
+	const bool fixedCanvas = (w == m_instrumentView)
+		? (m_instrumentView && !m_instrumentView->isResizable())
+		: (w->minimumSize() == w->maximumSize());
+	if (fixedCanvas && w->parentWidget())
 	{
+		const QSize wanted = w->sizeHint();
+		if (wanted.isValid() && w->size() != wanted) { w->resize(wanted); }
 		m_tabWidget->setFixedHeight(w->height() + w->y() + 8);
 		const int availableWidth = w->parentWidget()->width() - 4;
 		w->move(2 + qMax(0, (availableWidth - w->width()) / 2), w->y());

@@ -37,7 +37,9 @@
 #include <QTranslator>
 #include <QApplication>
 #include <QMessageBox>
+#include <QProcess>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QTextStream>
 
 #ifdef LMMS_BUILD_WIN32
@@ -57,7 +59,9 @@
 #endif
 
 #include <csignal>  // To register the signal handler
+#include <cmath>
 #include <cstdio>   // For snprintf in the crash handler
+#include <cstring>
 
 #if defined(__has_include)
 #	if __has_include(<execinfo.h>) && __has_include(<unistd.h>)
@@ -73,6 +77,7 @@
 #include "NotePlayHandle.h"
 #include "embed.h"
 #include "Engine.h"
+#include "FontHelper.h"
 #include "HeadlessXServer.h"
 #include "GuiApplication.h"
 #include "Hardware.h"
@@ -343,9 +348,70 @@ int noInputFileError()
 }
 
 
+namespace
+{
+
+constexpr auto fontProbeArgument = "--lmms-internal-font-scale-probe";
+
+// Qt needs QT_SCALE_FACTOR before QApplication exists, while the platform
+// theme's font is only available after it exists. A short-lived copy of this
+// executable provides that font without changing the main process's Qt state.
+bool prepareFontUiScale(int argc, char** argv, bool& scaleWasSet, QByteArray& originalScale)
+{
+	QString executable = QString::fromLocal8Bit(argv[0]);
+	if (!executable.contains('/') && !executable.contains('\\'))
+	{
+		executable = QStandardPaths::findExecutable(executable);
+	}
+	else { executable = QFileInfo(executable).absoluteFilePath(); }
+	if (executable.isEmpty()) { return false; }
+
+	QStringList arguments{QString::fromLatin1(fontProbeArgument)};
+	for (int i = 1; i < argc; ++i) { arguments.append(QString::fromLocal8Bit(argv[i])); }
+	QProcess probe;
+	probe.start(executable, arguments);
+	if (!probe.waitForStarted(3000)) { return false; }
+	if (!probe.waitForFinished(5000))
+	{
+		probe.kill();
+		probe.waitForFinished();
+		return false;
+	}
+	if (probe.exitStatus() != QProcess::NormalExit || probe.exitCode() != 0) { return false; }
+
+	bool valid = false;
+	const double fontScale = probe.readAllStandardOutput().trimmed().toDouble(&valid);
+	if (!valid || !std::isfinite(fontScale) || fontScale < 1.0 || fontScale > 2.0) { return false; }
+
+	scaleWasSet = qEnvironmentVariableIsSet("QT_SCALE_FACTOR");
+	originalScale = qgetenv("QT_SCALE_FACTOR");
+	double existingScale = 1.0;
+	if (scaleWasSet && !originalScale.isEmpty())
+	{
+		existingScale = originalScale.toDouble(&valid);
+		if (!valid || !std::isfinite(existingScale) || existingScale <= 0.0) { return false; }
+	}
+	return qputenv("QT_SCALE_FACTOR", QByteArray::number(existingScale * fontScale, 'g', 12));
+}
+
+} // namespace
+
 int main( int argc, char * * argv )
 {
 	using namespace lmms;
+
+	if (argc > 1 && std::strcmp(argv[1], fontProbeArgument) == 0)
+	{
+#if (QT_VERSION < QT_VERSION_CHECK(6, 0, 0))
+		QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
+		QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
+#endif
+		QApplication probe(argc, argv);
+		const auto result = QByteArray::number(gui::detail::scaleFactorFor(QApplication::font()), 'g', 12);
+		std::fwrite(result.constData(), 1, static_cast<size_t>(result.size()), stdout);
+		std::fputc('\n', stdout);
+		return EXIT_SUCCESS;
+	}
 
 #ifdef LMMS_HAVE_EXECINFO
 	installCrashHandler();
@@ -472,10 +538,20 @@ int main( int argc, char * * argv )
 	// look blurry even when they are SVGs. In Qt >= 6.0 this is always on.
 	QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
 #endif
+	bool scaleWasSet = false;
+	QByteArray originalScale;
+	const bool fontScaleHandledByUi = !coreOnly && prepareFontUiScale(argc, argv, scaleWasSet, originalScale);
 
 	QCoreApplication * app = coreOnly ?
 			new QCoreApplication( argc, argv ) :
 					new gui::MainApplication(argc, argv);
+	if (fontScaleHandledByUi)
+	{
+		// Qt has cached the scale. Do not impose it again on external plugins
+		// or other child processes launched by LMMS.
+		if (scaleWasSet) { qputenv("QT_SCALE_FACTOR", originalScale); }
+		else { qunsetenv("QT_SCALE_FACTOR"); }
+	}
 
 	OutputSettings os(44100, 160, OutputSettings::BitDepth::Depth16Bit, OutputSettings::StereoMode::JointStereo);
 	ProjectRenderer::ExportFileFormat eff = ProjectRenderer::ExportFileFormat::Wave;
@@ -879,7 +955,18 @@ int main( int argc, char * * argv )
 	{
 		using namespace lmms::gui;
 
-		new GuiApplication();
+		new GuiApplication(fontScaleHandledByUi);
+		if (qEnvironmentVariableIsSet("LMMS_UI_SCALE_DIAGNOSTICS"))
+		{
+			const auto* screen = QGuiApplication::primaryScreen();
+			const auto dpr = QByteArray::number(screen ? screen->devicePixelRatio() : 0.0, 'g', 6);
+			const auto scaleEnv = qEnvironmentVariableIsSet("QT_SCALE_FACTOR")
+				? qgetenv("QT_SCALE_FACTOR") : QByteArray("<unset>");
+			std::fprintf(stderr, "LMMS UI scale: unified=%d dpr=%s font_px=%d env=%s\n",
+				fontScaleHandledByUi, dpr.constData(),
+				QApplication::font().pixelSize(), scaleEnv.constData());
+			std::fflush(stderr);
+		}
 
 		// re-intialize RNG - shared libraries might have srand() or
 		// srandom() calls in their init procedure
