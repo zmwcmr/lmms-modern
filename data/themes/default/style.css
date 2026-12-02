@@ -711,36 +711,24 @@ lmms--gui--SideBar {
 	background: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1, stop:0 #1D2122,  stop:1 #262B30);
 }
 
+/* The sidebar pages keep the shared plate (§2.4.3) so they read as the same
+   control as the toolbar; only the selected page adds a deeper fill, the way a
+   tab does, and it never lights up. */
 lmms--gui--SideBar QToolButton[lmmsRole="nav"] {
-	background: transparent;
-	border: none;
 	border-radius: 6px;
 	font-size: 12px;
 }
 
-lmms--gui--SideBar QToolButton[lmmsRole="nav"]:hover {
-	background: rgba(255, 255, 255, 23);
-	border: none;
-}
-
-lmms--gui--SideBar QToolButton[lmmsRole="nav"]:pressed {
-	background: rgba(0, 0, 0, 36);
-	border: none;
-}
-
 lmms--gui--SideBar QToolButton[lmmsRole="nav"]:checked {
 	background: rgba(255, 255, 255, 31);
-	border: none;
 }
 
 lmms--gui--SideBar QToolButton[lmmsRole="nav"]:hover:checked {
 	background: rgba(255, 255, 255, 38);
-	border: none;
 }
 
 lmms--gui--SideBar QToolButton[lmmsRole="nav"]:checked:pressed {
 	background: rgba(0, 0, 0, 36);
-	border: none;
 }
 
 /* piano widget */
