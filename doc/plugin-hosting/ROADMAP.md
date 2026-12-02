@@ -273,7 +273,9 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
     打开/关闭。
   - 乐器视图创建原生 QWidget 容器；优先 floating，不支持时用
     `set_parent` 嵌入 X11。Dexed 等仅嵌入插件可用。
-  - 仍缺：resize/scale/focus、窗口状态记忆与更广的真实插件矩阵。
+  - 已提供 `editorSize/canResizeEditor/resizeEditor/setEditorScale`；
+    嵌入时按插件报告尺寸设置容器最小值。
+  - 仍缺：窗口状态记忆、focus 转发与更广的真实插件矩阵。
 - **H4 编辑器**
   - `clap.gui`：X11/XWayland 浮动窗口（复用 `X11EditorWindow`）、
     resize、scale；必要时进程外编辑器。
