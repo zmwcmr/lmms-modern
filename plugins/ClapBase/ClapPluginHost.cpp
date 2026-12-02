@@ -343,7 +343,7 @@ bool ClapPluginHost::openEditor(quintptr parentWindow, QString* error)
 			"an available X11 mode."); }
 		return false;
 	}
-	const bool useFloating = floating;
+	const bool useFloating = !embedded;
 	if (!gui->create(m_plugin, CLAP_WINDOW_API_X11, useFloating))
 	{
 		if (error) { *error = QStringLiteral("CLAP GUI create failed."); }
