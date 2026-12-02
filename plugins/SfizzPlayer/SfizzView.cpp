@@ -126,7 +126,7 @@ void SfizzView::clearPanel()
 	m_voicesKnob = nullptr;
 	m_uiView = nullptr;
 	m_programCombo = nullptr;
-	m_missingNotified = -1;
+	m_missingNotified.clear();
 }
 
 

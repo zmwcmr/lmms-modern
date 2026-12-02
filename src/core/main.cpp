@@ -37,7 +37,12 @@
 #include <QTranslator>
 #include <QApplication>
 #include <QMessageBox>
+#include <QProcess>
 #include <QPushButton>
+#include <QFile>
+#include <QRegularExpression>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QTextStream>
 
 #ifdef LMMS_BUILD_WIN32
@@ -57,6 +62,7 @@
 #endif
 
 #include <csignal>  // To register the signal handler
+#include <cmath>
 #include <cstdio>   // For snprintf in the crash handler
 
 #if defined(__has_include)
@@ -83,6 +89,7 @@
 #include "ProjectRenderer.h"
 #include "RenderManager.h"
 #include "Song.h"
+#include "UiScale.h"
 
 #ifdef LMMS_DEBUG_FPE
 #include <fenv.h> // For feenableexcept
@@ -343,6 +350,78 @@ int noInputFileError()
 }
 
 
+namespace
+{
+
+// A desktop's default font size is not a text scaling preference: GNOME's
+// default, for example, is 11 pt rather than LMMS's 9 pt design baseline.
+// Read the explicit accessibility multiplier where it is available.
+double desktopTextScale()
+{
+#if defined(Q_OS_WIN)
+	// Win32 controls do not generally follow the Windows accessibility text
+	// size. Read the current user setting; missing keys mean the default 100%.
+	QSettings accessibility("HKEY_CURRENT_USER\\Software\\Microsoft\\Accessibility", QSettings::NativeFormat);
+	bool valid = false;
+	const int percent = accessibility.value("TextScaleFactor", 100).toInt(&valid);
+	return valid && percent > 0 ? qBound(1.0, percent / 100.0, 2.0) : 1.0;
+#elif defined(Q_OS_LINUX)
+	const auto desktops = qgetenv("XDG_CURRENT_DESKTOP").toUpper().split(':');
+	const bool cinnamon = desktops.contains("X-CINNAMON") || desktops.contains("CINNAMON");
+	if (desktops.contains("GNOME") || cinnamon)
+	{
+		const auto gsettings = QStandardPaths::findExecutable("gsettings");
+		if (gsettings.isEmpty()) { return 1.0; }
+		QProcess settings;
+		const QString schema = cinnamon ? "org.cinnamon.desktop.interface" : "org.gnome.desktop.interface";
+		settings.start(gsettings, {"get", schema, "text-scaling-factor"});
+		if (!settings.waitForStarted(1000)) { return 1.0; }
+		if (!settings.waitForFinished(2000))
+		{
+			settings.kill();
+			settings.waitForFinished();
+			return 1.0;
+		}
+		if (settings.exitStatus() != QProcess::NormalExit || settings.exitCode() != 0) { return 1.0; }
+		bool valid = false;
+		const double scale = settings.readAllStandardOutput().trimmed().toDouble(&valid);
+		if (valid && std::isfinite(scale) && scale > 0.0) { return qBound(0.5, scale, 2.0); }
+	}
+#endif
+	return 1.0;
+}
+
+bool runningOnWayland()
+{
+	const auto platform = qgetenv("QT_QPA_PLATFORM");
+	if (!platform.isEmpty()) { return platform.contains("wayland"); }
+	return !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY");
+}
+
+bool prepareFontUiScale(int uiScalePercent, bool& scaleWasSet, QByteArray& originalScale)
+{
+	scaleWasSet = qEnvironmentVariableIsSet("QT_SCALE_FACTOR");
+	originalScale = qgetenv("QT_SCALE_FACTOR");
+
+	// A Wayland compositor presents every window at its own buffer scale; an
+	// extra factor on the device pixel ratio leaves half-pixel seams (trails
+	// behind moved windows, dark lines around menus and frames). Native Wayland
+	// therefore keeps the interface at 100 % and relies on the desktop scale.
+	if (runningOnWayland()) { return true; }
+
+	double existingScale = 1.0;
+	if (scaleWasSet && !originalScale.isEmpty())
+	{
+		bool valid = false;
+		existingScale = originalScale.toDouble(&valid);
+		if (!valid || !std::isfinite(existingScale) || existingScale <= 0.0) { return false; }
+	}
+	const double requested = uiScalePercent > 0 ? uiScalePercent / 100.0 : desktopTextScale();
+	return qputenv("QT_SCALE_FACTOR", QByteArray::number(existingScale * requested, 'g', 12));
+}
+
+} // namespace
+
 int main( int argc, char * * argv )
 {
 	using namespace lmms;
@@ -358,6 +437,7 @@ int main( int argc, char * * argv )
 	bool renderLoop = false;
 	bool renderTracks = false;
 	QString fileToLoad, fileToImport, renderOut, profilerOutputFile, configFile;
+	QString startupConfigOverride;
 
 	// first of two command-line parsing stages
 	for (int i = 1; i < argc; ++i)
@@ -386,6 +466,10 @@ int main( int argc, char * * argv )
 		else if (arg == "--allowroot")
 		{
 			allowRoot = true;
+		}
+		else if ((arg == "--config" || arg == "-c") && i + 1 < argc)
+		{
+			startupConfigOverride = QString::fromLocal8Bit(argv[++i]);
 		}
 		else if (arg == "--geometry" || arg == "-geometry")
 		{
@@ -472,10 +556,43 @@ int main( int argc, char * * argv )
 	// look blurry even when they are SVGs. In Qt >= 6.0 this is always on.
 	QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
 #endif
+	bool scaleWasSet = false;
+	QByteArray originalScale;
+	QString executable = QString::fromLocal8Bit(argv[0]);
+	#ifdef LMMS_BUILD_WIN32
+	wchar_t executableBuffer[32768];
+	const auto executableLength = GetModuleFileNameW(nullptr, executableBuffer, 32768);
+	if (executableLength > 0 && executableLength < 32768)
+	{
+		executable = QString::fromWCharArray(executableBuffer, static_cast<int>(executableLength));
+	}
+	#endif
+	if (!executable.contains('/') && !executable.contains('\\'))
+	{
+		executable = QStandardPaths::findExecutable(executable);
+	}
+	const auto canonicalExecutable = QFileInfo(executable).canonicalFilePath();
+	if (!canonicalExecutable.isEmpty()) { executable = canonicalExecutable; }
+	int uiScalePercent = gui::readUiScalePercent(gui::startupConfigPath(executable, startupConfigOverride));
+	bool validScaleOverride = false;
+	const int scaleOverride = qgetenv("LMMS_UI_SCALE_PERCENT").toInt(&validScaleOverride);
+	if (validScaleOverride && (scaleOverride == 0 || (scaleOverride >= 50 && scaleOverride <= 200)))
+	{
+		uiScalePercent = scaleOverride;
+	}
+	const bool fontScaleHandledByUi = !coreOnly
+		&& prepareFontUiScale(uiScalePercent, scaleWasSet, originalScale);
 
 	QCoreApplication * app = coreOnly ?
 			new QCoreApplication( argc, argv ) :
 					new gui::MainApplication(argc, argv);
+	if (fontScaleHandledByUi)
+	{
+		// Qt has cached the scale. Do not impose it again on external plugins
+		// or other child processes launched by LMMS.
+		if (scaleWasSet) { qputenv("QT_SCALE_FACTOR", originalScale); }
+		else { qunsetenv("QT_SCALE_FACTOR"); }
+	}
 
 	OutputSettings os(44100, 160, OutputSettings::BitDepth::Depth16Bit, OutputSettings::StereoMode::JointStereo);
 	ProjectRenderer::ExportFileFormat eff = ProjectRenderer::ExportFileFormat::Wave;
@@ -879,7 +996,18 @@ int main( int argc, char * * argv )
 	{
 		using namespace lmms::gui;
 
-		new GuiApplication();
+		new GuiApplication(fontScaleHandledByUi);
+		if (qEnvironmentVariableIsSet("LMMS_UI_SCALE_DIAGNOSTICS"))
+		{
+			const auto* screen = QGuiApplication::primaryScreen();
+			const auto dpr = QByteArray::number(screen ? screen->devicePixelRatio() : 0.0, 'g', 6);
+			const auto scaleEnv = qEnvironmentVariableIsSet("QT_SCALE_FACTOR")
+				? qgetenv("QT_SCALE_FACTOR") : QByteArray("<unset>");
+			std::fprintf(stderr, "LMMS UI scale: unified=%d dpr=%s font_px=%d env=%s\n",
+				fontScaleHandledByUi, dpr.constData(),
+				QApplication::font().pixelSize(), scaleEnv.constData());
+			std::fflush(stderr);
+		}
 
 		// re-intialize RNG - shared libraries might have srand() or
 		// srandom() calls in their init procedure

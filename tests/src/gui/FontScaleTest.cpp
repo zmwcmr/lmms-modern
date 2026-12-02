@@ -50,6 +50,13 @@ private slots:
 		QCOMPARE(scaledFontSize(AUXILIARY_FONT_SIZE), AUXILIARY_FONT_SIZE * 2);
 		QCOMPARE(scaledFontSize(TITLE_FONT_SIZE), TITLE_FONT_SIZE * 2);
 
+		// When Qt already scales the whole UI, role sizes stay in design
+		// pixels; the device scale supplies the physical enlargement.
+		setBaseFont(font, true);
+		QCOMPARE(scaledFontSize(BODY_FONT_SIZE), BODY_FONT_SIZE);
+		QCOMPARE(scaledFontSize(AUXILIARY_FONT_SIZE), AUXILIARY_FONT_SIZE);
+		QCOMPARE(bodyFont(font).pixelSize(), BODY_FONT_SIZE);
+
 		QApplication::setFont(originalFont);
 		setBaseFont(originalFont);
 	}

@@ -127,6 +127,46 @@
 - `data/locale/en.ts` 由 Transifex 整体同步，本地不重新生成，避免一次上万行无意义 diff。
 - 其余 Title Case、`(s)` 复数、单位空格和组标题冒号已在 UI-4 的前十批中处理。
 
+### 3.4 插件面板字号审计（2026-12-02）
+
+15 个效果器面板各拍 100% 与 200% 两张（`ui-ux-shots/plugin-{100,200}-<key>.png`，200% 总览 `plugin-panels-200-sheet.png`）。
+
+**勘误：**总览图将原图按固定列宽直接拼接，宽面板会覆盖右侧面板，因此不能据此判断面板内部的裁切或跨标签重叠。下面的逐项记录需要以单张原图及真实窗口重新核验，13/15 的统计不可靠。单张原图可确认 WaveShaper 底部在 200% 下确有重叠；Frequency Shifter 和 Granular Pitch Shifter 的控件与背景文字错位在 100% 原图中也已存在。WaveShaper 已改用布局，仍需在真实窗口完成缩放和翻译验收。
+
+后续处理：Delay 的 XY 网格和 LFO 标题改由对应控件绘制和布局；Multitap Echo 的两幅图固定原设计尺寸，坐标刻度由布局管理，避免背景与图形分离。WaveShaper、Delay、Multitap Echo 已用独立进程在 9pt/18pt 字体及 Qt 200% UI 缩放下做离屏布局检查和截图，真实桌面、翻译及交互验收仍待完成。Frequency Shifter、Granular Pitch Shifter 的 artwork 错位尚未修复。
+
+已将 GNOME 的文字缩放偏好并入 Qt 整体界面缩放，与已有 `QT_SCALE_FACTOR` 相乘；Qt 初始化后恢复原环境变量，避免影响子进程。系统默认字体字号不再被误当作缩放倍率。Linux 离屏启动测试覆盖 GNOME 默认字体、200% 文字缩放、与既有 150% 显示缩放相乘及无效倍率回退；其他桌面暂不自动读取文字缩放偏好，真实桌面、多显示器和外部插件窗口仍需验收。
+
+后续增加 50%–200% 手动界面倍率，默认跟随系统；GNOME、Cinnamon 和 Windows 可读取独立文字缩放，其余桌面可手动选择倍率。系统显示缩放仍由 Qt 提供；修改倍率后需重启。可用 `LMMS_UI_SCALE_PERCENT=100` 临时恢复。Windows/macOS 和其他桌面环境的实机验收待补。
+
+- 原审计曾认为 100% 全部正常，200% 有 13/15 异常；这两个结论均被上面的勘误否定。
+
+| 面板 | 200% 症状 |
+| --- | --- |
+| `amplifier` | VOL/PAN、LEFT/RIGHT 两行标签互相挤压 |
+| `bitcrush` | IN/GAIN/NOISE/FREQ/STEREO 被面板边缘裁切 |
+| `compressor` | 尺寸固定，标签放大后互相挤压，右下角被截 |
+| `crossovereq` | 交叉推子区标签与 "1/2" 重叠 |
+| `delay` | DELAY/FDBK/RATE/AMNT 压到旋钮与背景 "LFO" 字样 |
+| `dualfilter` | FREQ/RESO/GAIN 横向连成一片，第二个滤波器被裁 |
+| `dynamicsprocessor` | INPUT/OUTPUT/ATTACK/RELEASE 被裁 |
+| `flanger` | DELAY/RATE/Invert/MAXIMUM 重叠 |
+| `frequencyshifter` | 背景 artwork 文字不缩放，与放大的标签重叠 |
+| `granularpitchshifter` | 顶部 Rand/Stereo 被 LCD 压住、DELAY 被裁 |
+| `multitapecho` | Length/Dry/Input/Size 横向重叠 |
+| `reverbsc` | 标签溢出面板 |
+| `waveshaper` | 底部 INPUT/OUTPUT/Clip input 叠在一起 |
+
+可能的根因：部分面板的文字随桌面字体放大，而 artwork、旋钮图元与固定布局不缩放。各面板仍需分别验证，不能从拼图推断 `setMinimumSize + adjustSize()` 是否失效。
+
+可选方案：
+
+- **A** 逐面板重排（UI-3 的延续，工作量最大）；
+- **B** 固定画布面板内的标题/标签改用设计字号（12/10px，不随桌面字体缩放），即"插件面板不跟随系统字号"，保持 artwork 比例；改动集中、风险低；
+- **C** 把字体缩放整体应用到面板（含 artwork），效果最好但需要重写绘制。
+
+优先对确认存在问题的面板采用 A；固定 artwork 的面板可按需考虑 C。B 会放弃系统字体放大的可访问性，不作为统一方案。
+
 ---
 
 ## 4. UI 路线图

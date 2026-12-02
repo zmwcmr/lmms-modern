@@ -64,6 +64,9 @@ private:
 	void animateHover(qreal target);
 
 	std::unique_ptr<QVariantAnimation> m_hoverAnimation;
+	//! Tracks Enter/Leave ourselves: QWidget::underMouse() reports a freshly
+	//! shown widget under the cursor on Qt 6, which would start the fade at 1.
+	bool m_hovered = false;
 
 } ;
 

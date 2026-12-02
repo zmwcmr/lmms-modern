@@ -29,6 +29,7 @@
 #include <QComboBox>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QTextEdit>
 #include <QtTest>
 
@@ -245,7 +246,14 @@ private slots:
 		QVERIFY(QTest::qWaitForWindowExposed(&dialog));
 		QApplication::setActiveWindow(&dialog);
 
-		const auto boxes = dialog.findChildren<QAbstractSpinBox*>();
+		auto boxes = dialog.findChildren<QAbstractSpinBox*>();
+		auto* uiScale = dialog.findChild<QSpinBox*>(QStringLiteral("uiScaleSpinBox"));
+		QVERIFY(uiScale);
+		uiScale->setFocus();
+		QCOMPARE(QApplication::focusWidget(), uiScale);
+		QTest::keyClick(uiScale, Qt::Key_Tab);
+		QVERIFY(qobject_cast<QComboBox*>(QApplication::focusWidget()));
+		boxes.removeAll(uiScale);
 		QVERIFY(boxes.size() >= 2);
 		boxes.first()->setFocus();
 		QCOMPARE(QApplication::focusWidget(), boxes.first());

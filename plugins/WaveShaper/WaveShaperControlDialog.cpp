@@ -27,6 +27,9 @@
 
 #include "WaveShaperControlDialog.h"
 #include "WaveShaperControls.h"
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QVBoxLayout>
 #include "embed.h"
 #include "FontHelper.h"
 #include "Graph.h"
@@ -42,68 +45,75 @@ WaveShaperControlDialog::WaveShaperControlDialog(
 					WaveShaperControls * _controls ) :
 	EffectControlDialog( _controls )
 {
-	setAutoFillBackground( true );
-	QPalette pal;
-	pal.setBrush( backgroundRole(),
-				PLUGIN_NAME::getIconPixmap( "artwork" ) );
-	setPalette( pal );
-	setFixedSize( 224, 274 );
+	setAutoFillBackground(true);
 
 	auto waveGraph = new Graph(this, Graph::Style::LinearNonCyclic, 204, 205);
-	waveGraph -> move( 10, 6 );
 	waveGraph -> setModel( &_controls -> m_wavegraphModel );
 	waveGraph -> setAutoFillBackground( true );
-	pal = QPalette();
+	QPalette pal;
 	pal.setBrush( backgroundRole(),
 			PLUGIN_NAME::getIconPixmap("wavegraph") );
 	waveGraph->setPalette( pal );
 	waveGraph->setGraphColor( QColor( 85, 204, 145 ) );
-	waveGraph -> setMaximumSize( 204, 205 );
+	waveGraph->setFixedSize(204, 205);
 
 	auto inputKnob = new VolumeKnob(KnobType::Bright26, tr("INPUT"), SMALL_FONT_SIZE, this);
 	inputKnob->setZeroDbfsPoint(1.f);
-	inputKnob -> move( 26, 225 );
 	inputKnob->setModel( &_controls->m_inputModel );
 	inputKnob->setHintText( tr( "Input gain:" ) , "" );
 
 	auto outputKnob = new VolumeKnob(KnobType::Bright26, tr("OUTPUT"), SMALL_FONT_SIZE, this);
 	outputKnob->setZeroDbfsPoint(1.f);
-	outputKnob -> move( 76, 225 );
 	outputKnob->setModel( &_controls->m_outputModel );
 	outputKnob->setHintText( tr( "Output gain:" ), "" );
 
 	auto resetButton = new PixmapButton(this, tr("Reset wavegraph"));
-	resetButton -> move( 162, 221 );
-	resetButton -> resize( 13, 46 );
 	resetButton -> setActiveGraphic( PLUGIN_NAME::getIconPixmap( "reset_active" ) );
 	resetButton -> setInactiveGraphic( PLUGIN_NAME::getIconPixmap( "reset_inactive" ) );
 	resetButton->setToolTip(tr("Reset wavegraph"));
 
 	auto smoothButton = new PixmapButton(this, tr("Smooth wavegraph"));
-	smoothButton -> move( 162, 237 );
-	smoothButton -> resize( 13, 46 );
 	smoothButton -> setActiveGraphic( PLUGIN_NAME::getIconPixmap( "smooth_active" ) );
 	smoothButton -> setInactiveGraphic( PLUGIN_NAME::getIconPixmap( "smooth_inactive" ) );
 	smoothButton->setToolTip(tr("Smooth wavegraph"));
 
 	auto addOneButton = new PixmapButton(this, tr("Increase wavegraph amplitude by 1 dB"));
-	addOneButton -> move( 131, 221 );
-	addOneButton -> resize( 13, 29 );
 	addOneButton -> setActiveGraphic( PLUGIN_NAME::getIconPixmap( "add1_active" ) );
 	addOneButton -> setInactiveGraphic( PLUGIN_NAME::getIconPixmap( "add1_inactive" ) );
 	addOneButton->setToolTip(tr("Increase wavegraph amplitude by 1 dB"));
 
 	auto subOneButton = new PixmapButton(this, tr("Decrease wavegraph amplitude by 1 dB"));
-	subOneButton -> move( 131, 237 );
-	subOneButton -> resize( 13, 29 );
 	subOneButton -> setActiveGraphic( PLUGIN_NAME::getIconPixmap( "sub1_active" ) );
 	subOneButton -> setInactiveGraphic( PLUGIN_NAME::getIconPixmap( "sub1_inactive" ) );
 	subOneButton->setToolTip(tr("Decrease wavegraph amplitude by 1 dB"));
 
 	auto clipInputToggle = new LedCheckBox("Clip input", this, tr("Clip input"), LedCheckBox::LedColor::Green);
-	clipInputToggle -> move( 131, 252 );
 	clipInputToggle -> setModel( &_controls -> m_clipModel );
 	clipInputToggle->setToolTip(tr("Clip input signal to 0 dB"));
+
+	// The graph has a fixed design size, but the controls must have enough
+	// room for larger system fonts and translated captions.
+	auto* buttons = new QGridLayout;
+	buttons->setSpacing(2);
+	buttons->addWidget(addOneButton, 0, 0);
+	buttons->addWidget(resetButton, 0, 1);
+	buttons->addWidget(subOneButton, 1, 0);
+	buttons->addWidget(smoothButton, 1, 1);
+	buttons->addWidget(clipInputToggle, 2, 0, 1, 2);
+
+	auto* controls = new QHBoxLayout;
+	controls->setSpacing(8);
+	controls->addWidget(inputKnob, 0, Qt::AlignTop);
+	controls->addWidget(outputKnob, 0, Qt::AlignTop);
+	controls->addLayout(buttons);
+	controls->addStretch();
+
+	auto* layout = new QVBoxLayout(this);
+	layout->setContentsMargins(10, 6, 10, 6);
+	layout->setSpacing(8);
+	layout->addWidget(waveGraph, 0, Qt::AlignHCenter);
+	layout->addLayout(controls);
+	layout->setSizeConstraint(QLayout::SetFixedSize);
 
 	connect( resetButton, SIGNAL (clicked () ),
 			_controls, SLOT ( resetClicked() ) );

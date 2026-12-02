@@ -254,7 +254,11 @@ bool GuiApplication::isWayland()
 
 
 
-GuiApplication::GuiApplication()
+GuiApplication::GuiApplication() : GuiApplication(false)
+{
+}
+
+GuiApplication::GuiApplication(bool fontScaleHandledByUi)
 {
 	// Immediately register our SIGINT handler
 	createSocketNotifier();
@@ -266,11 +270,10 @@ GuiApplication::GuiApplication()
 	QDir::addSearchPath("artwork", ConfigManager::inst()->defaultThemeDir());
 	QDir::addSearchPath("artwork", ":/artwork");
 
-	// ui-spec §1.1: the desktop font only defines the scale factor. Body text
-	// becomes the application default, so widgets that never pick a tier do not
-	// fall back to the (larger) desktop size.
+	// The startup path can fold the desktop's text scaling preference into
+	// Qt's UI scale. Keep text-only scaling as a fallback if that setup failed.
 	const QFont desktopFont = QApplication::font();
-	setBaseFont(desktopFont);
+	setBaseFont(desktopFont, fontScaleHandledByUi);
 
 	auto lmmsstyle = new LmmsStyle();
 	QApplication::setStyle(lmmsstyle);

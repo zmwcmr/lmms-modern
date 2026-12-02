@@ -24,6 +24,7 @@
 
 #include "Lv2ProcView.h"
 #include "DeprecationHelper.h"
+#include "FontHelper.h"
 
 #ifdef LMMS_HAVE_LV2
 
@@ -854,12 +855,11 @@ void Lv2ProcView::createUi()
 	m_resizeFeature = LV2_Feature{LV2_UI__resize, &m_resize};
 
 	// The floating UI is a raw X11 window managed outside Qt's Wayland
-	// surfaces. Qt's device pixel ratio is rounded up (often to 2.0) for
-	// fractional desktops, which would make the plugin render at double size
-	// and push its lower part below the screen. Use 1.0 so the plugin's
-	// natural pixel size matches VST2 editors; the environment override can
-	// still request a different scale.
-	qreal scale = 1.0;
+	// surfaces, so Qt cannot scale it for us: the plugin only grows when the
+	// host passes a scale factor. Follow the interface scale (and the screen
+	// ratio) so the editor matches the rest of LMMS; LMMS_LV2_UI_SCALE can
+	// still pin a specific value.
+	qreal scale = pluginUiScale();
 	if (const QByteArray override = qgetenv("LMMS_LV2_UI_SCALE");
 		!override.isEmpty())
 	{
@@ -973,9 +973,9 @@ void Lv2ProcView::createRemoteUi()
 		return;
 	}
 
-	// Same default as the in-process path: the child window uses the plugin's
-	// natural pixel size unless the user overrides it.
-	float scale = 1.0f;
+	// Same default as the in-process path: follow the interface scale, with
+	// LMMS_LV2_UI_SCALE as an explicit override.
+	float scale = static_cast<float>(pluginUiScale());
 	if (const QByteArray override = qgetenv("LMMS_LV2_UI_SCALE");
 		!override.isEmpty())
 	{
@@ -1460,7 +1460,7 @@ void Lv2ProcView::setUiVisible(bool visible)
 		{
 			if (visible)
 			{
-				client->showUi(1.0f);
+				client->showUi(static_cast<float>(pluginUiScale()));
 			}
 			else
 			{

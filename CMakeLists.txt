@@ -123,7 +123,7 @@ option(WANT_DEBUG_GPROF	"Enable gprof profiler" OFF)
 OPTION(BUNDLE_QT_TRANSLATIONS	"Install Qt translation files for LMMS" OFF)
 option(WANT_DEBUG_CPACK "Show detailed logs for packaging commands" OFF)
 option(WANT_CPACK_TARBALL "Request CPack to create a tarball instead of an installer" OFF)
-option(WANT_QT6 "Build with experimental Qt6 support" OFF)
+option(WANT_QT6 "Build against Qt 6 (the supported toolkit)" ON)
 
 
 # Set the target microarchitecture
@@ -281,11 +281,11 @@ if(WANT_QT6)
 	else()
 		set(LMMS_QT_MIN_VERSION 6.0.0)
 	endif()
-	set(STATUS_QT6 "Enabled")
+	set(STATUS_QT6 "Enabled (default)")
 else()
 	set(QT_VERSION_MAJOR 5)
 	set(LMMS_QT_MIN_VERSION 5.15.0)
-	set(STATUS_QT6 "Disabled")
+	set(STATUS_QT6 "Disabled (legacy Qt 5)")
 endif()
 
 find_package(Qt${QT_VERSION_MAJOR} ${LMMS_QT_MIN_VERSION} COMPONENTS Core Gui Widgets Xml Svg Network REQUIRED)
@@ -1003,7 +1003,7 @@ MESSAGE(
 "* Sanitize using UBSanitizer        : ${STATUS_UBSAN}\n"
 "* Sanitize using RealtimeSanitizer  : ${STATUS_RTSAN}\n"
 "* Debug assertions                  : ${STATUS_ASSERTIONS}\n"
-"* Experimental Qt6 support          : ${STATUS_QT6}\n"
+"* Qt 6 build                        : ${STATUS_QT6}\n"
 )
 
 MESSAGE(
@@ -1043,5 +1043,5 @@ if(WANT_CLAP)
 		"${CMAKE_SOURCE_DIR}/include"
 		"${CMAKE_BINARY_DIR}/src"
 		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include")
-	target_link_libraries(clapbase PRIVATE Qt5::Core)
+	target_link_libraries(clapbase PRIVATE Qt${QT_VERSION_MAJOR}::Core)
 endif()

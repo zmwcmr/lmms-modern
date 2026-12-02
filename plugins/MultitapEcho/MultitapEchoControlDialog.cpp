@@ -28,7 +28,7 @@
 #include "MultitapEchoControls.h"
 #include "embed.h"
 #include <QHBoxLayout>
-#include <QResizeEvent>
+#include <QLabel>
 #include <QVBoxLayout>
 
 #include "FontHelper.h"
@@ -59,11 +59,33 @@ MultitapEchoControlDialog::MultitapEchoControlDialog( MultitapEchoControls * con
 	ampGraph->setAutoFillBackground( true );
 	ampGraph->setPalette( pal );
 	ampGraph->setGraphColor( QColor( 11, 213, 86) );
-	ampGraph->setMaximumSize( 204, 105 );
+	ampGraph->setFixedSize(204, 105);
 	lpGraph->setAutoFillBackground( true );
 	lpGraph->setPalette( pal );
 	lpGraph->setGraphColor( QColor( 0, 200, 187) );
-	lpGraph->setMaximumSize( 204, 105 );
+	lpGraph->setFixedSize(204, 105);
+
+	// The scale used to be painted into the dialog background. Keep it with
+	// its graph when controls grow for larger fonts or translations.
+	auto makeGraphRow = [this](Graph* graph, const QStringList& labels)
+	{
+		auto* axis = new QVBoxLayout;
+		axis->setSpacing(0);
+		for (int i = 0; i < labels.size(); ++i)
+		{
+			auto* label = new QLabel(labels.at(i), this);
+			label->setFont(auxiliaryFont(label->font()));
+			label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+			axis->addWidget(label);
+			if (i + 1 < labels.size()) { axis->addStretch(); }
+		}
+		auto* row = new QHBoxLayout;
+		row->setSpacing(4);
+		row->addLayout(axis);
+		row->addWidget(graph);
+		row->addStretch();
+		return row;
+	};
 
 	auto steps = new LcdSpinBox(2, this, "Steps");
 	steps->setModel( & controls->m_steps );
@@ -94,36 +116,14 @@ MultitapEchoControlDialog::MultitapEchoControlDialog( MultitapEchoControls * con
 	auto* mainLayout = new QVBoxLayout(this);
 	mainLayout->setContentsMargins(10, 8, 10, 8);
 	mainLayout->setSpacing(2);
-	mainLayout->addWidget(ampGraph, 0, Qt::AlignHCenter);
-	mainLayout->addWidget(lpGraph, 0, Qt::AlignHCenter);
+	mainLayout->addLayout(makeGraphRow(ampGraph, {"+0", "-20", "-40", "-60"}));
+	mainLayout->addLayout(makeGraphRow(lpGraph, {"20k", "2k", "200", "20"}));
 	mainLayout->addLayout(controlsLayout);
 	mainLayout->addWidget(swapInputs);
 	mainLayout->addStretch();
 
 	setMinimumSize(245, 300);
 	adjustSize();
-	updateBackground();
-}
-
-
-
-void MultitapEchoControlDialog::resizeEvent(QResizeEvent* event)
-{
-	EffectControlDialog::resizeEvent(event);
-	updateBackground();
-}
-
-
-void MultitapEchoControlDialog::updateBackground()
-{
-	auto background = PLUGIN_NAME::getIconPixmap("artwork");
-	const auto dpr = background.devicePixelRatio();
-	background = background.scaled(qRound(width() * dpr), qRound(height() * dpr),
-		Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-	background.setDevicePixelRatio(dpr);
-	QPalette pal = palette();
-	pal.setBrush(backgroundRole(), background);
-	setPalette(pal);
 }
 
 

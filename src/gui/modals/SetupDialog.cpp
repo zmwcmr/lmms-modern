@@ -29,6 +29,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGroupBox>
+#include <QGuiApplication>
 #include <QImageReader>
 #include <QLabel>
 #include <QLayout>
@@ -301,6 +302,35 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 		m_trackDeletionWarning, SLOT(toggleTrackDeletionWarning(bool)), false);
 	addCheckBox(tr("Show warning when deleting a mixer channel that is in use"), guiGroupBox, guiGroupLayout,
 		m_mixerChannelDeletionWarning,	SLOT(toggleMixerChannelDeletionWarning(bool)), false);
+
+	m_uiScaleSpinBox = new QSpinBox(guiGroupBox);
+	m_uiScaleSpinBox->setObjectName("uiScaleSpinBox");
+	// The special minimum represents automatic mode; all other values are
+	// percentages and can be entered precisely, rather than in fixed steps.
+	m_uiScaleSpinBox->setRange(49, 200);
+	m_uiScaleSpinBox->setSpecialValueText(tr("Follow system"));
+	m_uiScaleSpinBox->setSuffix("%");
+	m_uiScaleSpinBox->setSingleStep(1);
+	const int configuredScale = ConfigManager::inst()->value("ui", "uiscale", "0").toInt();
+	m_uiScaleSpinBox->setValue(configuredScale >= 50 && configuredScale <= 200 ? configuredScale : 49);
+	m_uiScaleSpinBox->setToolTip(tr("Follow the system text scale where available, or choose a percentage. "
+		"The display scale still applies. Restart LMMS to apply."));
+	connect(m_uiScaleSpinBox, qOverload<int>(&QSpinBox::valueChanged),
+		this, &SetupDialog::showRestartWarning);
+	auto* uiScaleLabel = new QLabel(tr("Interface scale"), guiGroupBox);
+	uiScaleLabel->setBuddy(m_uiScaleSpinBox);
+	// Native Wayland cannot carry an extra factor on top of the compositor's
+	// buffer scale without leaving half-pixel seams, so the interface always
+	// follows the desktop scale there.
+	if (QGuiApplication::platformName().startsWith(QStringLiteral("wayland"), Qt::CaseInsensitive))
+	{
+		m_uiScaleSpinBox->setEnabled(false);
+		m_uiScaleSpinBox->setToolTip(tr("Wayland uses the desktop display scale. "
+			"Change it in the system settings."));
+		uiScaleLabel->setEnabled(false);
+	}
+	guiGroupLayout->addWidget(uiScaleLabel);
+	guiGroupLayout->addWidget(m_uiScaleSpinBox);
 
 	m_detachBehaviorComboBox = new QComboBox{guiGroupBox};
 
@@ -1013,6 +1043,7 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 	// Restart warning label.
 	restartWarningLbl = new QLabel(
 			tr("Some changes require restarting."), extras_w);
+	restartWarningLbl->setObjectName("restartWarning");
 	restartWarningLbl->hide();
 
 	// OK button.
@@ -1112,6 +1143,8 @@ void SetupDialog::accept()
 	ConfigManager::inst()->setValue("ui", "sidebaronright",
 					QString::number(m_sideBarOnRight));
 	ConfigManager::inst()->setValue("ui", "animations", QString::number(m_uiAnimations));
+	ConfigManager::inst()->setValue("ui", "uiscale", QString::number(
+		m_uiScaleSpinBox->value() == m_uiScaleSpinBox->minimum() ? 0 : m_uiScaleSpinBox->value()));
 	ConfigManager::inst()->setValue("ui", "letpreviewsfinish",
 					QString::number(m_letPreviewsFinish));
 	ConfigManager::inst()->setValue("app", "sololegacybehavior",
