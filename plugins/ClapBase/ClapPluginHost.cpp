@@ -33,11 +33,51 @@
 #include <algorithm>
 #include <cstring>
 
+#include <QByteArray>
+
 namespace lmms
 {
 
 namespace
 {
+
+struct MemoryOStream
+{
+	clap_ostream stream = {};
+	QByteArray data;
+};
+
+int64_t CLAP_ABI memoryWrite(const clap_ostream* stream, const void* buffer,
+	uint64_t size)
+{
+	auto* out = reinterpret_cast<MemoryOStream*>(
+		const_cast<clap_ostream*>(stream));
+	out->data.append(static_cast<const char*>(buffer),
+		static_cast<int>(size));
+	return static_cast<int64_t>(size);
+}
+
+struct MemoryIStream
+{
+	clap_istream stream = {};
+	QByteArray data;
+	qint64 position = 0;
+};
+
+int64_t CLAP_ABI memoryRead(const clap_istream* stream, void* buffer,
+	uint64_t size)
+{
+	auto* in = reinterpret_cast<MemoryIStream*>(
+		const_cast<clap_istream*>(stream));
+	const qint64 available = in->data.size() - in->position;
+	const qint64 count = std::min<qint64>(available,
+		static_cast<qint64>(size));
+	if (count <= 0) { return 0; }
+	std::memcpy(buffer, in->data.constData() + in->position,
+		static_cast<size_t>(count));
+	in->position += count;
+	return count;
+}
 
 const void* CLAP_ABI hostGetExtension(const clap_host*, const char*)
 {
@@ -170,6 +210,13 @@ bool ClapPluginHost::load(const PluginLoadRequest& request,
 	{
 		m_plugin->start_processing(m_plugin);
 	}
+	if (m_plugin->get_extension != nullptr)
+	{
+		m_paramsExtension =
+			m_plugin->get_extension(m_plugin, CLAP_EXT_PARAMS);
+		m_stateExtension = m_plugin->get_extension(m_plugin, CLAP_EXT_STATE);
+	}
+	refreshParameters();
 	return true;
 }
 
@@ -216,14 +263,60 @@ bool ClapPluginHost::isLoaded() const
 
 
 
-bool ClapPluginHost::setParameter(uint32_t, double, int)
+void ClapPluginHost::refreshParameters()
 {
-	return false;
+	m_parameters.clear();
+	m_values.clear();
+	const auto* params = static_cast<const clap_plugin_params*>(
+		m_paramsExtension);
+	if (params == nullptr || params->count == nullptr
+		|| params->get_info == nullptr)
+	{
+		return;
+	}
+	const uint32_t count = params->count(m_plugin);
+	for (uint32_t index = 0; index < count; ++index)
+	{
+		clap_param_info info = {};
+		if (!params->get_info(m_plugin, index, &info)) { continue; }
+		PluginParameterInfo parameter;
+		parameter.id = info.id;
+		parameter.name = QString::fromUtf8(info.name);
+		parameter.min = info.min_value;
+		parameter.max = info.max_value;
+		parameter.defaultValue = info.default_value;
+		parameter.automatable = (info.flags & CLAP_PARAM_IS_AUTOMATABLE) != 0;
+		parameter.readOnly = (info.flags & CLAP_PARAM_IS_READONLY) != 0;
+		parameter.hidden = (info.flags & CLAP_PARAM_IS_HIDDEN) != 0;
+		if ((info.flags & CLAP_PARAM_IS_STEPPED) != 0)
+		{
+			parameter.stepCount = static_cast<int>(info.max_value)
+				- static_cast<int>(info.min_value);
+		}
+		m_parameters.push_back(parameter);
+		double value = parameter.defaultValue;
+		if (params->get_value != nullptr
+			&& params->get_value(m_plugin, info.id, &value))
+		{
+			m_values[info.id] = value;
+		}
+	}
 }
 
-double ClapPluginHost::parameterValue(uint32_t) const
+
+
+
+bool ClapPluginHost::setParameter(uint32_t id, double value, int)
 {
-	return 0.0;
+	if (m_values.find(id) == m_values.end()) { return false; }
+	m_values[id] = value;
+	return true;
+}
+
+double ClapPluginHost::parameterValue(uint32_t id) const
+{
+	const auto it = m_values.find(id);
+	return it != m_values.end() ? it->second : 0.0;
 }
 
 void ClapPluginHost::sendMidi(const PluginMidiEvent&)
@@ -277,14 +370,45 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 
 
 
-PluginStateBlob ClapPluginHost::saveState(QString*)
+PluginStateBlob ClapPluginHost::saveState(QString* error)
 {
-	return {};
+	PluginStateBlob blob;
+	const auto* state = static_cast<const clap_plugin_state*>(
+		m_stateExtension);
+	if (state == nullptr || state->save == nullptr)
+	{
+		return blob;
+	}
+	MemoryOStream stream;
+	stream.stream.ctx = &stream;
+	stream.stream.write = memoryWrite;
+	if (!state->save(m_plugin, &stream.stream))
+	{
+		if (error) { *error = QStringLiteral("CLAP state save failed."); }
+		return {};
+	}
+	blob.primary = stream.data;
+	return blob;
 }
 
-bool ClapPluginHost::loadState(const PluginStateBlob&, QString*)
+bool ClapPluginHost::loadState(const PluginStateBlob& blob, QString* error)
 {
-	return false;
+	const auto* state = static_cast<const clap_plugin_state*>(
+		m_stateExtension);
+	if (state == nullptr || state->load == nullptr)
+	{
+		return false;
+	}
+	MemoryIStream stream;
+	stream.data = blob.primary;
+	stream.stream.ctx = &stream;
+	stream.stream.read = memoryRead;
+	if (!state->load(m_plugin, &stream.stream))
+	{
+		if (error) { *error = QStringLiteral("CLAP state load failed."); }
+		return false;
+	}
+	return true;
 }
 
 } // namespace lmms

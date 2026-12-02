@@ -25,6 +25,7 @@
 #ifndef LMMS_CLAP_PLUGIN_HOST_H
 #define LMMS_CLAP_PLUGIN_HOST_H
 
+#include <map>
 #include <memory>
 
 #include "PluginHost.h"
@@ -76,13 +77,17 @@ public:
 
 private:
 	clap_host* ensureHost();
+	void refreshParameters();
 	void destroyPlugin();
 
 	void* m_library = nullptr;
 	const clap_plugin_entry* m_entry = nullptr;
 	const clap_plugin* m_plugin = nullptr;
+	const void* m_paramsExtension = nullptr;
+	const void* m_stateExtension = nullptr;
 	std::unique_ptr<clap_host> m_host;
 	std::vector<PluginParameterInfo> m_parameters;
+	std::map<uint32_t, double> m_values;
 	double m_sampleRate = 44100.0;
 	int m_maxBlockSize = 512;
 	bool m_active = false;
