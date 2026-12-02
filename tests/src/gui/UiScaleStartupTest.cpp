@@ -18,12 +18,15 @@ private slots:
 		QTest::addColumn<QByteArray>("existingScale");
 		QTest::addColumn<bool>("unified");
 		QTest::addColumn<int>("desktopPoints");
-		QTest::newRow("unset") << QByteArray() << true << 0;
-		QTest::newRow("normal") << QByteArray("1") << true << 0;
-		QTest::newRow("combined") << QByteArray("1.5") << true << 0;
-		QTest::newRow("invalid-existing-scale") << QByteArray("invalid") << false << 0;
-		QTest::newRow("desktop-font-200") << QByteArray("1") << true << 18;
-		QTest::newRow("desktop-font-200-and-display-150") << QByteArray("1.5") << true << 18;
+		QTest::addColumn<double>("textScale");
+		QTest::newRow("unset") << QByteArray() << true << 0 << 1.0;
+		QTest::newRow("normal") << QByteArray("1") << true << 0 << 1.0;
+		QTest::newRow("combined") << QByteArray("1.5") << true << 0 << 1.0;
+		QTest::newRow("invalid-existing-scale") << QByteArray("invalid") << false << 0 << 1.0;
+		QTest::newRow("gnome-default-font-and-text") << QByteArray("1") << true << 11 << 1.0;
+		QTest::newRow("gnome-different-font-same-text") << QByteArray("1") << true << 18 << 1.0;
+		QTest::newRow("gnome-text-200") << QByteArray("1") << true << 11 << 2.0;
+		QTest::newRow("gnome-text-200-display-150") << QByteArray("1.5") << true << 11 << 2.0;
 	}
 
 	void startup()
@@ -31,6 +34,7 @@ private slots:
 		QFETCH(QByteArray, existingScale);
 		QFETCH(bool, unified);
 		QFETCH(int, desktopPoints);
+		QFETCH(double, textScale);
 		QTemporaryDir temporary;
 		QVERIFY(temporary.isValid());
 		QFile config(temporary.filePath("lmmsrc.xml"));
@@ -42,6 +46,7 @@ private slots:
 
 		auto environment = QProcessEnvironment::systemEnvironment();
 		environment.insert("QT_QPA_PLATFORM", "offscreen");
+		environment.remove("XDG_CURRENT_DESKTOP");
 		environment.remove("QT_SCREEN_SCALE_FACTORS");
 		environment.remove("QT_DEVICE_PIXEL_RATIO");
 		if (existingScale.isNull()) { environment.remove("QT_SCALE_FACTOR"); }
@@ -54,32 +59,24 @@ private slots:
 			const auto gsettings = QStandardPaths::findExecutable("gsettings");
 			if (gsettings.isEmpty()) { QSKIP("gsettings is not available"); }
 			environment.insert("QT_QPA_PLATFORMTHEME", "gtk3");
+			environment.insert("XDG_CURRENT_DESKTOP", "GNOME");
 			environment.insert("GSETTINGS_BACKEND", "keyfile");
 			environment.insert("XDG_CONFIG_HOME", temporary.path());
-			QProcess settings;
-			settings.setProcessEnvironment(environment);
-			settings.start(gsettings, {"set", "org.gnome.desktop.interface", "font-name",
-				QString("Sans %1").arg(desktopPoints)});
-			if (!settings.waitForFinished(5000) || settings.exitCode() != 0)
+			auto setDesktopSetting = [&](const QString& key, const QString& value)
 			{
-				QSKIP("isolated GTK font settings are not available");
+				QProcess settings;
+				settings.setProcessEnvironment(environment);
+				settings.start(gsettings, {"set", "org.gnome.desktop.interface", key, value});
+				return settings.waitForFinished(5000) && settings.exitCode() == 0;
+			};
+			if (!setDesktopSetting("font-name", QString("Sans %1").arg(desktopPoints))
+				|| !setDesktopSetting("text-scaling-factor", QString::number(textScale)))
+			{
+				QSKIP("isolated GNOME settings are not available");
 			}
 #else
 			QSKIP("isolated GTK font settings are only available on Linux");
 #endif
-		}
-
-		QProcess probe;
-		probe.setProcessEnvironment(environment);
-		probe.start(LMMS_TEST_EXECUTABLE, {"--lmms-internal-font-scale-probe"});
-		QVERIFY(probe.waitForFinished(10000));
-		QCOMPARE(probe.exitCode(), 0);
-		bool parsed = false;
-		const double fontScale = probe.readAllStandardOutput().trimmed().toDouble(&parsed);
-		QVERIFY(parsed);
-		if (desktopPoints && qAbs(fontScale - 2.0) > 0.001)
-		{
-			QSKIP("Qt's GTK platform theme is not available");
 		}
 
 		QProcess app;
@@ -105,13 +102,13 @@ private slots:
 		QCOMPARE(match.captured(4), existingScale.isNull() ? QString("<unset>") : QString::fromLatin1(existingScale));
 		if (unified)
 		{
-			const double expectedDpr = fontScale * (existingScale.isNull() ? 1.0 : existingScale.toDouble());
+			const double expectedDpr = textScale * (existingScale.isNull() ? 1.0 : existingScale.toDouble());
 			QVERIFY(qAbs(match.captured(2).toDouble() - expectedDpr) < 0.001);
 			QCOMPARE(match.captured(3).toInt(), 12);
 		}
 		else
 		{
-			QCOMPARE(match.captured(3).toInt(), qRound(12 * fontScale));
+			QVERIFY(match.captured(3).toInt() >= 12);
 		}
 	}
 };

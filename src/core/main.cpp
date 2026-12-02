@@ -61,7 +61,6 @@
 #include <csignal>  // To register the signal handler
 #include <cmath>
 #include <cstdio>   // For snprintf in the crash handler
-#include <cstring>
 
 #if defined(__has_include)
 #	if __has_include(<execinfo.h>) && __has_include(<unistd.h>)
@@ -77,7 +76,6 @@
 #include "NotePlayHandle.h"
 #include "embed.h"
 #include "Engine.h"
-#include "FontHelper.h"
 #include "HeadlessXServer.h"
 #include "GuiApplication.h"
 #include "Hardware.h"
@@ -351,47 +349,47 @@ int noInputFileError()
 namespace
 {
 
-constexpr auto fontProbeArgument = "--lmms-internal-font-scale-probe";
-
-// Qt needs QT_SCALE_FACTOR before QApplication exists, while the platform
-// theme's font is only available after it exists. A short-lived copy of this
-// executable provides that font without changing the main process's Qt state.
-bool prepareFontUiScale(int argc, char** argv, bool& scaleWasSet, QByteArray& originalScale)
+// A desktop's default font size is not a text scaling preference: GNOME's
+// default, for example, is 11 pt rather than LMMS's 9 pt design baseline.
+// Read the explicit accessibility multiplier where it is available.
+double desktopTextScale()
 {
-	QString executable = QString::fromLocal8Bit(argv[0]);
-	if (!executable.contains('/') && !executable.contains('\\'))
+	#ifdef Q_OS_LINUX
+	const auto desktops = qgetenv("XDG_CURRENT_DESKTOP").toUpper().split(':');
+	if (desktops.contains("GNOME"))
 	{
-		executable = QStandardPaths::findExecutable(executable);
+		const auto gsettings = QStandardPaths::findExecutable("gsettings");
+		if (gsettings.isEmpty()) { return 1.0; }
+		QProcess settings;
+		settings.start(gsettings, {"get", "org.gnome.desktop.interface", "text-scaling-factor"});
+		if (!settings.waitForStarted(1000)) { return 1.0; }
+		if (!settings.waitForFinished(2000))
+		{
+			settings.kill();
+			settings.waitForFinished();
+			return 1.0;
+		}
+		if (settings.exitStatus() != QProcess::NormalExit || settings.exitCode() != 0) { return 1.0; }
+		bool valid = false;
+		const double scale = settings.readAllStandardOutput().trimmed().toDouble(&valid);
+		if (valid && std::isfinite(scale) && scale > 0.0) { return qBound(1.0, scale, 2.0); }
 	}
-	else { executable = QFileInfo(executable).absoluteFilePath(); }
-	if (executable.isEmpty()) { return false; }
+	#endif
+	return 1.0;
+}
 
-	QStringList arguments{QString::fromLatin1(fontProbeArgument)};
-	for (int i = 1; i < argc; ++i) { arguments.append(QString::fromLocal8Bit(argv[i])); }
-	QProcess probe;
-	probe.start(executable, arguments);
-	if (!probe.waitForStarted(3000)) { return false; }
-	if (!probe.waitForFinished(5000))
-	{
-		probe.kill();
-		probe.waitForFinished();
-		return false;
-	}
-	if (probe.exitStatus() != QProcess::NormalExit || probe.exitCode() != 0) { return false; }
-
-	bool valid = false;
-	const double fontScale = probe.readAllStandardOutput().trimmed().toDouble(&valid);
-	if (!valid || !std::isfinite(fontScale) || fontScale < 1.0 || fontScale > 2.0) { return false; }
-
+bool prepareFontUiScale(bool& scaleWasSet, QByteArray& originalScale)
+{
 	scaleWasSet = qEnvironmentVariableIsSet("QT_SCALE_FACTOR");
 	originalScale = qgetenv("QT_SCALE_FACTOR");
 	double existingScale = 1.0;
 	if (scaleWasSet && !originalScale.isEmpty())
 	{
+		bool valid = false;
 		existingScale = originalScale.toDouble(&valid);
 		if (!valid || !std::isfinite(existingScale) || existingScale <= 0.0) { return false; }
 	}
-	return qputenv("QT_SCALE_FACTOR", QByteArray::number(existingScale * fontScale, 'g', 12));
+	return qputenv("QT_SCALE_FACTOR", QByteArray::number(existingScale * desktopTextScale(), 'g', 12));
 }
 
 } // namespace
@@ -399,19 +397,6 @@ bool prepareFontUiScale(int argc, char** argv, bool& scaleWasSet, QByteArray& or
 int main( int argc, char * * argv )
 {
 	using namespace lmms;
-
-	if (argc > 1 && std::strcmp(argv[1], fontProbeArgument) == 0)
-	{
-#if (QT_VERSION < QT_VERSION_CHECK(6, 0, 0))
-		QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
-		QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
-#endif
-		QApplication probe(argc, argv);
-		const auto result = QByteArray::number(gui::detail::scaleFactorFor(QApplication::font()), 'g', 12);
-		std::fwrite(result.constData(), 1, static_cast<size_t>(result.size()), stdout);
-		std::fputc('\n', stdout);
-		return EXIT_SUCCESS;
-	}
 
 #ifdef LMMS_HAVE_EXECINFO
 	installCrashHandler();
@@ -540,7 +525,7 @@ int main( int argc, char * * argv )
 #endif
 	bool scaleWasSet = false;
 	QByteArray originalScale;
-	const bool fontScaleHandledByUi = !coreOnly && prepareFontUiScale(argc, argv, scaleWasSet, originalScale);
+	const bool fontScaleHandledByUi = !coreOnly && prepareFontUiScale(scaleWasSet, originalScale);
 
 	QCoreApplication * app = coreOnly ?
 			new QCoreApplication( argc, argv ) :

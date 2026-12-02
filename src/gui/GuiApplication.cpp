@@ -270,8 +270,8 @@ GuiApplication::GuiApplication(bool fontScaleHandledByUi)
 	QDir::addSearchPath("artwork", ConfigManager::inst()->defaultThemeDir());
 	QDir::addSearchPath("artwork", ":/artwork");
 
-	// The startup path normally folds the desktop font preference into Qt's UI
-	// scale. If probing failed, keep the previous text-only scaling as fallback.
+	// The startup path can fold the desktop's text scaling preference into
+	// Qt's UI scale. Keep text-only scaling as a fallback if that setup failed.
 	const QFont desktopFont = QApplication::font();
 	setBaseFont(desktopFont, fontScaleHandledByUi);
 
