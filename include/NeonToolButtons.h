@@ -26,6 +26,7 @@
 #define LMMS_GUI_NEON_TOOL_BUTTONS_H
 
 class QToolBar;
+class QToolButton;
 
 namespace lmms::gui
 {
@@ -34,6 +35,10 @@ namespace lmms::gui
 //! button) lights up while the button is engaged and fades out afterwards.
 //! Buttons added to the toolbar later are picked up automatically.
 void installNeonToolButtons(QToolBar* bar);
+
+//! Give the single tool button \p button the same light. Used for buttons that
+//! do not live in a QToolBar, such as the main window's project toolbar.
+void installNeonToolButton(QToolButton* button);
 
 } // namespace lmms::gui
 

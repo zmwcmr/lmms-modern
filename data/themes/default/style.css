@@ -384,8 +384,13 @@ QPushButton[lmmsSize="compact"] {
 	max-width: 14;
 }
 
+/* The gear opens its menu from the button itself; a hidden indicator must not
+   keep its width, or Qt reserves that space and paints the 14px glyph against
+   the left edge of the compact plate, where it gets clipped. */
 lmms--gui--TrackOperationsWidget QPushButton::menu-indicator {
 	image: none;
+	width: 0;
+	height: 0;
 }
 
 
@@ -715,36 +720,26 @@ lmms--gui--SideBar {
 	background: qlineargradient(spread:reflect, x1:0, y1:0, x2:0, y2:1, stop:0 #1D2122,  stop:1 #262B30);
 }
 
+/* The sidebar pages keep the shared plate (§2.4.3) so they read as the same
+   control as the toolbar; the selected page adds a deeper fill and lights its
+   icon, the way a checked toggle does. The 2 px margin doubles as the 4 px
+   rhythm between two pages (SideBarButton::NavMargin matches it). */
 lmms--gui--SideBar QToolButton[lmmsRole="nav"] {
-	background: transparent;
-	border: none;
 	border-radius: 6px;
 	font-size: 12px;
-}
-
-lmms--gui--SideBar QToolButton[lmmsRole="nav"]:hover {
-	background: rgba(255, 255, 255, 23);
-	border: none;
-}
-
-lmms--gui--SideBar QToolButton[lmmsRole="nav"]:pressed {
-	background: rgba(0, 0, 0, 36);
-	border: none;
+	margin: 2px;
 }
 
 lmms--gui--SideBar QToolButton[lmmsRole="nav"]:checked {
 	background: rgba(255, 255, 255, 31);
-	border: none;
 }
 
 lmms--gui--SideBar QToolButton[lmmsRole="nav"]:hover:checked {
 	background: rgba(255, 255, 255, 38);
-	border: none;
 }
 
 lmms--gui--SideBar QToolButton[lmmsRole="nav"]:checked:pressed {
 	background: rgba(0, 0, 0, 36);
-	border: none;
 }
 
 /* piano widget */

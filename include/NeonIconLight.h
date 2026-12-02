@@ -26,6 +26,7 @@
 #define LMMS_GUI_NEON_ICON_LIGHT_H
 
 #include <QColor>
+#include <QIcon>
 #include <QObject>
 #include <QVariantAnimation>
 
@@ -52,6 +53,10 @@ public:
 	//! Non-checkable buttons: keep \p glyph and drive the light with setLit().
 	void setGlyph(std::string_view glyph);
 
+	//! Checkable buttons whose artwork is not a theme glyph (the sidebar pages
+	//! pass their own pixmap): keep \p icon and light it while checked.
+	void setIcon(const QIcon& icon);
+
 	//! Drive the light manually (menu open/close, model changes).
 	void setLit(bool lit);
 
@@ -63,12 +68,15 @@ private:
 	void fadeOut();
 	bool isAttacking() const;
 	void rebuild();
+	//! \p base tinted with the lit colour plus its 1 px halo.
+	QPixmap litPixmap(const QPixmap& base) const;
 
 	QAbstractButton* const m_button;
 	const int m_iconSize;
 	const QColor m_litColor;
 	QString m_offGlyph;
 	QString m_onGlyph;
+	QIcon m_baseIcon;
 	qreal m_level = 0.0;
 	bool m_pendingFade = false;
 	QVariantAnimation m_animation;

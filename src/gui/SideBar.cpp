@@ -39,6 +39,7 @@
 
 #include "embed.h"
 #include "LmmsStyle.h"
+#include "NeonIconLight.h"
 #include "SideBar.h"
 #include "SideBarWidget.h"
 
@@ -454,6 +455,8 @@ public:
 		// shown like a tab (filled surface), not with the neon icon light.
 		setProperty("lmmsRole", "nav");
 		setProperty("lmmsSize", "nav");
+		// ui-spec §2.4.2: the nav box carries a 24 px icon.
+		setIconSize(QSize(icon::Medium, icon::Medium));
 		connect(&m_labelAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
 			if (m_orientation == Qt::Vertical) { setMaximumHeight(value.toInt()); }
 			else { setMaximumWidth(value.toInt()); }
@@ -503,14 +506,19 @@ public:
 
 	QSize sizeHint() const override
 	{
-		QSize s = QToolButton::sizeHint();
-		s.rwidth() += ButtonPadding;
 		if( orientation() == Qt::Horizontal )
 		{
+			QSize s = QToolButton::sizeHint();
+			s.rwidth() += ButtonPadding;
 			return s;
 		}
-		const QSize iconSlot = iconSlotSize();
-		return QSize( iconSlot.height(), qMax( s.width(), iconSlot.width() ) );
+		// Rotated for the vertical strip: the box is one nav square when the
+		// label is hidden, and the label extends it downwards when expanded.
+		if( toolButtonStyle() == Qt::ToolButtonIconOnly )
+		{
+			return QSize( NavBox, NavBox );
+		}
+		return QSize( NavBox, qMax( NavBox, QToolButton::sizeHint().width() ) );
 	}
 
 
@@ -522,14 +530,17 @@ protected:
 		initStyleOption( &opt );
 		if( orientation() == Qt::Vertical )
 		{
-			p.rotate( 270 );
-			p.translate( -height(), 0 );
-			opt.rect = QRect( 0, 0, height(), width() );
-
+			// Paint the plate before turning the painter: the rotation below is
+			// only there for the vertical label, and it would also turn the
+			// plate's 1px top highlight into a left-edge one.
 			auto background = opt;
 			background.icon = QIcon();
 			background.text.clear();
 			p.drawComplexControl( QStyle::CC_ToolButton, background );
+
+			p.rotate( 270 );
+			p.translate( -height(), 0 );
+			opt.rect = QRect( 0, 0, height(), width() );
 
 			// Reserve the same icon slot at the top whether or not the title is visible.
 			auto icon = opt;
@@ -562,17 +573,16 @@ protected:
 private:
 	QSize iconSlotSize() const
 	{
-		QStyleOptionToolButton option;
-		initStyleOption( &option );
-		option.toolButtonStyle = Qt::ToolButtonIconOnly;
-		option.text.clear();
-		option.state &= ~(QStyle::State_Sunken | QStyle::State_On);
-		const QSize iconContents = option.iconSize + QSize( 2, 2 );
-		QSize size = style()->sizeFromContents( QStyle::CT_ToolButton, &option, iconContents, this );
-		size.rwidth() += ButtonPadding;
-		return size;
+		// ui-spec §2.4.2: the nav box is one 30 px square; the icon slot keeps
+		// that square even when the label is shown.
+		return QSize( NavBox, NavBox );
 	}
 
+	// ui-spec §2.4.2: the nav box is a 30 px square. The stylesheet adds a 2 px
+	// margin around every page, which the size hint has to include.
+	static constexpr int NavPlate = 30;
+	static constexpr int NavMargin = 2;
+	static constexpr int NavBox = NavPlate + 2 * NavMargin;
 	static constexpr int ButtonPadding = 8;
 	Qt::Orientation m_orientation;
 	SideBarAnimation m_labelAnimation;
@@ -660,6 +670,10 @@ void SideBar::appendTab( SideBarWidget *widget )
 	auto button = new SideBarButton(orientation(), this, m_frameClock);
 	button->setText( " " + widget->title() );
 	button->setIcon( widget->icon() );
+	// ui-spec §2.4.4: the current page lights its icon like a checked toggle;
+	// the plate itself stays flat.
+	auto* light = new NeonIconLight(button, icon::Medium, QColor("#18ed72"));
+	light->setIcon(widget->icon());
 	button->setLayoutDirection( Qt::RightToLeft );
 	button->setCheckable( true );
 	if (!m_panel)

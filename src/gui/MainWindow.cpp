@@ -36,8 +36,10 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QTimer>
 
 #include "AboutDialog.h"
 #include "AutomationEditor.h"
@@ -57,6 +59,7 @@
 #include "InstrumentTrackWindow.h"
 #include "EditorShortcuts.h"
 #include "MicrotunerConfig.h"
+#include "NeonToolButtons.h"
 #include "PathUtil.h"
 #include "PatternEditor.h"
 #include "PianoRoll.h"
@@ -374,6 +377,43 @@ MainWindow::~MainWindow()
 
 
 
+namespace
+{
+
+//! Keeps a toolbar toggle in sync with the window it opens or hides, so the
+//! button lights up while that window is on screen.
+class WindowToggleSync : public QObject
+{
+public:
+	WindowToggleSync(QAbstractButton* button, QWidget* window) :
+		QObject(button), m_button(button), m_window(window)
+	{
+	}
+
+protected:
+	bool eventFilter(QObject* object, QEvent* event) override
+	{
+		if (object == m_window && (event->type() == QEvent::Show || event->type() == QEvent::Hide))
+		{
+			setCheckedFromWindow();
+		}
+		return false;
+	}
+
+private:
+	void setCheckedFromWindow()
+	{
+		const QSignalBlocker blocker(m_button);
+		m_button->setChecked(m_window->isVisible());
+	}
+
+	QAbstractButton* const m_button;
+	QWidget* const m_window;
+};
+
+} // namespace
+
+
 void MainWindow::finalize()
 {
 	resetWindowTitle();
@@ -547,28 +587,42 @@ void MainWindow::finalize()
 	m_metronomeToggle->setCheckable(true);
 	m_metronomeToggle->setChecked(Engine::getSong()->metronome().active());
 
-	const auto windowButton = [this](std::string_view icon, const QString& text, const char* slot, const QString& id)
+	const auto windowButton = [this](std::string_view icon, const QString& text, const char* slot,
+		const QString& id, QWidget* window)
 	{
 		const auto sequence = m_windowShortcuts.value(id);
 		auto* button = new ToolButton(embed::getIconPixmap(icon), withShortcutHint(text, sequence, false), this, slot, m_toolBar);
 		button->setShortcut(sequence);
+		// The button opens and closes one window, so it stays lit while that
+		// window is on screen. The window is the source of truth: the sync keeps
+		// the checked state correct even when the window closes another way, or
+		// when clicking only raises a window that is already open.
+		button->setCheckable(true);
+		button->setChecked(window->isVisible());
+		window->installEventFilter(new WindowToggleSync(button, window));
+		connect(button, &QAbstractButton::clicked, button, [button, window] {
+			QTimer::singleShot(0, button, [button, window] {
+				const QSignalBlocker blocker(button);
+				button->setChecked(window->isVisible());
+			});
+		});
 		return button;
 	};
 
 	m_songEditorButton = windowButton("songeditor", tr("Song Editor"),
-		SLOT(toggleSongEditorWin()), QStringLiteral("window_song_editor"));
+		SLOT(toggleSongEditorWin()), QStringLiteral("window_song_editor"), getGUI()->songEditor());
 	m_patternEditorButton = windowButton("pattern_track_btn", tr("Pattern Editor"),
-		SLOT(togglePatternEditorWin()), QStringLiteral("window_pattern_editor"));
+		SLOT(togglePatternEditorWin()), QStringLiteral("window_pattern_editor"), getGUI()->patternEditor());
 	auto* piano_roll_window = windowButton("piano", tr("Piano Roll"),
-		SLOT(togglePianoRollWin()), QStringLiteral("window_piano_roll"));
+		SLOT(togglePianoRollWin()), QStringLiteral("window_piano_roll"), getGUI()->pianoRoll());
 	auto* automation_editor_window = windowButton("automation", tr("Automation Editor"),
-		SLOT(toggleAutomationEditorWin()), QStringLiteral("window_automation_editor"));
+		SLOT(toggleAutomationEditorWin()), QStringLiteral("window_automation_editor"), getGUI()->automationEditor());
 	auto* mixer_window = windowButton("mixer", tr("Mixer"),
-		SLOT(toggleMixerWin()), QStringLiteral("window_mixer"));
+		SLOT(toggleMixerWin()), QStringLiteral("window_mixer"), getGUI()->mixerView());
 	auto* controllers_window = windowButton("controller", tr("Show/hide Controller Rack"),
-		SLOT(toggleControllerRack()), QStringLiteral("window_controller_rack"));
+		SLOT(toggleControllerRack()), QStringLiteral("window_controller_rack"), getGUI()->getControllerRackView());
 	auto* project_notes_window = windowButton("project_notes", tr("Show/hide Project Notes"),
-		SLOT(toggleProjectNotesWin()), QStringLiteral("window_project_notes"));
+		SLOT(toggleProjectNotesWin()), QStringLiteral("window_project_notes"), getGUI()->getProjectNotes());
 
 	int buttonIndex = 0;
 	for (auto* button : {project_new, project_new_from_template, project_open, project_open_recent,
@@ -587,10 +641,13 @@ void MainWindow::finalize()
 	for (auto* button : m_toolBar->findChildren<ToolButton*>(QString{}, Qt::FindDirectChildrenOnly))
 	{
 		if (!button->menu()) { button->setHoverTransitionEnabled(true); }
-		// ui-spec §2.4: the project toolbar holds action buttons; the metronome
-		// is the only persistent toggle there.
+		// ui-spec §2.4: the project toolbar holds action buttons and the window
+		// toggles; the metronome is another persistent toggle.
 		button->setProperty("lmmsRole", button->isCheckable() ? "toggle" : "action");
 		button->setProperty("lmmsSize", "regular");
+		// The project toolbar is a plain QWidget, so it does not get the light
+		// from installNeonToolButtons().
+		installNeonToolButton(button);
 	}
 
 	// The settings are available from the menu; a first start does not open
