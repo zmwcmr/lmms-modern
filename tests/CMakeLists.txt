@@ -20,6 +20,7 @@ set(LMMS_TESTS
 	src/core/ParameterCurveTest.cpp
 	src/core/PluginProcessSupervisorTest.cpp
 	src/core/PluginScanCacheTest.cpp
+	src/core/ProjectRendererTest.cpp
 	src/core/ProjectVersionTest.cpp
 	src/core/RelativePathsTest.cpp
 	src/core/SampleDecoderTest.cpp

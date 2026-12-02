@@ -24,6 +24,7 @@
 
 
 #include <algorithm>
+#include <cstdint>
 
 #include <QFile>
 
@@ -201,8 +202,12 @@ void ProjectRenderer::run()
 		{
 			tailSeconds = qEnvironmentVariableIntValue("LMMS_EXPORT_TAIL_SECONDS");
 		}
-		f_cnt_t tailFrames = static_cast<f_cnt_t>(
-			Engine::audioEngine()->outputSampleRate() * std::max(0, tailSeconds));
+		// Use a signed counter: f_cnt_t is unsigned, and subtracting a
+		// period that is larger than the remaining tail used to wrap to a
+		// huge value. With a never-silent tail (reverb/noise) the loop then
+		// ran forever and wrote an enormous WAV file.
+		std::int64_t tailFrames = static_cast<std::int64_t>(
+			Engine::audioEngine()->outputSampleRate()) * std::max(0, tailSeconds);
 		int silentPeriods = 0;
 		while (tailFrames > 0 && !m_abort.load(std::memory_order_relaxed))
 		{
@@ -214,7 +219,7 @@ void ProjectRenderer::run()
 					std::fabs(frame.right())));
 			}
 			m_fileDev->writeBuffer(buffer.data(), buffer.size());
-			tailFrames -= static_cast<f_cnt_t>(buffer.size());
+			tailFrames = remainingTailFrames(tailFrames, buffer.size());
 			silentPeriods = peak < 1.0e-5f ? silentPeriods + 1 : 0;
 			if (silentPeriods >= 4) { break; }
 		}
