@@ -384,8 +384,13 @@ QPushButton[lmmsSize="compact"] {
 	max-width: 14;
 }
 
+/* The gear opens its menu from the button itself; a hidden indicator must not
+   keep its width, or Qt reserves that space and paints the 14px glyph against
+   the left edge of the compact plate, where it gets clipped. */
 lmms--gui--TrackOperationsWidget QPushButton::menu-indicator {
 	image: none;
+	width: 0;
+	height: 0;
 }
 
 
