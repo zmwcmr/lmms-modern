@@ -79,8 +79,38 @@ int64_t CLAP_ABI memoryRead(const clap_istream* stream, void* buffer,
 	return count;
 }
 
-const void* CLAP_ABI hostGetExtension(const clap_host*, const char*)
+void CLAP_ABI hostParamsRescan(const clap_host*, clap_param_rescan_flags) {}
+void CLAP_ABI hostParamsClear(const clap_host*, clap_id, clap_param_clear_flags) {}
+void CLAP_ABI hostParamsRequestFlush(const clap_host*) {}
+
+const clap_host_params g_hostParams = {
+	hostParamsRescan,
+	hostParamsClear,
+	hostParamsRequestFlush,
+};
+
+uint32_t CLAP_ABI inputEventsSize(const clap_input_events* list)
 {
+	return static_cast<uint32_t>(
+		reinterpret_cast<const std::vector<const clap_event_header*>*>(
+			list->ctx)->size());
+}
+
+const clap_event_header* CLAP_ABI inputEventsGet(
+	const clap_input_events* list, uint32_t index)
+{
+	const auto* events =
+		reinterpret_cast<const std::vector<const clap_event_header*>*>(
+			list->ctx);
+	return index < events->size() ? (*events)[index] : nullptr;
+}
+
+const void* CLAP_ABI hostGetExtension(const clap_host*, const char* id)
+{
+	if (id != nullptr && std::strcmp(id, CLAP_EXT_PARAMS) == 0)
+	{
+		return &g_hostParams;
+	}
 	return nullptr;
 }
 
@@ -310,6 +340,7 @@ bool ClapPluginHost::setParameter(uint32_t id, double value, int)
 {
 	if (m_values.find(id) == m_values.end()) { return false; }
 	m_values[id] = value;
+	m_pendingParams.push_back({id, value});
 	return true;
 }
 
@@ -319,8 +350,9 @@ double ClapPluginHost::parameterValue(uint32_t id) const
 	return it != m_values.end() ? it->second : 0.0;
 }
 
-void ClapPluginHost::sendMidi(const PluginMidiEvent&)
+void ClapPluginHost::sendMidi(const PluginMidiEvent& event)
 {
+	m_pendingMidi.push_back(event);
 }
 
 
@@ -356,15 +388,118 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 	output.channel_count = static_cast<uint32_t>(
 		std::min(block.outputChannels, static_cast<int>(info.channel_count)));
 
+	std::vector<clap_event_param_value> paramEvents;
+	paramEvents.reserve(m_pendingParams.size());
+	for (const auto& pending : m_pendingParams)
+	{
+		clap_event_param_value event = {};
+		event.header.size = sizeof(event);
+		event.header.type = CLAP_EVENT_PARAM_VALUE;
+		event.header.time = 0;
+		event.param_id = pending.id;
+		event.note_id = -1;
+		event.port_index = -1;
+		event.channel = -1;
+		event.key = -1;
+		event.value = pending.value;
+		paramEvents.push_back(event);
+	}
+	std::vector<clap_event_note> noteEvents;
+	std::vector<clap_event_midi> midiEvents;
+	noteEvents.reserve(m_pendingMidi.size());
+	midiEvents.reserve(m_pendingMidi.size());
+	for (const auto& event : m_pendingMidi)
+	{
+		if (event.type == PluginMidiEvent::Type::NoteOn
+			|| event.type == PluginMidiEvent::Type::NoteOff)
+		{
+			clap_event_note note = {};
+			note.header.size = sizeof(note);
+			note.header.type = event.type == PluginMidiEvent::Type::NoteOn
+				? CLAP_EVENT_NOTE_ON : CLAP_EVENT_NOTE_OFF;
+			note.header.time = static_cast<uint32_t>(
+				std::max(0, event.sampleOffset));
+			note.note_id = -1;
+			note.port_index = -1;
+			note.channel = static_cast<int16_t>(event.channel);
+			note.key = static_cast<int16_t>(event.data1);
+			note.velocity = event.type == PluginMidiEvent::Type::NoteOn
+				? event.value : 0.0;
+			noteEvents.push_back(note);
+		}
+		else
+		{
+			clap_event_midi midi = {};
+			midi.header.size = sizeof(midi);
+			midi.header.type = CLAP_EVENT_MIDI;
+			midi.header.time = static_cast<uint32_t>(
+				std::max(0, event.sampleOffset));
+			midi.port_index = 0;
+			switch (event.type)
+			{
+			case PluginMidiEvent::Type::ControlChange:
+				midi.data[0] = static_cast<uint8_t>(0xB0 | (event.channel & 0x0F));
+				midi.data[1] = static_cast<uint8_t>(event.data1);
+				midi.data[2] = static_cast<uint8_t>(event.data2);
+				break;
+			case PluginMidiEvent::Type::PitchBend:
+				midi.data[0] = static_cast<uint8_t>(0xE0 | (event.channel & 0x0F));
+				midi.data[1] = static_cast<uint8_t>(event.data1);
+				midi.data[2] = static_cast<uint8_t>(event.data2);
+				break;
+			case PluginMidiEvent::Type::ChannelPressure:
+				midi.data[0] = static_cast<uint8_t>(0xD0 | (event.channel & 0x0F));
+				midi.data[1] = static_cast<uint8_t>(event.data1);
+				break;
+			case PluginMidiEvent::Type::ProgramChange:
+				midi.data[0] = static_cast<uint8_t>(0xC0 | (event.channel & 0x0F));
+				midi.data[1] = static_cast<uint8_t>(event.data1);
+				break;
+			case PluginMidiEvent::Type::PolyPressure:
+				midi.data[0] = static_cast<uint8_t>(0xA0 | (event.channel & 0x0F));
+				midi.data[1] = static_cast<uint8_t>(event.data1);
+				midi.data[2] = static_cast<uint8_t>(event.value * 127.0f);
+				break;
+			default:
+				continue;
+			}
+			midiEvents.push_back(midi);
+		}
+	}
+	std::vector<const clap_event_header*> headers;
+	headers.reserve(paramEvents.size() + noteEvents.size()
+		+ midiEvents.size());
+	for (const auto& event : paramEvents)
+	{
+		headers.push_back(&event.header);
+	}
+	for (const auto& event : noteEvents)
+	{
+		headers.push_back(&event.header);
+	}
+	for (const auto& event : midiEvents)
+	{
+		headers.push_back(&event.header);
+	}
+	clap_input_events inEvents = {};
+	inEvents.ctx = &headers;
+	inEvents.size = inputEventsSize;
+	inEvents.get = inputEventsGet;
+
 	clap_process process = {};
 	process.frames_count = static_cast<uint32_t>(block.frames);
+	process.in_events = &inEvents;
+	process.out_events = nullptr;
 	process.steady_time = -1;
 	process.audio_inputs = &input;
 	process.audio_inputs_count = block.inputs != nullptr ? 1 : 0;
 	process.audio_outputs = &output;
 	process.audio_outputs_count = 1;
-	return m_plugin->process(m_plugin, &process)
+	const bool ok = m_plugin->process(m_plugin, &process)
 		== CLAP_PROCESS_CONTINUE;
+	m_pendingParams.clear();
+	m_pendingMidi.clear();
+	return ok;
 }
 
 

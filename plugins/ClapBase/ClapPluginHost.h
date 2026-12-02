@@ -88,6 +88,9 @@ private:
 	std::unique_ptr<clap_host> m_host;
 	std::vector<PluginParameterInfo> m_parameters;
 	std::map<uint32_t, double> m_values;
+	struct PendingParam { uint32_t id = 0; double value = 0.0; };
+	std::vector<PendingParam> m_pendingParams;
+	std::vector<PluginMidiEvent> m_pendingMidi;
 	double m_sampleRate = 44100.0;
 	int m_maxBlockSize = 512;
 	bool m_active = false;
