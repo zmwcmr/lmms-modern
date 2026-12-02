@@ -50,6 +50,8 @@
 #include "ConfigManager.h"
 #include "embed.h"
 #include "FontHelper.h"
+#include "LcdFloatSpinBox.h"
+#include "LcdWidget.h"
 #include "LmmsPalette.h"
 #include "LmmsStyle.h"
 #include "TextFloat.h"
@@ -619,6 +621,22 @@ void LmmsStyle::drawPrimitive( PrimitiveElement element,
 		painter->setPen(QPen(focusColor, 1));
 		painter->setBrush(Qt::NoBrush);
 		painter->drawRoundedRect(QRectF(rect).adjusted(2, 2, -2, -2), 3, 3);
+		painter->restore();
+		return;
+	}
+
+	if (element == QStyle::PE_Frame && widget
+		&& (qobject_cast<const LcdWidget*>(widget) || qobject_cast<const LcdFloatSpinBox*>(widget))
+		&& ConfigManager::inst()->themeDir() == ConfigManager::inst()->defaultThemeDir())
+	{
+		const QRect r = option->rect;
+		painter->save();
+		painter->setPen(QColor("#090d0e"));
+		painter->drawRect(r.adjusted(0, 0, -1, -1));
+		painter->setPen(QColor("#394248"));
+		painter->drawLine(r.left() + 1, r.bottom() - 1, r.right() - 1, r.bottom() - 1);
+		painter->setPen(QColor(141, 170, 153, 28));
+		painter->drawLine(r.left() + 2, r.top() + 1, r.right() - 2, r.top() + 1);
 		painter->restore();
 		return;
 	}

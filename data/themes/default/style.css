@@ -409,8 +409,10 @@ lmms--gui--Sf2InstrumentView > QLabel {
 /* main toolbar sliders (master vol, master pitch) */
 
 lmms--gui--AutomatableSlider::groove:vertical {
-	background: #101417;
-	border: 1px solid #080a0c;
+	background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+		stop:0 #080c0d, stop:0.45 #111719, stop:1 #1a2224);
+	border: 1px solid #080c0e;
+	border-right-color: #414a4e;
 	border-radius: 2px;
 	width: 5px;
 	margin: 2px 2px;
@@ -434,8 +436,9 @@ lmms--gui--SetupDialog QSlider:horizontal {
 lmms--gui--AutomatableSlider::groove:horizontal,
 lmms--gui--SetupDialog QSlider::groove:horizontal {
 	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-		stop:0 #090c0e, stop:0.55 #101417, stop:1 #1b2024);
-	border: 1px solid #080a0c;
+		stop:0 #080c0d, stop:0.55 #111719, stop:1 #1a2224);
+	border: 1px solid #080c0e;
+	border-bottom-color: #414a4e;
 	border-radius: 2px;
 	height: 5px;
 	margin: 2px;

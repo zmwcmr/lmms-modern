@@ -2,14 +2,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="112" height="11" viewBox="0 0 112 11">
   <defs>
     <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#111519"/>
-      <stop offset="0.55" stop-color="#1b2226"/>
-      <stop offset="1" stop-color="#566169"/>
+      <stop offset="0" stop-color="#080c0e"/>
+      <stop offset="0.55" stop-color="#1a2224"/>
+      <stop offset="1" stop-color="#414b4e"/>
     </linearGradient>
     <linearGradient id="well" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#030506"/>
-      <stop offset="0.45" stop-color="#090e10"/>
-      <stop offset="1" stop-color="#141b1d"/>
+      <stop offset="0" stop-color="#080c0d"/>
+      <stop offset="0.45" stop-color="#111719"/>
+      <stop offset="1" stop-color="#1a2224"/>
     </linearGradient>
   </defs>
   <rect x="21" y="1.5" width="88" height="8" rx="1.6" fill="url(#rim)"/>

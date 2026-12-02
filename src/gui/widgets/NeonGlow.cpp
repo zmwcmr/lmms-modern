@@ -108,14 +108,18 @@ void addLcdGlow(QImage& image, int columns)
 			const auto* pixels = reinterpret_cast<const QRgb*>(image.constScanLine(y)) + left;
 			for (int x = 0; x < mask.width(); ++x)
 			{
-				// The glyph is drawn in a single colour on opaque black.
-				alpha[x] = std::min(255, qGreen(pixels[x]) * 255 / light.green());
+				// Ignore the dark unlit segments when deriving the light mask.
+				// Only the bright segments should illuminate their surroundings.
+				constexpr int unlitGreen = 32;
+				alpha[x] = std::clamp((qGreen(pixels[x]) - unlitGreen) * 255
+					/ (light.green() - unlitGreen), 0, 255);
 			}
 		}
-		// LCD strokes are much thinner than button icons. Give their halo
-		// enough intensity to remain visible after the sprite is downsampled,
-		// while keeping the bright core and the gaps between segments legible.
-		const QImage glow = halo(mask, CompactRadius, light, 0.62);
+		// Thin LCD strokes contribute less energy to the blur than an icon.
+		// Amplify the blurred light after filtering so it remains visible at
+		// display size without widening the three-pixel falloff.
+		const QImage glow = halo(mask, CompactRadius, light, 1.0);
+		constexpr int glowGainPercent = 120;
 		for (int y = 0; y < rowHeight; ++y)
 		{
 			auto* pixels = reinterpret_cast<QRgb*>(image.scanLine(y)) + left;
@@ -125,9 +129,12 @@ void addLcdGlow(QImage& image, int columns)
 			{
 				const int coverage = 255 - alpha[x];
 				const auto original = pixels[x];
-				pixels[x] = qRgb(qRed(original) + qRed(blurred[x]) * coverage / 255,
-					qGreen(original) + qGreen(blurred[x]) * coverage / 255,
-					qBlue(original) + qBlue(blurred[x]) * coverage / 255);
+				const auto addLight = [coverage](int base, int lightValue) {
+					return std::min(255, base + lightValue * coverage * glowGainPercent / (255 * 100));
+				};
+				pixels[x] = qRgb(addLight(qRed(original), qRed(blurred[x])),
+					addLight(qGreen(original), qGreen(blurred[x])),
+					addLight(qBlue(original), qBlue(blurred[x])));
 			}
 		}
 	}
@@ -159,7 +166,7 @@ QPixmap buttonIcon(const QPixmap& source, int radius, const QColor& color, qreal
 	if (level <= 0.0) { return QPixmap::fromImage(core); }
 
 	tint(core, color, level);
-	const auto glow = halo(core, radius, color, 0.72);
+	const auto glow = halo(core, radius, color, 0.45);
 	QImage result(core.size(), core.format());
 	result.setDevicePixelRatio(dpr);
 	result.fill(Qt::transparent);

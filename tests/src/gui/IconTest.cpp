@@ -88,17 +88,24 @@ private slots:
 					const auto before = original.pixel(x, y);
 					const auto after = actual.pixel(x, y);
 					if (y >= rowHeight) { QCOMPARE(after, before); }
-					else if (qGreen(before) == 0 && qGreen(after) > 0) { ++haloPixels; }
+					else if (qGreen(before) <= 11 && qGreen(after) > qGreen(before)) { ++haloPixels; }
 				}
 			}
 			QVERIFY2(haloPixels > 0, name);
 			if (!QByteArray(name).contains("dot"))
 			{
-				// Column 10 is the blank character: adjacent light must not leak in.
+				// Column 10 has only dark segments: they must not glow or receive
+				// light from adjacent characters.
 				const int left = actual.width() * 10 / 13;
 				const int right = actual.width() * 11 / 13;
+				int darkSegments = 0;
 				for (int y = 0; y < rowHeight; ++y)
-					for (int x = left; x < right; ++x) { QCOMPARE(actual.pixel(x, y), original.pixel(x, y)); }
+					for (int x = left; x < right; ++x)
+					{
+						QCOMPARE(actual.pixel(x, y), original.pixel(x, y));
+						if (qGreen(actual.pixel(x, y)) > 0) { ++darkSegments; }
+					}
+				QVERIFY(darkSegments > 0);
 			}
 		}
 	}

@@ -675,10 +675,36 @@ void Fader::paintLevels(QPaintEvent* ev, QPainter& painter, bool linear)
 	qreal radius = 2;
 	path.addRoundedRect(leftMeterOutlineRect, radius, radius);
 	path.addRoundedRect(rightMeterOutlineRect, radius, radius);
-	painter.fillPath(path, Qt::black);
+	const bool defaultTheme = ConfigManager::inst()->themeDir() == ConfigManager::inst()->defaultThemeDir();
+	if (defaultTheme)
+	{
+		// A narrow crosswise gradient gives each meter the same recessed
+		// surface as the toolbar grooves without changing the meter scale.
+		for (const auto& meter : {leftMeterOutlineRect, rightMeterOutlineRect})
+		{
+			QLinearGradient well(meter.left(), 0, meter.right(), 0);
+			well.setColorAt(0, QColor("#080c0d"));
+			well.setColorAt(0.55, QColor("#111719"));
+			well.setColorAt(1, QColor("#1a2224"));
+			QPainterPath slot;
+			slot.addRoundedRect(meter, radius, radius);
+			painter.fillPath(slot, well);
+			painter.setPen(QPen(QColor("#080c0e"), 1));
+			painter.drawPath(slot);
+		}
+	}
+	else { painter.fillPath(path, Qt::black); }
 
 	// Now clip everything to the paths of the meters
 	painter.setClipPath(path);
+	if (defaultTheme && isEnabled())
+	{
+		const QPointF center(width() / 2.0, calculateKnobPosYFromModel() - m_knobSize.height() / 2.0);
+		QRadialGradient reflection(center, 18.0);
+		reflection.setColorAt(0, QColor(11, 213, 86, 48));
+		reflection.setColorAt(1, QColor(11, 213, 86, 0));
+		painter.fillRect(rect(), reflection);
+	}
 
 	// This linear map performs the following mapping:
 	// Value (dbFS or linear) -> window coordinates of the widget

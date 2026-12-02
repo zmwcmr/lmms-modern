@@ -1,15 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="14" viewBox="0 0 16 14">
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
   <defs>
-    <radialGradient id="halo">
-      <stop offset="62.5%" stop-color="#00c7bb" stop-opacity="0.47"/>
-      <stop offset="81.25%" stop-color="#00c7bb" stop-opacity="0.16"/>
-      <stop offset="100%" stop-color="#00c7bb" stop-opacity="0"/>
-    </radialGradient>
     <radialGradient id="led" cx="50%" cy="50%" r="50%">
       <stop offset="0" stop-color="#c0fffb"/>
       <stop offset="1" stop-color="#00c7bb"/>
     </radialGradient>
   </defs>
-  <rect width="16" height="14" fill="url(#halo)"/>
-  <rect x="3.5" y="2.5" width="9" height="9" rx="3" fill="url(#led)" stroke="#40ded6" stroke-width="1"/>
+  <!-- Concentric strokes follow the rounded LED boundary; each layer adds a little light. -->
+  <g fill="none" stroke="#00c7bb" stroke-opacity=".075">
+    <rect x="3.5" y="3.5" width="9" height="9" rx="3" stroke-width="7"/>
+    <rect x="3.5" y="3.5" width="9" height="9" rx="3" stroke-width="6.625"/>
+    <rect x="3.5" y="3.5" width="9" height="9" rx="3" stroke-width="6.25"/>
+    <rect x="3.5" y="3.5" width="9" height="9" rx="3" stroke-width="5.875"/>
+    <rect x="3.5" y="3.5" width="9" height="9" rx="3" stroke-width="5.5"/>
+    <rect x="3.5" y="3.5" width="9" height="9" rx="3" stroke-width="5.125"/>
+    <rect x="3.5" y="3.5" width="9" height="9" rx="3" stroke-width="4.75"/>
+    <rect x="3.5" y="3.5" width="9" height="9" rx="3" stroke-width="4.375"/>
+    <rect x="3.5" y="3.5" width="9" height="9" rx="3" stroke-width="4"/>
+    <rect x="3.5" y="3.5" width="9" height="9" rx="3" stroke-width="3.625"/>
+    <rect x="3.5" y="3.5" width="9" height="9" rx="3" stroke-width="3.25"/>
+    <rect x="3.5" y="3.5" width="9" height="9" rx="3" stroke-width="2.875"/>
+    <rect x="3.5" y="3.5" width="9" height="9" rx="3" stroke-width="2.5"/>
+    <rect x="3.5" y="3.5" width="9" height="9" rx="3" stroke-width="2.125"/>
+    <rect x="3.5" y="3.5" width="9" height="9" rx="3" stroke-width="1.75"/>
+    <rect x="3.5" y="3.5" width="9" height="9" rx="3" stroke-width="1.375"/>
+  </g>
+  <rect x="3.5" y="3.5" width="9" height="9" rx="3" fill="url(#led)" stroke="#40ded6" stroke-width="1"/>
 </svg>

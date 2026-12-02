@@ -195,7 +195,7 @@ void NeonIconLight::rebuild()
 	}
 	if (neonTheme && m_button->isEnabled() && m_level > 0.0 && !base.isNull())
 	{
-		const auto lit = neon::buttonIcon(base, neon::CompactRadius, m_litColor, m_level);
+		const auto lit = neon::buttonIcon(base, neon::CompactRadius - 1, m_litColor, m_level);
 		m_paintedIcon = QIcon(lit);
 		m_paintedSize = embed::logicalSize(lit);
 	}

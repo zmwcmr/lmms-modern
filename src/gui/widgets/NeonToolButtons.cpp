@@ -161,7 +161,7 @@ protected:
 		// glyphs are drawn in the ordinary toolbar ink.
 		const QColor lightColor(m_record ? "#e5484d" : "#18ed72");
 		const int radius = m_button->property("lmmsSize") == QLatin1String("compact")
-			? neon::CompactRadius : neon::ToolbarRadius;
+			? neon::CompactRadius - 1 : neon::ToolbarRadius - 1;
 		// Recording icons are already custom-painted in standby to replace their
 		// baked-in red. Keep the padded raster and its placement in every state:
 		// Qt can round padded and unpadded icons differently at fractional DPR.

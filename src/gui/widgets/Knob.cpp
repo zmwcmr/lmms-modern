@@ -466,9 +466,9 @@ void Knob::drawKnob( QPainter * _p )
 		&& ConfigManager::inst()->themeDir() == ConfigManager::inst()->defaultThemeDir()
 		&& m_lineActiveColor.green() > m_lineActiveColor.red() * 1.3
 		&& m_lineActiveColor.green() > m_lineActiveColor.blue() * 1.15;
-	// Leave room for the halo inside the widget's existing bounds. The small
-	// knob needs a little more space between its value arc and its face.
-	const qreal inset = neonStyle ? (smallKnob ? 2.0 : neon::CompactRadius) : 0.0;
+	// Move the default-theme arcs two pixels outward while keeping their
+	// strokes within the existing knob bounds.
+	const qreal inset = neonStyle && !smallKnob ? neon::CompactRadius - 2.0 : 0.0;
 	const qreal arcSize = knobSize.width() - arcLineWidth - 2 * inset;
 	const QRectF arcRect(mid.x() - arcSize / 2.0, mid.y() - arcSize / 2.0, arcSize, arcSize);
 
@@ -518,7 +518,7 @@ void Knob::drawKnob( QPainter * _p )
 			light.setRenderHint(QPainter::Antialiasing);
 			drawValue(light, Qt::white);
 		}
-		p.drawImage(0, 0, neon::halo(mask, neon::CompactRadius, currentLineColor, 0.72));
+		p.drawImage(0, 0, neon::halo(mask, neon::CompactRadius, currentLineColor, 1.0));
 	}
 	drawValue(p, currentLineColor);
 

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="14" viewBox="0 0 16 14">
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
   <!-- Unchecked indicator: the same plate the style draws for QCheckBox and
        radio buttons (10 px core, #1f272e fill, #5d666f border). -->
-  <rect x="3.5" y="2.5" width="9" height="9" rx="2"
+  <rect x="3.5" y="3.5" width="9" height="9" rx="2"
         fill="#1f272e" stroke="#5d666f" stroke-opacity="0.9" stroke-width="1"/>
 </svg>

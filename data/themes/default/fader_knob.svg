@@ -22,17 +22,17 @@
     <!-- Match the compact three-pixel falloff after the handle transform. -->
     <linearGradient id="light" x1="3" y1="0" x2="11" y2="0" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#0bd556" stop-opacity="0"/>
-      <stop offset=".19" stop-color="#0bd556" stop-opacity=".08"/>
-      <stop offset=".41" stop-color="#0bd556" stop-opacity=".28"/>
-      <stop offset=".5" stop-color="#0bd556" stop-opacity=".40"/>
-      <stop offset=".59" stop-color="#0bd556" stop-opacity=".28"/>
-      <stop offset=".81" stop-color="#0bd556" stop-opacity=".08"/>
+      <stop offset=".19" stop-color="#0bd556" stop-opacity=".20"/>
+      <stop offset=".41" stop-color="#0bd556" stop-opacity=".55"/>
+      <stop offset=".5" stop-color="#0bd556" stop-opacity=".78"/>
+      <stop offset=".59" stop-color="#0bd556" stop-opacity=".55"/>
+      <stop offset=".81" stop-color="#0bd556" stop-opacity=".20"/>
       <stop offset="1" stop-color="#0bd556" stop-opacity="0"/>
     </linearGradient>
     <radialGradient id="light-end" cx="7" cy="4" r="4" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#0bd556" stop-opacity=".40"/>
-      <stop offset=".19" stop-color="#0bd556" stop-opacity=".28"/>
-      <stop offset=".62" stop-color="#0bd556" stop-opacity=".08"/>
+      <stop offset="0" stop-color="#0bd556" stop-opacity=".78"/>
+      <stop offset=".19" stop-color="#0bd556" stop-opacity=".55"/>
+      <stop offset=".62" stop-color="#0bd556" stop-opacity=".20"/>
       <stop offset="1" stop-color="#0bd556" stop-opacity="0"/>
     </radialGradient>
   </defs>
