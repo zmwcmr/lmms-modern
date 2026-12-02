@@ -63,6 +63,8 @@ bool readMessage(QLocalSocket& socket, QJsonObject& message, QByteArray& buffer)
 	}
 }
 
+int ignoreXError(Display*, XErrorEvent*) { return 0; }
+
 void pumpX11()
 {
 	if (g_display == nullptr) { return; }
@@ -112,7 +114,11 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 				}
 				else
 				{
-					if (g_display == nullptr) { g_display = XOpenDisplay(nullptr); }
+					if (g_display == nullptr)
+					{
+						g_display = XOpenDisplay(nullptr);
+						XSetErrorHandler(ignoreXError);
+					}
 					if (g_display != nullptr && g_editorWindow == 0)
 					{
 						g_editorWindow = XCreateSimpleWindow(g_display,

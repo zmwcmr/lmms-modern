@@ -170,6 +170,7 @@ bool ClapRemoteHostClient::start(const PluginLoadRequest& request,
 	}
 
 	m_process = new QProcess;
+	m_process->setProcessChannelMode(QProcess::ForwardedChannels);
 	m_process->setProgram(executable);
 	m_process->setArguments({m_socketName, m_sharedKey, m_requestName,
 		m_doneName, request.path + QLatin1Char('|') + request.classId});
