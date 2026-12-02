@@ -117,6 +117,7 @@ public:
 		const std::vector<ProcessOutputBus>& outputs, int frames) override;
 
 	int latencySamples() const override { return m_latency; }
+	QString parameterDisplayValue(uint32_t id, double normalised) override;
 
 	bool hasEditor() const override { return m_hasEditor; }
 	bool openEditor(void* parentWindow, QString* error = nullptr) override;

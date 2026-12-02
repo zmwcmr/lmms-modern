@@ -414,6 +414,20 @@ int main(int argc, char* argv[])
 					static_cast<uint32_t>(message.value(QStringLiteral("id")).toDouble()),
 					message.value(QStringLiteral("value")).toDouble());
 			}
+			else if (type == QLatin1String("parameter-string"))
+			{
+				const auto id = static_cast<uint32_t>(
+					message.value(QStringLiteral("id")).toDouble());
+				QJsonObject reply;
+				reply.insert(QStringLiteral("type"),
+					QStringLiteral("parameter-string"));
+				reply.insert(QStringLiteral("id"),
+					static_cast<double>(id));
+				reply.insert(QStringLiteral("text"),
+					host.parameterDisplayValue(id,
+						message.value(QStringLiteral("value")).toDouble()));
+				sendMessage(socket, reply);
+			}
 			else if (type == QLatin1String("get-state"))
 			{
 				QJsonArray values;
