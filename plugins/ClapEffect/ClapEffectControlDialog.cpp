@@ -8,6 +8,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QGridLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -114,6 +115,38 @@ ClapEffectControlDialog::ClapEffectControlDialog(ClapEffect* effect) :
 				m_effect->setSidechainBus(sidechainBox->currentData().toInt());
 			});
 		layout->addWidget(sidechainBox);
+	}
+
+	if (m_effect->supportsMultiOutput() && host != nullptr)
+	{
+		auto* outputRow = new QHBoxLayout();
+		outputRow->addWidget(new QLabel(tr("Extra output"), this));
+		auto* outputBox = new QComboBox(this);
+		const auto buses = host->outputBuses();
+		for (int bus = 1; bus < static_cast<int>(buses.size()); ++bus)
+		{
+			outputBox->addItem(tr("Bus %1").arg(bus + 1), bus);
+		}
+		outputBox->setCurrentIndex(std::max(0,
+			outputBox->findData(m_effect->secondaryOutputBus())));
+		connect(outputBox,
+			QOverload<int>::of(&QComboBox::currentIndexChanged),
+			this, [this, outputBox](int) {
+				m_effect->setSecondaryOutputBus(
+					outputBox->currentData().toInt());
+			});
+		outputRow->addWidget(outputBox, 1);
+		outputRow->addWidget(new QLabel(tr("Gain"), this));
+		auto* gain = new QDoubleSpinBox(this);
+		gain->setRange(0.0, 4.0);
+		gain->setSingleStep(0.1);
+		gain->setValue(m_effect->secondaryOutputGain());
+		connect(gain, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+			this, [this](double value) {
+				m_effect->setSecondaryOutputGain(value);
+			});
+		outputRow->addWidget(gain);
+		layout->addLayout(outputRow);
 	}
 
 	if (auto* local = dynamic_cast<ClapPluginHost*>(host))
