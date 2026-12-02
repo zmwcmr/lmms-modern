@@ -24,31 +24,46 @@
 
 
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
+#include <QContextMenuEvent>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QGroupBox>
+#include <QGridLayout>
 #include <QGuiApplication>
 #include <QImageReader>
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QScrollArea>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
 #include <QStyleOptionSlider>
+#include <QToolButton>
+#include <QWheelEvent>
 
 #include <algorithm>
+#include <cmath>
+#include <functional>
 
 #include "AudioEngine.h"
+#include "AutomatableModel.h"
+#include "DeprecationHelper.h"
 #include "embed.h"
 #include "Engine.h"
 #include "FileDialog.h"
+#include "InlineValueEditor.h"
+#include "LocaleHelper.h"
 #include "MainWindow.h"
 #include "MidiSetupWidget.h"
 #include "NeonIconLight.h"
+#include "NeonToolButtons.h"
 #include "ProjectJournal.h"
 #include "SetupDialog.h"
 #include "TabBar.h"
@@ -86,9 +101,113 @@ namespace
 class SetupSlider : public QSlider
 {
 public:
-	using QSlider::QSlider;
+	explicit SetupSlider(Qt::Orientation orientation, QWidget* parent = nullptr) : QSlider(orientation, parent)
+	{
+		setAttribute(Qt::WA_Hover);
+		setCursor(Qt::ArrowCursor);
+		setToolTip(QCoreApplication::translate("SetupDialog",
+			"Drag to adjust; use the wheel to step, middle-click to reset, or double-click to enter a value."));
+		connect(this, &QSlider::valueChanged, this, [this] {
+			if (underMouse()) { updateHoverCursor(mapFromGlobal(QCursor::pos())); }
+		});
+	}
+
+	using Transform = InlineValueEditor::ValueTransform;
+	void setValueDisplay(Transform toDisplay, Transform fromDisplay, const QString& hint)
+	{
+		m_toDisplay = std::move(toDisplay);
+		m_fromDisplay = std::move(fromDisplay);
+		m_hint = hint;
+	}
+	void setResetAction(std::function<void()> reset) { m_reset = std::move(reset); }
+	void setWheelStep(std::function<int(int, int)> step) { m_wheelStep = std::move(step); }
 
 protected:
+	bool event(QEvent* event) override
+	{
+		if (event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverMove)
+		{
+			updateHoverCursor(position(static_cast<QHoverEvent*>(event)));
+		}
+		return QSlider::event(event);
+	}
+
+	void mousePressEvent(QMouseEvent* event) override
+	{
+		if (event->button() == Qt::MiddleButton && m_reset)
+		{
+			m_reset();
+			event->accept();
+			return;
+		}
+		QSlider::mousePressEvent(event);
+	}
+
+	void mouseReleaseEvent(QMouseEvent* event) override
+	{
+		QSlider::mouseReleaseEvent(event);
+		updateHoverCursor(position(event));
+	}
+
+	void wheelEvent(QWheelEvent* event) override
+	{
+		int delta = event->angleDelta().y();
+		if (!delta) { delta = event->angleDelta().x(); }
+		event->accept();
+		if (!delta) { return; }
+		int direction = delta > 0 ? 1 : -1;
+		if (event->inverted()) { direction = -direction; }
+		float sweep = 100.f;
+		if (event->modifiers() == Qt::ShiftModifier) { sweep = 10.f; }
+		else if (event->modifiers() == Qt::ControlModifier) { sweep = 1000.f; }
+		else if (event->modifiers() == Qt::AltModifier) { sweep = 2000.f; }
+		int step = std::max(1, qRound((maximum() - minimum()) / sweep));
+		if (m_wheelStep) { step = m_wheelStep(direction, step); }
+		setValue(value() + direction * step);
+	}
+
+	void mouseDoubleClickEvent(QMouseEvent* event) override
+	{
+		if (event->button() != Qt::LeftButton) { QSlider::mouseDoubleClickEvent(event); return; }
+		if (!m_editModel)
+		{
+			m_editModel = new IntModel;
+			m_editModel->setParent(this);
+			m_editModel->setJournalling(false);
+			connect(m_editModel, &IntModel::dataChanged, this, [this] { setValue(m_editModel->value()); });
+		}
+		{
+			const QSignalBlocker blocker(m_editModel);
+			m_editModel->setRange(minimum(), maximum());
+			m_editModel->setValue(value());
+		}
+		InlineValueEditor::showEditorWithHint(this, m_editModel, m_hint, m_toDisplay, m_fromDisplay, 0);
+		event->accept();
+	}
+
+	void contextMenuEvent(QContextMenuEvent* event) override
+	{
+		QMenu menu(this);
+		auto* reset = menu.addAction(QCoreApplication::translate("SetupDialog", "Reset to default value"));
+		reset->setEnabled(bool(m_reset));
+		auto* copy = menu.addAction(QCoreApplication::translate("SetupDialog", "Copy value"));
+		auto* paste = menu.addAction(QCoreApplication::translate("SetupDialog", "Paste value"));
+		bool valid = false;
+		const float input = LocaleHelper::toFloat(QGuiApplication::clipboard()->text(), &valid);
+		paste->setEnabled(valid && std::isfinite(input));
+		const auto* selected = menu.exec(event->globalPos());
+		if (selected == reset && m_reset) { m_reset(); }
+		else if (selected == copy)
+		{
+			QGuiApplication::clipboard()->setText(QString::number(m_toDisplay ? m_toDisplay(value()) : value()));
+		}
+		else if (selected == paste && valid && std::isfinite(input))
+		{
+			const float converted = m_fromDisplay ? m_fromDisplay(input) : input;
+			setValue(qRound(std::clamp(converted, float(minimum()), float(maximum()))));
+		}
+	}
+
 	void paintEvent(QPaintEvent* event) override
 	{
 		QSlider::paintEvent(event);
@@ -112,6 +231,24 @@ protected:
 			if (x < handle.left() || x > handle.right()) { painter.drawLine(x, height() - 4, x, height() - 2); }
 		}
 	}
+
+private:
+	void updateHoverCursor(const QPoint& pos)
+	{
+		QStyleOptionSlider option;
+		initStyleOption(&option);
+		const bool overHandle = isEnabled()
+			&& style()->hitTestComplexControl(QStyle::CC_Slider, &option, pos, this) == QStyle::SC_SliderHandle;
+		const auto shape = overHandle
+			? (orientation() == Qt::Horizontal ? Qt::SizeHorCursor : Qt::SizeVerCursor) : Qt::ArrowCursor;
+		if (cursor().shape() != shape) { setCursor(shape); }
+	}
+	IntModel* m_editModel = nullptr;
+	Transform m_toDisplay;
+	Transform m_fromDisplay;
+	QString m_hint;
+	std::function<void()> m_reset;
+	std::function<int(int, int)> m_wheelStep;
 };
 }
 
@@ -236,7 +373,7 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 	// Settings widget.
 	auto settings_w = new QWidget(main_w);
 
-	QVBoxLayout * settingsLayout = new QVBoxLayout(settings_w);
+	auto settingsLayout = new QGridLayout(settings_w);
 
 	// General widget.
 	auto general_w = new QWidget(settings_w);
@@ -275,6 +412,17 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 		}
 
 		return checkBox;
+	};
+
+	const auto makeResetButton = [this](QWidget* parent)
+	{
+		auto* button = new QToolButton(parent);
+		button->setFixedSize(32, 32); // 30 px plate with the shared 1 px margin
+		button->setIconSize(QSize(icon::Medium, icon::Medium));
+		button->setIcon(embed::getIconPixmap("reload", icon::Medium, icon::Medium));
+		button->setToolTip(tr("Reset to default value"));
+		installNeonToolButton(button);
+		return button;
 	};
 
 	// GUI tab.
@@ -491,18 +639,20 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 	QVBoxLayout * autoSaveLayout = new QVBoxLayout(autoSaveBox);
 	QHBoxLayout * autoSaveSubLayout = new QHBoxLayout();
 
-	m_saveIntervalSlider = new SetupSlider(Qt::Horizontal, autoSaveBox);
+	auto* autoSaveSlider = new SetupSlider(Qt::Horizontal, autoSaveBox);
+	m_saveIntervalSlider = autoSaveSlider;
 	m_saveIntervalSlider->setValue(m_saveInterval);
 	m_saveIntervalSlider->setRange(1, 20);
 	m_saveIntervalSlider->setTickInterval(1);
 	m_saveIntervalSlider->setPageStep(1);
 	m_saveIntervalSlider->setTickPosition(QSlider::TicksBelow);
+	autoSaveSlider->setResetAction([this] { resetAutoSave(); });
+	autoSaveSlider->setValueDisplay({}, {}, InlineValueEditor::rangeHint(1, 20, tr("minutes")));
 
 	connect(m_saveIntervalSlider, SIGNAL(valueChanged(int)),
 			this, SLOT(setAutoSaveInterval(int)));
 
-	auto autoSaveResetBtn = new QPushButton(embed::getIconPixmap("reload"), "", autoSaveBox);
-	autoSaveResetBtn->setFixedSize(32, 32);
+	auto autoSaveResetBtn = makeResetButton(autoSaveBox);
 	connect(autoSaveResetBtn, SIGNAL(clicked()),
 		this, SLOT(resetAutoSave()));
 
@@ -682,12 +832,19 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 
 	auto sampleRateBox = new QGroupBox{tr("Sample rate"), audio_w};
 
-	m_sampleRateSlider = new SetupSlider{Qt::Horizontal};
+	auto* sampleRateSlider = new SetupSlider{Qt::Horizontal};
+	m_sampleRateSlider = sampleRateSlider;
 	m_sampleRateSlider->setRange(0, SUPPORTED_SAMPLERATES.size() - 1);
 	m_sampleRateSlider->setTickPosition(QSlider::TicksBelow);
+	sampleRateSlider->setValueDisplay(
+		[](float value) { return static_cast<float>(SUPPORTED_SAMPLERATES[static_cast<int>(value)]); },
+		[](float value) {
+			const auto it = std::min_element(SUPPORTED_SAMPLERATES.begin(), SUPPORTED_SAMPLERATES.end(),
+				[value](int a, int b) { return std::abs(value - a) < std::abs(value - b); });
+			return static_cast<float>(std::distance(SUPPORTED_SAMPLERATES.begin(), it));
+		}, tr("Sample rate in Hz (nearest supported value)"));
 
-	auto sampleRateResetButton = new QPushButton{embed::getIconPixmap("reload"), ""};
-	sampleRateResetButton->setFixedSize(32, 32);
+	auto sampleRateResetButton = makeResetButton(sampleRateBox);
 
 	auto sampleRateSubLayout = new QHBoxLayout{};
 	sampleRateSubLayout->addWidget(m_sampleRateSlider);
@@ -709,13 +866,14 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 	};
 
 	setSampleRate(m_sampleRate);
+	sampleRateSlider->setResetAction([setSampleRate] { setSampleRate(SUPPORTED_SAMPLERATES.front()); });
 
 	connect(m_sampleRateSlider, &QSlider::valueChanged, this, &SetupDialog::showRestartWarning);
 
 	connect(m_sampleRateSlider, &QSlider::valueChanged, this,
 		[setSampleRate](int value) { setSampleRate(SUPPORTED_SAMPLERATES[value]); });
 
-	connect(sampleRateResetButton, &QPushButton::clicked, this,
+	connect(sampleRateResetButton, &QToolButton::clicked, this,
 		[setSampleRate] { setSampleRate(SUPPORTED_SAMPLERATES.front()); });
 
 	// Buffer size group
@@ -723,12 +881,26 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 	QVBoxLayout * bufferSizeLayout = new QVBoxLayout(bufferSizeBox);
 	QHBoxLayout * bufferSizeSubLayout = new QHBoxLayout();
 
-	m_bufferSizeSlider = new SetupSlider(Qt::Horizontal, bufferSizeBox);
+	auto* bufferSizeSlider = new SetupSlider(Qt::Horizontal, bufferSizeBox);
+	m_bufferSizeSlider = bufferSizeSlider;
 	m_bufferSizeSlider->setRange(1, MAXIMUM_BUFFER_SIZE / BUFFERSIZE_RESOLUTION);
 	m_bufferSizeSlider->setTickInterval(8);
 	m_bufferSizeSlider->setPageStep(8);
 	m_bufferSizeSlider->setValue(m_bufferSize / BUFFERSIZE_RESOLUTION);
 	m_bufferSizeSlider->setTickPosition(QSlider::TicksBelow);
+	bufferSizeSlider->setResetAction([this] { resetBufferSize(); });
+	bufferSizeSlider->setValueDisplay(
+		[](float value) { return value * BUFFERSIZE_RESOLUTION; },
+		[](float value) { return value / BUFFERSIZE_RESOLUTION; },
+		InlineValueEditor::rangeHint(BUFFERSIZE_RESOLUTION, MAXIMUM_BUFFER_SIZE, tr("frames")));
+	bufferSizeSlider->setWheelStep([bufferSizeSlider](int direction, int step) {
+		const int quantum = DEFAULT_BUFFER_SIZE / BUFFERSIZE_RESOLUTION;
+		if (bufferSizeSlider->value() > quantum || (bufferSizeSlider->value() == quantum && direction > 0))
+		{
+			return std::max(quantum, ((step + quantum - 1) / quantum) * quantum);
+		}
+		return step;
+	});
 
 	connect(m_bufferSizeSlider, SIGNAL(valueChanged(int)),
 			this, SLOT(setBufferSize(int)));
@@ -736,13 +908,9 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 			this, SLOT(showRestartWarning()));
 	bufferSizeSubLayout->addWidget(m_bufferSizeSlider, 1);
 
-	auto bufferSize_reset_btn = new QPushButton(embed::getIconPixmap("reload"), "", bufferSizeBox);
-	bufferSize_reset_btn->setFixedSize(32, 32);
+	auto bufferSize_reset_btn = makeResetButton(bufferSizeBox);
 	connect(bufferSize_reset_btn, SIGNAL(clicked()),
 		this, SLOT(resetBufferSize()));
-	bufferSize_reset_btn->setToolTip(
-		tr("Reset to default value"));
-
 	bufferSizeSubLayout->addWidget(bufferSize_reset_btn);
 	bufferSizeLayout->addLayout(bufferSizeSubLayout);
 
@@ -1001,13 +1169,29 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 	paths_layout->addWidget(pathsScroll, 1);
 	paths_layout->addStretch();
 
-	// Add all main widgets to the layout of the settings widget
-	// This is needed so that we automatically get the correct sizes.
-	settingsLayout->addWidget(general_w);
-	settingsLayout->addWidget(performance_w);
-	settingsLayout->addWidget(audio_w);
-	settingsLayout->addWidget(midi_w);
-	settingsLayout->addWidget(paths_w);
+	// Allow long pages to keep their controls at their natural height, including
+	// with larger fonts or a small screen.
+	const auto scrollPage = [settings_w](QWidget* page)
+	{
+		auto* scroll = new QScrollArea(settings_w);
+		scroll->setWidgetResizable(true);
+		scroll->setWidget(page);
+		return scroll;
+	};
+	auto* performancePage = scrollPage(performance_w);
+	auto* audioPage = scrollPage(audio_w);
+	auto* midiPage = scrollPage(midi_w);
+
+	// Overlap the pages and retain their size hints while hidden. TabBar owns
+	// their visibility, while the grid keeps the dialog's minimum size stable.
+	for (auto* page : {general_w, static_cast<QWidget*>(performancePage),
+		static_cast<QWidget*>(audioPage), static_cast<QWidget*>(midiPage), paths_w})
+	{
+		auto policy = page->sizePolicy();
+		policy.setRetainSizeWhenHidden(true);
+		page->setSizePolicy(policy);
+		settingsLayout->addWidget(page, 0, 0);
+	}
 
 	// Major tabs ordering. Every page icon carries a NeonIconLight so the
 	// active page lights up with the same animated glow as the sidebar pages.
@@ -1022,9 +1206,9 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 	};
 
 	addSettingsTab(general_w, tr("General"), 0, false, "setup_general");
-	addSettingsTab(performance_w, tr("Performance"), 1, false, "setup_performance");
-	addSettingsTab(audio_w, tr("Audio"), 2, false, "setup_audio");
-	addSettingsTab(midi_w, tr("MIDI"), 3, false, "setup_midi");
+	addSettingsTab(performancePage, tr("Performance"), 1, false, "setup_performance");
+	addSettingsTab(audioPage, tr("Audio"), 2, false, "setup_audio");
+	addSettingsTab(midiPage, tr("MIDI"), 3, false, "setup_midi");
 	addSettingsTab(paths_w, tr("Paths"), 4, true, "setup_directories");
 
 	m_tabBar->setActiveTab(static_cast<int>(tab_to_open));
