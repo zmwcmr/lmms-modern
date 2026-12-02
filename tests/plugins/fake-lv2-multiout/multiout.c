@@ -14,9 +14,13 @@ typedef struct
 	float* out[4];
 } MultiOut;
 
-static LV2_Handle instantiate(const LV2_Descriptor*, double, const char*,
-	const LV2_Feature* const*)
+static LV2_Handle instantiate(const LV2_Descriptor* descriptor, double rate,
+	const char* bundlePath, const LV2_Feature* const* features)
 {
+	(void)descriptor;
+	(void)rate;
+	(void)bundlePath;
+	(void)features;
 	return (LV2_Handle)calloc(1, sizeof(MultiOut));
 }
 
@@ -27,8 +31,8 @@ static void connect_port(LV2_Handle instance, uint32_t port, void* data)
 	else if (port < 6) { plugin->out[port - 2] = (float*)data; }
 }
 
-static void activate(LV2_Handle) {}
-static void deactivate(LV2_Handle) {}
+static void activate(LV2_Handle instance) { (void)instance; }
+static void deactivate(LV2_Handle instance) { (void)instance; }
 
 static void run(LV2_Handle instance, uint32_t frames)
 {
@@ -45,7 +49,7 @@ static void run(LV2_Handle instance, uint32_t frames)
 }
 
 static void cleanup(LV2_Handle instance) { free(instance); }
-static const void* extension_data(const char*) { return NULL; }
+static const void* extension_data(const char* uri) { (void)uri; return NULL; }
 
 static const LV2_Descriptor descriptor = {
 	MULTIOUT_URI, instantiate, connect_port, activate, run, deactivate,

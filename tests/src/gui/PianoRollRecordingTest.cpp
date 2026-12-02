@@ -50,20 +50,13 @@ private slots:
 
 	void cleanupTestCase()
 	{
-		// Match main(): stop rendering before the widgets are destroyed.
+		// Stop the engine, but leave the GUI, track and singleton engine alive.
+		// Tearing them down here makes Qt 5.15 deliver queued track-removal
+		// events to views that were destroyed with the GUI, which crashes in
+		// CI. The test process exits right after this function.
 		lmms::Engine::audioEngine()->audioDev()->stopProcessing();
 		m_roll->stop();
 		m_roll->setCurrentMidiClip(nullptr);
-		delete m_track;
-		m_track = nullptr;
-		// Deliver the track-removal notifications while the views still exist.
-		// Otherwise Engine::destroy() processes them against destroyed views.
-		QCoreApplication::processEvents();
-		delete m_gui;
-		m_gui = nullptr;
-		// Do not call Engine::destroy() here: it clears the song and delivers
-		// queued track-removal events to views destroyed with the GUI, which
-		// crashes some Qt 5.15 builds. The process exits after this function.
 	}
 
 	void realTimeRecordIndicatorsFollowTheActiveMode()
