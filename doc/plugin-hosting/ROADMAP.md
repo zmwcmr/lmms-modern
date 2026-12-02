@@ -257,7 +257,10 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
     验证编译/链接。
   - 参数枚举（id/name/range/default/flags）与 state stream 保存/恢复已
     实现。
-  - 仍缺：参数事件/gesture、events/MIDI、latency/tail、多总线与
+  - process() 已构造 `clap_input_events`：参数变化、note on/off、CC、
+    pitch bend、channel/poly pressure、program change；host params
+    扩展提供 rescan/clear/flush 回调。
+  - 仍缺：SysEx、gesture、latency/tail、多总线与
     HostedInstrument/HostedEffect 接线。
 - **H4 编辑器**
   - `clap.gui`：X11/XWayland 浮动窗口（复用 `X11EditorWindow`）、
