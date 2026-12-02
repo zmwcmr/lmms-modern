@@ -1022,3 +1022,13 @@ if(MSVC)
 	SET(CMAKE_INSTALL_UCRT_LIBRARIES TRUE)
 endif()
 INCLUDE(InstallRequiredSystemLibraries)
+
+
+if(WANT_CLAP)
+	add_library(clapbase STATIC plugins/ClapBase/ClapPluginHost.cpp)
+	target_include_directories(clapbase PRIVATE
+		"${CMAKE_SOURCE_DIR}/include"
+		"${CMAKE_BINARY_DIR}/src"
+		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include")
+	target_link_libraries(clapbase PRIVATE Qt5::Core)
+endif()
