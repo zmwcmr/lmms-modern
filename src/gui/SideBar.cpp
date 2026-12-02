@@ -454,6 +454,8 @@ public:
 		// shown like a tab (filled surface), not with the neon icon light.
 		setProperty("lmmsRole", "nav");
 		setProperty("lmmsSize", "nav");
+		// ui-spec §2.4.2: the nav box carries a 24 px icon.
+		setIconSize(QSize(icon::Medium, icon::Medium));
 		connect(&m_labelAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
 			if (m_orientation == Qt::Vertical) { setMaximumHeight(value.toInt()); }
 			else { setMaximumWidth(value.toInt()); }
@@ -503,14 +505,19 @@ public:
 
 	QSize sizeHint() const override
 	{
-		QSize s = QToolButton::sizeHint();
-		s.rwidth() += ButtonPadding;
 		if( orientation() == Qt::Horizontal )
 		{
+			QSize s = QToolButton::sizeHint();
+			s.rwidth() += ButtonPadding;
 			return s;
 		}
-		const QSize iconSlot = iconSlotSize();
-		return QSize( iconSlot.height(), qMax( s.width(), iconSlot.width() ) );
+		// Rotated for the vertical strip: the box is one nav square when the
+		// label is hidden, and the label extends it downwards when expanded.
+		if( toolButtonStyle() == Qt::ToolButtonIconOnly )
+		{
+			return QSize( NavBox, NavBox );
+		}
+		return QSize( NavBox, qMax( NavBox, QToolButton::sizeHint().width() ) );
 	}
 
 
@@ -565,17 +572,16 @@ protected:
 private:
 	QSize iconSlotSize() const
 	{
-		QStyleOptionToolButton option;
-		initStyleOption( &option );
-		option.toolButtonStyle = Qt::ToolButtonIconOnly;
-		option.text.clear();
-		option.state &= ~(QStyle::State_Sunken | QStyle::State_On);
-		const QSize iconContents = option.iconSize + QSize( 2, 2 );
-		QSize size = style()->sizeFromContents( QStyle::CT_ToolButton, &option, iconContents, this );
-		size.rwidth() += ButtonPadding;
-		return size;
+		// ui-spec §2.4.2: the nav box is one 30 px square; the icon slot keeps
+		// that square even when the label is shown.
+		return QSize( NavBox, NavBox );
 	}
 
+	// ui-spec §2.4.2: the nav box is a 30 px square. The stylesheet adds a 1 px
+	// margin around every tool button, so the size hint has to include it.
+	static constexpr int NavPlate = 30;
+	static constexpr int NavMargin = 1;
+	static constexpr int NavBox = NavPlate + 2 * NavMargin;
 	static constexpr int ButtonPadding = 8;
 	Qt::Orientation m_orientation;
 	SideBarAnimation m_labelAnimation;
