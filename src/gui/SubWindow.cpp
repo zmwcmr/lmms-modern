@@ -733,11 +733,25 @@ void SubWindow::updateWorkspaceScrolling()
 void SubWindow::hideStockTitleButtons()
 {
 	// QMdiSubWindow creates its own stock title buttons (qt_mdi_close_button and
-	// friends) with system icons. LMMS paints a custom title bar, so those must
-	// never show up - they used to appear as unstyled icons when maximized.
-	for (auto* button : findChildren<QAbstractButton*>())
+	// friends) as direct children with system icons. LMMS paints a custom title
+	// bar, so those must never show up - they used to appear as unstyled icons
+	// when maximized.
+	//
+	// Only the direct children are relevant, and the scan must stay shallow:
+	// changeEvent() runs this, and focus changes can deliver it while the
+	// content tree is being destroyed (clearing a project deletes clip views,
+	// whose destructor moves focus to the track container). Qt's
+	// QObjectPrivate::deleteChildren() stores a null in each child slot before
+	// deleting the child, so a recursive findChildren() walk would dereference
+	// that null inside the content tree and crash.
+	const QObjectList children = QObject::children();
+	for (QObject* child : children)
 	{
-		if (button->objectName().startsWith(QLatin1String("qt_mdi_"))) { button->hide(); }
+		if (auto* button = qobject_cast<QAbstractButton*>(child);
+			button && button->objectName().startsWith(QLatin1String("qt_mdi_")))
+		{
+			button->hide();
+		}
 	}
 }
 

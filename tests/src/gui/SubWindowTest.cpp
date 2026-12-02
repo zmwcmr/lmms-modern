@@ -308,6 +308,31 @@ private slots:
 		QCOMPARE(window->size(), QSize(300, 200));
 	}
 
+	void leavesContentButtonsAlone()
+	{
+		// Only QMdiSubWindow's own chrome buttons carry the qt_mdi_ prefix, so the
+		// scan must stay shallow. A recursive findChildren() walk also enters the
+		// content tree, which can be mid-destruction when a cleared project moves
+		// focus out of an editor window: QObjectPrivate::deleteChildren() leaves a
+		// null in the child slot it is deleting, and the walk dereferenced it.
+		// That is what crashed New, New from template and Open recent.
+		QMdiArea area;
+		auto* window = new lmms::gui::SubWindow(&area);
+		auto* content = new QWidget;
+		auto* contentButton = new QPushButton(content);
+		contentButton->setObjectName("qt_mdi_content_button");
+		contentButton->show();
+		window->setWidget(content);
+		area.addSubWindow(window);
+		area.show();
+		window->show();
+		QCoreApplication::processEvents();
+
+		area.setActiveSubWindow(window);
+		QCoreApplication::processEvents();
+		QVERIFY(contentButton->isVisible());
+	}
+
 	void respectsDisabledAnimations()
 	{
 		QApplication::setStyle(new SubWindowTestStyle(0));
