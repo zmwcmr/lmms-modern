@@ -30,6 +30,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <chrono>
 #include <vector>
 
 #include "LmmsTypes.h"
@@ -109,14 +110,29 @@ public:
 	//! MIDI events produced by the last processBlock() call.
 	const std::vector<lv2host::MidiEventData>& midiOutput() const { return m_midiOutput; }
 
-	//! Latency reported by the child in frames, 0 when unknown.
-	int latency() const { return m_latency; }
+	//! Latency reported by the child in frames, plus the block buffered by
+	//! the asynchronous processing pipeline, 0 when unknown.
+	int latency() const
+	{
+		return m_latency + (m_failed ? 0 : static_cast<int>(m_framesPerBlock));
+	}
 
 	//! Ask the child to create and show its own X11 UI window.
 	bool showUi(float scale = 1.0f);
 	void hideUi();
 	void destroyUi();
 	bool isUiOpen() const { return m_uiOpen; }
+
+	//! Whether a block has been submitted and its result is still pending.
+	bool blockPending() const { return m_blockPending; }
+
+	/*! Wait for the in-flight block and discard its result.
+	 *
+	 *  Diagnostic helper for tests and non-realtime code: unlike
+	 *  processBlock() it does not submit a new block, so the next call starts
+	 *  from an empty pipeline.
+	 */
+	bool waitForIdle(int timeoutMs = 5000);
 
 	//! Process pending messages without waiting for an audio block.
 	void poll();
@@ -134,13 +150,22 @@ public:
 	//! Process ID of the child, 0 when not running (used by tests).
 	qint64 processId() const { return m_supervisor.processId(); }
 
+	enum class ProcessingMode
+	{
+		Realtime,
+		Offline,
+	};
+
 	/*! Process one stereo block.
 	 *
 	 *  @a in and @a out point to lv2host::AudioSegment::channels planar
 	 *  buffers of @a frames samples each. A null array is treated as silence.
-	 *  Returns false when the child is not usable; the output is then silenced.
+	 *  Returns the previous block, or fills the output with silence if no
+	 *  previous block is ready. Offline processing waits for the previous
+	 *  block up to the host timeout, so fast exports do not drop blocks.
 	 */
-	bool processBlock(const float* const* in, float* const* out, f_cnt_t frames);
+	bool processBlock(const float* const* in, float* const* out, f_cnt_t frames,
+		ProcessingMode mode = ProcessingMode::Realtime);
 
 	bool processMessage(const message& m) override;
 
@@ -152,6 +177,9 @@ signals:
 
 private:
 	bool waitForReply(int messageId, int timeoutMs);
+	bool waitForBlock(std::chrono::microseconds budget);
+	//! Read messages that are already queued without blocking.
+	void drainMessages();
 	void markFailed(const QString& reason);
 	void clearAudioSegment();
 	void silenceOutput(float* const* out, f_cnt_t frames) const;
@@ -163,11 +191,17 @@ private:
 	std::vector<Lv2HostPort> m_ports;
 	std::vector<lv2host::MidiEventData> m_pendingMidi;
 	std::vector<lv2host::MidiEventData> m_midiOutput;
+	std::vector<lv2host::MidiEventData> m_pendingMidiOutput;
 	std::vector<float> m_controlSnapshot;
 	int m_lastStateResult = -1;
 	int m_latency = 0;
 	sample_rate_t m_sampleRate = 0;
 	f_cnt_t m_framesPerBlock = 0;
+	//! One block is in flight in the host while we read the previous result.
+	bool m_blockPending = false;
+	bool m_blockDone = false;
+	int m_missedBlocks = 0;
+	int m_maxMissedBlocks = 1;
 	bool m_failed = true;
 	bool m_stopping = false;
 	bool m_uiOpen = false;

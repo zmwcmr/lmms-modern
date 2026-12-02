@@ -25,6 +25,7 @@
 #include "NeonToolButtons.h"
 
 #include <QAbstractButton>
+#include <QMenu>
 #include <QEvent>
 #include <QImage>
 #include <QPalette>
@@ -69,6 +70,21 @@ public:
 		// even when no paint happens while the button is down.
 		connect(m_button, &QAbstractButton::pressed, this, [this] { updateLight(); });
 		connect(m_button, &QAbstractButton::clicked, this, [this] { updateLight(); });
+		// Split buttons keep the light on while their menu is open, so the
+		// square arrow segment reads as part of the same control.
+		if (auto* menu = m_button->menu())
+		{
+			// aboutToShow fires before the popup is visible, so track the state
+			// ourselves instead of asking isVisible().
+			connect(menu, &QMenu::aboutToShow, this, [this] {
+				m_menuOpen = true;
+				updateLight();
+			});
+			connect(menu, &QMenu::aboutToHide, this, [this] {
+				m_menuOpen = false;
+				updateLight();
+			});
+		}
 	}
 
 protected:
@@ -107,7 +123,23 @@ protected:
 			if (m_button->isChecked()) option.state |= QStyle::State_On;
 			if (m_button->isDown()) option.state |= QStyle::State_Sunken;
 			if (m_button->autoRaise()) option.state |= QStyle::State_AutoRaise;
-			if (m_button->menu()) option.features |= QStyleOptionToolButton::HasMenu;
+			if (m_button->menu())
+			{
+				option.features |= QStyleOptionToolButton::HasMenu;
+				// Split buttons keep their arrow segment; it has to be painted
+				// with the lit icon instead of falling back to the widget.
+				if (m_button->popupMode() == QToolButton::MenuButtonPopup)
+				{
+					option.features |= QStyleOptionToolButton::MenuButtonPopup;
+				}
+			}
+		}
+		// Pressing either half presses the whole control: the icon segment and
+		// the arrow segment share the sunken plate while the light is held
+		// (mouse down, or the menu the arrow opened).
+		if (isPressed())
+		{
+			option.state |= QStyle::State_Sunken | QStyle::State_MouseOver;
 		}
 		option.icon = m_button->icon();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
@@ -152,6 +184,26 @@ protected:
 		option.icon = QIcon(QPixmap::fromImage(result));
 		QPainter painter(m_button);
 		m_button->style()->drawComplexControl(QStyle::CC_ToolButton, &option, &painter, m_button);
+		// The arrow is part of the same control, so it lights up together with
+		// the icon instead of staying ink coloured.
+		if (m_lightLevel > 0.0 && m_button->menu()
+			&& m_button->popupMode() == QToolButton::MenuButtonPopup)
+		{
+			const QRect menuRect = m_button->style()->subControlRect(
+				QStyle::CC_ToolButton, &option, QStyle::SC_ToolButtonMenu, m_button);
+			const qreal size = qMax<qreal>(6.0, menuRect.height() / 4.5);
+			const QPointF centre = QRectF(menuRect).center();
+			QPolygonF arrow;
+			arrow << QPointF(centre.x() - size / 2.0, centre.y() - size / 4.0)
+				<< QPointF(centre.x() + size / 2.0, centre.y() - size / 4.0)
+				<< QPointF(centre.x(), centre.y() + size / 3.0);
+			QColor lit(lightColor);
+			lit.setAlphaF(qBound<qreal>(0.0, m_lightLevel, 1.0));
+			painter.setRenderHint(QPainter::Antialiasing, true);
+			painter.setPen(Qt::NoPen);
+			painter.setBrush(lit);
+			painter.drawPolygon(arrow);
+		}
 		return true;
 	}
 
@@ -161,6 +213,11 @@ private:
 		return button->objectName() == "recordButton"
 			|| button->objectName() == "recordAccompanyButton"
 			|| button->objectName() == "stepRecordButton";
+	}
+
+	bool isPressed() const
+	{
+		return m_button->isDown() || m_menuOpen;
 	}
 
 	bool isLit() const
@@ -177,7 +234,8 @@ private:
 		const auto loop = m_button->property("lmmsLoopActive");
 		if (loop.isValid()) { return loop.toBool(); }
 		return m_button->isChecked() || m_button->isDown()
-			|| m_button->property("lmmsPlaybackActive").toBool();
+			|| m_button->property("lmmsPlaybackActive").toBool()
+			|| m_menuOpen;
 	}
 
 	void updateLight()
@@ -254,6 +312,7 @@ private:
 	bool m_lit;
 	qreal m_lightLevel;
 	bool m_fadePending = false;
+	bool m_menuOpen = false;
 	QVariantAnimation m_lightAnimation;
 };
 

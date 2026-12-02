@@ -4,17 +4,20 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-jobs="${JOBS:-$(nproc)}"
+mkdir -p logs
+# Leave roughly a quarter of the cores free by default; override with JOBS=... if needed.
+jobs="${JOBS:-$(( $(nproc) * 3 / 4 ))}"
 target="${1:-all}"
 
 configure() { # dir, build type, extra cmake args...
 	local dir=$1 type=$2
 	shift 2
 	rm -rf "$dir"
+	# Qt 6 is the default toolkit now; do not force the legacy Qt 5 build.
 	cmake -S . -B "$dir" -G Ninja \
 		-DCMAKE_BUILD_TYPE="$type" \
 		-DCMAKE_CXX_FLAGS="-Wno-deprecated-declarations" \
-		-DWANT_QT6=OFF -DBUILD_TESTING=ON "$@" > "logs/configure-${dir#build-}.log" 2>&1
+		-DBUILD_TESTING=ON "$@" > "logs/configure-${dir#build-}.log" 2>&1
 }
 
 build_tree() { # dir

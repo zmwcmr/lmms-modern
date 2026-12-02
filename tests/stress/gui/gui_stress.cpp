@@ -490,8 +490,30 @@ void pluginUi(const QString& project)
 			}
 		}
 	}
-	if (canvas == nullptr) { canvas = window->findChild<gui::InstrumentView*>(); }
-	if (canvas == nullptr) { canvas = window->findChild<gui::PluginView*>(); }
+	// findChild<T>() requires T to declare Q_OBJECT in Qt 6, and these two
+	// interfaces do not, so locate them with a dynamic cast instead.
+	if (canvas == nullptr)
+	{
+		for (QWidget* child : window->findChildren<QWidget*>())
+		{
+			if (dynamic_cast<gui::InstrumentView*>(child) != nullptr)
+			{
+				canvas = child;
+				break;
+			}
+		}
+	}
+	if (canvas == nullptr)
+	{
+		for (QWidget* child : window->findChildren<QWidget*>())
+		{
+			if (dynamic_cast<gui::PluginView*>(child) != nullptr)
+			{
+				canvas = child;
+				break;
+			}
+		}
+	}
 	if (canvas != nullptr)
 	{
 		const QPoint origin = canvas->mapTo(window, QPoint(0, 0));

@@ -57,6 +57,9 @@ void Vst3RemoteHostClient::unload() {}
 bool Vst3RemoteHostClient::isLoaded() const { return false; }
 bool Vst3RemoteHostClient::isInstrument() const { return false; }
 
+std::vector<Vst3HostBase::BusInfo> Vst3RemoteHostClient::inputBuses() const { return {}; }
+std::vector<Vst3HostBase::BusInfo> Vst3RemoteHostClient::outputBuses() const { return {}; }
+
 bool Vst3RemoteHostClient::setParameterNormalised(uint32_t, double) { return false; }
 double Vst3RemoteHostClient::parameterNormalised(uint32_t) const { return 0.0; }
 int Vst3RemoteHostClient::programCount() const { return 0; }
@@ -69,6 +72,9 @@ void Vst3RemoteHostClient::queueParameter(uint32_t, double, int) {}
 void Vst3RemoteHostClient::queueMidi(const MidiEvent&) {}
 void Vst3RemoteHostClient::setTempo(double) {}
 void Vst3RemoteHostClient::setPlaying(bool) {}
+void Vst3RemoteHostClient::setTransport(const PluginTransportInfo&) {}
+void Vst3RemoteHostClient::processBuses(const std::vector<Vst3HostBase::ProcessInputBus>&,
+	const std::vector<Vst3HostBase::ProcessOutputBus>&, int) {}
 
 void Vst3RemoteHostClient::process(const float*, const float*, float* leftOut,
 	float* rightOut, int frames)
@@ -82,6 +88,37 @@ void Vst3RemoteHostClient::process(const float*, const float*, float* leftOut,
 		std::memset(rightOut, 0, sizeof(float) * static_cast<size_t>(frames));
 	}
 }
+
+
+QString Vst3RemoteHostClient::parameterDisplayValue(uint32_t, double)
+{
+	return {};
+}
+
+bool Vst3RemoteHostClient::openEditor(void*, QString* error)
+{
+	if (error != nullptr)
+	{
+		*error = tr("Out-of-process VST3 editors are not supported on this platform");
+	}
+	return false;
+}
+
+void Vst3RemoteHostClient::closeEditor() {}
+bool Vst3RemoteHostClient::editorSize(int& width, int& height) const
+{
+	width = 0;
+	height = 0;
+	return false;
+}
+void Vst3RemoteHostClient::resizeEditor(int, int) {}
+void Vst3RemoteHostClient::setEditorContentScale(float) {}
+void Vst3RemoteHostClient::focusEditor(bool) {}
+void Vst3RemoteHostClient::setEditorResizeCallback(std::function<void(int, int)>) {}
+void Vst3RemoteHostClient::setParameterChangeCallback(
+	std::function<void(uint32_t, double)>) {}
+void Vst3RemoteHostClient::setParameterGestureCallback(
+	Vst3HostBase::ParameterGestureCallback) {}
 
 
 QByteArray Vst3RemoteHostClient::componentState() const { return {}; }

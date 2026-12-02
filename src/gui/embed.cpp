@@ -230,7 +230,7 @@ auto iconColor(IconRole role) -> QColor
 	case IconRole::Disabled:
 	{
 		auto color = defaultIconColor();
-		color.setAlphaF(0.4);
+		color.setAlphaF(0.4f);
 		return color;
 	}
 	case IconRole::Accent: return QColor(0x0b, 0xd5, 0x56);

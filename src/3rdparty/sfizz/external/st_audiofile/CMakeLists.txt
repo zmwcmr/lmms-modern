@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.5)
+cmake_minimum_required(VERSION 3.10)
 project(st_audiofile)
 
 option(ST_AUDIO_FILE_USE_SNDFILE "Use sndfile" OFF)

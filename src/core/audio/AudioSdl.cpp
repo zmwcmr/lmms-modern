@@ -39,6 +39,7 @@ namespace lmms
 {
 
 constexpr auto SectionSDL = "audiosdl";
+constexpr auto DriverSDL = "driver";
 constexpr auto PlaybackDeviceSDL = "device";
 constexpr auto InputDeviceSDL = "inputdevice";
 
@@ -46,12 +47,6 @@ AudioSdl::AudioSdl(bool& _success_ful, AudioEngine* _audioEngine)
 	: AudioDevice(DEFAULT_CHANNELS, _audioEngine)
 {
 	_success_ful = false;
-
-	if( SDL_Init( SDL_INIT_AUDIO | SDL_INIT_NOPARACHUTE ) < 0 )
-	{
-		qCritical( "Couldn't initialize SDL: %s\n", SDL_GetError() );
-		return;
-	}
 
 	m_audioHandle.freq = sampleRate();
 	m_audioHandle.format = AUDIO_F32SYS;	// we want it in byte-order
@@ -64,23 +59,46 @@ AudioSdl::AudioSdl(bool& _success_ful, AudioEngine* _audioEngine)
 	m_audioHandle.callback = sdlAudioCallback;
 	m_audioHandle.userdata = this;
 
-  	SDL_AudioSpec actual; 
+	SDL_AudioSpec actual{};
+	const auto playbackDevice = ConfigManager::inst()->value(SectionSDL, PlaybackDeviceSDL).toUtf8();
+	const auto openPlayback = [&] {
+		if (SDL_Init(SDL_INIT_AUDIO | SDL_INIT_NOPARACHUTE) < 0) { return false; }
 
-	const auto playbackDevice = ConfigManager::inst()->value(SectionSDL, PlaybackDeviceSDL).toStdString();
-	const bool isDefaultPlayback = playbackDevice.empty();
+		if (!playbackDevice.isEmpty())
+		{
+			m_outputDevice = SDL_OpenAudioDevice(playbackDevice.constData(), 0, &m_audioHandle, &actual, 0);
+		}
+		if (m_outputDevice == 0)
+		{
+			m_outputDevice = SDL_OpenAudioDevice(nullptr, 0, &m_audioHandle, &actual, 0);
+		}
+		return m_outputDevice != 0;
+	};
 
-	// Try with the configured device
-	const auto playbackDeviceCStr = isDefaultPlayback ? nullptr : playbackDevice.c_str();
-	m_outputDevice = SDL_OpenAudioDevice(playbackDeviceCStr, 0, &m_audioHandle, &actual, 0);
-
-	// If we did not get a device ID try again with the default device if we did not try that before
-	if (m_outputDevice == 0 && !isDefaultPlayback)
+	// Prefer the native PipeWire driver on Linux. An explicit SDL_AUDIODRIVER
+	// override takes precedence over both the configuration and this preference.
+	bool opened = false;
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+	auto driver = ConfigManager::inst()->value(SectionSDL, DriverSDL).trimmed().toUtf8();
+#if defined(Q_OS_LINUX)
+	if (driver.isEmpty()) { driver = "pipewire"; }
+#endif
+	if (!driver.isEmpty() && SDL_GetHint(SDL_HINT_AUDIODRIVER) == nullptr
+		&& SDL_SetHint(SDL_HINT_AUDIODRIVER, driver.constData()))
 	{
-		m_outputDevice = SDL_OpenAudioDevice(nullptr, 0, &m_audioHandle, &actual, 0);
+		opened = openPlayback();
+		SDL_ResetHint(SDL_HINT_AUDIODRIVER);
+		if (!opened)
+		{
+			qWarning("Could not open the preferred SDL audio driver '%s': %s; using SDL's default",
+				driver.constData(), SDL_GetError());
+			SDL_QuitSubSystem(SDL_INIT_AUDIO);
+		}
 	}
-
-	if (m_outputDevice == 0) {
-		qCritical( "Couldn't open SDL-audio: %s\n", SDL_GetError() );
+#endif
+	if (!opened && !openPlayback())
+	{
+		qCritical("Couldn't open SDL audio: %s", SDL_GetError());
 		return;
 	}
 
@@ -92,11 +110,11 @@ AudioSdl::AudioSdl(bool& _success_ful, AudioEngine* _audioEngine)
 	m_inputAudioHandle = m_audioHandle;
 	m_inputAudioHandle.callback = sdlInputAudioCallback;
 
-	const auto inputDevice = ConfigManager::inst()->value(SectionSDL, InputDeviceSDL).toStdString();
-	const bool isDefaultInput = inputDevice.empty();
+	const auto inputDevice = ConfigManager::inst()->value(SectionSDL, InputDeviceSDL).toUtf8();
+	const bool isDefaultInput = inputDevice.isEmpty();
 
 	// Try with the configured device
-	const auto inputDeviceCStr = isDefaultInput ? nullptr : inputDevice.c_str();
+	const auto inputDeviceCStr = isDefaultInput ? nullptr : inputDevice.constData();
 	m_inputDevice = SDL_OpenAudioDevice (inputDeviceCStr, 1, &m_inputAudioHandle, &actual, 0);
 
 	// If we did not get a device ID try again with the default device if we did not try that before

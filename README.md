@@ -52,6 +52,8 @@ See [Compiling LMMS](https://github.com/LMMS/lmms/wiki/Compiling)
 Join LMMS-development
 ----------------------
 
+See the [LMMS fork roadmap](doc/roadmap.md) for community requests, reference implementations, and remaining work.
+
 If you are interested in LMMS, its programming, artwork, testing, writing demo songs, (and improving this README...) or something like that, you're welcome to participate in the development of LMMS!
 
 Information about what you can do and how can be found in the [wiki](https://github.com/LMMS/lmms/wiki).

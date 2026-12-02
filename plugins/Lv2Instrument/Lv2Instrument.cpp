@@ -245,7 +245,7 @@ void Lv2Instrument::requestShowEditor()
 {
 	if (auto* client = remoteClient())
 	{
-		client->showUi(static_cast<float>(gui::pluginUiScale()));
+		client->showUi(1.0f);
 	}
 }
 

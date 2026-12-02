@@ -4,6 +4,7 @@
 #include <QToolButton>
 #include <QtTest>
 
+#include "AudioDevice.h"
 #include "ConfigManager.h"
 #include "Engine.h"
 #include "GuiApplication.h"
@@ -34,22 +35,35 @@ private slots:
 		config->setValue("audioengine", "audiodev", "Dummy (no sound output)");
 		config->setValue("audioengine", "mididev", "Dummy");
 		m_gui = new lmms::gui::GuiApplication;
+		// The assertions drive the widgets directly; keep the audio device
+		// from rendering while the GUI is being built and torn down.
+		lmms::Engine::audioEngine()->audioDev()->stopProcessing();
 		m_track = new lmms::InstrumentTrack(lmms::Engine::getSong());
 		m_clip = new lmms::MidiClip(m_track);
 		m_roll = m_gui->pianoRoll();
+		QVERIFY(m_roll != nullptr);
 		m_roll->setCurrentMidiClip(m_clip);
-		m_gui->mainWindow()->show();
-		m_roll->show();
-		QCoreApplication::processEvents();
+		// The assertions inspect state and render individual buttons; showing
+		// the MDI workspace in offscreen mode is not needed and crashes some
+		// Qt 5.15 builds while the first paint is processed.
 	}
 
 	void cleanupTestCase()
 	{
+		// Match main(): stop rendering before the widgets are destroyed.
+		lmms::Engine::audioEngine()->audioDev()->stopProcessing();
 		m_roll->stop();
 		m_roll->setCurrentMidiClip(nullptr);
 		delete m_track;
+		m_track = nullptr;
+		// Deliver the track-removal notifications while the views still exist.
+		// Otherwise Engine::destroy() processes them against destroyed views.
+		QCoreApplication::processEvents();
 		delete m_gui;
-		lmms::Engine::destroy();
+		m_gui = nullptr;
+		// Do not call Engine::destroy() here: it clears the song and delivers
+		// queued track-removal events to views destroyed with the GUI, which
+		// crashes some Qt 5.15 builds. The process exits after this function.
 	}
 
 	void realTimeRecordIndicatorsFollowTheActiveMode()

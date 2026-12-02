@@ -81,7 +81,7 @@ Vst3X11Editor::Vst3X11Editor(Vst3HostBase* host, const QString& title,
 
 	QString error;
 	if (!m_host->openEditor(
-		reinterpret_cast<void*>(m_window->window()), &error))
+		reinterpret_cast<void*>(static_cast<quintptr>(m_window->window())), &error))
 	{
 		qWarning("VST3 editor: %s", error.toUtf8().constData());
 		m_window->close();

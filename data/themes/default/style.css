@@ -608,11 +608,17 @@ QToolButton[lmmsRole][popupMode="1"] {
 	border-bottom-right-radius: 0;
 }
 
+/* One plate with a flat hairline between the icon and the arrow: the segment
+   draws no chrome of its own, so pressing either half presses the whole
+   control. */
 QToolButton[lmmsRole][popupMode="1"]::menu-button {
+	border: none;
+	border-left: 1px solid #3c444e;
 	border-top-left-radius: 0;
 	border-bottom-left-radius: 0;
 	border-top-right-radius: 6px;
 	border-bottom-right-radius: 6px;
+	background: transparent;
 }
 
 QToolButton[lmmsRole][lmmsSize="compact"][popupMode="1"] {
@@ -621,8 +627,11 @@ QToolButton[lmmsRole][lmmsSize="compact"][popupMode="1"] {
 }
 
 QToolButton[lmmsRole][lmmsSize="compact"][popupMode="1"]::menu-button {
+	border: none;
+	border-left: 1px solid #3c444e;
 	border-top-right-radius: 5px;
 	border-bottom-right-radius: 5px;
+	background: transparent;
 }
 
 /* Fallback plate for plain buttons that have no role yet (ui-spec §2.4).
