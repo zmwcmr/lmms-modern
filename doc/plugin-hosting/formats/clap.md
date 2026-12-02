@@ -167,7 +167,29 @@ Status as of 2026-12-02: **H1–H6 feature complete; H7 validation pending.**
 | Odin2 4.1 | instrument | load, depth-32/ARGB editor |
 | ChowMultiTool 1.1.0 | effect | load, 83 params, value text, editor |
 
-To exercise a plugin:
+### Automated tests
+
+`tests/plugins/fake-clap` builds a small real CLAP bundle with one
+instrument and one effect class. It exercises the same `dlopen` path as an
+installed plugin and backs three ctest cases:
+
+- `ClapScanTest` – bundle discovery, class metadata, `CLAP_PATH` and
+  malformed files,
+- `ClapPluginHostTest` – in-process loading, buses, parameters, display
+  text, audio processing, latency/tail, state round-trip and the
+  audio-thread `start_processing()` contract,
+- `ClapRemoteHostClientTest` – the same flow through `lmms-clap-host`,
+  including the state-load parameter refresh.
+
+Run the whole suite from the build root (`ctest` now discovers the tests
+directly) or only the CLAP cases:
+
+```sh
+cd build && ctest --output-on-failure
+cd build && ctest -R 'Clap'
+```
+
+To exercise a plugin manually:
 
 1. Put the `.clap` bundle in `~/.clap` and run **Scan CLAP**.
 2. Add the instrument/effect from the plugin browser or Add effect dialog.
