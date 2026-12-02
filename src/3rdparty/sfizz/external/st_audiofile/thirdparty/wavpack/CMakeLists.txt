@@ -1,4 +1,11 @@
-cmake_minimum_required(VERSION 3.2...3.5)
+cmake_minimum_required(VERSION 3.10)
+
+# The parent build sets normal variables before including this directory.
+# Without CMP0077, option() clears them and CMake emits developer warnings,
+# which become errors in CI builds that pass -Werror=dev.
+if(POLICY CMP0077)
+	cmake_policy(SET CMP0077 NEW)
+endif()
 
 project(WavPack VERSION 5.6.6)
 
