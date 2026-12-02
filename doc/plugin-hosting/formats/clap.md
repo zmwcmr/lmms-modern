@@ -146,9 +146,20 @@ Status as of 2026-12-02: **H1–H6 feature complete; H7 validation pending.**
 | Effects | params, A/B, Portability, sidechain, extra output | UI + unit tested |
 | Transport | tempo/time signature/position/loop/offline | implemented |
 | Multi-output audio | real multi-output CLAP effect routed to mixer | **pending** |
-| Plugin matrix | Surge XT instrument + effects | done |
+| Plugin matrix | Surge XT, Odin2, ChowMultiTool | done |
 | Plugin matrix | Vital and other open-source CLAP plugins | **pending** |
 | Long run | crash/restart, many instances, automation soak | **pending** |
+
+### Tested plugins
+
+| Plugin | Type | Result |
+|---|---|---|
+| Dexed 1.1.0 | instrument | load, 182 params, editor, state |
+| OB-Xf 1.0.3 | instrument | load, editor, value text, feedback |
+| sforzando (ARIA) | instrument | load, editor via `posix-fd-support` |
+| Surge XT 1.9 | instrument + effect | scan, 61 effect params, value text, editors |
+| Odin2 4.1 | instrument | load, depth-32/ARGB editor |
+| ChowMultiTool 1.1.0 | effect | load, 83 params, value text, editor |
 
 To exercise a plugin:
 

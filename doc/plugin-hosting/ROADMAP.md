@@ -349,6 +349,8 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
   - Surge XT 1.9（Nightly）的乐器与效果 CLAP 已验证：扫描、参数
     （61 个效果参数）、`value_to_text`、编辑器、关闭/重开；Surge 的
     thread-check 暴露并推动了 `start_processing()` 的音频线程修复。
+  - Odin2 4.1（乐器，depth-32/ARGB 编辑器）和 ChowMultiTool 1.1.0
+    （效果，83 个参数）也已通过加载、参数、显示值和编辑器验证。
   - 仍缺：Vital 等其它开源 CLAP，以及自动化/多输出/长稳插件矩阵。
 
 **风险**：CLAP 的 thread-check 比 VST3 严格（host 线程语义）；

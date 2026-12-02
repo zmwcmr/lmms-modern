@@ -217,7 +217,9 @@ VST2/VST3/CLAP 可单独触发重扫。
 
 已验证：Dexed 1.1.0、OB-Xf 1.0.3、sforzando 在隔离宿主与进程内
 两种模式下都能显示并交互；Surge XT 1.9（Nightly）的乐器与效果也通过
-了扫描、参数、显示值、编辑器和关闭/重开；transport 已送入
+了扫描、参数、显示值、编辑器和关闭/重开；Odin2 4.1（乐器）和
+ChowMultiTool 1.1.0（效果）也通过了加载、参数、显示值与编辑器验证；
+transport 已送入
 `process->transport`，插件 GUI 的参数变化会回传模型并生成撤销检查点。CLAP 效果的
 `Controls` 窗口提供 Bypass、Show GUI、参数旋钮与侧链选择，进程内和
 隔离宿主两种路径都能打开。
