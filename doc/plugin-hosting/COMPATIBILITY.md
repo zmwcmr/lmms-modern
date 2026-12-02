@@ -29,10 +29,11 @@
 | 采样精确参数变化 | 完成 | `HostedPluginModels::queueChanges(frames)` |
 | 采样精确 MIDI 偏移 | 完成 | `Vst3Host`（`sampleOffset`）, `Vst2` (`sendMidi`) |
 | LV2 worker / options / state | 完成 | `src/core/lv2/Lv2Worker.cpp`, `Lv2Options.cpp` |
-| CLAP 托管（乐器 + 效果） | 完成 | `plugins/ClapBase/ClapPluginHost.cpp`, `plugins/ClapInstrument`, `plugins/ClapEffect` |
+| CLAP 乐器托管 | 完成 | `plugins/ClapBase/ClapPluginHost.cpp`, `plugins/ClapInstrument` |
+| CLAP 效果托管 | 完成（DSP；无编辑/参数面板） | `plugins/ClapEffect`, `HostedEffectControls::createView()` 返回空 |
 | CLAP 扫描与缓存 | 完成 | `src/core/ClapScan.cpp`, `PluginScanManagerDialog.cpp` |
 | CLAP 参数枚举与状态 chunk | 完成 | `ClapPluginHost::refreshParameters/saveState/loadState` |
-| CLAP 编辑器（进程内 + 隔离宿主） | 完成 2026-12-02 | `ClapX11Editor.cpp`, `clap-host/main.cpp`, `X11EditorWindow.cpp` |
+| CLAP 乐器编辑器（进程内 + 隔离宿主） | 完成 2026-12-02 | `ClapX11Editor.cpp`, `clap-host/main.cpp`, `X11EditorWindow.cpp` |
 | CLAP 隔离宿主 | 完成 | `ClapRemoteHostClient.cpp`, `clap-host/main.cpp` |
 | CLAP host timer / POSIX fd 扩展 | 完成 2026-12-02 | `ClapPluginHost.cpp`（`clap_host_timer_support`, `clap_host_posix_fd_support`） |
 
@@ -50,14 +51,14 @@
 | 参数手势/触摸录制 | 部分 | **有**（撤销检查点） | 部分 | 部分（识别输出 gesture，未接线） | H5 |
 | 参数显示值（枚举/单位） | **有** | **有**（单宿主） | **有** | 部分（unit/step 回退，无原生字符串） | H5 |
 | 参数分组/单元树 | — | 部分（unit 列表） | — | — | B3 |
-| 多输出（多条额外总线） | **有**（通道对） | **有**（乐器 + 效果） | **有**（乐器 + 效果） | **有**（数据通路，未实测） | H6 |
-| 侧链输入 | 无 | **有**（可选总线） | **有**（可选总线） | **有**（数据通路，未实测） | H6 |
-| 通道/端口映射 UI | 额外输出总线 + 增益 | 额外输出总线 + 增益 | 额外输出总线 + 增益 | 额外输出总线 + 增益（通用对话框） | C4 剩余 |
+| 多输出（多条额外总线） | **有**（通道对） | **有**（乐器 + 效果） | **有**（乐器 + 效果） | 部分（数据通路；面板未接线） | H6 |
+| 侧链输入 | 无 | **有**（可选总线） | **有**（可选总线） | 部分（数据通路；面板未接线） | H6 |
+| 通道/端口映射 UI | 额外输出总线 + 增益 | 额外输出总线 + 增益 | 额外输出总线 + 增益 | 部分（总线已暴露，`ClapInstrumentView` 未接线） | C4 剩余 |
 | 扫描管理 UI/黑名单 | **有**（查看/禁用/重扫/清缓存） | **有** | **有** | **有**（Scan manager） | — |
 | 预设浏览器/分类 | **有**（文件/最近/收藏/分组） | **有**（文件/最近/收藏/分组） | **有**（lilv 预设/分组） | **无**（无文件预设格式） | E1/H |
-| A/B、设为默认 | **A/B + 默认** | **A/B + 默认** | **A/B + 默认** | **有**（state chunk，通用面板） | — |
+| A/B、设为默认 | **A/B + 默认** | **A/B + 默认** | **A/B + 默认** | **无**（状态可存，面板未接线） | H5 |
 | 用户预设管理 | 重命名/删除/拖入 | 重命名/删除/拖入 | 重命名/删除/拖入 | **无** | E3/H |
-| 状态可移植性 | 大小 + 缺失文件 + 重定位 | 大小 + 缺失文件 + 重定位 | 大小 + 缺失文件 + 重定位 | **有**（hoststate chunk） | — |
+| 状态可移植性 | 大小 + 缺失文件 + 重定位 | 大小 + 缺失文件 + 重定位 | 大小 + 缺失文件 + 重定位 | 部分（hoststate 已保存，无 Portability UI） | H5 |
 | 程序/单元与预设同步 | — | 状态加载清除程序选择 | — | **无** | E5 |
 | 默认进程隔离 | 有 | 有 | **有** | **有**（DSP 与编辑器都在 `lmms-clap-host`） | — |
 | DSP 看门狗 | 子进程监控 | **有**（超时重启 + 插件/轨道提示） | — | 部分（2s 超时返回失败，无自动重启） | F2 |
@@ -214,7 +215,8 @@ VST2/VST3/CLAP 可单独触发重扫。
 两种模式下都能显示并交互。
 
 仍缺：CLAP transport 事件、插件 GUI → 模型的参数回传/手势接线、
-CLAP 效果 GUI 入口、多输出/侧链实测、Surge XT/Vital 矩阵。
+CLAP 效果编辑器/参数面板、Routing/A/B/Portability 等面板动作、
+多输出/侧链实测、Surge XT/Vital 矩阵。
 
 ## 4. 与 Carla/Ardour 的结构性差异
 
