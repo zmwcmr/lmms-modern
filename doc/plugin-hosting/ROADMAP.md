@@ -266,9 +266,10 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
     输入/输出端口，第二输入总线可接侧链。
   - `clapinstrument` 与 `clapeffect` 插件目标已构建：从 CLAP 缓存枚举
     条目、通过 `HostedInstrument`/`HostedEffect` 加载。
-  - `BuildPlugin` 已自动安装两个目标；CLAP 效果使用通用 EffectView。
+  - `BuildPlugin` 已自动安装两个目标；CLAP 效果使用通用 EffectView，
+    乐器使用带参数面板的 `ClapInstrumentView`。
   - 真实插件冒烟：Dexed.clap 成功加载、182 个参数、process 返回继续。
-  - 仍缺：`clap.gui` 编辑器与更广的真实插件矩阵。
+  - 仍缺：`clap.gui` 原生编辑器与更广的真实插件矩阵。
 - **H4 编辑器**
   - `clap.gui`：X11/XWayland 浮动窗口（复用 `X11EditorWindow`）、
     resize、scale；必要时进程外编辑器。
