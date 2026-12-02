@@ -765,7 +765,14 @@ bool ClapRemoteHostClient::loadState(const PluginStateBlob& state, QString* erro
 				continue;
 			}
 			if (error) { *error = message.value(QStringLiteral("error")).toString(); }
-			return message.value(QStringLiteral("ok")).toBool();
+			const bool ok = message.value(QStringLiteral("ok")).toBool();
+			if (ok)
+			{
+				// The plugin may have rewritten its parameter values while
+				// loading the state; refresh the cached list and values.
+				reloadParameters();
+			}
+			return ok;
 		}
 		if (!m_socket->waitForReadyRead(2000)) { return false; }
 		m_readBuffer += m_socket->readAll();

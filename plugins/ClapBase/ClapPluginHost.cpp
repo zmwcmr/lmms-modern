@@ -1452,6 +1452,10 @@ bool ClapPluginHost::loadState(const PluginStateBlob& blob, QString* error)
 		if (error) { *error = QStringLiteral("CLAP state load failed."); }
 		return false;
 	}
+	// Loading a preset or an A/B snapshot changes the plugin's parameter
+	// values behind the host's back. Re-read them so parameterValue() and
+	// the parameter models do not keep stale values.
+	refreshParameters();
 	return true;
 }
 
