@@ -366,7 +366,6 @@ bool ClapPluginHost::openEditor(quintptr parentWindow, QString* error)
 			return false;
 		}
 	}
-	if (gui->set_scale != nullptr) { gui->set_scale(m_plugin, 1.0); }
 	gui->show(m_plugin);
 	m_editorOpen = true;
 	return true;
