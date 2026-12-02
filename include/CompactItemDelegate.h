@@ -107,10 +107,16 @@ public:
 
 		painter->save();
 		painter->setRenderHint(QPainter::Antialiasing);
-		if (selected || hovered)
+		if (selected)
 		{
 			painter->setPen(Qt::NoPen);
-			painter->setBrush(selected ? QColor(15, 92, 44) : QColor(60, 68, 78));
+			painter->setBrush(QColor(15, 92, 44));
+			painter->drawRoundedRect(layout.pillRect, 3, 3);
+		}
+		if (hovered && (opt.state & QStyle::State_Enabled))
+		{
+			painter->setPen(Qt::NoPen);
+			painter->setBrush(QColor(255, 255, 255, 38));
 			painter->drawRoundedRect(layout.pillRect, 3, 3);
 		}
 		if (selected && opt.widget && opt.widget->hasFocus())

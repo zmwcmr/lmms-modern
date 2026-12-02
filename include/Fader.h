@@ -154,6 +154,10 @@ private:
 	void adjustModelByDBDelta(float value);
 
 	int calculateKnobPosYFromModel() const;
+	int knobTopLimit() const;
+	int knobBottomLimit() const;
+	int knobCenterOffset() const;
+	int knobPosForRatio(float ratio) const;
 	void setVolumeByLocalPixelValue(int y);
 
 	/**
@@ -191,6 +195,8 @@ private:
 
 	QPixmap m_knob {embed::getIconPixmap("fader_knob")};
 	QSize m_knobSize;
+	QRect m_knobFace;
+	bool m_handleHovered = false;
 
 	/**
 	 * @brief Stores the offset to the knob center when the user drags the fader knob

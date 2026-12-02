@@ -48,6 +48,7 @@
 #include <QVariant>
 
 #include "ConfigManager.h"
+#include "ControlHover.h"
 #include "embed.h"
 #include "FontHelper.h"
 #include "LcdFloatSpinBox.h"
@@ -174,7 +175,8 @@ void drawLitIndicator(QPainter* painter, const QRectF& slot, bool radio, bool en
 void resetStyleColors()
 {
 	for (const auto* key : {"_lmms_activeTitleText", "_lmms_inactiveTitleText", "_lmms_titleText",
-		"_lmms_mdiButton", "_lmms_frameInner", "_lmms_linkColor"})
+		"_lmms_mdiButton", "_lmms_frameInner", "_lmms_linkColor",
+		"_lmms_activeTitleMarkerColor", "_lmms_groupBoxHeaderColor"})
 	{
 		qApp->setProperty(key, QVariant{});
 	}
@@ -386,7 +388,7 @@ void LmmsStyle::drawComplexControl( ComplexControl control,
 			QPainterPath path;
 			path.addRoundedRect(QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5), 5, 5);
 			const bool hovered = option->activeSubControls & subControl;
-			painter->fillPath(path, hovered ? QColor(255, 255, 255, 23) : QColor(255, 255, 255, 13));
+			painter->fillPath(path, hovered ? QColor(255, 255, 255, 38) : QColor(255, 255, 255, 13));
 			painter->setPen(QColor(0, 0, 0, 64));
 			painter->drawPath(path);
 
@@ -491,7 +493,7 @@ void LmmsStyle::drawScrollBar( const QStyleOptionSlider * bar, QPainter * painte
 	}
 	else if (sliderActive && (bar->state & QStyle::State_MouseOver))
 	{
-		handle = styleColor("_lmms_scrollHandleHover", QColor(184, 196, 209));
+		handle = styleColor("_lmms_scrollHandleHover", QColor(117, 129, 139));
 	}
 
 	const QRectF handleRect = QRectF(slider).intersected(track);
@@ -560,13 +562,17 @@ void LmmsStyle::drawPrimitive( PrimitiveElement element,
 		if (on || partial)
 		{
 			drawLitIndicator(painter, rect, radio, enabled, accent);
+			if (enabled && hovered && !(option->state & QStyle::State_Sunken))
+			{
+				drawControlFaceHover(*painter, coreRect, radio ? 2 : 3, radio);
+			}
 			return;
 		}
 
 		// Unchecked: the same small dark plate as the plugin LEDs.
-		QColor face = QColor(31, 39, 46).lighter(hovered && enabled ? 118 : 100);
+		QColor face(31, 39, 46);
 		QColor border(93, 102, 111);
-		border.setAlpha(!enabled ? 90 : (hovered ? 255 : 230));
+		border.setAlpha(!enabled ? 90 : 230);
 
 		painter->save();
 		painter->setRenderHint(QPainter::Antialiasing, true);
@@ -574,6 +580,10 @@ void LmmsStyle::drawPrimitive( PrimitiveElement element,
 		painter->setBrush(enabled ? face : QColor(26, 31, 35));
 		drawFace(coreRect.adjusted(0.5, 0.5, -0.5, -0.5), 2);
 		painter->restore();
+		if (enabled && hovered && !(option->state & QStyle::State_Sunken))
+		{
+			drawControlFaceHover(*painter, coreRect, 2, radio);
+		}
 		return;
 	}
 

@@ -30,6 +30,7 @@
 #include <array>
 
 #include "DeprecationHelper.h"
+#include "ControlHover.h"
 #include "embed.h"
 #include "FontHelper.h"
 
@@ -82,8 +83,24 @@ void LedCheckBox::paintEvent( QPaintEvent * pe )
 	{
 		paintLegacy(pe);
 	}
+	if (m_hovered && isEnabled() && !isDown())
+	{
+		QPainter painter(this);
+		const auto ledSize = embed::logicalSize(m_ledOffPixmap);
+		drawPixmapHover(painter, QPoint(0, (height() - ledSize.height()) / 2), m_ledOffPixmap);
+	}
 
 	paintKeyboardFocusRing();
+}
+
+bool LedCheckBox::event(QEvent* event)
+{
+	if (event->type() == QEvent::Enter || event->type() == QEvent::Leave)
+	{
+		m_hovered = event->type() == QEvent::Enter;
+		update();
+	}
+	return AutomatableButton::event(event);
 }
 
 

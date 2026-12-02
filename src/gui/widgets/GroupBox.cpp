@@ -22,6 +22,7 @@
  *
  */
 
+#include <QApplication>
 #include <QLayout>
 #include <QMouseEvent>
 #include <QPainter>
@@ -132,12 +133,15 @@ void GroupBox::paintEvent( QPaintEvent * pe )
 	// Draw background
 	p.fillRect( 0, 0, width() - 1, height() - 1, p.background() );
 
+	const auto themeHeader = qApp->property("_lmms_groupBoxHeaderColor").value<QColor>();
+	const auto header = themeHeader.isValid() ? themeHeader : p.background().color().darker(150);
+
 	// outer rect
-	p.setPen( p.background().color().darker( 150 ) );
+	p.setPen(header);
 	p.drawRect( 0, 0, width() - 1, height() - 1 );
 
-	// draw line below titlebar
-	p.fillRect( 1, 1, width() - 2, m_titleBarHeight + 1, p.background().color().darker( 150 ) );
+	// Draw the title surface.
+	p.fillRect(1, 1, width() - 2, m_titleBarHeight + 1, header);
 
 	// draw text
 	p.setPen( palette().color( QPalette::Active, QPalette::Text ) );

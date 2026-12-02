@@ -27,6 +27,7 @@
 #include <QPainter>
 
 #include "ConfigManager.h"
+#include "ControlHover.h"
 #include "DeprecationHelper.h"
 #include "embed.h"
 #include "FontHelper.h"
@@ -554,7 +555,23 @@ void Knob::paintEvent(QPaintEvent*)
 	QPainter p(this);
 
 	drawKnob(&p);
+	if (m_hovered && isEnabled() && m_knobPixmap)
+	{
+		const auto size = embed::logicalSize(*m_knobPixmap);
+		const QRectF face((width() - size.width()) / 2.0, 0, size.width(), size.height());
+		drawControlHover(p, face.adjusted(1, 1, -1, -1), 0, true);
+	}
 	drawLabel(p);
+}
+
+bool Knob::event(QEvent* event)
+{
+	if (event->type() == QEvent::Enter || event->type() == QEvent::Leave)
+	{
+		m_hovered = event->type() == QEvent::Enter;
+		update();
+	}
+	return FloatModelEditorBase::event(event);
 }
 
 void Knob::changeEvent(QEvent * ev)

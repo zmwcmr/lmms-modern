@@ -23,8 +23,11 @@
  */
 
 #include <QDir>
+#include <QDialog>
+#include <QFile>
 #include <QLabel>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QVBoxLayout>
 #include <QtTest>
 
@@ -129,12 +132,55 @@ private slots:
 		qApp->removeEventFilter(&tracker);
 	}
 
+	void stylesheetDistinguishesDefaultAndKeyboardFocus()
+	{
+		QFile file(QDir::searchPaths(QStringLiteral("resources")).first() + "/style.css");
+		QVERIFY(file.open(QIODevice::ReadOnly));
+		const QString previousStyleSheet = qApp->styleSheet();
+		qApp->setStyleSheet(QString::fromUtf8(file.readAll()));
+		KeyboardFocusTracker tracker;
+		qApp->installEventFilter(&tracker);
+
+		QDialog dialog;
+		QVBoxLayout layout(&dialog);
+		QPushButton button(QStringLiteral("Recover"));
+		QSpinBox spin;
+		spin.setRange(0, 200);
+		spin.setValue(100);
+		layout.addWidget(&button);
+		layout.addWidget(&spin);
+		button.setDefault(true);
+		dialog.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+		dialog.activateWindow();
+		button.setFocus(Qt::OtherFocusReason);
+		QApplication::processEvents();
+		QCOMPARE(greenPixels(button.grab().toImage()), 0);
+
+		QTest::keyClick(&button, Qt::Key_Tab);
+		QTRY_VERIFY(spin.hasFocus());
+		QVERIFY(spin.property(KeyboardFocusTracker::propertyName).toBool());
+		QVERIFY2(greenPixels(spin.grab().toImage()) > 0, "keyboard focus must paint a green border");
+
+		button.setFocus(Qt::OtherFocusReason);
+		QTest::mouseClick(&spin, Qt::LeftButton, Qt::NoModifier, QPoint(10, spin.height() / 2));
+		QTRY_VERIFY(spin.hasFocus());
+		QVERIFY(!spin.property(KeyboardFocusTracker::propertyName).toBool());
+		QCOMPARE(greenPixels(spin.grab().toImage()), 0);
+
+		qApp->removeEventFilter(&tracker);
+		qApp->setStyleSheet(previousStyleSheet);
+	}
+
 	void focusRingIsDrawnForKeyboardFocusOnly()
 	{
 		QPushButton button(QStringLiteral("OK"));
 		button.resize(80, 28);
 		button.show();
 		QVERIFY(QTest::qWaitForWindowExposed(&button));
+		button.activateWindow();
+		button.setFocus();
+		QTRY_VERIFY(button.hasFocus());
 
 		button.setProperty(KeyboardFocusTracker::propertyName, false);
 		QApplication::processEvents();

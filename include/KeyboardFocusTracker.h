@@ -28,6 +28,7 @@
 #include <QEvent>
 #include <QFocusEvent>
 #include <QObject>
+#include <QStyle>
 #include <QWidget>
 
 namespace lmms::gui
@@ -61,6 +62,10 @@ protected:
 			if (widget->property(propertyName).toBool() != keyboard)
 			{
 				widget->setProperty(propertyName, keyboard);
+				// Qt caches stylesheet property selectors; repainting alone does
+				// not update the border when the focus reason changes.
+				widget->style()->unpolish(widget);
+				widget->style()->polish(widget);
 				widget->update();
 			}
 		}
@@ -69,6 +74,8 @@ protected:
 			if (widget->property(propertyName).toBool())
 			{
 				widget->setProperty(propertyName, false);
+				widget->style()->unpolish(widget);
+				widget->style()->polish(widget);
 				widget->update();
 			}
 		}

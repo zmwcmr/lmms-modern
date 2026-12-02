@@ -70,6 +70,7 @@ public:
 	Q_PROPERTY( QString text READ text WRITE setText )
 
 protected:
+	bool event(QEvent* event) override;
 	void changeEvent(QEvent* event) override;
 	void paintEvent( QPaintEvent * _pe ) override;
 
@@ -81,6 +82,7 @@ private:
 	QString m_text;
 
 	bool m_legacyMode;
+	bool m_hovered = false;
 	
 
 	void updateContentSize();

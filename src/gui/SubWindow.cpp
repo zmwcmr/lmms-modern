@@ -149,6 +149,12 @@ void SubWindow::paintEvent( QPaintEvent * )
 		p.save();
 		p.setOpacity(m_activation);
 		p.fillRect(rect, activeColor());
+		const auto markerColor = qGuiApp->property("_lmms_activeTitleMarkerColor").value<QColor>();
+		if (markerColor.isValid())
+		{
+			const int markerHeight = rect.height() / 2;
+			p.fillRect(1, (rect.height() - markerHeight) / 2, 2, markerHeight, markerColor);
+		}
 		p.restore();
 	}
 

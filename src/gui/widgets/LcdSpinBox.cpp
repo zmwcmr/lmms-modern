@@ -75,10 +75,15 @@ bool LcdSpinBox::event(QEvent* event)
 	{
 		const auto pos = position(static_cast<QHoverEvent*>(event));
 		const auto shape = isEnabled() && valueRect().contains(pos) ? Qt::SizeVerCursor : Qt::ArrowCursor;
+		setInteractionHighlight(shape == Qt::SizeVerCursor);
 		if (cursor().shape() != shape)
 		{
 			setCursor(shape);
 		}
+	}
+	else if (event->type() == QEvent::HoverLeave || event->type() == QEvent::EnabledChange)
+	{
+		setInteractionHighlight(false);
 	}
 	else if (event->type() == QEvent::ToolTip && isEnabled())
 	{

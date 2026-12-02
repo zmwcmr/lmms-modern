@@ -49,6 +49,7 @@ public:
 
 	void setValue(int value);
 	void setValue(float value);
+	void setInteractionHighlight(bool highlight);
 	void setLabel(const QString& label);
 	bool hasLabel() const { return !m_label.isEmpty(); }
 	QFont labelFont() const;
@@ -114,6 +115,7 @@ private:
 	bool m_seamlessLeft;
 	bool m_seamlessRight;
 	bool m_leadingZero;
+	bool m_interactionHighlight = false;
 
 	int displayWidth() const;
 	void initUi( const QString& name, const QString &style ); //!< to be called by ctors

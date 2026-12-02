@@ -28,6 +28,7 @@
 
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QStyleOptionFrame>
 #include <QScreen>
 #include <QVariant>
@@ -51,6 +52,7 @@ ComboBox::ComboBox( QWidget * _parent, const QString & _name ) :
 {
 	if (!_name.isEmpty()) { setAccessibleName(_name); }
 	setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+	setAttribute(Qt::WA_Hover);
 	resize(width(), sizeHint().height());
 
 	connect( &m_menu, SIGNAL(triggered(QAction*)),
@@ -62,6 +64,27 @@ ComboBox::ComboBox( QWidget * _parent, const QString & _name ) :
 
 	setWindowTitle( _name );
 	doConnections();
+}
+
+bool ComboBox::modernStyle() const
+{
+	return property("_lmms_comboModernStyle").toBool();
+}
+
+void ComboBox::setModernStyle(bool enabled)
+{
+	setProperty("_lmms_comboModernStyle", enabled);
+	update();
+}
+
+bool ComboBox::event(QEvent* event)
+{
+	if (event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverMove
+		|| event->type() == QEvent::HoverLeave || event->type() == QEvent::EnabledChange)
+	{
+		update();
+	}
+	return QWidget::event(event);
 }
 
 
@@ -240,44 +263,72 @@ void ComboBox::mouseReleaseEvent(QMouseEvent* event)
 void ComboBox::paintEvent( QPaintEvent * _pe )
 {
 	QPainter p( this );
+	const bool modern = modernStyle();
 
-	const auto backgroundHeight = embed::logicalSize(m_background).height();
-	if (backgroundHeight > 0 && height() > 4)
+	if (modern)
 	{
-		QBrush background(m_background);
-		background.setTransform(QTransform::fromScale(1, qreal(height() - 4) / backgroundHeight));
-		p.setBrushOrigin(2, 2);
-		p.fillRect(2, 2, width() - 4, height() - 4, background);
-		p.setBrushOrigin(0, 0);
+		const QRectF plate = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+		QPainterPath shape;
+		shape.addRoundedRect(plate, 5, 5);
+		p.setRenderHint(QPainter::Antialiasing);
+		p.fillPath(shape, isEnabled() ? QColor("#292f34") : QColor("#252b2f"));
+		p.save();
+		p.setClipPath(shape);
+		const auto cursor = mapFromGlobal(QCursor::pos());
+		const bool arrowSide = m_pressed || property("_lmms_fieldIcon").isValid()
+			|| cursor.x() >= width() - CB_ARROW_BTN_WIDTH;
+		if (isEnabled() && (underMouse() || m_pressed))
+		{
+			const QRect area = property("_lmms_fieldIcon").isValid() ? rect()
+				: arrowSide ? QRect(width() - CB_ARROW_BTN_WIDTH, 0, CB_ARROW_BTN_WIDTH, height())
+				: QRect(0, 0, width() - CB_ARROW_BTN_WIDTH, height());
+			p.fillRect(area, m_pressed ? QColor(0, 0, 0, 36) : QColor(255, 255, 255, 38));
+		}
+		p.restore();
+		p.setPen(QPen(isEnabled() ? QColor("#394147") : QColor("#1b2023"), 1));
+		p.drawPath(shape);
+		p.setRenderHint(QPainter::Antialiasing, false);
+	}
+	else
+	{
+		const auto backgroundHeight = embed::logicalSize(m_background).height();
+		if (backgroundHeight > 0 && height() > 4)
+		{
+			QBrush background(m_background);
+			background.setTransform(QTransform::fromScale(1, qreal(height() - 4) / backgroundHeight));
+			p.setBrushOrigin(2, 2);
+			p.fillRect(2, 2, width() - 4, height() - 4, background);
+			p.setBrushOrigin(0, 0);
+		}
+
+		QColor shadow = palette().shadow().color();
+		QColor highlight = palette().highlight().color();
+
+		shadow.setAlpha( 124 );
+		highlight.setAlpha( 124 );
+
+		// button-separator
+		p.setPen( shadow );
+		p.drawLine( width() - CB_ARROW_BTN_WIDTH - 1, 1, width() - CB_ARROW_BTN_WIDTH - 1, height() - 3 );
+
+		p.setPen( highlight );
+		p.drawLine( width() - CB_ARROW_BTN_WIDTH, 1, width() - CB_ARROW_BTN_WIDTH, height() - 3 );
+
+		// Border
+		QStyleOptionFrame opt;
+		opt.initFrom( this );
+		opt.state = QStyle::StateFlag::State_None;
+
+		style()->drawPrimitive( QStyle::PE_Frame, &opt, &p, this );
 	}
 
-	QColor shadow = palette().shadow().color();
-	QColor highlight = palette().highlight().color();
-
-	shadow.setAlpha( 124 );
-	highlight.setAlpha( 124 );
-
-	// button-separator
-	p.setPen( shadow );
-	p.drawLine( width() - CB_ARROW_BTN_WIDTH - 1, 1, width() - CB_ARROW_BTN_WIDTH - 1, height() - 3 );
-
-	p.setPen( highlight );
-	p.drawLine( width() - CB_ARROW_BTN_WIDTH, 1, width() - CB_ARROW_BTN_WIDTH, height() - 3 );
-
-	// Border
-	QStyleOptionFrame opt;
-	opt.initFrom( this );
-	opt.state = QStyle::StateFlag::State_None;
-
-	style()->drawPrimitive( QStyle::PE_Frame, &opt, &p, this );
-
 	const auto fieldIcon = property("_lmms_fieldIcon");
-	if (fieldIcon.isValid())
+	if (modern || fieldIcon.isValid())
 	{
 		const int x = width() - CB_ARROW_BTN_WIDTH / 2;
 		const int y = height() / 2;
 		p.setRenderHint(QPainter::Antialiasing);
-		p.setPen(QPen(textColor(), 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+		p.setPen(QPen(isEnabled() ? textColor() : QColor("#7b858c"), 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
 		const QPoint chevron[] = {{x - 3, y - 2}, {x, y + 1}, {x + 3, y - 2}};
 		p.drawPolyline(chevron, 3);
 		p.setRenderHint(QPainter::Antialiasing, false);
@@ -320,9 +371,12 @@ void ComboBox::paintEvent( QPaintEvent * _pe )
 		const auto caption = metrics.elidedText(model()->currentText(), Qt::ElideRight,
 			qMax(0, width() - CB_ARROW_BTN_WIDTH - tx - 5));
 		const int baseline = (height() - metrics.height()) / 2 + metrics.ascent();
-		p.setPen(textShadowColor());
-		p.drawText(tx + 1, baseline + 1, caption);
-		p.setPen(textColor());
+		if (!modern)
+		{
+			p.setPen(textShadowColor());
+			p.drawText(tx + 1, baseline + 1, caption);
+		}
+		p.setPen(modern && !isEnabled() ? QColor("#7b858c") : textColor());
 		p.drawText(tx, baseline, caption);
 	}
 }
