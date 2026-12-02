@@ -292,8 +292,11 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
   - transport 已接入：`process->transport` 与 `CLAP_EVENT_TRANSPORT`
     同时提供 tempo、拍号、beats/seconds 位置、小节起点/编号、循环与
     播放状态。
-  - 仍缺：`clap.render` 的 offline 语义；`clap_host_gui` / `state` /
-    `latency` / `log` / `thread-check` 等 host 扩展。
+  - `clap.render` 已接入：transport 的 offline 变化会在主线程切换
+    `CLAP_RENDER_REALTIME` / `CLAP_RENDER_OFFLINE`。
+  - 已提供 `clap_host_gui`（resize/show/hide/closed）、`clap_host_state`
+    （mark_dirty）、`clap_host_latency`、`clap_host_log`、
+    `clap_host_thread-check` 扩展。
 - **H4 编辑器**（已完成 2026-12-02，X11）
   - `clap.gui`：X11/XWayland 浮动窗口（复用 `X11EditorWindow`）；
     进程内与隔离宿主两种路径共用同一窗口实现。
@@ -313,7 +316,8 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
     `PARAM_GESTURE_BEGIN/END` 在主线程更新模型并添加撤销检查点；
     隔离宿主通过共享内存回传，`ClapInstrument` / `ClapEffect` 用
     16ms 定时器派发。
-  - 效果参数也走同一套回传与模型绑定，效果对话框的旋钮可编辑参数。
+  - 效果参数也走同一套回传与模型绑定，效果对话框的旋钮可编辑参数；
+    插件通过 `mark_dirty` 或参数回传会把工程标记为已修改。
   - 仍缺：插件原生显示值（目前只有 unit/step 回退）、参数分组；
     `clap_host_params.rescan` 仍是空实现。
 - **H6 路由**（部分完成 2026-12-02）
@@ -379,7 +383,7 @@ E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 
 ## 15. 当前进度（2026-12-02）
 
-按 50 个路线图子项粗算，整体约完成 **60%**。阶段完成度（已完成 /
+按 50 个路线图子项粗算，整体约完成 **61%**。阶段完成度（已完成 /
 总数）：
 
 | 阶段 | 完成度 | 主要剩余 |
@@ -391,10 +395,10 @@ E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 | E 预设与状态 | 4.5/5 ≈ 90% | E5 程序/单元与预设同步 |
 | F 稳定性 | 2.5/5 = 50% | F3 崩溃报告、F4 资源限制、F5 长稳 |
 | G 导出与离线 | 2.5/4 ≈ 63% | G3 freeze/bounce；G2/G4 的插件扩展与采样率变化 |
-| H CLAP | 5.2/7 ≈ 74% | H3 host 扩展/offline、H4 浮动窗口、H6 路由面板、H7 插件矩阵 |
+| H CLAP | 5.4/7 ≈ 77% | H5 显示值/分组/参数重扫、H6 路由面板、H7 插件矩阵 |
 | I 体验/性能 | 0.5/7 ≈ 7% | I1 CLAP 缩放、I2–I7 |
 
-里程碑：**M2 已完成**；M1/M3 约 65%；M4 约 57%；M5 约 74%；
+里程碑：**M2 已完成**；M1/M3 约 65%；M4 约 57%；M5 约 77%；
 M6 约 7%。
 
 ### 2026-12-02 本轮进展
@@ -417,15 +421,17 @@ M6 约 7%。
 - CLAP 效果面板已实现：Bypass、Show GUI、参数旋钮、侧链输入选择；
   并修复 `ClapEffect::nodeName()` 返回 `clapeffect` 导致效果链把它
   替换成 DummyEffect 的问题。
+- CLAP host 扩展补齐：gui/state/latency/log/thread-check；`clap.render`
+  跟随 transport 的 offline 标志切换实时/离线模式；参数回传和
+  `mark_dirty` 都会标记工程已修改。
 - 已手工验证：Dexed 1.1.0、OB-Xf 1.0.3、sforzando（ARIA）在
   隔离宿主与进程内两种模式下都能显示并交互。
 
 ### 建议的下一步
 
-1. **H3**：补 `clap.render` 的 offline 语义与
-   `clap_host_gui/state/latency/log/thread-check` 扩展。
-2. **H5**：插件原生显示值与参数分组；`clap_host_params.rescan`。
-3. **H6**：把 Routing、A/B、Portability 动作接到 `ClapInstrumentView`
+1. **H5**：插件原生显示值与参数分组；`clap_host_params.rescan`。
+2. **H6**：把 Routing、A/B、Portability 动作接到 `ClapInstrumentView`
    和效果对话框；用多输出/侧链 CLAP 插件验收。
-4. **H7**：Surge XT/Vital 等更多插件矩阵。
+3. **H7**：Surge XT/Vital 等更多插件矩阵。
+4. **UI**：给效果选择对话框补 CLAP 分类按钮。
 5. **D3–D5、F4/F5**：后台扫描、资源限制与长稳，补齐 M3/M4。

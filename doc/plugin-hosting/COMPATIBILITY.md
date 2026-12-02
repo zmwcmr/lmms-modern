@@ -36,7 +36,8 @@
 | CLAP 参数枚举与状态 chunk | 完成 | `ClapPluginHost::refreshParameters/saveState/loadState` |
 | CLAP 乐器编辑器（进程内 + 隔离宿主） | 完成 2026-12-02 | `ClapX11Editor.cpp`, `clap-host/main.cpp`, `X11EditorWindow.cpp` |
 | CLAP 隔离宿主 | 完成 | `ClapRemoteHostClient.cpp`, `clap-host/main.cpp` |
-| CLAP host timer / POSIX fd 扩展 | 完成 2026-12-02 | `ClapPluginHost.cpp`（`clap_host_timer_support`, `clap_host_posix_fd_support`） |
+| CLAP host 扩展 | 完成 2026-12-02 | `ClapPluginHost.cpp`（timer、posix-fd、gui、state、latency、log、thread-check） |
+| CLAP 实时/离线渲染切换 | 完成 2026-12-02 | `ClapPluginHost::applyRenderMode`（`clap.render`） |
 
 ## 2. 差距矩阵
 
@@ -46,7 +47,7 @@
 | 拍号 | **有** | **有**（取自歌曲） | **有**（time:Position） | **有** | — |
 | 走带位置（音乐时间/小节） | **有**（ppq/小节/帧） | **有**（四分音符 + 小节位置，单宿主） | **有**（frame/beat/bar） | **有**（beats + seconds + 小节） | — |
 | 循环区间 | 缺失 | 缺失（LMMS 无循环播放 API） | 缺失 | **有**（transport loop 字段） | A1 剩余 |
-| 离线/导出状态告知 | **有**（process level 4） | **有**（kOffline 切换） | 无标准标志 | **缺失**（`clap.render` 未实现） | G1/H3 |
+| 离线/导出状态告知 | **有**（process level 4） | **有**（kOffline 切换） | 无标准标志 | **有**（`clap.render` 实时/离线切换） | — |
 | SysEx | **有** | **有**（单宿主进程） | **有** | **有** | — |
 | 参数回传（插件 UI → 模型） | 有 | **有**（编辑器 + DSP） | 有（UI 事件） | **有**（输出事件 → 模型） | — |
 | 参数手势/触摸录制 | 部分 | **有**（撤销检查点） | 部分 | **有**（撤销检查点） | — |
@@ -221,8 +222,12 @@ VST2/VST3/CLAP 可单独触发重扫。
 `ClapEffect::nodeName()` 曾返回 `clapeffect`，而 `EffectChain` 用
 `effect` 标签匹配，导致效果被替换成 DummyEffect；现已改回基类实现。
 
-仍缺：`clap.render` 的 offline 语义、`clap_host_gui` / `clap_host_state` /
-`clap_host_latency` / `clap_host_log` / `clap_host_thread-check` 扩展、
+宿主扩展：`clap_host_gui` 的 resize/show/hide/closed 已接到进程内
+`ClapX11Editor` 与隔离宿主的 `X11EditorWindow`；`mark_dirty` 通过
+`SharedAudio::dirtyFlag` 回到客户端并标记工程已修改；
+`clap_host_thread-check` 用 load/process 时记录的线程 id 判断。
+
+仍缺：`clap_host_params.rescan`、插件原生显示值与参数分组、
 乐器/效果的 Routing/A/B/Portability 面板动作、多输出/侧链实测、
 Surge XT/Vital 矩阵。
 
