@@ -254,7 +254,7 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
 
 - **H1 SDK 与开关**（已完成 2026-12-01）
   - CLAP 1.2.2 头文件已 vendor 到 `src/3rdparty/clap/include`；
-    `WANT_CLAP` 构建选项（默认 OFF）加入头文件搜索路径。
+    `WANT_CLAP` 在 Linux 上默认 ON，其他平台强制关闭。
   - 插件目录扫描在 H2 接入。
 - **H2 发现与扫描**（已完成 2026-12-02）
   - `PluginScanFormat::Clap`、缓存文件名与 Scan manager 格式项已加入。

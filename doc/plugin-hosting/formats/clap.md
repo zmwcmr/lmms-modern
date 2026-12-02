@@ -20,8 +20,14 @@ The build produces:
 - `lmms-clap-host` – out-of-process DSP and editor host,
 - `clapinstrument` and `clapeffect` – the LMMS plugins.
 
+`lmms-clap-host` is a helper executable installed in the plugin directory,
+like `RemoteVstPlugin`, `lmms-vst3-host` and `lmms-lv2-host`. The LMMS plugin
+modules stay `libclapinstrument.so` / `libclapeffect.so`; the host is only the
+isolation process and can be bypassed with `LMMS_CLAP_INPROCESS=1`.
+
 The CLAP 1.2 headers are vendored under `src/3rdparty/clap/include`; no
-external SDK is required.
+external SDK is required. All CLAP targets link `Qt${QT_VERSION_MAJOR}`, so a
+Qt 5 or Qt 6 build works.
 
 ## Finding plugins
 
