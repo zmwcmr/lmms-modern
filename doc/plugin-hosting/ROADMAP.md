@@ -239,16 +239,45 @@ SysEx 的插件收到消息。
 
 CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
 
-- **H1 SDK 与开关**
-  - vendored CLAP 头文件（MIT）；`WANT_CLAP` 构建选项；插件目录
-    `~/.clap`、`/usr/lib/clap`。
-- **H2 发现与扫描**
-  - `.clap` bundle、`clap_entry` 符号、子进程扫描、缓存复用
-    `PluginScanCache`。
-- **H3 DSP**
-  - audio ports（含侧链/多输出）、note ports、events、params（含
-    flush/gestures）、state（stream 保存/恢复）、latency、tail、
-    thread-check 合规。
+- **H1 SDK 与开关**（已完成 2026-12-01）
+  - CLAP 1.2.2 头文件已 vendor 到 `src/3rdparty/clap/include`；
+    `WANT_CLAP` 构建选项（默认 OFF）加入头文件搜索路径。
+  - 插件目录扫描在 H2 接入。
+- **H2 发现与扫描**（进行中 2026-12-02）
+  - `PluginScanFormat::Clap`、缓存文件名与 Scan manager 格式项已加入。
+  - `ClapScan` 可扫描默认目录、`dlopen` bundle、读取 `clap_entry` 并
+    枚举 factory 插件，生成扫描条目。
+  - Scan manager 新增 “Scan CLAP”：扫描并写入 CLAP 缓存，条目可直接
+    查看/禁用/清理。
+  - 仍缺：插件列表展示与描述符注册。
+- **H3 DSP**（进行中 2026-12-02，CLAP 乐器可构建）
+  - `ClapPluginHost` 骨架：bundle 加载、factory `create_plugin`、
+    init/activate/start_processing、立体声 audio ports 处理。
+  - `WANT_CLAP=ON` 时构建 `clapbase` 静态目标，已在独立构建目录
+    验证编译/链接。
+  - 参数枚举（id/name/range/default/flags）与 state stream 保存/恢复已
+    实现。
+  - process() 已构造 `clap_input_events`：参数变化、note on/off、CC、
+    pitch bend、channel/poly pressure、program change、SysEx；host
+    params 扩展提供 rescan/clear/flush 回调。
+  - latency 与 tail 扩展已读取。
+  - process 输出事件中识别 `PARAM_GESTURE_BEGIN/END` 并回调。
+  - audio ports 全部枚举为 `PluginBusInfo`；process 按 bus 数组填充所有
+    输入/输出端口，第二输入总线可接侧链。
+  - `clapinstrument` 与 `clapeffect` 插件目标已构建：从 CLAP 缓存枚举
+    条目、通过 `HostedInstrument`/`HostedEffect` 加载。
+  - `BuildPlugin` 已自动安装两个目标；CLAP 效果使用通用 EffectView，
+    乐器使用带参数面板的 `ClapInstrumentView`。
+  - 真实插件冒烟：Dexed.clap 成功加载、182 个参数、process 返回继续。
+  - `clap.gui` 浮动 X11 编辑器：create/show/hide/destroy，乐器面板可
+    打开/关闭。
+  - 乐器视图创建原生 QWidget 容器；优先 floating，不支持时用
+    `set_parent` 嵌入 X11。Dexed 等仅嵌入插件可用。
+  - 已提供 `editorSize/canResizeEditor/resizeEditor/setEditorScale`；
+    嵌入时按插件报告尺寸设置容器最小值，关闭时记忆尺寸。
+  - Dexed 嵌入崩溃已修复：不在 create 后调用 `set_scale`（Dexed 会在
+    该调用中崩溃）；嵌入冒烟成功，尺寸 866x674。
+  - 仍缺：更广的真实插件矩阵。
 - **H4 编辑器**
   - `clap.gui`：X11/XWayland 浮动窗口（复用 `X11EditorWindow`）、
     resize、scale；必要时进程外编辑器。

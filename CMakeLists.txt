@@ -100,6 +100,11 @@ OPTION(WANT_SF2		"Include SoundFont2 player plugin" ON)
 OPTION(WANT_SFZ		"Include SFZ player plugin (vendored sfizz)" ON)
 OPTION(WANT_GIG		"Include GIG player plugin" ON)
 option(WANT_SID		"Include Sid instrument" ON)
+option(WANT_CLAP	"Build the experimental CLAP plugin host" ON)
+if(WANT_CLAP)
+	include_directories("${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include")
+	add_definitions(-DLMMS_HAVE_CLAP)
+endif()
 OPTION(WANT_STK		"Include Stk (Synthesis Toolkit) support" ON)
 OPTION(WANT_SWH		"Include Steve Harris's LADSPA plugins" ON)
 OPTION(WANT_TAP		"Include Tom's Audio Processing LADSPA plugins" ON)
@@ -1017,3 +1022,13 @@ if(MSVC)
 	SET(CMAKE_INSTALL_UCRT_LIBRARIES TRUE)
 endif()
 INCLUDE(InstallRequiredSystemLibraries)
+
+
+if(WANT_CLAP)
+	add_library(clapbase STATIC plugins/ClapBase/ClapPluginHost.cpp)
+	target_include_directories(clapbase PRIVATE
+		"${CMAKE_SOURCE_DIR}/include"
+		"${CMAKE_BINARY_DIR}/src"
+		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include")
+	target_link_libraries(clapbase PRIVATE Qt5::Core)
+endif()

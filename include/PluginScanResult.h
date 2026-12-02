@@ -39,6 +39,7 @@ enum class PluginScanFormat
 	Vst2,
 	Vst3,
 	Lv2,
+	Clap,
 };
 
 /*! One plugin class inside a bundle or file. VST2/LV2 usually have one. */

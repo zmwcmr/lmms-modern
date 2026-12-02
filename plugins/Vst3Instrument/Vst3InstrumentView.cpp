@@ -139,8 +139,17 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 				continue;
 			}
 			const auto& info = models.parameter(index);
-			entries.push_back({info.name, info.unit, model,
-				model->isAutomatedOrControlled()});
+			HostedParameterEntry entry;
+			entry.name = info.name;
+			entry.unit = info.unit;
+			entry.model = model;
+			entry.automated = model->isAutomatedOrControlled();
+			const auto id = info.id;
+			entry.format = [instrument = m_instrument, id](double value) {
+				return instrument != nullptr
+					? instrument->parameterDisplayString(id, value) : QString();
+			};
+			entries.push_back(std::move(entry));
 		}
 		return entries;
 	}, this);

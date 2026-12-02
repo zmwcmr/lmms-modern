@@ -349,16 +349,19 @@ void PluginBrowser::updateRootVisibilities()
 void PluginBrowser::rescanPlugins()
 {
 	QApplication::setOverrideCursor(Qt::WaitCursor);
-	for (const auto desc : getPluginFactory()->descriptors(Plugin::Type::Instrument))
+	for (const auto type : {Plugin::Type::Instrument, Plugin::Type::Effect})
 	{
-		if (desc->hidden)
+		for (const auto desc : getPluginFactory()->descriptors(type))
 		{
-			continue;
-		}
-		if (auto* features = desc->subPluginFeatures;
-			features && features->canRescan())
-		{
-			features->rescan();
+			if (desc->hidden)
+			{
+				continue;
+			}
+			if (auto* features = desc->subPluginFeatures;
+				features && features->canRescan())
+			{
+				features->rescan();
+			}
 		}
 	}
 	QApplication::restoreOverrideCursor();

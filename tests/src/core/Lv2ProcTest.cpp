@@ -109,17 +109,7 @@ private slots:
 		std::vector<float> outBuf(static_cast<std::size_t>(blockSize), 0.0f);
 		const float* in[2] = { inBuf.data(), inBuf.data() };
 		float* out[2] = { outBuf.data(), outBuf.data() };
-		// The client pipelines one block: submit, then pump until its result
-		// arrives instead of expecting audio from the first call.
-		bool processed = false;
-		QElapsedTimer pumpTimer;
-		pumpTimer.start();
-		while (!processed && pumpTimer.elapsed() < 5000)
-		{
-			processed = client->processBlock(in, out, blockSize);
-			if (!processed) { QThread::msleep(1); }
-		}
-		QVERIFY(processed);
+		QVERIFY(client->processBlock(in, out, blockSize));
 		QVERIFY(client->isRunning());
 		// The fake gain passes audio through with a default gain of 0.5.
 		QVERIFY(outBuf.back() > 0.0f);

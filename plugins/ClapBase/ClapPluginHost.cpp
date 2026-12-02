@@ -1,0 +1,838 @@
+/*
+ * ClapPluginHost.cpp - minimal CLAP PluginHost adapter
+ *
+ * Copyright (c) 2026 LMMS contributors
+ *
+ * This file is part of LMMS - https://lmms.io
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public
+ * License as published by the Free Software Foundation; either
+ * version 2 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this program (see COPYING); if not, write to the
+ * Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+ * Boston, MA 02110-1301 USA.
+ *
+ */
+
+#include "ClapPluginHost.h"
+
+#ifdef LMMS_HAVE_CLAP
+
+#include <dlfcn.h>
+
+#include <clap/clap.h>
+
+#include <algorithm>
+#include <cstring>
+
+#include <QByteArray>
+
+namespace lmms
+{
+
+namespace
+{
+
+struct MemoryOStream
+{
+	clap_ostream stream = {};
+	QByteArray data;
+};
+
+int64_t CLAP_ABI memoryWrite(const clap_ostream* stream, const void* buffer,
+	uint64_t size)
+{
+	auto* out = reinterpret_cast<MemoryOStream*>(
+		const_cast<clap_ostream*>(stream));
+	out->data.append(static_cast<const char*>(buffer),
+		static_cast<int>(size));
+	return static_cast<int64_t>(size);
+}
+
+struct MemoryIStream
+{
+	clap_istream stream = {};
+	QByteArray data;
+	qint64 position = 0;
+};
+
+int64_t CLAP_ABI memoryRead(const clap_istream* stream, void* buffer,
+	uint64_t size)
+{
+	auto* in = reinterpret_cast<MemoryIStream*>(
+		const_cast<clap_istream*>(stream));
+	const qint64 available = in->data.size() - in->position;
+	const qint64 count = std::min<qint64>(available,
+		static_cast<qint64>(size));
+	if (count <= 0) { return 0; }
+	std::memcpy(buffer, in->data.constData() + in->position,
+		static_cast<size_t>(count));
+	in->position += count;
+	return count;
+}
+
+void CLAP_ABI hostParamsRescan(const clap_host*, clap_param_rescan_flags) {}
+void CLAP_ABI hostParamsClear(const clap_host*, clap_id, clap_param_clear_flags) {}
+void CLAP_ABI hostParamsRequestFlush(const clap_host*) {}
+
+struct OutputEventList
+{
+	std::vector<std::array<uint8_t, 64>> events;
+};
+
+bool CLAP_ABI outputEventsPush(const clap_output_events* list,
+	const clap_event_header* event)
+{
+	if (event == nullptr || event->size > 64) { return false; }
+	auto* out = reinterpret_cast<OutputEventList*>(list->ctx);
+	std::array<uint8_t, 64> copy = {};
+	std::memcpy(copy.data(), event, event->size);
+	out->events.push_back(copy);
+	return true;
+}
+
+const clap_host_params g_hostParams = {
+	hostParamsRescan,
+	hostParamsClear,
+	hostParamsRequestFlush,
+};
+
+uint32_t CLAP_ABI inputEventsSize(const clap_input_events* list)
+{
+	return static_cast<uint32_t>(
+		reinterpret_cast<const std::vector<const clap_event_header*>*>(
+			list->ctx)->size());
+}
+
+const clap_event_header* CLAP_ABI inputEventsGet(
+	const clap_input_events* list, uint32_t index)
+{
+	const auto* events =
+		reinterpret_cast<const std::vector<const clap_event_header*>*>(
+			list->ctx);
+	return index < events->size() ? (*events)[index] : nullptr;
+}
+
+const void* CLAP_ABI hostGetExtension(const clap_host*, const char* id)
+{
+	if (id != nullptr && std::strcmp(id, CLAP_EXT_PARAMS) == 0)
+	{
+		return &g_hostParams;
+	}
+	return nullptr;
+}
+
+void CLAP_ABI hostRequestRestart(const clap_host*) {}
+void CLAP_ABI hostRequestProcess(const clap_host*) {}
+void CLAP_ABI hostRequestCallback(const clap_host*) {}
+
+} // namespace
+
+
+
+
+ClapPluginHost::ClapPluginHost() = default;
+
+ClapPluginHost::~ClapPluginHost()
+{
+	unload();
+}
+
+
+
+
+clap_host* ClapPluginHost::ensureHost()
+{
+	if (m_host != nullptr) { return m_host.get(); }
+	m_host = std::make_unique<clap_host>();
+	std::memset(m_host.get(), 0, sizeof(clap_host));
+	m_host->clap_version = CLAP_VERSION_INIT;
+	m_host->host_data = this;
+	m_host->name = "LMMS";
+	m_host->vendor = "LMMS";
+	m_host->url = "https://lmms.io";
+	m_host->version = "1.0";
+	m_host->get_extension = hostGetExtension;
+	m_host->request_restart = hostRequestRestart;
+	m_host->request_process = hostRequestProcess;
+	m_host->request_callback = hostRequestCallback;
+	return m_host.get();
+}
+
+
+
+
+PluginFormat ClapPluginHost::format() const
+{
+	return PluginFormat::Clap;
+}
+
+PluginHostCapabilities ClapPluginHost::capabilities() const
+{
+	PluginHostCapabilities capabilities;
+	capabilities.hasEditor = false;
+	capabilities.supportsPrograms = false;
+	capabilities.supportsUnits = false;
+	capabilities.sampleAccurateParameters = true;
+	capabilities.supportsMidiOut = false;
+	capabilities.multipleBuses = false;
+	capabilities.parameterKind = PluginParameterKind::FlatIndex;
+	capabilities.stateKind = PluginStateKind::Chunk;
+	return capabilities;
+}
+
+
+
+
+bool ClapPluginHost::load(const PluginLoadRequest& request,
+	QString* error)
+{
+	unload();
+	if (request.path.isEmpty() || request.classId.isEmpty())
+	{
+		if (error) { *error = QStringLiteral("No CLAP bundle or class ID."); }
+		return false;
+	}
+	m_library = dlopen(request.path.toUtf8().constData(),
+		RTLD_NOW | RTLD_LOCAL);
+	if (m_library == nullptr)
+	{
+		if (error) { *error = QString::fromLocal8Bit(dlerror()); }
+		return false;
+	}
+	m_entry = static_cast<const clap_plugin_entry*>(
+		dlsym(m_library, "clap_entry"));
+	if (m_entry == nullptr || m_entry->init == nullptr
+		|| m_entry->get_factory == nullptr)
+	{
+		if (error) { *error = QStringLiteral("Bundle has no clap_entry."); }
+		unload();
+		return false;
+	}
+	if (!m_entry->init(request.path.toUtf8().constData()))
+	{
+		if (error) { *error = QStringLiteral("clap_entry.init() failed."); }
+		unload();
+		return false;
+	}
+	const auto* factory = static_cast<const clap_plugin_factory*>(
+		m_entry->get_factory(CLAP_PLUGIN_FACTORY_ID));
+	if (factory == nullptr || factory->create_plugin == nullptr)
+	{
+		if (error) { *error = QStringLiteral("No CLAP plugin factory."); }
+		unload();
+		return false;
+	}
+	m_sampleRate = request.sampleRate > 0.0 ? request.sampleRate : 44100.0;
+	m_maxBlockSize = std::max(1, request.maxBlockSize);
+	m_plugin = factory->create_plugin(factory, ensureHost(),
+		request.classId.toUtf8().constData());
+	if (m_plugin == nullptr)
+	{
+		if (error) { *error = QStringLiteral("CLAP create_plugin() failed."); }
+		unload();
+		return false;
+	}
+	if (m_plugin->init != nullptr && !m_plugin->init(m_plugin))
+	{
+		if (error) { *error = QStringLiteral("CLAP plugin init() failed."); }
+		unload();
+		return false;
+	}
+	if (m_plugin->activate != nullptr)
+	{
+		m_active = m_plugin->activate(m_plugin, m_sampleRate, 1,
+			static_cast<uint32_t>(m_maxBlockSize));
+	}
+	if (m_active && m_plugin->start_processing != nullptr)
+	{
+		m_plugin->start_processing(m_plugin);
+	}
+	if (m_plugin->get_extension != nullptr)
+	{
+		m_paramsExtension =
+			m_plugin->get_extension(m_plugin, CLAP_EXT_PARAMS);
+		m_stateExtension = m_plugin->get_extension(m_plugin, CLAP_EXT_STATE);
+		m_guiExtension = m_plugin->get_extension(m_plugin, CLAP_EXT_GUI);
+		const auto* latency = static_cast<const clap_plugin_latency*>(
+			m_plugin->get_extension(m_plugin, CLAP_EXT_LATENCY));
+		if (latency != nullptr && latency->get != nullptr)
+		{
+			m_latency = static_cast<int>(latency->get(m_plugin));
+		}
+		const auto* tail = static_cast<const clap_plugin_tail*>(
+			m_plugin->get_extension(m_plugin, CLAP_EXT_TAIL));
+		if (tail != nullptr && tail->get != nullptr)
+		{
+			m_tail = static_cast<int>(tail->get(m_plugin));
+		}
+	}
+	refreshParameters();
+	return true;
+}
+
+
+
+
+void ClapPluginHost::unload()
+{
+	if (m_plugin != nullptr)
+	{
+		if (m_active && m_plugin->stop_processing != nullptr)
+		{
+			m_plugin->stop_processing(m_plugin);
+		}
+		if (m_active && m_plugin->deactivate != nullptr)
+		{
+			m_plugin->deactivate(m_plugin);
+		}
+		if (m_plugin->destroy != nullptr) { m_plugin->destroy(m_plugin); }
+		m_plugin = nullptr;
+	}
+	if (m_entry != nullptr && m_entry->deinit != nullptr)
+	{
+		m_entry->deinit();
+	}
+	if (m_library != nullptr)
+	{
+		dlclose(m_library);
+		m_library = nullptr;
+	}
+	m_entry = nullptr;
+	m_active = false;
+	m_parameters.clear();
+}
+
+
+
+
+bool ClapPluginHost::hasEditor() const
+{
+	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
+	if (gui == nullptr || gui->is_api_supported == nullptr) { return false; }
+	return gui->is_api_supported(m_plugin, CLAP_WINDOW_API_X11, true)
+		|| gui->is_api_supported(m_plugin, CLAP_WINDOW_API_X11, false);
+}
+
+bool ClapPluginHost::openEditor(quintptr parentWindow, QString* error)
+{
+	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
+	if (gui == nullptr || gui->create == nullptr || gui->show == nullptr)
+	{
+		if (error) { *error = QStringLiteral("The CLAP plugin has no GUI."); }
+		return false;
+	}
+	if (m_editorOpen) { return true; }
+
+	const bool floating = gui->is_api_supported(m_plugin,
+		CLAP_WINDOW_API_X11, true);
+	const bool embedded = parentWindow != 0
+		&& gui->is_api_supported(m_plugin, CLAP_WINDOW_API_X11, false);
+	if (!floating && !embedded)
+	{
+		if (error) { *error = QStringLiteral("The CLAP GUI does not support "
+			"an available X11 mode."); }
+		return false;
+	}
+	const bool useFloating = floating;
+	if (!gui->create(m_plugin, CLAP_WINDOW_API_X11, useFloating))
+	{
+		if (error) { *error = QStringLiteral("CLAP GUI create failed."); }
+		return false;
+	}
+	if (!useFloating)
+	{
+		if (gui->set_parent == nullptr)
+		{
+			gui->destroy(m_plugin);
+			if (error) { *error = QStringLiteral("CLAP GUI cannot embed."); }
+			return false;
+		}
+		clap_window window = {};
+		window.api = CLAP_WINDOW_API_X11;
+		window.x11 = static_cast<clap_xwnd>(parentWindow);
+		if (!gui->set_parent(m_plugin, &window))
+		{
+			gui->destroy(m_plugin);
+			if (error) { *error = QStringLiteral("CLAP GUI set_parent failed."); }
+			return false;
+		}
+	}
+	gui->show(m_plugin);
+	m_editorOpen = true;
+	return true;
+}
+
+bool ClapPluginHost::editorSize(int& width, int& height) const
+{
+	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
+	if (gui == nullptr || gui->get_size == nullptr || !m_editorOpen)
+	{
+		return false;
+	}
+	uint32_t w = 0;
+	uint32_t h = 0;
+	if (!gui->get_size(m_plugin, &w, &h)) { return false; }
+	width = static_cast<int>(w);
+	height = static_cast<int>(h);
+	return true;
+}
+
+bool ClapPluginHost::canResizeEditor() const
+{
+	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
+	return gui != nullptr && gui->can_resize != nullptr
+		&& m_editorOpen && gui->can_resize(m_plugin);
+}
+
+void ClapPluginHost::resizeEditor(int width, int height)
+{
+	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
+	if (gui != nullptr && gui->set_size != nullptr && m_editorOpen)
+	{
+		gui->set_size(m_plugin, static_cast<uint32_t>(std::max(1, width)),
+			static_cast<uint32_t>(std::max(1, height)));
+	}
+}
+
+void ClapPluginHost::setEditorScale(double scale)
+{
+	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
+	if (gui != nullptr && gui->set_scale != nullptr && m_editorOpen)
+	{
+		gui->set_scale(m_plugin, std::max(0.5, scale));
+	}
+}
+
+
+
+
+void ClapPluginHost::closeEditor()
+{
+	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
+	if (gui == nullptr || !m_editorOpen) { return; }
+	if (gui->hide != nullptr) { gui->hide(m_plugin); }
+	if (gui->destroy != nullptr) { gui->destroy(m_plugin); }
+	m_editorOpen = false;
+}
+
+bool ClapPluginHost::isLoaded() const
+{
+	return m_plugin != nullptr;
+}
+
+
+
+
+std::vector<PluginBusInfo> ClapPluginHost::inputBuses() const
+{
+	std::vector<PluginBusInfo> buses;
+	const auto* ports = static_cast<const clap_plugin_audio_ports*>(
+		m_plugin != nullptr && m_plugin->get_extension != nullptr
+			? m_plugin->get_extension(m_plugin, CLAP_EXT_AUDIO_PORTS) : nullptr);
+	if (ports == nullptr || ports->count == nullptr || ports->get == nullptr)
+	{
+		return buses;
+	}
+	for (uint32_t index = 0; index < ports->count(m_plugin, true); ++index)
+	{
+		clap_audio_port_info info = {};
+		if (!ports->get(m_plugin, index, true, &info)) { continue; }
+		PluginBusInfo bus;
+		bus.name = QString::fromUtf8(info.name);
+		bus.channels = static_cast<int>(info.channel_count);
+		bus.isInput = true;
+		bus.role = index == 0 ? PluginBusRole::Main
+			: (bus.name.contains(QStringLiteral("side"), Qt::CaseInsensitive)
+				? PluginBusRole::Sidechain : PluginBusRole::Auxiliary);
+		bus.optional = index != 0;
+		buses.push_back(bus);
+	}
+	return buses;
+}
+
+
+
+
+std::vector<PluginBusInfo> ClapPluginHost::outputBuses() const
+{
+	std::vector<PluginBusInfo> buses;
+	const auto* ports = static_cast<const clap_plugin_audio_ports*>(
+		m_plugin != nullptr && m_plugin->get_extension != nullptr
+			? m_plugin->get_extension(m_plugin, CLAP_EXT_AUDIO_PORTS) : nullptr);
+	if (ports == nullptr || ports->count == nullptr || ports->get == nullptr)
+	{
+		return buses;
+	}
+	for (uint32_t index = 0; index < ports->count(m_plugin, false); ++index)
+	{
+		clap_audio_port_info info = {};
+		if (!ports->get(m_plugin, index, false, &info)) { continue; }
+		PluginBusInfo bus;
+		bus.name = QString::fromUtf8(info.name);
+		bus.channels = static_cast<int>(info.channel_count);
+		bus.isInput = false;
+		bus.role = index == 0 ? PluginBusRole::Main
+			: PluginBusRole::Auxiliary;
+		buses.push_back(bus);
+	}
+	return buses;
+}
+
+
+
+
+void ClapPluginHost::refreshParameters()
+{
+	m_parameters.clear();
+	m_values.clear();
+	const auto* params = static_cast<const clap_plugin_params*>(
+		m_paramsExtension);
+	if (params == nullptr || params->count == nullptr
+		|| params->get_info == nullptr)
+	{
+		return;
+	}
+	const uint32_t count = params->count(m_plugin);
+	for (uint32_t index = 0; index < count; ++index)
+	{
+		clap_param_info info = {};
+		if (!params->get_info(m_plugin, index, &info)) { continue; }
+		PluginParameterInfo parameter;
+		parameter.id = info.id;
+		parameter.name = QString::fromUtf8(info.name);
+		parameter.min = info.min_value;
+		parameter.max = info.max_value;
+		parameter.defaultValue = info.default_value;
+		parameter.automatable = (info.flags & CLAP_PARAM_IS_AUTOMATABLE) != 0;
+		parameter.readOnly = (info.flags & CLAP_PARAM_IS_READONLY) != 0;
+		parameter.hidden = (info.flags & CLAP_PARAM_IS_HIDDEN) != 0;
+		if ((info.flags & CLAP_PARAM_IS_STEPPED) != 0)
+		{
+			parameter.stepCount = static_cast<int>(info.max_value)
+				- static_cast<int>(info.min_value);
+		}
+		m_parameters.push_back(parameter);
+		double value = parameter.defaultValue;
+		if (params->get_value != nullptr
+			&& params->get_value(m_plugin, info.id, &value))
+		{
+			m_values[info.id] = value;
+		}
+	}
+}
+
+
+
+
+bool ClapPluginHost::setParameter(uint32_t id, double value, int)
+{
+	if (m_values.find(id) == m_values.end()) { return false; }
+	m_values[id] = value;
+	m_pendingParams.push_back({id, value});
+	return true;
+}
+
+double ClapPluginHost::parameterValue(uint32_t id) const
+{
+	const auto it = m_values.find(id);
+	return it != m_values.end() ? it->second : 0.0;
+}
+
+void ClapPluginHost::sendMidi(const PluginMidiEvent& event)
+{
+	m_pendingMidi.push_back(event);
+}
+
+
+
+
+bool ClapPluginHost::process(const PluginProcessBlock& block)
+{
+	if (m_plugin == nullptr || m_plugin->process == nullptr
+		|| block.frames <= 0 || block.outputs == nullptr
+		|| block.outputChannels <= 0)
+	{
+		return false;
+	}
+	const auto* ports = static_cast<const clap_plugin_audio_ports*>(
+		m_plugin->get_extension != nullptr
+			? m_plugin->get_extension(m_plugin, CLAP_EXT_AUDIO_PORTS)
+			: nullptr);
+	if (ports == nullptr || ports->get == nullptr) { return false; }
+
+	const uint32_t inputPortCount = ports->count(m_plugin, true);
+	const uint32_t outputPortCount = ports->count(m_plugin, false);
+	std::vector<clap_audio_buffer> inputs(inputPortCount);
+	std::vector<clap_audio_buffer> outputs(outputPortCount);
+	for (uint32_t port = 0; port < inputPortCount; ++port)
+	{
+		clap_audio_port_info info = {};
+		if (!ports->get(m_plugin, port, true, &info)) { continue; }
+		if (block.inputBusCount > 0 && block.inputBuses != nullptr
+			&& port < static_cast<uint32_t>(block.inputBusCount))
+		{
+			const auto& bus = block.inputBuses[port];
+			inputs[port].data32 = const_cast<float**>(bus.channels);
+			inputs[port].channel_count = static_cast<uint32_t>(
+				std::min(bus.channelCount, static_cast<int>(info.channel_count)));
+		}
+		else if (port == 0 && block.inputs != nullptr)
+		{
+			inputs[port].data32 = const_cast<float**>(block.inputs);
+			inputs[port].channel_count = static_cast<uint32_t>(
+				std::min(block.inputChannels,
+					static_cast<int>(info.channel_count)));
+		}
+	}
+	for (uint32_t port = 0; port < outputPortCount; ++port)
+	{
+		clap_audio_port_info info = {};
+		if (!ports->get(m_plugin, port, false, &info)) { continue; }
+		if (block.outputBusCount > 0 && block.outputBuses != nullptr
+			&& port < static_cast<uint32_t>(block.outputBusCount))
+		{
+			const auto& bus = block.outputBuses[port];
+			outputs[port].data32 = const_cast<float**>(bus.channels);
+			outputs[port].channel_count = static_cast<uint32_t>(
+				std::min(bus.channelCount, static_cast<int>(info.channel_count)));
+		}
+		else if (port == 0 && block.outputs != nullptr)
+		{
+			outputs[port].data32 = const_cast<float**>(block.outputs);
+			outputs[port].channel_count = static_cast<uint32_t>(
+				std::min(block.outputChannels,
+					static_cast<int>(info.channel_count)));
+		}
+	}
+
+	std::vector<clap_event_param_value> paramEvents;
+	paramEvents.reserve(m_pendingParams.size());
+	for (const auto& pending : m_pendingParams)
+	{
+		clap_event_param_value event = {};
+		event.header.size = sizeof(event);
+		event.header.type = CLAP_EVENT_PARAM_VALUE;
+		event.header.time = 0;
+		event.param_id = pending.id;
+		event.note_id = -1;
+		event.port_index = -1;
+		event.channel = -1;
+		event.key = -1;
+		event.value = pending.value;
+		paramEvents.push_back(event);
+	}
+	std::vector<clap_event_note> noteEvents;
+	std::vector<clap_event_midi> midiEvents;
+	std::vector<clap_event_midi_sysex> sysexEvents;
+	std::vector<QByteArray> sysexDumps;
+	noteEvents.reserve(m_pendingMidi.size());
+	midiEvents.reserve(m_pendingMidi.size());
+	for (const auto& event : m_pendingMidi)
+	{
+		if (event.type == PluginMidiEvent::Type::NoteOn
+			|| event.type == PluginMidiEvent::Type::NoteOff)
+		{
+			clap_event_note note = {};
+			note.header.size = sizeof(note);
+			note.header.type = event.type == PluginMidiEvent::Type::NoteOn
+				? CLAP_EVENT_NOTE_ON : CLAP_EVENT_NOTE_OFF;
+			note.header.time = static_cast<uint32_t>(
+				std::max(0, event.sampleOffset));
+			note.note_id = -1;
+			note.port_index = -1;
+			note.channel = static_cast<int16_t>(event.channel);
+			note.key = static_cast<int16_t>(event.data1);
+			note.velocity = event.type == PluginMidiEvent::Type::NoteOn
+				? event.value : 0.0;
+			noteEvents.push_back(note);
+		}
+		else if (event.type == PluginMidiEvent::Type::SysEx)
+		{
+			sysexDumps.push_back(event.sysex);
+			clap_event_midi_sysex sysex = {};
+			sysex.header.size = sizeof(sysex);
+			sysex.header.type = CLAP_EVENT_MIDI_SYSEX;
+			sysex.header.time = static_cast<uint32_t>(
+				std::max(0, event.sampleOffset));
+			sysex.port_index = 0;
+			sysex.buffer = reinterpret_cast<const uint8_t*>(
+				sysexDumps.back().constData());
+			sysex.size = static_cast<uint32_t>(sysexDumps.back().size());
+			sysexEvents.push_back(sysex);
+		}
+		else
+		{
+			clap_event_midi midi = {};
+			midi.header.size = sizeof(midi);
+			midi.header.type = CLAP_EVENT_MIDI;
+			midi.header.time = static_cast<uint32_t>(
+				std::max(0, event.sampleOffset));
+			midi.port_index = 0;
+			switch (event.type)
+			{
+			case PluginMidiEvent::Type::ControlChange:
+				midi.data[0] = static_cast<uint8_t>(0xB0 | (event.channel & 0x0F));
+				midi.data[1] = static_cast<uint8_t>(event.data1);
+				midi.data[2] = static_cast<uint8_t>(event.data2);
+				break;
+			case PluginMidiEvent::Type::PitchBend:
+				midi.data[0] = static_cast<uint8_t>(0xE0 | (event.channel & 0x0F));
+				midi.data[1] = static_cast<uint8_t>(event.data1);
+				midi.data[2] = static_cast<uint8_t>(event.data2);
+				break;
+			case PluginMidiEvent::Type::ChannelPressure:
+				midi.data[0] = static_cast<uint8_t>(0xD0 | (event.channel & 0x0F));
+				midi.data[1] = static_cast<uint8_t>(event.data1);
+				break;
+			case PluginMidiEvent::Type::ProgramChange:
+				midi.data[0] = static_cast<uint8_t>(0xC0 | (event.channel & 0x0F));
+				midi.data[1] = static_cast<uint8_t>(event.data1);
+				break;
+			case PluginMidiEvent::Type::PolyPressure:
+				midi.data[0] = static_cast<uint8_t>(0xA0 | (event.channel & 0x0F));
+				midi.data[1] = static_cast<uint8_t>(event.data1);
+				midi.data[2] = static_cast<uint8_t>(event.value * 127.0f);
+				break;
+			default:
+				continue;
+			}
+			midiEvents.push_back(midi);
+		}
+	}
+	std::vector<const clap_event_header*> headers;
+	headers.reserve(paramEvents.size() + noteEvents.size()
+		+ midiEvents.size() + sysexEvents.size());
+	for (const auto& event : paramEvents)
+	{
+		headers.push_back(&event.header);
+	}
+	for (const auto& event : noteEvents)
+	{
+		headers.push_back(&event.header);
+	}
+	for (const auto& event : midiEvents)
+	{
+		headers.push_back(&event.header);
+	}
+	for (const auto& event : sysexEvents)
+	{
+		headers.push_back(&event.header);
+	}
+	OutputEventList outputEventList;
+	clap_output_events outEvents = {};
+	outEvents.ctx = &outputEventList;
+	outEvents.try_push = outputEventsPush;
+	clap_input_events inEvents = {};
+	inEvents.ctx = &headers;
+	inEvents.size = inputEventsSize;
+	inEvents.get = inputEventsGet;
+
+	clap_process process = {};
+	process.frames_count = static_cast<uint32_t>(block.frames);
+	process.in_events = &inEvents;
+	process.out_events = &outEvents;
+	process.steady_time = -1;
+	process.audio_inputs = inputs.data();
+	process.audio_inputs_count = static_cast<uint32_t>(inputs.size());
+	process.audio_outputs = outputs.data();
+	process.audio_outputs_count = static_cast<uint32_t>(outputs.size());
+	const bool ok = m_plugin->process(m_plugin, &process)
+		== CLAP_PROCESS_CONTINUE;
+	if (m_gestureCallback)
+	{
+		for (const auto& storage : outputEventList.events)
+		{
+			const auto* header = reinterpret_cast<const clap_event_header*>(
+				storage.data());
+			if (header->type == CLAP_EVENT_PARAM_GESTURE_BEGIN
+				|| header->type == CLAP_EVENT_PARAM_GESTURE_END)
+			{
+				const auto* gesture =
+					reinterpret_cast<const clap_event_param_gesture*>(header);
+				m_gestureCallback(gesture->param_id,
+					header->type == CLAP_EVENT_PARAM_GESTURE_BEGIN);
+			}
+		}
+	}
+	m_pendingParams.clear();
+	m_pendingMidi.clear();
+	return ok;
+}
+
+
+
+
+PluginStateBlob ClapPluginHost::saveState(QString* error)
+{
+	PluginStateBlob blob;
+	const auto* state = static_cast<const clap_plugin_state*>(
+		m_stateExtension);
+	if (state == nullptr || state->save == nullptr)
+	{
+		return blob;
+	}
+	MemoryOStream stream;
+	stream.stream.ctx = &stream;
+	stream.stream.write = memoryWrite;
+	if (!state->save(m_plugin, &stream.stream))
+	{
+		if (error) { *error = QStringLiteral("CLAP state save failed."); }
+		return {};
+	}
+	blob.primary = stream.data;
+	return blob;
+}
+
+bool ClapPluginHost::loadState(const PluginStateBlob& blob, QString* error)
+{
+	const auto* state = static_cast<const clap_plugin_state*>(
+		m_stateExtension);
+	if (state == nullptr || state->load == nullptr)
+	{
+		return false;
+	}
+	MemoryIStream stream;
+	stream.data = blob.primary;
+	stream.stream.ctx = &stream;
+	stream.stream.read = memoryRead;
+	if (!state->load(m_plugin, &stream.stream))
+	{
+		if (error) { *error = QStringLiteral("CLAP state load failed."); }
+		return false;
+	}
+	return true;
+}
+
+} // namespace lmms
+
+#else
+
+namespace lmms
+{
+
+ClapPluginHost::ClapPluginHost() = default;
+ClapPluginHost::~ClapPluginHost() = default;
+PluginFormat ClapPluginHost::format() const { return PluginFormat::Clap; }
+PluginHostCapabilities ClapPluginHost::capabilities() const { return {}; }
+bool ClapPluginHost::load(const PluginLoadRequest&, QString*) { return false; }
+void ClapPluginHost::unload() {}
+bool ClapPluginHost::isLoaded() const { return false; }
+bool ClapPluginHost::setParameter(uint32_t, double, int) { return false; }
+double ClapPluginHost::parameterValue(uint32_t) const { return 0.0; }
+void ClapPluginHost::sendMidi(const PluginMidiEvent&) {}
+bool ClapPluginHost::process(const PluginProcessBlock&) { return false; }
+PluginStateBlob ClapPluginHost::saveState(QString*) { return {}; }
+bool ClapPluginHost::loadState(const PluginStateBlob&, QString*) { return false; }
+
+} // namespace lmms
+
+#endif
