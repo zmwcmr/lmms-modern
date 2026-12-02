@@ -255,7 +255,9 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
     init/activate/start_processing、立体声 audio ports 处理。
   - `WANT_CLAP=ON` 时构建 `clapbase` 静态目标，已在独立构建目录
     验证编译/链接。
-  - 仍缺：events/MIDI、params、state、latency/tail、多总线与
+  - 参数枚举（id/name/range/default/flags）与 state stream 保存/恢复已
+    实现。
+  - 仍缺：参数事件/gesture、events/MIDI、latency/tail、多总线与
     HostedInstrument/HostedEffect 接线。
 - **H4 编辑器**
   - `clap.gui`：X11/XWayland 浮动窗口（复用 `X11EditorWindow`）、
