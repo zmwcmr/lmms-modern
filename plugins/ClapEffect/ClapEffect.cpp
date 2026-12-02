@@ -10,6 +10,7 @@
 #include <QTimer>
 
 #include "AudioEngine.h"
+#include "ClapEffectControlDialog.h"
 #include "ClapPluginHost.h"
 #include "ClapRemoteHostClient.h"
 #include "ClapSubPluginFeatures.h"
@@ -44,6 +45,9 @@ ClapEffect::ClapEffect(Model* parent,
 	HostedEffect(&clapeffect_plugin_descriptor, parent, key,
 		makeClapPluginHost())
 {
+	hostedControls().setCreateViewCallback([this] {
+		return new gui::ClapEffectControlDialog(this);
+	});
 	if (key != nullptr)
 	{
 		m_path = key->attributes.value(QStringLiteral("file"));

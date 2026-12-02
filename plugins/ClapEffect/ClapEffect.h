@@ -24,8 +24,6 @@ public:
 
 	void saveSettings(QDomDocument& doc, QDomElement& parent) override;
 	void loadSettings(const QDomElement& parent) override;
-	QString nodeName() const override { return QStringLiteral("clapeffect"); }
-
 
 private:
 	bool openPlugin();

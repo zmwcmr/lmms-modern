@@ -25,7 +25,9 @@
 #ifndef LMMS_HOSTED_EFFECT_H
 #define LMMS_HOSTED_EFFECT_H
 
+#include <functional>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "Effect.h"
@@ -55,7 +57,17 @@ public:
 
 	QString nodeName() const override { return QStringLiteral("hostedeffect"); }
 	int controlCount() override { return m_models.count(); }
-	gui::EffectControlDialog* createView() override { return nullptr; }
+	gui::EffectControlDialog* createView() override
+	{
+		return m_createView ? m_createView() : nullptr;
+	}
+
+	//! Format-specific view factory. Without it the effect has no dialog.
+	void setCreateViewCallback(
+		std::function<gui::EffectControlDialog*()> callback)
+	{
+		m_createView = std::move(callback);
+	}
 
 	HostedPluginModels& parameterModels() { return m_models; }
 	const HostedPluginModels& parameterModels() const { return m_models; }
@@ -63,6 +75,7 @@ public:
 private:
 	PluginHost* m_host;
 	HostedPluginModels m_models;
+	std::function<gui::EffectControlDialog*()> m_createView;
 };
 
 /*! Effect wrapper that owns a PluginHost.

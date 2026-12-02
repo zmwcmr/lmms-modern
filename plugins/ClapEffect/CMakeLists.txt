@@ -12,14 +12,23 @@ INCLUDE_DIRECTORIES("${CMAKE_SOURCE_DIR}/plugins/ClapInstrument")
 
 BUILD_PLUGIN(clapeffect
 	ClapEffect.cpp
+	ClapEffectControlDialog.cpp
 	../ClapInstrument/ClapSubPluginFeatures.cpp
 	../ClapBase/ClapPluginHost.cpp
 	../ClapBase/ClapRemoteHostClient.cpp
+	../ClapBase/ClapX11Editor.cpp
+	${CMAKE_SOURCE_DIR}/src/gui/X11EditorWindow.cpp
 	ClapEffect.h
+	ClapEffectControlDialog.h
 	../ClapInstrument/ClapSubPluginFeatures.h
 	../ClapBase/ClapPluginHost.h
 	../ClapBase/ClapRemoteHostClient.h
-	MOCFILES ClapEffect.h
+	../ClapBase/ClapX11Editor.h
+	MOCFILES ClapEffect.h ClapEffectControlDialog.h
 )
 
 TARGET_LINK_LIBRARIES(clapeffect Qt5::Network)
+
+IF(LMMS_BUILD_LINUX)
+	TARGET_LINK_LIBRARIES(clapeffect X11)
+ENDIF()
