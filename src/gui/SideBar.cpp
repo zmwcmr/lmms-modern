@@ -522,14 +522,17 @@ protected:
 		initStyleOption( &opt );
 		if( orientation() == Qt::Vertical )
 		{
-			p.rotate( 270 );
-			p.translate( -height(), 0 );
-			opt.rect = QRect( 0, 0, height(), width() );
-
+			// Paint the plate before turning the painter: the rotation below is
+			// only there for the vertical label, and it would also turn the
+			// plate's 1px top highlight into a left-edge one.
 			auto background = opt;
 			background.icon = QIcon();
 			background.text.clear();
 			p.drawComplexControl( QStyle::CC_ToolButton, background );
+
+			p.rotate( 270 );
+			p.translate( -height(), 0 );
+			opt.rect = QRect( 0, 0, height(), width() );
 
 			// Reserve the same icon slot at the top whether or not the title is visible.
 			auto icon = opt;
