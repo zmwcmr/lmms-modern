@@ -1826,6 +1826,21 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 		return true;
 	}
 
+	// A translucent window no longer gets Qt's automatic background fill, so
+	// transparent gaps (for example the sidebar panel margins) would show the
+	// window behind it. Paint the panel surface behind the children, leaving
+	// only the four rounded corners transparent.
+	if (m_translucentFrame && watched == this && event->type() == QEvent::Paint)
+	{
+		const bool rounded = !isMaximized() && !isFullScreen();
+		QPainter painter(this);
+		painter.setRenderHint(QPainter::Antialiasing, true);
+		QPainterPath shape;
+		shape.addRoundedRect(QRectF(rect()), rounded ? 8.0 : 0.0, rounded ? 8.0 : 0.0);
+		painter.fillPath(shape, palette().color(QPalette::Window));
+		return true;
+	}
+
 	// The LMMS title bar asks the window manager for its move loop; a double
 	// click toggles maximize like a native title bar.
 	if (watched == m_windowTitleBar && m_ownWindowFrame)
