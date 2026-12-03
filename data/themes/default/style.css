@@ -786,11 +786,12 @@ lmms--gui--EffectControlDialog QGroupBox::title {
 	padding: 2px 1px;
 }
 
-/* The menu bar and toolbars share a surface with the sidebar's button rail. */
+/* Match the sidebar rail behind the work area's rounded corners. */
 
 QMenuBar,
 QWidget#mainToolbar,
-QToolBar {
+QToolBar,
+lmms--gui--SideBarWorkspace {
 	background: #2b3035;
 }
 

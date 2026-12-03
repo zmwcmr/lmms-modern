@@ -882,6 +882,10 @@ void MainWindow::paintTransparentFrame(QWidget* widget)
 	const bool titleBar = widget == m_windowTitleBar;
 
 	QPainter painter(widget);
+	// Clear the styled background left underneath the rounded corners.
+	painter.setCompositionMode(QPainter::CompositionMode_Source);
+	painter.fillRect(r, Qt::transparent);
+	painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
 	painter.setRenderHint(QPainter::Antialiasing, true);
 	painter.setPen(Qt::NoPen);
 	painter.setBrush(titleBar ? QColor("#2b3035") : QColor("#262b30"));
