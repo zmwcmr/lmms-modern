@@ -3,6 +3,7 @@
 
 #include <QHash>
 #include <QList>
+#include <QMargins>
 #include <QObject>
 
 class QWidget;
@@ -29,9 +30,11 @@ private:
 	bool shouldFrame(QWidget* window) const;
 	void layoutWindow(QWidget* window);
 	void applyCorners(QWidget* window);
+	void applyLayoutMargin(QWidget* window);
 
 	QHash<QWidget*, QWidget*> m_bars;
 	QHash<QWidget*, QList<QWidget*>> m_handles;
+	QHash<QWidget*, QMargins> m_baseMargins;
 };
 
 } // namespace lmms::gui

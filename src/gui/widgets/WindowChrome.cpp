@@ -4,6 +4,7 @@
 #include <QDialog>
 #include <QLabel>
 #include <QLayout>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainterPath>
 #include <QPushButton>
@@ -196,9 +197,8 @@ void WindowChrome::attach(QWidget* window)
 
 	if (auto* layout = window->layout())
 	{
-		const auto margins = layout->contentsMargins();
-		layout->setContentsMargins(margins.left(), margins.top() + BarHeight,
-			margins.right(), margins.bottom());
+		m_baseMargins.insert(window, layout->contentsMargins());
+		applyLayoutMargin(window);
 	}
 
 	// Keep the content area the same size as before the bar was added.
@@ -238,6 +238,23 @@ void WindowChrome::attach(QWidget* window)
 	}
 
 	layoutWindow(window);
+}
+
+void WindowChrome::applyLayoutMargin(QWidget* window)
+{
+	auto* layout = window->layout();
+	const auto base = m_baseMargins.value(window);
+	if (!layout || base.isNull()) { return; }
+
+	const auto current = layout->contentsMargins();
+	const QMargins wanted(base.left(), base.top() + BarHeight, base.right(), base.bottom());
+	if (current == wanted) { return; }
+	layout->setContentsMargins(wanted);
+	layout->activate();
+
+	// QMessageBox rebuilds its layout when it is shown, which can reset the
+	// margin; let it recompute its size from the new hint.
+	if (qobject_cast<QMessageBox*>(window)) { window->adjustSize(); }
 }
 
 void WindowChrome::applyCorners(QWidget* window)
@@ -308,6 +325,7 @@ bool WindowChrome::eventFilter(QObject* watched, QEvent* event)
 		break;
 	case QEvent::Show:
 		bar->show();
+		applyLayoutMargin(window);
 		layoutWindow(window);
 		break;
 	case QEvent::WindowTitleChange:
