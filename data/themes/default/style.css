@@ -416,6 +416,12 @@ QSplashScreen QLabel {
 }
 
 
+QMenuBar::item:hover,
+QMenuBar::item:selected,
+QMenuBar::item:pressed {
+	background-color: rgba(255, 255, 255, 38);
+}
+
 QMenu {
 	border-top: 2px solid #08993E;
 	background-color: #262b30;
@@ -716,8 +722,9 @@ lmms--gui--EffectControlDialog QGroupBox::title {
 	padding: 2px 1px;
 }
 
-/* The main toolbar and QToolBar surfaces include the sidebar's button rail. */
+/* The menu bar and toolbars share a surface with the sidebar's button rail. */
 
+QMenuBar,
 QWidget#mainToolbar,
 QToolBar {
 	background: #2b3035;
