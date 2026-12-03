@@ -65,6 +65,34 @@ namespace
 //! Window frame and workspace corner radius (ui-spec's 8 px panel scale).
 constexpr int WindowCornerRadius = 8;
 constexpr auto ActiveTitleMarkerColor = "_lmms_activeTitleMarkerColor";
+
+//! Plugin logos are artwork, not theme ink: they must not be tinted with the
+//! state colour. A tile with opaque corners or any saturated pixel is a logo;
+//! the monochrome editor glyphs keep their transparent corners and ink colour.
+bool isArtworkIcon(const QPixmap& pixmap)
+{
+	const QImage image = pixmap.toImage().convertToFormat(QImage::Format_ARGB32);
+	if (image.isNull()) { return false; }
+	const int w = image.width();
+	const int h = image.height();
+	if (w < 4 || h < 4) { return false; }
+
+	const auto opaque = [&](int x, int y) { return qAlpha(image.pixel(x, y)) > 160; };
+	if (opaque(0, 0) || opaque(w - 1, 0) || opaque(0, h - 1) || opaque(w - 1, h - 1))
+	{
+		return true;
+	}
+
+	for (int y = 0; y < h; ++y)
+	{
+		for (int x = 0; x < w; ++x)
+		{
+			if (qAlpha(image.pixel(x, y)) <= 160) { continue; }
+			if (QColor::fromRgba(image.pixel(x, y)).hsvSaturation() > 40) { return true; }
+		}
+	}
+	return false;
+}
 }
 
 
@@ -188,6 +216,32 @@ void SubWindow::paintEvent( QPaintEvent * )
 	if (icon.isNull()) { return; }
 
 	const auto glowColor = qGuiApp->property(ActiveTitleMarkerColor).value<QColor>();
+
+	// Artwork must keep its own colours; mark the active window with a lit bar
+	// beside the icon instead of tinting the logo.
+	if (isArtworkIcon(icon))
+	{
+		p.drawPixmap(iconRect, icon);
+		if (m_activation > 0.0 && glowColor.isValid())
+		{
+			p.save();
+			p.setRenderHint(QPainter::Antialiasing, true);
+			p.setPen(Qt::NoPen);
+			const qreal barHeight = m_titleBarHeight / 2.0;
+			const QRectF bar(1.0, (m_titleBarHeight - barHeight) / 2.0, 2.0, barHeight);
+			QColor halo = glowColor;
+			halo.setAlphaF(m_activation * 0.18);
+			p.setBrush(halo);
+			p.drawRoundedRect(bar.adjusted(-2.0, -3.0, 2.0, 3.0), 3.0, 3.0);
+			QColor lit = glowColor;
+			lit.setAlphaF(m_activation * 0.95);
+			p.setBrush(lit);
+			p.drawRoundedRect(bar, 1.0, 1.0);
+			p.restore();
+		}
+		return;
+	}
+
 	if (m_activation <= 0.0 || !glowColor.isValid())
 	{
 		p.drawPixmap(iconRect, icon);
