@@ -321,6 +321,8 @@ void Vst3RemoteHostClient::stop()
 	m_stopping = true;
 	m_editorOpen = false;
 	m_inbox.clear();
+	m_displayCache.clear();
+	m_displayBatchAttempted = false;
 	if (m_watchdog != nullptr)
 	{
 		m_watchdog->stop();
@@ -505,6 +507,8 @@ bool Vst3RemoteHostClient::setProgram(int index)
 	sendMessage(message);
 	m_currentProgram = index;
 	m_stateValid = false;
+	m_displayCache.clear();
+	m_displayBatchAttempted = false;
 	return true;
 }
 
@@ -520,6 +524,8 @@ bool Vst3RemoteHostClient::selectUnit(int unitId)
 	sendMessage(message);
 	m_currentUnit = unitId;
 	m_stateValid = false;
+	m_displayCache.clear();
+	m_displayBatchAttempted = false;
 	return true;
 }
 
@@ -558,6 +564,8 @@ bool Vst3RemoteHostClient::setState(
 		QString::fromLatin1(controllerState.toBase64()));
 	sendMessage(message);
 	m_stateValid = false;
+	m_displayCache.clear();
+	m_displayBatchAttempted = false;
 	return requestState();
 }
 
@@ -936,51 +944,55 @@ void Vst3RemoteHostClient::processIncoming()
 		{
 			continue;
 		}
-		const auto message = document.object();
-		const auto type = message.value(QStringLiteral("type")).toString();
-		if (type == QLatin1String("ready") || type == QLatin1String("state")
-			|| type == QLatin1String("error") || type == QLatin1String("editor"))
+		handleMessage(document.object());
+	}
+}
+
+void Vst3RemoteHostClient::handleMessage(const QJsonObject& message)
+{
+	const auto type = message.value(QStringLiteral("type")).toString();
+	if (type == QLatin1String("ready") || type == QLatin1String("state")
+		|| type == QLatin1String("error") || type == QLatin1String("editor"))
+	{
+		m_inbox.push_back(message);
+	}
+	else if (type == QLatin1String("editor-resize"))
+	{
+		m_editorWidth = message.value(QStringLiteral("width")).toInt();
+		m_editorHeight = message.value(QStringLiteral("height")).toInt();
+		if (m_editorResizeCallback)
 		{
-			m_inbox.push_back(message);
+			m_editorResizeCallback(m_editorWidth, m_editorHeight);
 		}
-		else if (type == QLatin1String("editor-resize"))
+	}
+	else if (type == QLatin1String("editor-closed"))
+	{
+		m_editorOpen = false;
+		if (editorClosed)
 		{
-			m_editorWidth = message.value(QStringLiteral("width")).toInt();
-			m_editorHeight = message.value(QStringLiteral("height")).toInt();
-			if (m_editorResizeCallback)
-			{
-				m_editorResizeCallback(m_editorWidth, m_editorHeight);
-			}
+			editorClosed();
 		}
-		else if (type == QLatin1String("editor-closed"))
+	}
+	else if (type == QLatin1String("gesture"))
+	{
+		const auto id = static_cast<uint32_t>(
+			message.value(QStringLiteral("id")).toDouble());
+		if (m_parameterGestureCallback)
 		{
-			m_editorOpen = false;
-			if (editorClosed)
-			{
-				editorClosed();
-			}
+			m_parameterGestureCallback(id,
+				message.value(QStringLiteral("begin")).toBool());
 		}
-		else if (type == QLatin1String("gesture"))
+	}
+	else if (type == QLatin1String("parameter"))
+	{
+		const auto id = static_cast<uint32_t>(
+			message.value(QStringLiteral("id")).toDouble());
+		const double value = message.value(QStringLiteral("value")).toDouble();
+		m_parameterValues[id] = value;
+		m_stateValid = false;
+		if (m_parameterChangeCallback)
 		{
-			const auto id = static_cast<uint32_t>(
-				message.value(QStringLiteral("id")).toDouble());
-			if (m_parameterGestureCallback)
-			{
-				m_parameterGestureCallback(id,
-					message.value(QStringLiteral("begin")).toBool());
-			}
-		}
-		else if (type == QLatin1String("parameter"))
-		{
-			const auto id = static_cast<uint32_t>(
-				message.value(QStringLiteral("id")).toDouble());
-			const double value = message.value(QStringLiteral("value")).toDouble();
-			m_parameterValues[id] = value;
-			m_stateValid = false;
-			if (m_parameterChangeCallback)
-			{
-				m_parameterChangeCallback(id, value);
-			}
+			m_parameterChangeCallback(id, value);
 		}
 	}
 }
@@ -1144,48 +1156,82 @@ QString Vst3RemoteHostClient::parameterDisplayValue(uint32_t id,
 	double normalised)
 {
 	std::lock_guard<std::mutex> lock(m_transportMutex);
+	const auto key = std::make_pair(id, normalised);
+	auto cached = m_displayCache.find(key);
+	if (cached != m_displayCache.end())
+	{
+		return cached->second;
+	}
 	if (m_socket == nullptr
 		|| m_socket->state() != QLocalSocket::ConnectedState)
 	{
 		return Vst3HostBase::parameterDisplayValue(id, normalised);
 	}
 
-	QJsonObject request;
-	request.insert(QStringLiteral("type"), QStringLiteral("parameter-string"));
-	request.insert(QStringLiteral("id"), static_cast<double>(id));
-	request.insert(QStringLiteral("value"), normalised);
-	sendMessage(request);
-
-	while (true)
+	// Fetch all current display strings in one round trip. This is called
+	// from paint/parameter-widget code on the GUI thread, so asking the
+	// isolated host once per parameter would freeze the window for seconds.
+	if (!m_displayBatchAttempted)
 	{
-		const int newline = m_readBuffer.indexOf('\n');
-		if (newline >= 0)
+		m_displayBatchAttempted = true;
+		QJsonObject request;
+		request.insert(QStringLiteral("type"),
+			QStringLiteral("parameter-displays"));
+		sendMessage(request);
+		QElapsedTimer timer;
+		timer.start();
+		bool received = false;
+		while (!received && timer.elapsed() < 1000)
 		{
+			const int newline = m_readBuffer.indexOf('\n');
+			if (newline < 0)
+			{
+				if (!m_socket->waitForReadyRead(50)) { continue; }
+				m_readBuffer += m_socket->readAll();
+				continue;
+			}
 			const auto document = QJsonDocument::fromJson(
 				m_readBuffer.left(newline));
 			m_readBuffer.remove(0, newline + 1);
 			if (!document.isObject()) { continue; }
 			const auto message = document.object();
 			if (message.value(QStringLiteral("type")).toString()
-					!= QLatin1String("parameter-string"))
+					!= QLatin1String("parameter-displays"))
 			{
+				// Do not dispatch callbacks while m_transportMutex is held:
+				// a parameter callback may re-enter parameterDisplayValue.
+				const auto type =
+					message.value(QStringLiteral("type")).toString();
+				if (type == QLatin1String("ready")
+					|| type == QLatin1String("state")
+					|| type == QLatin1String("error")
+					|| type == QLatin1String("editor"))
+				{
+					m_inbox.push_back(message);
+				}
 				continue;
 			}
-			if (static_cast<uint32_t>(
-					message.value(QStringLiteral("id")).toDouble()) != id)
+			for (const auto& entry : message.value(
+					QStringLiteral("values")).toArray())
 			{
-				continue;
+				const auto object = entry.toObject();
+				const auto valueId = static_cast<uint32_t>(
+					object.value(QStringLiteral("id")).toDouble());
+				const double value =
+					object.value(QStringLiteral("value")).toDouble();
+				m_displayCache.emplace(std::make_pair(valueId, value),
+					object.value(QStringLiteral("text")).toString());
 			}
-			return message.value(QStringLiteral("text")).toString();
+			received = true;
 		}
-		if (!m_socket->waitForReadyRead(1000))
-		{
-			return Vst3HostBase::parameterDisplayValue(id, normalised);
-		}
-		m_readBuffer += m_socket->readAll();
 	}
+	cached = m_displayCache.find(key);
+	if (cached != m_displayCache.end())
+	{
+		return cached->second;
+	}
+	return Vst3HostBase::parameterDisplayValue(id, normalised);
 }
-
 
 
 

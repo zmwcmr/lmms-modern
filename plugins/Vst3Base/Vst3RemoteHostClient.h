@@ -155,6 +155,7 @@ private:
 	std::vector<BusInfo> m_outputBuses;
 
 	void sendMessage(const QJsonObject& message);
+	void handleMessage(const QJsonObject& message);
 	void processIncoming();
 	bool waitForMessage(const QString& type, QJsonObject& out, int timeoutMs);
 	bool requestState();
@@ -179,6 +180,8 @@ private:
 	QByteArray m_readBuffer;
 	std::vector<Parameter> m_parameters;
 	std::map<uint32_t, double> m_parameterValues;
+	std::map<std::pair<uint32_t, double>, QString> m_displayCache;
+	bool m_displayBatchAttempted = false;
 	std::vector<QString> m_programNames;
 	std::vector<Unit> m_units;
 	int m_currentProgram = -1;
