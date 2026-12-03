@@ -1152,9 +1152,7 @@ void MainWindow::toggleWindow( QWidget *window, bool forceShow )
 	auto parent = dynamic_cast<QMdiSubWindow*>(window->parentWidget());
 	if (parent == nullptr) { return; }
 
-	if( forceShow ||
-		m_workspace->activeSubWindow() != parent ||
-		parent->isHidden() )
+	if( forceShow || parent->isHidden() )
 	{
 		parent->show();
 		window->show();
@@ -1163,6 +1161,9 @@ void MainWindow::toggleWindow( QWidget *window, bool forceShow )
 	}
 	else
 	{
+		// The view commands and toolbar buttons are visibility toggles: a
+		// visible window closes in one click even when another sub-window is
+		// active, instead of first stealing focus back.
 		parent->hide();
 		refocus();
 	}
@@ -1261,7 +1262,9 @@ void MainWindow::toggleMixerWin()
 
 void MainWindow::toggleMicrotunerWin()
 {
-	toggleWindow( getGUI()->getMicrotunerConfig() );
+	// The menu entry and the instrument's edit glyph both mean "open or bring
+	// the editor forward", never "hide it".
+	toggleWindow( getGUI()->getMicrotunerConfig(), true );
 }
 
 
