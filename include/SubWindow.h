@@ -108,6 +108,10 @@ protected:
 	// TODO: @param event
 	void resizeEvent(QResizeEvent* event) override;
 
+	//! @brief Clip the window to the 8 px rounded window shape.
+	//! Detached and system-maximized windows keep square corners.
+	void updateRoundedMask();
+
 	//! @brief SubWindow::paintEvent
 	//!
 	//! This draws our new title bar with custom colors and draws a window icon on the left upper corner.

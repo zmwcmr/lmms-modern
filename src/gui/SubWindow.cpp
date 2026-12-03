@@ -41,6 +41,7 @@
 #include <QMoveEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QStyleOption>
@@ -56,6 +57,12 @@
 
 namespace lmms::gui
 {
+
+namespace
+{
+//! Window frame and workspace corner radius (ui-spec's 8 px panel scale).
+constexpr qreal WindowCornerRadius = 8.0;
+}
 
 
 SubWindow::SubWindow(QWidget* parent, Qt::WindowFlags windowFlags)
@@ -165,13 +172,13 @@ void SubWindow::paintEvent( QPaintEvent * )
 		p.drawLine(0, m_titleBarHeight - 1, width() - 1, m_titleBarHeight - 1);
 	}
 
-	// window border
-	p.setPen( borderColor() );
-
-	// bottom, left, and right lines
-	p.drawLine( 0, height() - 1, width(), height() - 1 );
-	p.drawLine( 0, m_titleBarHeight, 0, height() - 1 );
-	p.drawLine( width() - 1, m_titleBarHeight, width() - 1, height() - 1 );
+	// Window border. Follow the rounded shape so the mask edge and the drawn
+	// frame agree; the side lines still start under the title bar.
+	p.setRenderHint(QPainter::Antialiasing, true);
+	p.setPen(borderColor());
+	p.setBrush(Qt::NoBrush);
+	p.drawRoundedRect(QRectF(0, 0, width(), height()).adjusted(0.5, 0.5, -0.5, -0.5),
+		WindowCornerRadius, WindowCornerRadius);
 
 	// window icon
 	if( widget() )
@@ -227,6 +234,24 @@ void SubWindow::animateActivation(bool active)
 
 
 
+void SubWindow::updateRoundedMask()
+{
+	// A detached window is drawn by the window manager, and a maximized one
+	// fills the workspace; both keep square corners.
+	if (isDetached() || isMaximized() || isFullScreen())
+	{
+		if (!mask().isEmpty()) { clearMask(); }
+		return;
+	}
+
+	QPainterPath shape;
+	shape.addRoundedRect(QRectF(rect()), WindowCornerRadius, WindowCornerRadius);
+	setMask(QRegion(shape.toFillPolygon().toPolygon()));
+}
+
+
+
+
 void SubWindow::changeEvent( QEvent *event )
 {
 	QMdiSubWindow::changeEvent( event );
@@ -235,6 +260,7 @@ void SubWindow::changeEvent( QEvent *event )
 	{
 		adjustTitleBar();
 		if ((isMaximized() || isFullScreen()) && widget()) { widget()->setGeometry(rect()); }
+		updateRoundedMask();
 	}
 
 	// Nothing may leave this window in Qt's own MDI maximize state: that puts
@@ -283,6 +309,7 @@ void SubWindow::showEvent(QShowEvent* e)
 			Qt::UniqueConnection);
 		animateActivation(area->activeSubWindow() == this);
 	}
+	updateRoundedMask();
 	hideStockTitleButtons();
 }
 
@@ -581,6 +608,8 @@ void SubWindow::attach()
 		setGeometry(mdiArea()->viewport()->rect());
 		updateWorkspaceScrolling();
 	}
+
+	updateRoundedMask();
 }
 
 
@@ -697,6 +726,7 @@ void SubWindow::setWorkspaceMaximized(bool on)
 
 	updateWorkspaceScrolling();
 	adjustTitleBar();
+	updateRoundedMask();
 	update();
 }
 
@@ -900,6 +930,8 @@ void SubWindow::resizeEvent( QResizeEvent * event )
 	{
 		m_trackedNormalGeom.setSize( event->size() );
 	}
+
+	updateRoundedMask();
 }
 
 

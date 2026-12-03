@@ -35,6 +35,7 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QSplitter>
@@ -1923,6 +1924,21 @@ MainWindow::MovableQMdiArea::MovableQMdiArea(QWidget* parent) :
 	m_lastX(0),
 	m_lastY(0)
 {}
+
+void MainWindow::MovableQMdiArea::resizeEvent(QResizeEvent* event)
+{
+	QMdiArea::resizeEvent(event);
+
+	// The workspace is a rounded canvas inside the window chrome. Masking the
+	// area (not just painting a rounded background) also clips the sub-windows
+	// and scroll bars at the four corners.
+	QPainterPath shape;
+	shape.addRoundedRect(QRectF(rect()), 8.0, 8.0);
+	setMask(QRegion(shape.toFillPolygon().toPolygon()));
+}
+
+
+
 
 void MainWindow::MovableQMdiArea::mousePressEvent(QMouseEvent* event)
 {
