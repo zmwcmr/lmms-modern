@@ -182,6 +182,7 @@ public:
 private:
 	clap_host* ensureHost();
 	void refreshParameters();
+	void refreshAudioPorts();
 	void destroyPlugin();
 	void runPosixFds();
 	void applyRenderMode(bool offline);
@@ -207,6 +208,12 @@ private:
 	const void* m_paramsExtension = nullptr;
 	const void* m_stateExtension = nullptr;
 	std::unique_ptr<clap_host> m_host;
+	// Audio-port metadata is queried on the main thread and cached: CLAP
+	// forbids calling clap_plugin_audio_ports from the audio thread.
+	std::vector<PluginBusInfo> m_inputBuses;
+	std::vector<PluginBusInfo> m_outputBuses;
+	std::vector<uint32_t> m_inputPortChannels;
+	std::vector<uint32_t> m_outputPortChannels;
 	std::vector<PluginParameterInfo> m_parameters;
 	std::map<uint32_t, double> m_values;
 	struct PendingParam { uint32_t id = 0; double value = 0.0; };

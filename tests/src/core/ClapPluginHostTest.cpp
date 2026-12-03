@@ -24,6 +24,8 @@
 
 #include <QtTest>
 
+#include <thread>
+
 #include "ClapPluginHost.h"
 #include "TestAudioBlock.h"
 
@@ -138,6 +140,47 @@ private slots:
 		test::StereoAudioBlock second;
 		QVERIFY(host.process(second.block()));
 		QCOMPARE(second.outputLeft[10], 0.25f);
+	}
+
+	void closesEditorBeforeUnload()
+	{
+		ClapPluginHost host;
+		QString error;
+		QVERIFY2(host.load(instrumentRequest(), &error), qPrintable(error));
+		QVERIFY(host.hasEditor());
+		QVERIFY(host.openPluginEditor(0, &error));
+		QVERIFY(host.isPluginEditorOpen());
+		host.unload();
+		QVERIFY(!host.isPluginEditorOpen());
+		QVERIFY(!host.isLoaded());
+
+		// Reloading through load() takes the same unload path.
+		QVERIFY2(host.load(instrumentRequest(), &error), qPrintable(error));
+		QVERIFY(host.openPluginEditor(0, &error));
+		QVERIFY2(host.load(instrumentRequest(), &error), qPrintable(error));
+		QVERIFY(!host.isPluginEditorOpen());
+		QVERIFY(host.isLoaded());
+	}
+
+	void processesOnAudioThread()
+	{
+		ClapPluginHost host;
+		QString error;
+		QVERIFY2(host.load(effectRequest(), &error), qPrintable(error));
+		QVERIFY(host.setParameter(1, 0.5));
+		QVERIFY(host.setParameter(2, 0.5));
+
+		test::StereoAudioBlock audio;
+		bool processed = false;
+		// CLAP audio-port queries are main-thread-only. The fake plugin
+		// reports no ports if process() asks it from this worker thread.
+		std::thread audioThread([&] {
+			processed = host.process(audio.block());
+		});
+		audioThread.join();
+		QVERIFY(processed);
+		QCOMPARE(audio.outputLeft[0], 0.25f);
+		QCOMPARE(audio.outputRight[0], 0.125f);
 	}
 
 	void rejectsInvalidRequests()

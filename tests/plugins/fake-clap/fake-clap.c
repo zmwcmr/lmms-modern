@@ -47,6 +47,7 @@ typedef struct fake_plugin
 	double mode;
 	bool active;
 	bool processing;
+	bool hasGui;
 } fake_plugin_t;
 
 static fake_plugin_t* self(const clap_plugin_t* plugin)
@@ -180,14 +181,24 @@ static void CLAP_ABI plugin_on_main_thread(const clap_plugin_t*)
 
 /* Audio ports */
 
-static uint32_t CLAP_ABI ports_count(const clap_plugin_t*, bool)
+static bool on_main_thread(const fake_plugin_t* p)
 {
-	return 1;
+	return p == NULL || p->threadCheck == NULL
+		|| p->threadCheck->is_main_thread == NULL
+		|| p->threadCheck->is_main_thread(p->host);
 }
 
-static bool CLAP_ABI ports_get(const clap_plugin_t*, uint32_t index,
+static uint32_t CLAP_ABI ports_count(const clap_plugin_t* plugin, bool)
+{
+	/* Audio-port queries are main-thread-only. Returning zero on the audio
+	 * thread makes a host that still queries them fail the host test. */
+	return on_main_thread(self(plugin)) ? 1 : 0;
+}
+
+static bool CLAP_ABI ports_get(const clap_plugin_t* plugin, uint32_t index,
 	bool isInput, clap_audio_port_info_t* info)
 {
+	if (!on_main_thread(self(plugin))) { return false; }
 	if (index != 0 || info == NULL) { return false; }
 	memset(info, 0, sizeof(*info));
 	info->id = isInput ? 10 : 11;
@@ -369,8 +380,77 @@ static uint32_t CLAP_ABI tail_get(const clap_plugin_t*)
 
 static const clap_plugin_tail_t tail = {tail_get};
 
+/* GUI: enough for the host lifecycle tests; no real window is created. */
+
+static bool CLAP_ABI gui_is_api_supported(const clap_plugin_t*, const char* api,
+	bool)
+{
+	return api != NULL && strcmp(api, CLAP_WINDOW_API_X11) == 0;
+}
+
+static bool CLAP_ABI gui_create(const clap_plugin_t*, const char*, bool)
+{
+	return true;
+}
+
+static void CLAP_ABI gui_destroy(const clap_plugin_t*)
+{
+}
+
+static bool CLAP_ABI gui_set_scale(const clap_plugin_t*, double)
+{
+	return true;
+}
+
+static bool CLAP_ABI gui_get_size(const clap_plugin_t*, uint32_t* width,
+	uint32_t* height)
+{
+	if (width != NULL) { *width = 320; }
+	if (height != NULL) { *height = 200; }
+	return true;
+}
+
+static bool CLAP_ABI gui_can_resize(const clap_plugin_t*)
+{
+	return true;
+}
+
+static bool CLAP_ABI gui_set_size(const clap_plugin_t*, uint32_t, uint32_t)
+{
+	return true;
+}
+
+static bool CLAP_ABI gui_set_parent(const clap_plugin_t*,
+	const clap_window_t*)
+{
+	return true;
+}
+
+static bool CLAP_ABI gui_show(const clap_plugin_t*)
+{
+	return true;
+}
+
+static bool CLAP_ABI gui_hide(const clap_plugin_t*)
+{
+	return true;
+}
+
+static const clap_plugin_gui_t gui = {
+	.is_api_supported = gui_is_api_supported,
+	.create = gui_create,
+	.destroy = gui_destroy,
+	.set_scale = gui_set_scale,
+	.get_size = gui_get_size,
+	.can_resize = gui_can_resize,
+	.set_size = gui_set_size,
+	.set_parent = gui_set_parent,
+	.show = gui_show,
+	.hide = gui_hide,
+};
+
 static const void* CLAP_ABI plugin_get_extension(
-	const clap_plugin_t*, const char* id)
+	const clap_plugin_t* plugin, const char* id)
 {
 	if (id == NULL) { return NULL; }
 	if (strcmp(id, CLAP_EXT_AUDIO_PORTS) == 0) { return &audioPorts; }
@@ -378,6 +458,10 @@ static const void* CLAP_ABI plugin_get_extension(
 	if (strcmp(id, CLAP_EXT_STATE) == 0) { return &state; }
 	if (strcmp(id, CLAP_EXT_LATENCY) == 0) { return &latency; }
 	if (strcmp(id, CLAP_EXT_TAIL) == 0) { return &tail; }
+	if (strcmp(id, CLAP_EXT_GUI) == 0 && self(plugin)->hasGui)
+	{
+		return &gui;
+	}
 	return NULL;
 }
 
@@ -469,6 +553,7 @@ static const clap_plugin_t* CLAP_ABI factory_create(
 	p->gain = 1.0;
 	p->mix = 1.0;
 	p->mode = 0.0;
+	p->hasGui = descriptor == &instrumentDescriptor;
 	return &p->plugin;
 }
 
