@@ -179,6 +179,7 @@ private:
 	bool m_isDetachable;
 	qreal m_activation;
 	QVariantAnimation* m_activationAnimation;
+	bool m_fadeAfterActivation = false;
 
 	//! @brief Stores the given text into the given label.
 	//!

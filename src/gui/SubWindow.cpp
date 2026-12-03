@@ -53,6 +53,7 @@
 #include "ConfigManager.h"
 #include "DeprecationHelper.h"
 #include "LmmsStyle.h"
+#include "NeonGlow.h"
 #include "embed.h"
 
 namespace lmms::gui
@@ -62,6 +63,7 @@ namespace
 {
 //! Window frame and workspace corner radius (ui-spec's 8 px panel scale).
 constexpr qreal WindowCornerRadius = 8.0;
+constexpr auto ActiveTitleMarkerColor = "_lmms_activeTitleMarkerColor";
 }
 
 
@@ -156,12 +158,6 @@ void SubWindow::paintEvent( QPaintEvent * )
 		p.save();
 		p.setOpacity(m_activation);
 		p.fillRect(rect, activeColor());
-		const auto markerColor = qGuiApp->property("_lmms_activeTitleMarkerColor").value<QColor>();
-		if (markerColor.isValid())
-		{
-			const int markerHeight = rect.height() / 2;
-			p.fillRect(1, (rect.height() - markerHeight) / 2, 2, markerHeight, markerColor);
-		}
 		p.restore();
 	}
 
@@ -180,12 +176,30 @@ void SubWindow::paintEvent( QPaintEvent * )
 	p.drawRoundedRect(QRectF(0, 0, width(), height()).adjusted(0.5, 0.5, -0.5, -0.5),
 		WindowCornerRadius, WindowCornerRadius);
 
-	// window icon
-	if( widget() )
+	if (!widget()) { return; }
+
+	const QRect iconRect(QPoint(3, (m_titleBarHeight - m_buttonSize.height()) / 2), m_buttonSize);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+	const auto icon = widget()->windowIcon().pixmap(m_buttonSize, devicePixelRatioF());
+#else
+	const auto icon = widget()->windowIcon().pixmap(m_buttonSize);
+#endif
+	if (icon.isNull()) { return; }
+
+	const auto glowColor = qGuiApp->property(ActiveTitleMarkerColor).value<QColor>();
+	if (m_activation <= 0.0 || !glowColor.isValid())
 	{
-		QPixmap winicon( widget()->windowIcon().pixmap( m_buttonSize ) );
-		p.drawPixmap(3, (m_titleBarHeight - m_buttonSize.height()) / 2, m_buttonSize.width(), m_buttonSize.height(), winicon);
+		p.drawPixmap(iconRect, icon);
+		return;
 	}
+
+	// Match the icon's resting size and centre the added light around it.
+	const auto source = icon.scaled(m_buttonSize * icon.devicePixelRatioF(), Qt::IgnoreAspectRatio,
+		Qt::SmoothTransformation);
+	const auto lit = neon::buttonIcon(source, neon::CompactRadius - 1, glowColor, m_activation);
+	const QSizeF litSize = QSizeF(lit.size()) / lit.devicePixelRatioF();
+	p.setClipRect(rect);
+	p.drawPixmap(QRectF(iconRect).center() - QPointF(litSize.width() / 2, litSize.height() / 2), lit);
 }
 
 
@@ -194,6 +208,17 @@ void SubWindow::paintEvent( QPaintEvent * )
 void SubWindow::animateActivation(bool active)
 {
 	const qreal target = active ? 1.0 : 0.0;
+	const bool neonTitle = qGuiApp->property(ActiveTitleMarkerColor).value<QColor>().isValid();
+	const bool animateNeon = neonTitle && LmmsStyle::uiAnimationDuration(this, 1) > 0;
+
+	if (animateNeon && m_activationAnimation)
+	{
+		// Brief activation still reaches full brightness before starting to fade.
+		const bool lighting = m_activationAnimation->endValue().toReal() > 0.0;
+		m_fadeAfterActivation = lighting && !active;
+		if (lighting || !active) { return; }
+	}
+	m_fadeAfterActivation = false;
 
 	if (m_activationAnimation)
 	{
@@ -203,7 +228,11 @@ void SubWindow::animateActivation(bool active)
 		m_activationAnimation = nullptr;
 	}
 
-	const int duration = LmmsStyle::uiAnimationDuration(this, 160);
+	int duration = LmmsStyle::uiAnimationDuration(this, 160);
+	if (neonTitle)
+	{
+		duration = animateNeon ? (active ? neon::AttackMs : qRound(neon::FadeMs * m_activation)) : 0;
+	}
 	if (duration <= 0 || qFuzzyCompare(m_activation, target))
 	{
 		m_activation = target;
@@ -216,6 +245,11 @@ void SubWindow::animateActivation(bool active)
 	animation->setStartValue(m_activation);
 	animation->setEndValue(target);
 	animation->setEasingCurve(QEasingCurve::OutCubic);
+	if (neonTitle && !active && m_activation >= 0.999)
+	{
+		// Qt places keyframes on the eased timeline. Keep the hold at 8% of elapsed time.
+		animation->setKeyValueAt(animation->easingCurve().valueForProgress(neon::FadeHoldFraction), 1.0);
+	}
 	m_activationAnimation = animation;
 
 	connect(animation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
@@ -227,6 +261,7 @@ void SubWindow::animateActivation(bool active)
 		if (m_activationAnimation == animation) { m_activationAnimation = nullptr; }
 		animation->deleteLater();
 		update(0, 0, width(), m_titleBarHeight);
+		if (m_fadeAfterActivation) { animateActivation(false); }
 	});
 	animation->start();
 }

@@ -48,11 +48,6 @@ namespace lmms::gui
 namespace
 {
 
-// The toolbar light always attacks to full brightness; a tap shorter than the
-// attack only delays the fade instead of shortening the glow.
-constexpr int LightAttackMs = 140;
-constexpr int LightFadeMs = 500;
-
 // Tint just the icon, leaving the toolbar's button and menu handling to Qt.
 class NeonToolButtonFilter : public QObject
 {
@@ -326,7 +321,7 @@ private:
 		m_hovered = hovered;
 		m_hoverAnimation.stop();
 		const qreal current = m_hoverLevel;
-		const int duration = hovered ? LightAttackMs : qRound(LightFadeMs * current);
+		const int duration = hovered ? neon::AttackMs : qRound(neon::FadeMs * current);
 		if (!animationsEnabled() || duration <= 0)
 		{
 			m_hoverLevel = hovered ? 1.0 : 0.0;
@@ -336,7 +331,7 @@ private:
 		m_hoverAnimation.setDuration(duration);
 		m_hoverAnimation.setStartValue(current);
 		// Hold the peak briefly so a frame at full hover is always painted.
-		if (!hovered && current >= 0.999) { m_hoverAnimation.setKeyValueAt(0.08, 1.0); }
+		if (!hovered && current >= 0.999) { m_hoverAnimation.setKeyValueAt(neon::FadeHoldFraction, 1.0); }
 		m_hoverAnimation.setEndValue(hovered ? 1.0 : 0.0);
 		m_hoverAnimation.start();
 	}
@@ -385,7 +380,7 @@ private:
 			m_button->update();
 			return;
 		}
-		m_lightAnimation.setDuration(LightAttackMs);
+		m_lightAnimation.setDuration(neon::AttackMs);
 		m_lightAnimation.setStartValue(m_lightLevel);
 		m_lightAnimation.setEndValue(1.0);
 		m_lightAnimation.start();
@@ -394,7 +389,7 @@ private:
 	void fadeOut()
 	{
 		const qreal current = m_lightLevel;
-		const int duration = animationsEnabled() ? qRound(LightFadeMs * current) : 0;
+		const int duration = animationsEnabled() ? qRound(neon::FadeMs * current) : 0;
 		m_lightAnimation.stop();
 		if (duration <= 0)
 		{
@@ -405,7 +400,7 @@ private:
 		m_lightAnimation.setDuration(duration);
 		m_lightAnimation.setStartValue(current);
 		// Hold the peak briefly so a frame at full brightness is always painted.
-		if (current >= 0.999) { m_lightAnimation.setKeyValueAt(0.08, 1.0); }
+		if (current >= 0.999) { m_lightAnimation.setKeyValueAt(neon::FadeHoldFraction, 1.0); }
 		m_lightAnimation.setEndValue(0.0);
 		m_lightAnimation.start();
 	}

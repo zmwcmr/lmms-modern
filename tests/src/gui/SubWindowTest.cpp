@@ -3,6 +3,7 @@
 #include <QPushButton>
 #include <QMdiArea>
 #include <QProxyStyle>
+#include <QScopeGuard>
 #include <QScrollBar>
 #include <QVariantAnimation>
 #include <QtTest>
@@ -58,6 +59,41 @@ private slots:
 		QVERIFY(animation);
 		QCOMPARE(animation->state(), QAbstractAnimation::Running);
 		QTRY_VERIFY(!window->findChild<QVariantAnimation*>());
+	}
+
+	void neonActivationReachesFullBrightnessBeforeFading()
+	{
+		constexpr auto marker = "_lmms_activeTitleMarkerColor";
+		const auto original = qApp->property(marker);
+		const auto restoreMarker = qScopeGuard([&] { qApp->setProperty(marker, original); });
+		qApp->setProperty(marker, QColor("#18ed72"));
+
+		QMdiArea area;
+		auto* window = new lmms::gui::SubWindow(&area);
+		window->setWidget(new QWidget);
+		area.addSubWindow(window);
+		window->show();
+		area.show();
+		QCoreApplication::processEvents();
+
+		area.setActiveSubWindow(window);
+		auto* attack = window->findChild<QVariantAnimation*>();
+		QVERIFY(attack);
+		QCOMPARE(attack->duration(), 140);
+		attack->setCurrentTime(20);
+
+		area.setActiveSubWindow(nullptr);
+		QCOMPARE(attack->state(), QAbstractAnimation::Running);
+		attack->setCurrentTime(140);
+		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+
+		auto* fade = window->findChild<QVariantAnimation*>();
+		QVERIFY(fade);
+		QCOMPARE(fade->duration(), 500);
+		fade->setCurrentTime(40);
+		QCOMPARE(fade->currentValue().toDouble(), 1.0);
+		fade->setCurrentTime(100);
+		QVERIFY(fade->currentValue().toDouble() < 1.0);
 	}
 
 	void reservesTitleSpaceAtLargeFontSize()

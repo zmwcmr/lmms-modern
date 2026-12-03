@@ -34,6 +34,9 @@ namespace lmms::gui::neon
 
 inline constexpr int CompactRadius = 3;
 inline constexpr int ToolbarRadius = 4;
+inline constexpr int AttackMs = 140;
+inline constexpr int FadeMs = 500;
+inline constexpr qreal FadeHoldFraction = 0.08;
 
 // The core is an alpha mask with enough surrounding space for the light.
 QImage halo(const QImage& core, int radius, const QColor& color, qreal strength);
