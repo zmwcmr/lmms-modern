@@ -74,6 +74,22 @@ QSplitter::handle:horizontal:hover {
 	background: #4b4f53;
 }
 
+/* Keep the browser handle at its normal width and draw one visible rule. */
+QSplitter#sideBarSplitter::handle:horizontal {
+	background: #262b30;
+	border: none;
+	border-right: 1px solid #373c42;
+}
+
+QSplitter#sideBarSplitter::handle:horizontal:hover {
+	border-right-color: #68747c;
+}
+
+lmms--gui--SideBarWidget QTreeWidget {
+	background-color: #262b30;
+	border: none;
+}
+
 /* Group boxes use the body size at the title weight, like custom GroupBox titles. */
 QGroupBox::title {
 	font-weight: 600;
@@ -698,16 +714,16 @@ lmms--gui--EffectControlDialog QGroupBox::title {
 	padding: 2px 1px;
 }
 
-/* main toolbar */
+/* The main toolbar and QToolBar surfaces include the sidebar's button rail. */
 
-QWidget#mainToolbar {
+QWidget#mainToolbar,
+QToolBar {
 	background: #2b3035;
 }
 
 /* smaller toolbars */
 
 QToolBar {
-	background: #2b3035;
 	border: none;
 	padding: 2px;
 	spacing: 0;
@@ -931,7 +947,6 @@ lmms--gui--TrackLabelButton:checked:pressed {
 
 lmms--gui--SideBar {
 	subcontrol-position: center;
-	background: #262b30;
 }
 
 /* The sidebar pages keep the shared plate (§2.4.3) so they read as the same

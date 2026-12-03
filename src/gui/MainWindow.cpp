@@ -166,6 +166,7 @@ MainWindow::MainWindow() :
 	auto sideBar = new SideBar(Qt::Vertical, w);
 
 	auto splitter = new SideBarSplitter(Qt::Horizontal, w);
+	splitter->setObjectName(QStringLiteral("sideBarSplitter"));
 	splitter->setChildrenCollapsible( false );
 
 	ConfigManager* confMgr = ConfigManager::inst();
