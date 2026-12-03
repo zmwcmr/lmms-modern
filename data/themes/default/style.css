@@ -205,48 +205,43 @@ QTextEdit, QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {
 	selection-background-color: #0f5c2c;
 }
 
-/* A darker well with a shaded top edge and a lit lower edge makes paths
-   read as editable fields recessed into the settings surface. */
+/* Path fields are plain text inputs: the recessed canvas surface with the
+   neutral border, no shaded top or bottom edge (ui-spec §2.5). */
 lmms--gui--SetupDialog QLineEdit[lmmsPathField="true"] {
 	color: #d1d8e4;
-	background: #1b2024;
-	border: 1px solid #171c1f;
-	border-top-color: #101416;
-	border-bottom-color: #485157;
+	background: #1f2329;
+	border: 1px solid #373c42;
 	border-radius: 6px;
 	padding: 3px 7px;
 	selection-background-color: #0f5c2c;
 }
 lmms--gui--SetupDialog QLineEdit[lmmsPathField="true"]:hover:enabled {
-	background: #3d4145;
+	/* 15% white over the canvas surface. */
+	background: #404449;
 }
 lmms--gui--SetupDialog QLineEdit[lmmsPathField="true"][lmmsKeyboardFocus="true"]:focus {
 	border: 1px solid #0bd556;
 }
 lmms--gui--SetupDialog QLineEdit[lmmsPathField="true"]:disabled {
 	color: #7b858c;
-	background: #202629;
-	border: 1px solid #1b2023;
-	border-bottom-color: #343c40;
+	background: #1b2025;
+	border: 1px solid #2f353a;
 }
 
-/* Standard dropdowns and settings number fields use the same recessed surface. */
+/* Closed dropdowns and number fields share one field material (ui-spec §2.5):
+   the controls surface, a 1 px neutral border and a 6 px corner. */
 QComboBox,
 lmms--gui--SetupDialog QSpinBox,
 lmms--gui--SetupDialog QDoubleSpinBox {
 	color: #d1d8e4;
-	background: #292f34;
-	border: 1px solid #171c1f;
-	border-top-color: #394147;
-	border-bottom-color: #15191c;
+	background: #2b3035;
+	border: 1px solid #373c42;
 	border-radius: 6px;
 	padding: 3px 27px 3px 7px;
 	selection-background-color: #0f5c2c;
 }
 
 QComboBox {
-	background-color: #2b3035;
-	border: 1px solid #373c42;
 	selection-background-color: #464b4f;
 	combobox-popup: 0;
 	combobox-list-mousetracking: 1;
@@ -258,7 +253,7 @@ QComboBox:hover:enabled {
 
 lmms--gui--SetupDialog QSpinBox[lmmsSpinEditHover="true"]:hover:enabled,
 lmms--gui--SetupDialog QDoubleSpinBox[lmmsSpinEditHover="true"]:hover:enabled {
-	background-color: #494e52;
+	background-color: #4b4f53;
 }
 
 /* Keep the vertical groove continuous beneath both arrow hit areas. */
@@ -280,7 +275,7 @@ lmms--gui--SetupDialog QSpinBox:disabled,
 lmms--gui--SetupDialog QDoubleSpinBox:disabled {
 	color: #7b858c;
 	background-color: #252b2f;
-	border: 1px solid #1b2023;
+	border: 1px solid #2f353a;
 }
 
 lmms--gui--SetupDialog QSpinBox QLineEdit,
@@ -327,6 +322,9 @@ lmms--gui--SetupDialog QDoubleSpinBox::up-arrow:disabled {
 	image: url("resources:settings_arrow_up_disabled.svg");
 }
 
+/* The stepper is part of the field, not a pair of plates: it draws no surface
+   of its own, and only hover or press fills the arrow hit area. One hairline
+   separates the two halves (ui-spec §2.4.3). */
 lmms--gui--SetupDialog QSpinBox::up-button,
 lmms--gui--SetupDialog QDoubleSpinBox::up-button,
 lmms--gui--SetupDialog QSpinBox::down-button,
@@ -334,44 +332,33 @@ lmms--gui--SetupDialog QDoubleSpinBox::down-button {
 	subcontrol-origin: border;
 	width: 22px;
 	border: none;
-	background-color: #292f34;
+	background: transparent;
 }
 lmms--gui--SetupDialog QSpinBox::up-button,
 lmms--gui--SetupDialog QDoubleSpinBox::up-button {
 	subcontrol-position: top right;
 	margin: 1px 1px 0 0;
-	border-bottom: 1px solid #171d20;
+	border-bottom: 1px solid #373c42;
 	border-top-right-radius: 5px;
 }
 lmms--gui--SetupDialog QSpinBox::down-button,
 lmms--gui--SetupDialog QDoubleSpinBox::down-button {
 	subcontrol-position: bottom right;
 	margin: 0 1px 1px 0;
-	border-top: 1px solid #505a60;
 	border-bottom-right-radius: 5px;
 }
 lmms--gui--SetupDialog QSpinBox::up-button:hover,
 lmms--gui--SetupDialog QDoubleSpinBox::up-button:hover,
 lmms--gui--SetupDialog QSpinBox::down-button:hover,
 lmms--gui--SetupDialog QDoubleSpinBox::down-button:hover {
-	background-color: #494e52;
+	background: rgba(255, 255, 255, 38);
 }
 lmms--gui--SetupDialog QSpinBox::up-button:pressed,
 lmms--gui--SetupDialog QDoubleSpinBox::up-button:pressed,
 lmms--gui--SetupDialog QSpinBox::down-button:pressed,
 lmms--gui--SetupDialog QDoubleSpinBox::down-button:pressed {
-	background-color: #252d31;
+	background: rgba(0, 0, 0, 36);
 }
-lmms--gui--SetupDialog QSpinBox::up-button:disabled,
-lmms--gui--SetupDialog QDoubleSpinBox::up-button:disabled,
-lmms--gui--SetupDialog QSpinBox::down-button:disabled,
-lmms--gui--SetupDialog QDoubleSpinBox::down-button:disabled {
-	background-color: #252b2f;
-}
-lmms--gui--SetupDialog QSpinBox::up-button:disabled,
-lmms--gui--SetupDialog QDoubleSpinBox::up-button:disabled { border-bottom-color: #202629; }
-lmms--gui--SetupDialog QSpinBox::down-button:disabled,
-lmms--gui--SetupDialog QDoubleSpinBox::down-button:disabled { border-top-color: #384044; }
 QComboBox:on:enabled { background: #32373d; }
 
 QComboBox QAbstractItemView {
