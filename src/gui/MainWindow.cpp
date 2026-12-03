@@ -750,6 +750,15 @@ void MainWindow::applyOwnWindowFrame()
 	// the move/resize loops.
 	setWindowFlag(Qt::FramelessWindowHint, true);
 
+	// Wayland has no shaped-window support, so the top-level corners are cut
+	// with transparency instead of a mask there.
+	m_translucentFrame = QGuiApplication::platformName().contains("wayland", Qt::CaseInsensitive);
+	if (m_translucentFrame)
+	{
+		setAttribute(Qt::WA_TranslucentBackground, true);
+		setAutoFillBackground(false);
+	}
+
 	m_windowHeader = new QWidget(this);
 	m_windowTitleBar = new QWidget(m_windowHeader);
 	m_windowTitleBar->setProperty("lmmsWindowTitle", true);
@@ -806,6 +815,11 @@ void MainWindow::applyOwnWindowFrame()
 	setMenuWidget(m_windowHeader);
 	menu->show();
 
+	if (m_translucentFrame)
+	{
+		if (auto* bar = statusBar()) { bar->installEventFilter(this); }
+	}
+
 	// Edge grips: without the system frame there is nothing to resize the
 	// window with.
 	const auto addHandle = [&](Qt::Edges edges, Qt::CursorShape cursor) {
@@ -860,9 +874,76 @@ void MainWindow::updateWindowFrameLayout()
 
 
 
+void MainWindow::paintTransparentFrame(QWidget* widget)
+{
+	const bool rounded = !isMaximized() && !isFullScreen();
+	const qreal radius = rounded ? 8.0 : 0.0;
+	const QRectF r = QRectF(widget->rect());
+	const bool titleBar = widget == m_windowTitleBar;
+
+	QPainter painter(widget);
+	painter.setRenderHint(QPainter::Antialiasing, true);
+	painter.setPen(Qt::NoPen);
+	painter.setBrush(titleBar ? QColor("#2b3035") : QColor("#262b30"));
+
+	// Round only the outer corners: the title bar's bottom edge meets the menu
+	// bar, the status bar's top edge meets the window body.
+	QPainterPath path;
+	if (titleBar)
+	{
+		path.moveTo(r.left(), r.bottom());
+		path.lineTo(r.left(), r.top() + radius);
+		path.quadTo(r.left(), r.top(), r.left() + radius, r.top());
+		path.lineTo(r.right() - radius, r.top());
+		path.quadTo(r.right(), r.top(), r.right(), r.top() + radius);
+		path.lineTo(r.right(), r.bottom());
+	}
+	else
+	{
+		path.moveTo(r.left(), r.top());
+		path.lineTo(r.left(), r.bottom() - radius);
+		path.quadTo(r.left(), r.bottom(), r.left() + radius, r.bottom());
+		path.lineTo(r.right() - radius, r.bottom());
+		path.quadTo(r.right(), r.bottom(), r.right(), r.bottom() - radius);
+		path.lineTo(r.right(), r.top());
+	}
+	path.closeSubpath();
+	painter.fillPath(path, painter.brush());
+
+	if (!titleBar)
+	{
+		painter.setPen(QColor("#2b3035"));
+		painter.drawLine(QPointF(r.left(), 0.5), QPointF(r.right(), 0.5));
+	}
+}
+
+
+
+
 void MainWindow::updateWindowFrameMask()
 {
-	if (!m_ownWindowFrame || isMaximized() || isFullScreen())
+	if (!m_ownWindowFrame)
+	{
+		if (!mask().isEmpty()) { clearMask(); }
+		return;
+	}
+
+	const bool rounded = !isMaximized() && !isFullScreen();
+
+	// Wayland cannot shape a top-level window, so the corners are cut by
+	// painting the title bar and status bar with transparent corners. Both
+	// axes stay square while maximised or fullscreen.
+	if (m_translucentFrame)
+	{
+		// The title bar and status bar paint their own rounded chrome (see
+		// paintTransparentFrame) so the corners stay transparent.
+		if (!mask().isEmpty()) { clearMask(); }
+		if (m_windowTitleBar) { m_windowTitleBar->update(); }
+		if (auto* bar = statusBar()) { bar->update(); }
+		return;
+	}
+
+	if (!rounded)
 	{
 		if (!mask().isEmpty()) { clearMask(); }
 		return;
@@ -1736,6 +1817,14 @@ void MainWindow::sessionCleanup()
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
+	// On platforms without window masks the frame paints its own corners.
+	if (m_translucentFrame && event->type() == QEvent::Paint
+		&& (watched == m_windowTitleBar || watched == statusBar()))
+	{
+		paintTransparentFrame(static_cast<QWidget*>(watched));
+		return true;
+	}
+
 	// The LMMS title bar asks the window manager for its move loop; a double
 	// click toggles maximize like a native title bar.
 	if (watched == m_windowTitleBar && m_ownWindowFrame)
