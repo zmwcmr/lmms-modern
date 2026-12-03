@@ -32,6 +32,8 @@
 #include <QStyledItemDelegate>
 #include <QStyleOptionViewItem>
 
+#include "KeyboardFocusTracker.h"
+
 namespace lmms::gui
 {
 
@@ -119,7 +121,8 @@ public:
 			painter->setBrush(QColor(255, 255, 255, 38));
 			painter->drawRoundedRect(layout.pillRect, 3, 3);
 		}
-		if (selected && opt.widget && opt.widget->hasFocus())
+		if (selected && opt.widget && opt.widget->hasFocus()
+			&& opt.widget->property(KeyboardFocusTracker::propertyName).toBool())
 		{
 			painter->setBrush(Qt::NoBrush);
 			painter->setPen(QPen(QColor(11, 213, 86), 1));

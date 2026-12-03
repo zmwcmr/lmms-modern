@@ -87,9 +87,13 @@ private slots:
 		const QRect textRect = combo.style()->subControlRect(QStyle::CC_ComboBox, &option,
 			QStyle::SC_ComboBoxEditField, &combo);
 		QVERIFY(textRect.height() >= combo.fontMetrics().height());
-		QCOMPARE(combo.palette().color(QPalette::Button), QColor("#292f34"));
+		QCOMPARE(combo.palette().color(QPalette::Button), QColor("#2b3035"));
+		QVERIFY(!combo.style()->styleHint(QStyle::SH_ComboBox_Popup, &option, &combo));
 		QTest::mouseClick(&combo, Qt::LeftButton);
 		QTRY_VERIFY(combo.view()->isVisible());
+		QTest::keyClick(combo.view(), Qt::Key_Down);
+		QTRY_COMPARE(combo.view()->currentIndex().row(), 1);
+		QCOMPARE(combo.currentIndex(), 0);
 		const auto second = combo.view()->visualRect(combo.model()->index(1, 0)).center();
 		QTest::mouseClick(combo.view()->viewport(), Qt::LeftButton, Qt::NoModifier, second);
 		QTRY_COMPARE(combo.currentIndex(), 1);

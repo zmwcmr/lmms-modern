@@ -38,6 +38,22 @@ QTreeWidget::branch:selected:hover {
 	background-color: #33744b;
 }
 
+QTableView {
+	background-color: #1f2329;
+	selection-background-color: #0f5c2c;
+	selection-color: #d1d8e4;
+	gridline-color: #2b3035;
+}
+
+QHeaderView::section {
+	background-color: #2b3035;
+	color: #d1d8e4;
+	border: none;
+	border-right: 1px solid #373c42;
+	border-bottom: 1px solid #373c42;
+	padding: 3px 6px;
+}
+
 /* Branch arrows are painted by LmmsStyle (PE_IndicatorBranch) for the same
    reason: a QSS image cannot follow the theme ink. */
 
@@ -187,7 +203,7 @@ QDoubleSpinBox[lmmsKeyboardFocus="true"]:focus {
 /* Set color and selection background color for various inputs.
    SpinBoxes are used in QInputDialogs */
 
-QTextEdit, QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {
+QTextEdit, QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {
 	color: #d1d8e4;
 	selection-background-color: #0f5c2c;
 }
@@ -231,9 +247,16 @@ lmms--gui--SetupDialog QDoubleSpinBox {
 	selection-background-color: #0f5c2c;
 }
 
-QComboBox:hover {
-	/* 15% white over the opaque #292f34 field surface. */
-	background-color: #494e52;
+QComboBox {
+	background-color: #2b3035;
+	border: 1px solid #373c42;
+	selection-background-color: #464b4f;
+	combobox-popup: 0;
+	combobox-list-mousetracking: 1;
+}
+
+QComboBox:hover:enabled {
+	background-color: #4b4f53;
 }
 
 lmms--gui--SetupDialog QSpinBox[lmmsSpinEditHover="true"]:hover:enabled,
@@ -352,14 +375,16 @@ lmms--gui--SetupDialog QSpinBox::up-button:disabled,
 lmms--gui--SetupDialog QDoubleSpinBox::up-button:disabled { border-bottom-color: #202629; }
 lmms--gui--SetupDialog QSpinBox::down-button:disabled,
 lmms--gui--SetupDialog QDoubleSpinBox::down-button:disabled { border-top-color: #384044; }
-QComboBox:on { background: #20272a; }
+QComboBox:on:enabled { background: #32373d; }
 
 QComboBox QAbstractItemView {
 	color: #d1d8e4;
 	background: #262b30;
 	border: 1px solid #373c42;
-	selection-color: #e4ebe8;
-	selection-background-color: #454a4e;
+	border-radius: 8px;
+	padding: 4px;
+	selection-color: #d1d8e4;
+	selection-background-color: #464b4f;
 	outline: none;
 }
 
@@ -416,28 +441,39 @@ QSplashScreen QLabel {
 }
 
 
-QMenuBar::item:hover,
+QMenuBar::item {
+	background: transparent;
+	border-radius: 4px;
+	padding: 2px 7px;
+	margin: 1px;
+}
+
+QMenuBar::item:hover:enabled,
 QMenuBar::item:selected,
 QMenuBar::item:pressed {
 	background-color: rgba(255, 255, 255, 38);
 }
 
 QMenu {
-	border-top: 2px solid #08993E;
 	background-color: #262b30;
+	border: 1px solid #373c42;
+	border-radius: 8px;
+	padding: 4px;
+	menu-scrollable: 1;
 }
 
 QMenu::separator {
 	height: 1.0px;
 	background: #2b3035;
-	margin-left: 0x;
-	margin-right: 0px;
+	margin: 2px 4px;
 }
 
 QMenu::item {
 	color: #d1d8e4;
-	padding: 2px 35px 2px 23px;
-	margin: 3px 0px 3px 0px;
+	background: transparent;
+	border-radius: 4px;
+	min-height: 16px;
+	padding: 4px 32px 4px 23px;
 }
 
 QMenu::item:selected {
@@ -447,8 +483,7 @@ QMenu::item:selected {
 
 QMenu::item:disabled {
 	color: #707880;
-	background-color: #262b30;
-	padding: 4px 32px 4px 20px;
+	background-color: transparent;
 }
 
 QMenu::icon {
@@ -467,6 +502,27 @@ QMenu::indicator {
 
 QMenu::indicator:checked {
 	image: url("resources:menu_check_on.svg");
+}
+
+QMenu#valueOptions::item {
+	padding-left: 8px;
+	padding-right: 24px;
+}
+
+/* Qt's menu indicator shares the icon slot. Paint the value marker at the
+   end of the row so it can appear alongside an option's own icon. */
+QMenu#valueOptions::item:checked {
+	background-image: url("resources:menu_value_check.svg");
+	background-position: right center;
+	background-repeat: no-repeat;
+}
+
+QMenu#valueOptions::indicator,
+QMenu#valueOptions::indicator:checked {
+	width: 0;
+	height: 0;
+	margin: 0;
+	image: none;
 }
 
 lmms--gui--PositionLine {
@@ -1447,6 +1503,8 @@ lmms--gui--LmmsPalette {
 	qproperty-frameInner: #373c42;
 	qproperty-activeTitleMarkerColor: #9da8b5;
 	qproperty-groupBoxHeaderColor: #2b3035;
+	qproperty-popupBorderColor: #373c42;
+	qproperty-placeholderText: #9da8b5;
 	qproperty-background: #262b30;
 	qproperty-windowText: #d1d8e4;
 	qproperty-base: #1f2329;

@@ -27,10 +27,14 @@
 #include <array>
 
 #include <QAbstractButton>
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
+#include <QEvent>
 #include <QFile>
 #include <QFileInfo>
+#include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
 #include <QRadialGradient>  // IWYU pragma: keep
@@ -45,6 +49,7 @@
 #include <QStyleFactory>
 #include <QStyleOption>
 #include <QStyleOptionSlider>
+#include <QTimer>
 #include <QVariant>
 
 #include "ConfigManager.h"
@@ -97,6 +102,31 @@ QColor styleColor(const char* key, const QColor& fallback)
 {
 	const auto color = qApp->property(key).value<QColor>();
 	return color.isValid() ? color : fallback;
+}
+
+constexpr int PopupRadius = 8;
+constexpr int OptionRadius = 4;
+constexpr int OptionLeadingSpace = 6;
+constexpr int OptionTrailingSpace = 24;
+constexpr auto PopupKeyboardNavigation = "_lmms_popupKeyboardNavigation";
+constexpr auto PopupBorderColor = "_lmms_popupBorderColor";
+
+const QComboBox* comboForPopup(const QWidget* widget)
+{
+	return widget && widget->windowType() == Qt::Popup
+		? qobject_cast<const QComboBox*>(widget->parentWidget()) : nullptr;
+}
+
+const QComboBox* comboForOptions(const QWidget* widget)
+{
+	return qobject_cast<const QAbstractItemView*>(widget) ? comboForPopup(widget->parentWidget()) : nullptr;
+}
+
+QRegion roundedPopupRegion(const QRect& rect)
+{
+	QPainterPath path;
+	path.addRoundedRect(QRectF(rect), PopupRadius, PopupRadius);
+	return QRegion(path.toFillPolygon().toPolygon());
 }
 
 
@@ -176,7 +206,7 @@ void resetStyleColors()
 {
 	for (const auto* key : {"_lmms_activeTitleText", "_lmms_inactiveTitleText", "_lmms_titleText",
 		"_lmms_mdiButton", "_lmms_frameInner", "_lmms_linkColor",
-		"_lmms_activeTitleMarkerColor", "_lmms_groupBoxHeaderColor"})
+		"_lmms_activeTitleMarkerColor", "_lmms_groupBoxHeaderColor", PopupBorderColor, "_lmms_placeholderText"})
 	{
 		qApp->setProperty(key, QVariant{});
 	}
@@ -279,6 +309,140 @@ void LmmsStyle::polish(QWidget* widget)
 	{
 		widget->setCursor(Qt::PointingHandCursor);
 	}
+	if (comboForPopup(widget))
+	{
+		widget->installEventFilter(this);
+	}
+	else if (comboForOptions(widget))
+	{
+		auto* view = static_cast<QAbstractItemView*>(widget);
+		view->installEventFilter(this);
+		view->viewport()->installEventFilter(this);
+	}
+}
+
+bool LmmsStyle::eventFilter(QObject* watched, QEvent* event)
+{
+	auto* widget = qobject_cast<QWidget*>(watched);
+	if (widget && styleColor(PopupBorderColor, {}).isValid())
+	{
+		const auto type = event->type();
+		if (comboForPopup(widget))
+		{
+			if (type == QEvent::Show)
+			{
+				widget->setMask(roundedPopupRegion(widget->rect()));
+			}
+			else if (type == QEvent::Resize && widget->isVisible())
+			{
+				// The combo's popup clears its mask during its own resize handler.
+				QTimer::singleShot(0, widget, [widget] {
+					if (widget->isVisible() && styleColor(PopupBorderColor, {}).isValid())
+					{
+						widget->setMask(roundedPopupRegion(widget->rect()));
+					}
+				});
+			}
+		}
+		else if (type == QEvent::KeyPress || type == QEvent::MouseMove
+			|| type == QEvent::MouseButtonPress || type == QEvent::Hide)
+		{
+			auto* view = qobject_cast<QAbstractItemView*>(widget);
+			if (!view) { view = qobject_cast<QAbstractItemView*>(widget->parentWidget()); }
+			if (comboForOptions(view))
+			{
+				const bool keyboard = type == QEvent::KeyPress;
+				if (keyboard != view->property(PopupKeyboardNavigation).toBool())
+				{
+					view->setProperty(PopupKeyboardNavigation, keyboard);
+					view->viewport()->update();
+				}
+			}
+		}
+	}
+	return QProxyStyle::eventFilter(watched, event);
+}
+
+int LmmsStyle::styleHint(StyleHint hint, const QStyleOption* option, const QWidget* widget,
+	QStyleHintReturn* result) const
+{
+	if (hint == SH_Menu_Mask && qobject_cast<const QMenu*>(widget) && option
+		&& styleColor(PopupBorderColor, {}).isValid())
+	{
+		if (auto* mask = qstyleoption_cast<QStyleHintReturnMask*>(result))
+		{
+			mask->region = roundedPopupRegion(option->rect);
+			return 1;
+		}
+	}
+	return QProxyStyle::styleHint(hint, option, widget, result);
+}
+
+QSize LmmsStyle::sizeFromContents(ContentsType type, const QStyleOption* option,
+	const QSize& contents, const QWidget* widget) const
+{
+	auto size = QProxyStyle::sizeFromContents(type, option, contents, widget);
+	if (type == CT_ItemViewItem && option && comboForOptions(widget)
+		&& styleColor(PopupBorderColor, {}).isValid())
+	{
+		size.rwidth() += OptionLeadingSpace + OptionTrailingSpace;
+		size.setHeight(std::max({size.height(), 24, option->fontMetrics.height() + 8}));
+	}
+	return size;
+}
+
+void LmmsStyle::drawControl(ControlElement element, const QStyleOption* option, QPainter* painter,
+	const QWidget* widget) const
+{
+	if (element == CE_ItemViewItem && styleColor(PopupBorderColor, {}).isValid())
+	{
+		const auto* combo = comboForOptions(widget);
+		const auto* item = qstyleoption_cast<const QStyleOptionViewItem*>(option);
+		if (combo && item)
+		{
+			painter->save();
+			painter->setRenderHint(QPainter::Antialiasing);
+			const bool enabled = item->state & State_Enabled;
+			// Qt moves the selection with either the mouse or the keyboard.
+			// Hover can still refer to the previous row after a key press.
+			const bool pointed = enabled && (item->state & State_Selected);
+			const QRectF shape = QRectF(item->rect).adjusted(0.5, 1.5, -0.5, -1.5);
+			const auto accent = styleColor("_lmms_iconAccentColor", QColor("#0bd556"));
+			if (pointed)
+			{
+				painter->setPen(Qt::NoPen);
+				painter->setBrush(QColor(255, 255, 255, 38));
+				painter->drawRoundedRect(shape, OptionRadius, OptionRadius);
+				if ((item->state & State_HasFocus) && widget->property(PopupKeyboardNavigation).toBool())
+				{
+					painter->setPen(QPen(accent, 1));
+					painter->setBrush(Qt::NoBrush);
+					painter->drawRoundedRect(shape, OptionRadius, OptionRadius);
+				}
+			}
+
+			auto label = *item;
+			label.state &= ~(State_Selected | State_MouseOver | State_HasFocus);
+			label.backgroundBrush = Qt::NoBrush;
+			label.rect = visualRect(item->direction, item->rect,
+				item->rect.adjusted(OptionLeadingSpace, 0, -OptionTrailingSpace, 0));
+			QProxyStyle::drawControl(element, &label, painter, widget);
+
+			if (item->index == combo->model()->index(combo->currentIndex(), combo->modelColumn(),
+				combo->rootModelIndex()))
+			{
+				const auto marker = visualRect(item->direction, item->rect,
+					QRect(item->rect.right() - 19, item->rect.center().y() - 8, 16, 16));
+				const QPoint center = marker.center();
+				const QPoint tick[] = {center + QPoint(-4, 0), center + QPoint(-1, 3), center + QPoint(5, -3)};
+				painter->setPen(QPen(accent, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+				painter->drawPolyline(tick, 3);
+			}
+			painter->restore();
+			return;
+		}
+	}
+	QProxyStyle::drawControl(element, option, painter, widget);
 }
 
 

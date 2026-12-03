@@ -46,6 +46,12 @@ public:
 	void polish(QWidget* widget) override;
 
 	QPalette standardPalette() const override;
+	int styleHint(StyleHint hint, const QStyleOption* option, const QWidget* widget,
+		QStyleHintReturn* result) const override;
+	QSize sizeFromContents(ContentsType type, const QStyleOption* option, const QSize& contents,
+		const QWidget* widget) const override;
+	void drawControl(ControlElement element, const QStyleOption* option, QPainter* painter,
+		const QWidget* widget) const override;
 
 	//! Paints a scroll bar: groove, end buttons with the theme arrow and handle.
 	void drawScrollBar( const QStyleOptionSlider * bar, QPainter * painter,
@@ -67,6 +73,9 @@ public:
 
 	static QPalette * s_palette;
 	static int uiAnimationDuration(const QWidget* widget, int maximum);
+
+protected:
+	bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
 	QImage colorizeXpm( const char * const * xpm, const QBrush& fill ) const;

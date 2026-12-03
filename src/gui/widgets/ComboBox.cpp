@@ -26,6 +26,7 @@
 
 #include "ComboBox.h"
 
+#include <QApplication>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -53,6 +54,7 @@ ComboBox::ComboBox( QWidget * _parent, const QString & _name ) :
 	if (!_name.isEmpty()) { setAccessibleName(_name); }
 	setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 	setAttribute(Qt::WA_Hover);
+	m_menu.setObjectName(QStringLiteral("valueOptions"));
 	resize(width(), sizeHint().height());
 
 	connect( &m_menu, SIGNAL(triggered(QAction*)),
@@ -246,15 +248,33 @@ void ComboBox::mouseReleaseEvent(QMouseEvent* event)
 		return;
 	}
 	m_menu.clear();
+	const bool modern = modernStyle();
+	m_menu.setMinimumWidth(modern ? width() : 0);
 	for (int index = 0; index < model()->size(); ++index)
 	{
 		const auto* pixmap = model()->itemPixmap(index);
 		auto* action = m_menu.addAction(pixmap ? pixmap->pixmap() : QPixmap(), model()->itemText(index));
 		action->setData(index);
+		if (modern)
+		{
+			action->setCheckable(true);
+			action->setChecked(index == model()->value());
+		}
 	}
 	const auto below = mapToGlobal(QPoint(0, height()));
-	m_menu.popup(screen()->geometry().contains(QRect(below, m_menu.sizeHint()))
-		? below : mapToGlobal(QPoint(width(), 0)));
+	const auto menuSize = m_menu.sizeHint();
+	if (modern)
+	{
+		const auto available = screen()->availableGeometry();
+		const auto above = mapToGlobal(QPoint(0, -menuSize.height()));
+		m_menu.popup(below.y() + menuSize.height() > available.bottom() + 1 && above.y() >= available.top()
+			? above : below);
+	}
+	else
+	{
+		m_menu.popup(screen()->geometry().contains(QRect(below, menuSize))
+			? below : mapToGlobal(QPoint(width(), 0)));
+	}
 	event->accept();
 }
 
@@ -269,9 +289,9 @@ void ComboBox::paintEvent( QPaintEvent * _pe )
 	{
 		const QRectF plate = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
 		QPainterPath shape;
-		shape.addRoundedRect(plate, 5, 5);
+		shape.addRoundedRect(plate, 6, 6);
 		p.setRenderHint(QPainter::Antialiasing);
-		p.fillPath(shape, isEnabled() ? QColor("#292f34") : QColor("#252b2f"));
+		p.fillPath(shape, isEnabled() ? palette().color(QPalette::Button) : QColor("#252b2f"));
 		p.save();
 		p.setClipPath(shape);
 		const auto cursor = mapFromGlobal(QCursor::pos());
@@ -285,7 +305,8 @@ void ComboBox::paintEvent( QPaintEvent * _pe )
 			p.fillRect(area, m_pressed ? QColor(0, 0, 0, 36) : QColor(255, 255, 255, 38));
 		}
 		p.restore();
-		p.setPen(QPen(isEnabled() ? QColor("#394147") : QColor("#1b2023"), 1));
+		const auto border = qApp->property("_lmms_popupBorderColor").value<QColor>();
+		p.setPen(QPen(isEnabled() ? (border.isValid() ? border : QColor("#394147")) : QColor("#1b2023"), 1));
 		p.drawPath(shape);
 		p.setRenderHint(QPainter::Antialiasing, false);
 	}
