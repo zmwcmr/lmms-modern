@@ -604,10 +604,10 @@ lmms--gui--GroupBox {
 lmms--gui--Oscilloscope {
 	background: none;
 	border: none;
-	qproperty-leftChannelColor: rgb(71, 253, 133);
-	qproperty-rightChannelColor: rgb(238, 253, 71);
+	qproperty-leftChannelColor: #72f6a3;
+	qproperty-rightChannelColor: #65d9ff;
 	qproperty-otherChannelsColor: rgb(71, 235, 253);
-	qproperty-clippingColor: rgb(255, 64, 64);
+	qproperty-clippingColor: #ff6574;
 	qproperty-hintTextColor: #c0c0c0;
 	qproperty-neonGlow: true;
 }
