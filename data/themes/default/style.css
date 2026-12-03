@@ -887,19 +887,12 @@ QToolButton[lmmsRole="transport"][lmmsTransportEdge="end"] {
 	border-bottom-right-radius: 6px;
 }
 
-QToolButton[lmmsRole="transport"]:hover {
-	/* Keep the strip colour underneath so the rounded fill is the only change. */
-	background-color: #32373d;
-	background-image: url("resources:transport_hover.svg");
-	background-repeat: no-repeat;
-	background-position: center;
-}
-
+/* The rounded key fill is painted with the plate so it can sit exactly against
+   the border and fade with the standard timing. Keep the strip colour here so
+   the shared 15% hover tint cannot square off the corners. */
+QToolButton[lmmsRole="transport"]:hover,
 QToolButton[lmmsRole="transport"]:pressed {
 	background-color: #32373d;
-	background-image: url("resources:transport_pressed.svg");
-	background-repeat: no-repeat;
-	background-position: center;
 }
 
 /* The plate declares a top edge, so the shared focus rule has to be repeated
