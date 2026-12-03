@@ -60,6 +60,7 @@
 #include "LcdWidget.h"
 #include "LmmsPalette.h"
 #include "LmmsStyle.h"
+#include "RoundedCorners.h"
 #include "TextFloat.h"
 
 
@@ -309,7 +310,13 @@ void LmmsStyle::polish(QWidget* widget)
 	{
 		widget->setCursor(Qt::PointingHandCursor);
 	}
-	if (comboForPopup(widget))
+	const bool comboPopup = comboForPopup(widget) != nullptr;
+	if ((comboPopup || qobject_cast<QMenu*>(widget)) && styleColor(PopupBorderColor, {}).isValid()
+		&& supportsTranslucentCorners())
+	{
+		widget->setAttribute(Qt::WA_TranslucentBackground);
+	}
+	if (comboPopup)
 	{
 		widget->installEventFilter(this);
 	}
@@ -329,7 +336,14 @@ bool LmmsStyle::eventFilter(QObject* watched, QEvent* event)
 		const auto type = event->type();
 		if (comboForPopup(widget))
 		{
-			if (type == QEvent::Show)
+			if (widget->testAttribute(Qt::WA_TranslucentBackground))
+			{
+				if (type == QEvent::Show || type == QEvent::Resize)
+				{
+					setRoundedCorners(*widget, PopupRadius);
+				}
+			}
+			else if (type == QEvent::Show)
 			{
 				widget->setMask(roundedPopupRegion(widget->rect()));
 			}
@@ -369,6 +383,7 @@ int LmmsStyle::styleHint(StyleHint hint, const QStyleOption* option, const QWidg
 	if (hint == SH_Menu_Mask && qobject_cast<const QMenu*>(widget) && option
 		&& styleColor(PopupBorderColor, {}).isValid())
 	{
+		if (widget->testAttribute(Qt::WA_TranslucentBackground)) { return 0; }
 		if (auto* mask = qstyleoption_cast<QStyleHintReturnMask*>(result))
 		{
 			mask->region = roundedPopupRegion(option->rect);

@@ -214,7 +214,7 @@ private:
 	void updateWindowMaximizeButton();
 	void toggleWindowMaximized();
 	//! Paint the title bar / status bar chrome with transparent corners when
-	//! the platform cannot shape the top-level window (Wayland).
+	//! the platform supports composited window transparency.
 	void paintTransparentFrame(QWidget* widget);
 
 	//! Dims the blocked main window while an application-modal dialog is open.
@@ -248,8 +248,7 @@ private:
 
 	// LMMS-drawn main window title bar (ui/ownwindowframe).
 	bool m_ownWindowFrame = false;
-	// Wayland ignores window masks, so rounded corners come from painting the
-	// title bar and status bar with transparent corners instead.
+	// Composited desktops can blend the painted frame into the desktop.
 	bool m_translucentFrame = false;
 	QWidget* m_windowHeader = nullptr;
 	QWidget* m_windowTitleBar = nullptr;

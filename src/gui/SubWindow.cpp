@@ -54,6 +54,7 @@
 #include "DeprecationHelper.h"
 #include "LmmsStyle.h"
 #include "NeonGlow.h"
+#include "RoundedCorners.h"
 #include "embed.h"
 
 namespace lmms::gui
@@ -62,7 +63,7 @@ namespace lmms::gui
 namespace
 {
 //! Window frame and workspace corner radius (ui-spec's 8 px panel scale).
-constexpr qreal WindowCornerRadius = 8.0;
+constexpr int WindowCornerRadius = 8;
 constexpr auto ActiveTitleMarkerColor = "_lmms_activeTitleMarkerColor";
 }
 
@@ -269,19 +270,12 @@ void SubWindow::animateActivation(bool active)
 
 
 
-void SubWindow::updateRoundedMask()
+void SubWindow::updateRoundedCorners()
 {
 	// A detached window is drawn by the window manager, and a maximized one
 	// fills the workspace; both keep square corners.
-	if (isDetached() || isMaximized() || isFullScreen())
-	{
-		if (!mask().isEmpty()) { clearMask(); }
-		return;
-	}
-
-	QPainterPath shape;
-	shape.addRoundedRect(QRectF(rect()), WindowCornerRadius, WindowCornerRadius);
-	setMask(QRegion(shape.toFillPolygon().toPolygon()));
+	const bool rounded = !isDetached() && !isMaximized() && !isFullScreen() && !m_workspaceMaximized;
+	setRoundedCorners(*this, rounded ? WindowCornerRadius : 0);
 }
 
 
@@ -295,7 +289,7 @@ void SubWindow::changeEvent( QEvent *event )
 	{
 		adjustTitleBar();
 		if ((isMaximized() || isFullScreen()) && widget()) { widget()->setGeometry(rect()); }
-		updateRoundedMask();
+		updateRoundedCorners();
 	}
 
 	// Nothing may leave this window in Qt's own MDI maximize state: that puts
@@ -344,7 +338,7 @@ void SubWindow::showEvent(QShowEvent* e)
 			Qt::UniqueConnection);
 		animateActivation(area->activeSubWindow() == this);
 	}
-	updateRoundedMask();
+	updateRoundedCorners();
 	hideStockTitleButtons();
 }
 
@@ -644,7 +638,7 @@ void SubWindow::attach()
 		updateWorkspaceScrolling();
 	}
 
-	updateRoundedMask();
+	updateRoundedCorners();
 }
 
 
@@ -761,7 +755,7 @@ void SubWindow::setWorkspaceMaximized(bool on)
 
 	updateWorkspaceScrolling();
 	adjustTitleBar();
-	updateRoundedMask();
+	updateRoundedCorners();
 	update();
 }
 
@@ -966,7 +960,7 @@ void SubWindow::resizeEvent( QResizeEvent * event )
 		m_trackedNormalGeom.setSize( event->size() );
 	}
 
-	updateRoundedMask();
+	updateRoundedCorners();
 }
 
 

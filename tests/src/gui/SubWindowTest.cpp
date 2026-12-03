@@ -11,6 +11,7 @@
 #include "ConfigManager.h"
 #include "Engine.h"
 #include "LmmsStyle.h"
+#include "RoundedCorners.h"
 #include "SubWindow.h"
 
 class SubWindowTestStyle : public QProxyStyle
@@ -42,6 +43,49 @@ private slots:
 	}
 
 	void cleanupTestCase() { lmms::Engine::destroy(); }
+
+	void blendsWorkspaceAndOverlappingWindowCorners()
+	{
+		QWidget root;
+		root.resize(260, 180);
+		root.setObjectName("root");
+		root.setStyleSheet("#root { background: red; } #workspace { background: blue; }"
+			"#lower { background: yellow; } #upper { background: #00ff00; }");
+		QWidget workspace(&root);
+		workspace.setObjectName("workspace");
+		workspace.setGeometry(16, 16, 220, 140);
+		QWidget lower(&workspace);
+		lower.setObjectName("lower");
+		lower.setGeometry(32, 16, 90, 100);
+		QWidget upper(&workspace);
+		upper.setObjectName("upper");
+		upper.setGeometry(48, 32, 90, 100);
+		lmms::gui::setRoundedCorners(workspace, 8, QRect(0, 0, 208, 140));
+		lmms::gui::setRoundedCorners(upper, 8);
+		root.show();
+		QCoreApplication::processEvents();
+
+		const auto image = root.grab().toImage();
+		const auto scale = image.devicePixelRatio();
+		const auto hasBlend = [&](const QRect& logicalRect, auto predicate) {
+			const QRect pixels = QRectF(QPointF(logicalRect.topLeft()) * scale,
+				QSizeF(logicalRect.size()) * scale).toAlignedRect();
+			for (int y = pixels.top(); y <= pixels.bottom(); ++y)
+			{
+				for (int x = pixels.left(); x <= pixels.right(); ++x)
+				{
+					if (predicate(image.pixelColor(x, y))) { return true; }
+				}
+			}
+			return false;
+		};
+		const auto redAndBlue = [](const QColor& color) { return color.red() > 0 && color.blue() > 0; };
+		QVERIFY(hasBlend(QRect(16, 16, 8, 8), redAndBlue));
+		QVERIFY(hasBlend(QRect(216, 16, 8, 8), redAndBlue));
+		QVERIFY(hasBlend(QRect(64, 48, 8, 8), [](const QColor& color) {
+			return color.green() == 255 && color.red() > 0 && color.red() < 255;
+		}));
+	}
 
 	void animatesActivation()
 	{

@@ -110,7 +110,7 @@ protected:
 
 	//! @brief Clip the window to the 8 px rounded window shape.
 	//! Detached and system-maximized windows keep square corners.
-	void updateRoundedMask();
+	void updateRoundedCorners();
 
 	//! @brief SubWindow::paintEvent
 	//!

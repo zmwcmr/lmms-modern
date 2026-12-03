@@ -79,6 +79,7 @@
 #include "ProjectRenderer.h"
 #include "RecentProjectsMenu.h"
 #include "RemotePluginBase.h"
+#include "RoundedCorners.h"
 #include "SetupDialog.h"
 #include "SideBar.h"
 #include "SongEditor.h"
@@ -750,9 +751,7 @@ void MainWindow::applyOwnWindowFrame()
 	// the move/resize loops.
 	setWindowFlag(Qt::FramelessWindowHint, true);
 
-	// Wayland has no shaped-window support, so the top-level corners are cut
-	// with transparency instead of a mask there.
-	m_translucentFrame = QGuiApplication::platformName().contains("wayland", Qt::CaseInsensitive);
+	m_translucentFrame = supportsTranslucentCorners();
 	if (m_translucentFrame)
 	{
 		setAttribute(Qt::WA_TranslucentBackground, true);
@@ -934,9 +933,7 @@ void MainWindow::updateWindowFrameMask()
 
 	const bool rounded = !isMaximized() && !isFullScreen();
 
-	// Wayland cannot shape a top-level window, so the corners are cut by
-	// painting the title bar and status bar with transparent corners. Both
-	// axes stay square while maximised or fullscreen.
+	// A composited window can blend the title bar and status bar into its surroundings.
 	if (m_translucentFrame)
 	{
 		// The title bar and status bar paint their own rounded chrome (see
@@ -2275,12 +2272,7 @@ void MainWindow::MovableQMdiArea::resizeEvent(QResizeEvent* event)
 {
 	QMdiArea::resizeEvent(event);
 
-	// The workspace is a rounded canvas inside the window chrome. Masking the
-	// area (not just painting a rounded background) also clips the sub-windows
-	// and scroll bars at the four corners.
-	QPainterPath shape;
-	shape.addRoundedRect(QRectF(rect()), 8.0, 8.0);
-	setMask(QRegion(shape.toFillPolygon().toPolygon()));
+	setRoundedCorners(*this, 8, viewport()->geometry());
 }
 
 
