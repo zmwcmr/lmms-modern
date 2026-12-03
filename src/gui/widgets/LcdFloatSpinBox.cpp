@@ -35,6 +35,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QStyleOptionFrame>
+#include <QVariant>
 #include <QVBoxLayout>
 
 #include "CaptionMenu.h"
@@ -126,6 +127,11 @@ bool LcdFloatSpinBox::event(QEvent* event)
 		setCursor(overValue ? Qt::SizeVerCursor : Qt::ArrowCursor);
 		m_wholeDisplay.setInteractionHighlight(overValue);
 		m_fractionDisplay.setInteractionHighlight(overValue);
+		if (property("_lmms_lcdHovered").toBool() != overValue)
+		{
+			setProperty("_lmms_lcdHovered", overValue);
+			QWidget::update();
+		}
 	}
 	return QWidget::event(event);
 }
@@ -269,9 +275,9 @@ void LcdFloatSpinBox::paintEvent(QPaintEvent*)
 	// Border
 	QStyleOptionFrame opt;
 	opt.initFrom(this);
-	opt.state = QStyle::State_Sunken;
+	opt.state |= QStyle::State_Sunken;
+	opt.state.setFlag(QStyle::State_MouseOver, isEnabled() && property("_lmms_lcdHovered").toBool());
 	opt.rect = m_wholeDisplay.geometry().united(m_fractionDisplay.geometry());
-	opt.rect.adjust(0, 0, -1, 0);
 	style()->drawPrimitive(QStyle::PE_Frame, &opt, &p, this);
 
 	// Label

@@ -30,6 +30,7 @@
 #include <QPainter>
 
 #include "LcdWidget.h"
+#include "ConfigManager.h"
 #include "DeprecationHelper.h"
 #include "ControlHover.h"
 #include "embed.h"
@@ -161,6 +162,19 @@ void LcdWidget::paintEvent( QPaintEvent* )
 	const int margin = 1;
 	const int lcdWidth = displayWidth();
 	const int displayLeft = (width() - lcdWidth) / 2;
+	const bool defaultTheme = ConfigManager::inst()->themeDir() == ConfigManager::inst()->defaultThemeDir();
+	const auto drawFrame = [&] {
+		// A split decimal display has one frame, painted by its parent.
+		if (m_seamlessLeft || m_seamlessRight) { return; }
+		QStyleOptionFrame option;
+		option.initFrom(this);
+		option.state |= QStyle::State_Sunken;
+		option.state.setFlag(QStyle::State_MouseOver, isEnabled() && m_interactionHighlight);
+		option.rect = QRect(displayLeft, 0, defaultTheme ? lcdWidth : lcdWidth - 1, m_cellHeight + 2 * margin);
+		style()->drawPrimitive(QStyle::PE_Frame, &option, &p, this);
+	};
+	if (defaultTheme) { drawFrame(); }
+
 	p.save();
 	p.translate(displayLeft, 0);
 
@@ -205,21 +219,13 @@ void LcdWidget::paintEvent( QPaintEvent* )
 
 	p.restore();
 
-	// Border
-	// When either the left or right edge is seamless, the border drawing must be done
-	// by the encapsulating class (usually LcdFloatSpinBox).
-	if (!m_seamlessLeft && !m_seamlessRight)
+	if (!defaultTheme)
 	{
-		QStyleOptionFrame opt;
-		opt.initFrom(this);
-		opt.state = QStyle::State_Sunken;
-		opt.rect = QRect(displayLeft, 0, lcdWidth - 1, m_cellHeight + 2 * margin);
-
-		style()->drawPrimitive(QStyle::PE_Frame, &opt, &p, this);
-	}
-	if (isEnabled() && m_interactionHighlight)
-	{
-		drawControlHover(p, QRectF(displayLeft, 0, lcdWidth, m_cellHeight + 2), 0);
+		drawFrame();
+		if (isEnabled() && m_interactionHighlight)
+		{
+			drawControlHover(p, QRectF(displayLeft, 0, lcdWidth, m_cellHeight + 2), 0);
+		}
 	}
 
 	// Label
