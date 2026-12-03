@@ -1058,6 +1058,18 @@ lmms--gui--ControllerRackView QPushButton {
 	font-size: 12px;
 }
 
+/* The rack's scroll area is a plain region of the window panel. Its default
+   sunken frame drew a near-black edge along the top and left, which read as a
+   stray box inside the window. */
+lmms--gui--ControllerRackView QScrollArea {
+	border: none;
+	background: #262b30;
+}
+
+lmms--gui--ControllerRackView QScrollArea QWidget#qt_scrollarea_viewport {
+	background: #262b30;
+}
+
 lmms--gui--MixerChannelView {
 	background: #1f2329;
 	color: #d1d8e4;
