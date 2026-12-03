@@ -1,3 +1,4 @@
+#include <QFile>
 #include <QIcon>
 #include <QTreeWidget>
 #include <QtTest>
@@ -72,6 +73,31 @@ private slots:
 		QVERIFY(layout.text != item->text(0));
 		QVERIFY(layout.textRect.width() >= metrics.horizontalAdvance(layout.text));
 		QVERIFY(layout.textRect.right() < layout.pillRect.right());
+	}
+
+	void browserStyleLeavesHoverBackgroundToDelegate()
+	{
+		QFile style(QCoreApplication::applicationDirPath() + QStringLiteral("/../../data/themes/default/style.css"));
+		QVERIFY(style.open(QIODevice::ReadOnly));
+
+		QTreeWidget tree;
+		tree.setObjectName(QStringLiteral("pluginBrowserTree"));
+		tree.setStyleSheet(QString::fromUtf8(style.readAll()));
+		tree.ensurePolished();
+
+		const QColor panelColor("#262b30");
+		QImage row(200, 20, QImage::Format_ARGB32_Premultiplied);
+		row.fill(panelColor);
+		QStyleOptionViewItem option;
+		option.initFrom(&tree);
+		option.rect = row.rect();
+		option.state |= QStyle::State_MouseOver;
+		option.viewItemPosition = QStyleOptionViewItem::OnlyOne;
+		// The tree draws this primitive before the delegate paints its pill.
+		QPainter painter(&row);
+		tree.style()->drawPrimitive(QStyle::PE_PanelItemViewRow, &option, &painter, &tree);
+		painter.end();
+		QCOMPARE(row.pixelColor(row.rect().center()), panelColor);
 	}
 };
 

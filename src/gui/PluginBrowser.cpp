@@ -33,7 +33,6 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QPainterPath>
 #include <QPushButton>
 #include <QTreeWidget>
 
@@ -85,40 +84,20 @@ public:
 		setTextElideMode(Qt::ElideMiddle);
 		setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 		setItemDelegate(new CompactItemDelegate(this));
+		connect(this, &QTreeWidget::itemExpanded, this, [](QTreeWidgetItem* item) {
+			item->setIcon(0, embed::getIconPixmap("folder_opened"));
+		});
+		connect(this, &QTreeWidget::itemCollapsed, this, [](QTreeWidgetItem* item) {
+			item->setIcon(0, embed::getIconPixmap("folder"));
+		});
 	}
 
 protected:
 	void drawBranches(QPainter* painter, const QRect& rect, const QModelIndex& index) const override
 	{
-		QTreeWidget::drawBranches(painter, rect, index);
-		// CompactItemDelegate draws the selection pill around the content only;
-		// keep the branch/indentation area on the plain background.
-		painter->fillRect(rect, palette().color(QPalette::Base));
 		if (!rootIsDecorated() || !index.isValid() || !model()->hasChildren(index)) { return; }
-		painter->save();
-		painter->setRenderHint(QPainter::Antialiasing);
-		painter->setPen(Qt::NoPen);
-		const auto arrowColor = palette().color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::Text);
-		painter->setBrush(arrowColor);
-
-		const QPointF arrowCenter(rect.right() - indentation() / 2.0 + 1, rect.center().y());
-		const QRectF arrowHoverRect(arrowCenter.x() - 8.0, arrowCenter.y() - 8.0, 16.0, 16.0);
-		if (m_mousePos.x() >= 0 && arrowHoverRect.contains(QPointF(m_mousePos)))
-		{
-			painter->setBrush(QColor(60, 68, 78));
-			painter->drawRoundedRect(arrowHoverRect, 3, 3);
-			painter->setBrush(arrowColor);
-		}
-
-		painter->translate(arrowCenter);
-		if (isExpanded(index)) { painter->rotate(90); }
-		QPainterPath arrow;
-		arrow.moveTo(-2.0, -3.5);
-		arrow.lineTo(2.5, 0.0);
-		arrow.lineTo(-2.0, 3.5);
-		arrow.closeSubpath();
-		painter->drawPath(arrow);
-		painter->restore();
+		CompactItemDelegate::paintBranch(*painter, rect, indentation(), isExpanded(index) ? 90.0 : 0.0,
+			*this, m_mousePos);
 	}
 
 	void mousePressEvent(QMouseEvent* event) override

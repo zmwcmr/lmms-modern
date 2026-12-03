@@ -54,21 +54,18 @@ QHeaderView::section {
 	padding: 3px 6px;
 }
 
-/* Branch arrows are painted by LmmsStyle (PE_IndicatorBranch) for the same
-   reason: a QSS image cannot follow the theme ink. */
-
-lmms--gui--FileBrowserTreeWidget::branch:has-children:open,
-lmms--gui--FileBrowserTreeWidget::branch:has-children:closed,
-QTreeWidget#pluginBrowserTree::branch:has-children:open,
-QTreeWidget#pluginBrowserTree::branch:has-children:closed {
-	image: none;
-}
-
-lmms--gui--FileBrowserTreeWidget::branch:selected,
-lmms--gui--FileBrowserTreeWidget::branch:hover,
-QTreeWidget#pluginBrowserTree::branch:selected,
-QTreeWidget#pluginBrowserTree::branch:hover {
+/* The browser trees paint their own branches and content pills. Suppress
+   the standard item background in every state to avoid a second highlight. */
+lmms--gui--FileBrowserTreeWidget::item,
+lmms--gui--FileBrowserTreeWidget::item:hover,
+lmms--gui--FileBrowserTreeWidget::item:selected,
+lmms--gui--FileBrowserTreeWidget::item:selected:hover,
+QTreeWidget#pluginBrowserTree::item,
+QTreeWidget#pluginBrowserTree::item:hover,
+QTreeWidget#pluginBrowserTree::item:selected,
+QTreeWidget#pluginBrowserTree::item:selected:hover {
 	background: transparent;
+	padding: 0;
 }
 
 lmms--gui--FileBrowserTreeWidget:focus,
@@ -424,9 +421,11 @@ QTableView[lmmsKeyboardFocus="true"]:focus {
 }
 
 QToolTip {
-	border-radius: 4px;
-	background: #040506;
+	border: 1px solid #373c42;
+	border-radius: 6px;
+	background: #2b3035;
 	color: #d1d8e4;
+	padding: 3px 5px;
 }
 
 lmms--gui--TextFloat, lmms--gui--SimpleTextFloat, QLabel#inlineValueEditorHint {
