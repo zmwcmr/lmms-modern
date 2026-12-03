@@ -359,6 +359,23 @@ lmms--gui--SetupDialog QSpinBox::down-button:pressed,
 lmms--gui--SetupDialog QDoubleSpinBox::down-button:pressed {
 	background: rgba(0, 0, 0, 36);
 }
+/* Progress bars are a recessed well with a rounded chunk, so they match the
+   field and control surfaces instead of the platform's square bar. */
+QProgressBar {
+	border: 1px solid #373c42;
+	border-radius: 5px;
+	background: #1f2329;
+	color: #d1d8e4;
+	text-align: center;
+}
+
+QProgressBar::chunk {
+	background: #32373d;
+	border-radius: 4px;
+	/* Keep the fill inside the groove border so both ends stay round. */
+	margin: 1px;
+}
+
 QComboBox:on:enabled { background: #32373d; }
 
 QComboBox QAbstractItemView {
