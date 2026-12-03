@@ -179,7 +179,7 @@ void SubWindow::paintEvent( QPaintEvent * )
 
 	if (!widget()) { return; }
 
-	const QRect iconRect(QPoint(3, (m_titleBarHeight - m_buttonSize.height()) / 2), m_buttonSize);
+	const QRect iconRect = windowIconRect();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 	const auto icon = widget()->windowIcon().pixmap(m_buttonSize, devicePixelRatioF());
 #else
@@ -345,6 +345,15 @@ void SubWindow::showEvent(QShowEvent* e)
 
 void SubWindow::mousePressEvent(QMouseEvent* event)
 {
+	// The title icon opens LMMS' window menu. Handle it here so Qt does not
+	// fall back to its stock MDI system menu for the same click.
+	m_iconPressed = event->button() == Qt::LeftButton && windowIconRect().contains(event->pos());
+	if (m_iconPressed)
+	{
+		event->accept();
+		return;
+	}
+
 	// A maximized window is a fixed part of the workspace: without this the
 	// user could drag its title bar and reveal the windows behind it.
 	if (m_workspaceMaximized || isMaximized())
@@ -357,12 +366,35 @@ void SubWindow::mousePressEvent(QMouseEvent* event)
 }
 
 
+
+
+void SubWindow::mouseReleaseEvent(QMouseEvent* event)
+{
+	if (m_iconPressed)
+	{
+		m_iconPressed = false;
+		if (windowIconRect().contains(event->pos())) { showWindowMenu(globalPosition(event)); }
+		event->accept();
+		return;
+	}
+
+	QMdiSubWindow::mouseReleaseEvent(event);
+}
+
+
 void SubWindow::mouseDoubleClickEvent(QMouseEvent* event)
 {
 	// Double clicking the title bar toggles between filling the workspace and
 	// the window's normal geometry, like Qt's own MDI maximize toggle. Qt only
 	// handles this after a move operation started on the press, and a maximized
 	// window doesn't start one, so both directions are handled here.
+	if (event->button() == Qt::LeftButton && windowIconRect().contains(event->pos()))
+	{
+		// The first press already opened the window menu.
+		event->accept();
+		return;
+	}
+
 	const bool onTitleBar = lmms::position(event).y() < m_titleBarHeight;
 	if (onTitleBar && event->button() == Qt::LeftButton)
 	{
@@ -384,16 +416,16 @@ void SubWindow::mouseDoubleClickEvent(QMouseEvent* event)
 }
 
 
-void SubWindow::contextMenuEvent(QContextMenuEvent* event)
+QRect SubWindow::windowIconRect() const
 {
-	// Only the title bar belongs to the window chrome; right clicks inside the
-	// content area are for the editor, not for us.
-	if (event->pos().y() >= m_titleBarHeight)
-	{
-		event->ignore();
-		return;
-	}
+	return QRect(QPoint(3, (m_titleBarHeight - m_buttonSize.height()) / 2), m_buttonSize);
+}
 
+
+
+
+void SubWindow::showWindowMenu(const QPoint& globalPos)
+{
 	// LMMS' own window menu, replacing Qt's stock MDI system menu whose icons
 	// came from QStyle::standardIcon() and never matched the theme.
 	QMenu menu{this};
@@ -415,10 +447,25 @@ void SubWindow::contextMenuEvent(QContextMenuEvent* event)
 	QAction* closeAction = menu.addAction(embed::getIconPixmap("close"), tr("Close"), this, &SubWindow::close);
 	closeAction->setShortcuts(QKeySequence::Close);
 
-	QAction* selected = menu.exec(event->globalPos());
+	QAction* selected = menu.exec(globalPos);
 	if (selected == expandAction) { setWorkspaceMaximized(!m_workspaceMaximized); }
 	else if (selected == stayOnTopAction) { setStaysOnTop(stayOnTopAction->isChecked()); }
+}
 
+
+
+
+void SubWindow::contextMenuEvent(QContextMenuEvent* event)
+{
+	// Only the title bar belongs to the window chrome; right clicks inside the
+	// content area are for the editor, not for us.
+	if (event->pos().y() >= m_titleBarHeight)
+	{
+		event->ignore();
+		return;
+	}
+
+	showWindowMenu(event->globalPos());
 	event->accept();
 }
 

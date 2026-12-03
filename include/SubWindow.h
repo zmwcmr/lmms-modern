@@ -124,6 +124,7 @@ protected:
 	void showEvent(QShowEvent* e) override;
 
 	void mousePressEvent(QMouseEvent* event) override;
+	void mouseReleaseEvent(QMouseEvent* event) override;
 	void mouseDoubleClickEvent(QMouseEvent* event) override;
 	void contextMenuEvent(QContextMenuEvent* event) override;
 
@@ -138,6 +139,11 @@ signals:
 	void focusLost();
 
 private:
+	//! Rect of the window icon painted at the left of the title bar.
+	QRect windowIconRect() const;
+	//! LMMS' own window menu; also used when the title icon is clicked.
+	void showWindowMenu(const QPoint& globalPos);
+
 	//! Animates the title bar's active appearance.
 	void animateActivation(bool active);
 
@@ -177,6 +183,7 @@ private:
 	bool m_snappingToWorkspace = false;
 	bool m_hasFocus;
 	bool m_isDetachable;
+	bool m_iconPressed = false;
 	qreal m_activation;
 	QVariantAnimation* m_activationAnimation;
 	bool m_fadeAfterActivation = false;
