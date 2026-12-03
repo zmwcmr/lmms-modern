@@ -140,6 +140,7 @@ SET(LMMS_SRCS
 	gui/widgets/TimeDisplayWidget.cpp
 	gui/widgets/ToolButton.cpp
 	gui/widgets/UiFeedback.cpp
+	gui/widgets/WindowChrome.cpp
 
 	PARENT_SCOPE
 )

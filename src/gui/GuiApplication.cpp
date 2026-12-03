@@ -35,6 +35,7 @@
 #include "lmmsversion.h"
 
 #include "LmmsStyle.h"
+#include "WindowChrome.h"
 #include "LmmsPalette.h"
 
 #include "AutomationEditor.h"
@@ -298,6 +299,9 @@ GuiApplication::GuiApplication(bool fontScaleHandledByUi)
 	// match LMMS' flat artwork.
 	qApp->installEventFilter(new StandardDialogIconSync(this));
 	qApp->installEventFilter(new DropDownInteraction(this));
+	// Give LMMS and hosted plugin dialogs the same title bar as the main
+	// window (ui/ownwindowframe).
+	WindowChrome::install();
 
 	// Prompt the user to create the LMMS working directory (e.g.
 	// ~/Documents/lmms) if it doesn't exist. This is done after the style is
