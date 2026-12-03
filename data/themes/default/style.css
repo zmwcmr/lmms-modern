@@ -128,6 +128,7 @@ lmms--gui--AutomationEditor {
 	color: #ffffff;
 	background-color: #1f2329;
 	qproperty-backgroundShade: rgba(255, 255, 255, 3);
+	qproperty-outOfBoundsShade: rgba(0, 0, 0, 51);
 	qproperty-nodeInValueColor: rgba(103, 73, 194, 150);
 	qproperty-nodeOutValueColor: rgba(125, 40, 40, 150);
 	qproperty-nodeTangentLineColor: rgba(200, 200, 200, 255);
@@ -471,6 +472,7 @@ lmms--gui--PositionLine {
 lmms--gui--PianoRoll {
 	background-color: #1f2329;
 	qproperty-backgroundShade: rgba(255, 255, 255, 3);
+	qproperty-outOfBoundsShade: rgba(0, 0, 0, 51);
 	qproperty-noteModeColor: #0bd556;
 	qproperty-noteColor: #0bd556;
 	qproperty-stepNoteColor: #9b1313;
