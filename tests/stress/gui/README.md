@@ -56,6 +56,12 @@ and the plugin window: random clicks, drags, wheel events and keys. It reports
 crashes, hangs, signal exits and CLAP thread warnings. Pass `--project
 /path/to.mmp` to exercise a project that is not in the plugin inventory.
 
+`plugin_ui` also drives the LMMS instrument window itself (the Plugin / FX /
+MIDI / Tuning tabs, knobs, combos and check boxes) when
+`LMMS_PLUGIN_UI_PANEL=1` is set; `random_interactions.py` sets this
+automatically. This covers the LMMS wrapper panel in addition to the plugin's
+own editor.
+
 Requirements for the X11 lane: `Xvfb`, `openbox`, `xdotool`, `wmctrl`,
 `xorg-x11-utils`, ImageMagick (`import`). Missing tools are reported, not
 silently ignored.

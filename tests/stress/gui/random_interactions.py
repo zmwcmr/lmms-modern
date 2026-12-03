@@ -114,7 +114,8 @@ def main(argv: list[str]) -> int:
            "LMMS_PLUGIN_DIR": str(binary.parent / "plugins"),
            "QT_QPA_PLATFORM": "xcb",
            "LMMS_PLUGIN_UI_SECONDS": str(int(args.seconds + 8)),
-           "LMMS_PLUGIN_UI_CYCLES": str(max(0, args.cycles))}
+           "LMMS_PLUGIN_UI_CYCLES": str(max(0, args.cycles)),
+           "LMMS_PLUGIN_UI_PANEL": "1"}
     env.pop("LMMS_CLAP_INPROCESS", None)
 
     result = {

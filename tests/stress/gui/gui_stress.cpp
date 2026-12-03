@@ -8,10 +8,16 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <random>
 #include <string>
 
+#include <QAbstractButton>
+#include <QAbstractSlider>
+#include <QAbstractSpinBox>
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDataStream>
 #include <QDir>
 #include <QElapsedTimer>
@@ -23,6 +29,8 @@
 #include <QMdiSubWindow>
 #include <QPointer>
 #include <QProgressDialog>
+#include <QPushButton>
+#include <QRadioButton>
 #include <QSize>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -70,6 +78,110 @@ namespace
 {
 
 int g_failures = 0;
+
+bool destructiveLabel(const QString& text)
+{
+	static const QStringList words = {
+		QStringLiteral("save"), QStringLiteral("load"), QStringLiteral("open"),
+		QStringLiteral("remove"), QStringLiteral("delete"), QStringLiteral("clear"),
+		QStringLiteral("reset"), QStringLiteral("quit"), QStringLiteral("exit"),
+		QStringLiteral("export"), QStringLiteral("import"), QStringLiteral("browse"),
+		QStringLiteral("settings"), QStringLiteral("preferences"),
+		QStringLiteral("close"), QStringLiteral("cancel"),
+	};
+	const QString lower = text.toLower();
+	for (const QString& word : words)
+	{
+		if (lower.contains(word)) { return true; }
+	}
+	return false;
+}
+
+//! Click the controls of the LMMS instrument window (Plugin, FX, MIDI…)
+//! rather than the plugin's own native editor.
+void panelStorm(InstrumentTrackWindow* window, LedCheckBox* guiButton)
+{
+	if (window == nullptr) { return; }
+	auto* tabs = window->findChild<TabWidget*>();
+	std::minstd_rand rng(7);
+	for (int tab = 0; tab < 6; ++tab)
+	{
+		if (tabs != nullptr) { tabs->setActiveTab(tab); }
+		QTest::qWait(60);
+
+		QList<QPointer<QWidget>> targets;
+		for (QWidget* widget : window->findChildren<QWidget*>())
+		{
+			if (!widget->isVisible() || !widget->isEnabled()
+				|| widget->width() < 12 || widget->height() < 12)
+			{
+				continue;
+			}
+			QString label = widget->toolTip();
+			if (auto* button = dynamic_cast<QAbstractButton*>(widget))
+			{
+				label += QLatin1Char(' ') + button->text();
+			}
+			else if (auto* combo = dynamic_cast<QComboBox*>(widget))
+			{
+				label += QLatin1Char(' ') + combo->currentText();
+			}
+			if (destructiveLabel(label)) { continue; }
+			// Buttons can open file/save/reload dialogs and block the
+			// scenario; knobs, check boxes, combos and fields are safe.
+			QString buttonText;
+			if (auto* button = dynamic_cast<QAbstractButton*>(widget))
+			{
+				buttonText = button->text();
+			}
+			const bool safeButton = dynamic_cast<QCheckBox*>(widget) != nullptr
+				|| dynamic_cast<QRadioButton*>(widget) != nullptr
+				|| (dynamic_cast<QPushButton*>(widget) != nullptr
+					&& (buttonText.contains(QStringLiteral("Reload"),
+							Qt::CaseInsensitive)
+						|| buttonText.contains(QStringLiteral("Parameters"),
+							Qt::CaseInsensitive)));
+			if (safeButton
+				|| dynamic_cast<QAbstractSlider*>(widget) != nullptr
+				|| dynamic_cast<QAbstractSpinBox*>(widget) != nullptr
+				|| dynamic_cast<QComboBox*>(widget) != nullptr
+				|| dynamic_cast<QLineEdit*>(widget) != nullptr)
+			{
+				targets.append(widget);
+			}
+		}
+		for (int i = 0; i < 12 && !targets.isEmpty(); ++i)
+		{
+			QWidget* widget = targets[rng() % targets.size()].data();
+			if (widget == nullptr || !widget->isVisible() || !widget->isEnabled())
+			{
+				continue;
+			}
+			QTest::mouseClick(widget, Qt::LeftButton, Qt::NoModifier,
+				widget->rect().center());
+			QTest::qWait(8);
+			if (dynamic_cast<QComboBox*>(widget) != nullptr)
+			{
+				QTest::keyClick(widget, Qt::Key_Escape);
+			}
+		}
+		// Cycle any preset/program combos that appeared on this page.
+		for (auto* combo : window->findChildren<QComboBox*>())
+		{
+			if (!combo->isVisible() || combo->count() < 2) { continue; }
+			combo->setCurrentIndex((combo->currentIndex() + 1) % combo->count());
+			QTest::qWait(20);
+		}
+		if (guiButton != nullptr && guiButton->isEnabled())
+		{
+			guiButton->setChecked(false);
+			QTest::qWait(80);
+			guiButton->setChecked(true);
+			QTest::qWait(120);
+		}
+	}
+}
+
 
 void check(bool condition, const char* message)
 {
@@ -590,6 +702,11 @@ void pluginUi(const QString& project)
 		}
 		std::printf("editor_cycles=%d\n", cycles);
 		std::fflush(nullptr);
+	}
+
+	if (qEnvironmentVariableIsSet("LMMS_PLUGIN_UI_PANEL"))
+	{
+		panelStorm(window, guiButton);
 	}
 
 	int hold = qEnvironmentVariableIntValue("LMMS_PLUGIN_UI_SECONDS");
