@@ -28,6 +28,7 @@ private:
 	void attach(QWidget* window);
 	bool shouldFrame(QWidget* window) const;
 	void layoutWindow(QWidget* window);
+	void applyCorners(QWidget* window);
 
 	QHash<QWidget*, QWidget*> m_bars;
 	QHash<QWidget*, QList<QWidget*>> m_handles;

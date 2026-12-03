@@ -5,11 +5,13 @@
 #include <QLabel>
 #include <QLayout>
 #include <QMouseEvent>
+#include <QPainterPath>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QWindow>
 
 #include "ConfigManager.h"
+#include "RoundedCorners.h"
 #include "embed.h"
 
 namespace lmms::gui
@@ -211,6 +213,8 @@ void WindowChrome::attach(QWidget* window)
 		window->resize(window->width(), window->height() + BarHeight);
 	}
 
+	applyCorners(window);
+
 	auto* bar = new DialogTitleBar(window, window);
 	m_bars.insert(window, bar);
 
@@ -234,6 +238,22 @@ void WindowChrome::attach(QWidget* window)
 	}
 
 	layoutWindow(window);
+}
+
+void WindowChrome::applyCorners(QWidget* window)
+{
+	if (supportsTranslucentCorners())
+	{
+		// Same approach as the menus: let the compositor show the desktop
+		// through the four corners instead of shaping the window.
+		window->setAttribute(Qt::WA_TranslucentBackground, true);
+		setRoundedCorners(*window, 8);
+		return;
+	}
+
+	QPainterPath shape;
+	shape.addRoundedRect(QRectF(window->rect()), 8, 8);
+	window->setMask(QRegion(shape.toFillPolygon().toPolygon()));
 }
 
 void WindowChrome::layoutWindow(QWidget* window)
@@ -284,6 +304,7 @@ bool WindowChrome::eventFilter(QObject* watched, QEvent* event)
 	{
 	case QEvent::Resize:
 		layoutWindow(window);
+		if (!supportsTranslucentCorners()) { applyCorners(window); }
 		break;
 	case QEvent::Show:
 		bar->show();
