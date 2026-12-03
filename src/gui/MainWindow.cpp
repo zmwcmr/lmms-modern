@@ -773,11 +773,13 @@ void MainWindow::applyOwnWindowFrame()
 	m_windowIconLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
 	titleLayout->addWidget(m_windowIconLabel);
 
+	// The title is not in the layout: it is centred across the whole title bar
+	// by updateWindowTitleLabel(), with the icon on the left and the window
+	// buttons on the right.
 	m_windowTitleLabel = new QLabel(m_windowTitleBar);
 	m_windowTitleLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
-	m_windowTitleLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-	m_windowTitleLabel->setMinimumWidth(0);
-	titleLayout->addWidget(m_windowTitleLabel, 1);
+	m_windowTitleLabel->setAlignment(Qt::AlignCenter);
+	titleLayout->addStretch(1);
 
 	const auto addTitleButton = [&](const char* iconName, const QString& tip, const char* objectName) {
 		auto* button = new QPushButton(m_windowTitleBar);
@@ -960,10 +962,22 @@ void MainWindow::updateWindowFrameMask()
 
 void MainWindow::updateWindowTitleLabel()
 {
-	if (!m_windowTitleLabel) { return; }
+	if (!m_windowTitleLabel || !m_windowTitleBar) { return; }
+
+	const int barWidth = m_windowTitleBar->width();
+	const int left = m_windowIconLabel ? m_windowIconLabel->geometry().right() + 8 : 8;
+	const int right = m_windowMinimizeButton
+		? m_windowMinimizeButton->geometry().left() - 8 : barWidth - 8;
+	const int centre = barWidth / 2;
+	// Elide symmetrically so the text stays centred even when the icon and the
+	// window buttons take different amounts of room.
+	const int half = qMax(0, qMin(centre - left, right - centre));
+	const QRect area(centre - half, 0, 2 * half, m_windowTitleBar->height());
+	m_windowTitleLabel->setGeometry(area);
+
 	const QFontMetrics metrics = m_windowTitleLabel->fontMetrics();
 	m_windowTitleLabel->setText(metrics.elidedText(windowTitle(), Qt::ElideRight,
-		qMax(0, m_windowTitleLabel->width())));
+		qMax(0, area.width() - 8)));
 }
 
 
