@@ -711,13 +711,12 @@ void Fader::paintLevels(QPaintEvent* ev, QPainter& painter, bool linear)
 		painter.setRenderHint(QPainter::Antialiasing);
 		for (const auto& meter : {leftMeterOutlineRect, rightMeterOutlineRect})
 		{
+			// One step below the mixer channel surface: a flat, darker well with
+			// the neutral border used by the other recessed areas.
 			const QRectF outline = QRectF(meter).adjusted(0.5, 0.5, -0.5, -0.5);
-			QLinearGradient well(outline.topLeft(), outline.topRight());
-			well.setColorAt(0, QColor("#1b2025"));
-			well.setColorAt(1, QColor("#24292f"));
 			QPainterPath slot;
 			slot.addRoundedRect(outline, radius, radius);
-			painter.setBrush(well);
+			painter.setBrush(QColor("#1b2025"));
 			painter.setPen(QPen(QColor("#373c42"), 1));
 			painter.drawPath(slot);
 			path.addRoundedRect(outline.adjusted(0.5, 0.5, -0.5, -0.5), radius - 1, radius - 1);

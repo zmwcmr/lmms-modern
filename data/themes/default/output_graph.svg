@@ -1,17 +1,4 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="110" height="46" viewBox="0 0 110 46">
-  <defs>
-    <linearGradient id="well" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#080d0d"/>
-      <stop offset="0.55" stop-color="#0d1313"/>
-      <stop offset="1" stop-color="#141b1b"/>
-    </linearGradient>
-    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#080c0e"/>
-      <stop offset="0.75" stop-color="#171d1f"/>
-      <stop offset="1" stop-color="#414b4e"/>
-    </linearGradient>
-  </defs>
-  <rect x="0.5" y="0.5" width="109" height="45" rx="1.5" fill="url(#well)" stroke="url(#rim)"/>
-  <path d="M2 2h106" stroke="#82938c" stroke-opacity=".10"/>
+  <rect x="0.5" y="0.5" width="109" height="45" rx="3" fill="#1f2329" stroke="#373c42"/>
 </svg>
