@@ -38,6 +38,8 @@
 class QAction;
 class QDomElement;
 class QHBoxLayout;
+class QLabel;
+class QPushButton;
 
 namespace lmms
 {
@@ -203,6 +205,15 @@ private:
 
 	void toggleWindow( QWidget *window, bool forceShow = false );
 
+	//! Replace the window manager title bar with an LMMS-drawn one when the
+	//! ui/ownwindowframe setting is enabled (default).
+	void applyOwnWindowFrame();
+	void updateWindowFrameLayout();
+	void updateWindowFrameMask();
+	void updateWindowTitleLabel();
+	void updateWindowMaximizeButton();
+	void toggleWindowMaximized();
+
 	//! Dims the blocked main window while an application-modal dialog is open.
 	void showModalShield();
 	void hideModalShield();
@@ -231,6 +242,17 @@ private:
 	MovableQMdiArea * m_workspace;
 
 	QWidget * m_modalShield = nullptr;
+
+	// LMMS-drawn main window title bar (ui/ownwindowframe).
+	bool m_ownWindowFrame = false;
+	QWidget* m_windowHeader = nullptr;
+	QWidget* m_windowTitleBar = nullptr;
+	QLabel* m_windowTitleLabel = nullptr;
+	QLabel* m_windowIconLabel = nullptr;
+	QPushButton* m_windowMinimizeButton = nullptr;
+	QPushButton* m_windowMaximizeButton = nullptr;
+	QPushButton* m_windowCloseButton = nullptr;
+	QList<QWidget*> m_windowResizeHandles;
 
 	QWidget * m_toolBar;
 	QHBoxLayout* m_toolBarLayout;

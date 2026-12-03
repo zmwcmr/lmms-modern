@@ -83,6 +83,7 @@ private slots:
 	void toggleCompactTrackButtons(bool enabled);
 	void toggleOneInstrumentTrackWindow(bool enabled);
 	void toggleSideBarOnRight(bool enabled);
+	void toggleOwnWindowFrame(bool enabled);
 	void toggleUiAnimations(bool enabled);
 	void toggleLetPreviewsFinish(bool enabled);
 	void toggleSoloLegacyBehavior(bool enabled);
@@ -149,6 +150,7 @@ private:
 	bool m_compactTrackButtons;
 	bool m_oneInstrumentTrackWindow;
 	bool m_sideBarOnRight;
+	bool m_ownWindowFrame;
 	bool m_uiAnimations;
 	QSpinBox* m_uiScaleSpinBox;
 	bool m_letPreviewsFinish;
