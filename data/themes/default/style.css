@@ -798,18 +798,17 @@ QToolBar::separator {
 	width: 5px;
 }
 
-/* Tool buttons without a role (Qt-created ones such as the QLineEdit clear
-   icon and a few dialog menus) use the same plate as everything else, so the
-   app has one button material instead of a gradient leftover. */
+/* Toolbar icon rows have no plate of their own at rest (ui-spec §2.4.3): the
+   glyph sits directly on the toolbar surface, and only hover, press or a lit
+   state draws a rounded fill. The transparent border is always reserved so
+   those states never move the icon. */
 
 QToolButton, QToolButton::menu-button {
 	margin: 1px;
 	padding: 2px 2px 2px 2px;
-	border: 1px solid rgba(0, 0, 0, 64);
-	border-top-color: rgba(255, 255, 255, 31);
-	border-bottom-color: rgba(0, 0, 0, 115);
+	border: 1px solid transparent;
 	border-radius: 6px;
-	background: rgba(255, 255, 255, 13);
+	background: transparent;
 	font-size: 12px;
 	color: #d1d8e4;
 }
@@ -821,8 +820,6 @@ QToolButton:hover {
 QToolButton:pressed {
 	/* No padding change: pressing must not move the icon. */
 	background: rgba(0, 0, 0, 36);
-	border-top-color: rgba(0, 0, 0, 90);
-	border-bottom-color: rgba(255, 255, 255, 18);
 }
 
 /* Keyboard focus only recolours the border that is always reserved, so the
@@ -850,44 +847,50 @@ QToolButton::menu-button {
 	border-bottom-left-radius: 0;
 }
 
-/* Role-based button surface (ui-spec §2.4). The shared plate handles hover
-   and press. The icon painter adds a local reflection when the icon lights
-   up. Sizes come from lmmsSize. */
+/* Role-based tool buttons follow the toolbar material (ui-spec §2.4.3): flat
+   at rest, 15% white on hover, 14% black on press. The icon painter adds the
+   state colour and its local reflection. Sizes come from lmmsSize. */
 QToolButton[lmmsRole],
-QPushButton[lmmsRole],
 QToolButton[lmmsRole]::menu-button {
-	border: 1px solid rgba(0, 0, 0, 64);
-	border-top-color: rgba(255, 255, 255, 31);
-	border-bottom-color: rgba(0, 0, 0, 115);
+	border: 1px solid transparent;
 	border-radius: 6px;
-	background: rgba(255, 255, 255, 13);
+	background: transparent;
 	/* The legacy checked chrome paints a 32 px shadow frame (rx 4) over the
 	   plate; on a role button the icon carries the state, so drop it. */
 	background-image: none;
 }
 
 QToolButton[lmmsRole]:hover,
-QPushButton[lmmsRole]:hover,
 QToolButton[lmmsRole]::menu-button:hover {
 	background: rgba(255, 255, 255, 38);
 }
 
-QToolButton[lmmsRole]:pressed,
-QPushButton[lmmsRole]:pressed {
+QToolButton[lmmsRole]:pressed {
 	background: rgba(0, 0, 0, 36);
-	border-top-color: rgba(0, 0, 0, 90);
-	border-bottom-color: rgba(255, 255, 255, 18);
+}
+
+/* Text buttons carry the action, so they keep a closed-field plate: controls
+   surface with a 1 px neutral border (ui-spec §2.4.3). */
+QPushButton[lmmsRole] {
+	border: 1px solid #373c42;
+	border-radius: 5px;
+	background: #2b3035;
+	background-image: none;
+	color: #d1d8e4;
+}
+
+QPushButton[lmmsRole]:hover {
+	background: #4b4f53;
+}
+
+QPushButton[lmmsRole]:pressed {
+	background: #25292e;
 }
 
 /* A checked text button has no icon to light, so the label carries the state. */
 QPushButton[lmmsRole="toggle"]:checked,
 QPushButton[lmmsRole="menu"]:checked {
 	color: #18ed72;
-}
-
-QToolButton[lmmsSize="compact"],
-QPushButton[lmmsSize="compact"] {
-	border-radius: 5px;
 }
 
 /* A split tool button is one control: the plate and its arrow only round on
@@ -903,13 +906,14 @@ QToolButton[lmmsRole][popupMode="1"] {
    control. */
 QToolButton[lmmsRole][popupMode="1"]::menu-button {
 	border: none;
-	border-left: 1px solid #3c444e;
+	border-left: 1px solid #373c42;
 	border-top-left-radius: 0;
 	border-bottom-left-radius: 0;
 	border-top-right-radius: 6px;
 	border-bottom-right-radius: 6px;
 	background: transparent;
 }
+
 
 QToolButton[lmmsRole][lmmsSize="compact"][popupMode="1"] {
 	border-top-left-radius: 5px;
@@ -918,7 +922,7 @@ QToolButton[lmmsRole][lmmsSize="compact"][popupMode="1"] {
 
 QToolButton[lmmsRole][lmmsSize="compact"][popupMode="1"]::menu-button {
 	border: none;
-	border-left: 1px solid #3c444e;
+	border-left: 1px solid rgba(255, 255, 255, 13);
 	border-top-right-radius: 5px;
 	border-bottom-right-radius: 5px;
 	background: transparent;
@@ -926,38 +930,31 @@ QToolButton[lmmsRole][lmmsSize="compact"][popupMode="1"]::menu-button {
 
 /* Fallback plate for plain buttons that have no role yet (ui-spec §2.4).
    Dialogs and hosted views use Qt-created buttons, so the type selector is the
-   only way to keep them in the same material. */
+   only way to keep them in the same material: the controls surface with a 1 px
+   neutral border stands on the dialog panel without drawing a bright edge. */
 QPushButton {
 	padding: 2px 4px;
-	border: 1px solid rgba(0, 0, 0, 64);
-	border-top-color: rgba(255, 255, 255, 31);
-	border-bottom-color: rgba(0, 0, 0, 115);
+	border: 1px solid #373c42;
 	border-radius: 5px;
-	background: rgba(255, 255, 255, 13);
+	background: #2b3035;
 	color: #d1d8e4;
 }
 
 /* A default action is slightly brighter, without borrowing the focus ring. */
 QDialog QPushButton:default {
-	background: rgba(255, 255, 255, 19);
+	background: #353a3f;
 }
 
 QPushButton:hover {
-	background: rgba(255, 255, 255, 38);
+	background: #4b4f53;
 }
 
 QPushButton:pressed {
-	background: rgba(0, 0, 0, 36);
-	border-top-color: rgba(0, 0, 0, 90);
-	border-bottom-color: rgba(255, 255, 255, 18);
+	background: #25292e;
 }
 
-QDialog QPushButton:default:hover { background: rgba(255, 255, 255, 38); }
-QDialog QPushButton:default:pressed {
-	background: rgba(0, 0, 0, 36);
-	border-top-color: rgba(0, 0, 0, 90);
-	border-bottom-color: rgba(255, 255, 255, 18);
-}
+QDialog QPushButton:default:hover { background: #4b4f53; }
+QDialog QPushButton:default:pressed { background: #25292e; }
 
 QPushButton:disabled {
 	color: rgba(209, 216, 228, 120);
@@ -967,6 +964,28 @@ QPushButton:disabled {
 QDialog QPushButton {
 	padding: 2px 6px;
 }
+
+/* Compact icon buttons in track heads and mixer channels keep a very light
+   plate and a weak border: the hit area stays countable across many rows
+   without drawing a bright bar next to every label. Mute, solo and record
+   still signal through their icon colour. */
+QToolButton[lmmsSize="compact"],
+QPushButton[lmmsSize="compact"] {
+	border: 1px solid rgba(255, 255, 255, 13);
+	border-radius: 5px;
+	background: rgba(255, 255, 255, 8);
+}
+
+QToolButton[lmmsSize="compact"]:hover,
+QPushButton[lmmsSize="compact"]:hover {
+	background: rgba(255, 255, 255, 38);
+}
+
+QToolButton[lmmsSize="compact"]:pressed,
+QPushButton[lmmsSize="compact"]:pressed {
+	background: rgba(0, 0, 0, 36);
+}
+
 
 /* track label buttons - the part that contains the icon and track title */
 
@@ -1013,12 +1032,14 @@ lmms--gui--SideBar {
 	subcontrol-position: center;
 }
 
-/* The sidebar pages keep the shared plate (§2.4.3) so they read as the same
-   control as the toolbar; the selected page adds a deeper fill and lights its
-   icon, the way a checked toggle does. The 2 px margin doubles as the 4 px
-   rhythm between two pages (SideBarButton::NavMargin matches it). */
+/* Sidebar pages sit directly on the rail at rest, like the toolbar icons; the
+   current page draws one rounded block and lights its icon, so the column
+   reads as a page list rather than a stack of plates. The 2 px margin doubles
+   as the 4 px rhythm between two pages (SideBarButton::NavMargin matches it). */
 lmms--gui--SideBar QToolButton[lmmsRole="nav"] {
+	border: 1px solid transparent;
 	border-radius: 6px;
+	background: transparent;
 	font-size: 12px;
 	margin: 2px;
 }

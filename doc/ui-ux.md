@@ -101,7 +101,7 @@
 - 树的分支箭头（`open_branch`/`closed_branch`）已改为 `LmmsStyle::drawPrimitive(PE_IndicatorBranch)` 绘制，跟随主题墨色，QSS 里不再引用这两个资产（截图：`ui-ux-shots/tree-branch-arrows.png`）。
 - 滚动条已由 `LmmsStyle` 接管 `CC_ScrollBar`：槽、两端按钮、箭头、handle 全部自绘，颜色来自调色板新增的 `scrollHandle` / `scrollHandleHover` / `scrollHandlePressed`（默认 `#5d6b77` / `#b8c4d1` / `#ffffff`），宽度与最小 handle 长度由 `PM_ScrollBarExtent`（12）和 `PM_ScrollBarSliderMin`（24）给出；`style.css` 里的 `QScrollBar…` 规则与 8 个 `sbarrow_*` 引用全部删除（资产保留给 legacy 快照）。`ScrollBarStyleTest` 覆盖度量、handle、箭头与"无范围不画 handle"。改完后 `sbarrow_*` 8 个、`open_branch`/`closed_branch` 共 10 个资产在 `default` 里已无引用，随本次删除（`legacy` 快照保留自己的一份）。
 - 其余 QSS 图标（slider/shadow、`menu_check_*` 指示器）在浅色主题下仍需处理。
-- 按钮材质已统一到角色薄板；`#btn-*` 实例样式已清零（仅保留子窗口关闭按钮这一 chrome 例外）。
+- 按钮材质已按用途统一（图标行透明、紧凑按钮淡底弱边、文字按钮实底加中性边框）；`#btn-*` 实例样式已清零（仅保留子窗口关闭按钮这一 chrome 例外）。
 - 2026-11-30 后续：应用字体在启动时设为正文档（桌面字体只用来计算缩放系数），因此菜单、按钮、普通标签等未单独设字体的控件不再回退到桌面字号；`FontScaleTest` 改为显式调用 `setBaseFont()` 模拟桌面字体。子窗口标题恢复 DemiBold（§1.1 标题档）。截图：`ui-ux-shots/font-body-default.png`、`window-title-bold.png`。
 - 2026-12-01 后续：应用字体改到 `QApplication::setStyle()` **之后**设置。`setStyle()` 会用平台主题重新注册「按控件类」的字体（`QLabel`、`QMenu`、`QPushButton`、`QCheckBox`、`QListView` 等），之前这些控件因此始终拿桌面字号（控制器机架的 `Controller 1`、菜单项看起来比轨道名大一号）。现在所有控件类都跟随正文档。截图：`ui-ux-shots/controller-rack-body-font.png`、`main-window-body-font.png`。
 - 2026-11-30 后续：InstrumentTrackWindow 和 SampleTrackWindow 的 mute/solo 原先没有图标、也没走角色尺寸；现在和轨道头/混音台一致（`toggle` + `compact`、14px、`NeonIconLight`）。截图：`ui-ux-shots/mute-solo-buttons.png`。
@@ -471,6 +471,7 @@ Delay 回归：布局化提交只声明了 `resizeEvent()`/`updateBackground()` 
 
 ## 6. 变更记录
 
+- 2026-12-03：按钮材质按用途收平：工具栏图标行常态透明，轨道头/混音台紧凑按钮用淡底弱边，独立文字按钮用控件区底 + 中性边框，侧栏只在当前页画整块圆角底；删掉按钮层的亮顶边/暗侧边，保留 15% 白悬停与焦点绿框。
 - 2026-12-02：主工具栏接入 neon（14 个按钮），窗口开关改为可选中并与窗口可见性同步。
 - 2026-12-02：乐器 MIDI 页的收/发菜单按钮在菜单打开时点亮。
 - 2026-12-02：侧栏页面按钮补齐薄板材质、顶光方向与 30 px `nav` 盒（24 px 图标、4 px 间距）；当前页改为点亮图标。
