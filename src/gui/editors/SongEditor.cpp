@@ -1038,9 +1038,12 @@ SongEditorWindow::SongEditorWindow(Song* song) :
 		if (QWidget* const w = songToolBar->widgetForAction(action))
 		{
 			w->setObjectName(name);
-			// Same transport group as the shared editor toolbar (ui-spec §2.4).
+			// Same transport group as the shared editor toolbar (ui-spec §2.4):
+			// the keys share one plate, and only the outer ends round.
 			w->setProperty("lmmsRole", "transport");
 			w->setProperty("lmmsSize", "regular");
+			if (qstrcmp(name, "playButton") == 0) { w->setProperty("lmmsTransportEdge", "start"); }
+			else if (qstrcmp(name, "stopButton") == 0) { w->setProperty("lmmsTransportEdge", "end"); }
 		}
 	};
 	addTransportButton(m_playAction, "playButton");

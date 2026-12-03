@@ -856,23 +856,43 @@ QToolButton[lmmsRole]:pressed {
 	background: rgba(0, 0, 0, 36);
 }
 
-/* Transport keys keep a low-contrast solid base so play, record, record while
-   playing and stop read as one row of hardware keys at rest (ui-spec §2.4.3).
-   The single top edge is the only highlight; the state colour still comes from
-   the icon. Stop stays a one-shot action -- the role only picks the material. */
+/* Transport keys share one low-contrast base so play, record, record while
+   playing and stop read as a single row of hardware keys (ui-spec §2.4.3).
+   The keys touch, only the outer ends round, and one short grey line marks
+   each boundary. The side borders stay reserved (transparent inside the
+   group) so keyboard focus can still draw a full frame. The state colour
+   still comes from the icon; stop only borrows the material. */
 QToolButton[lmmsRole="transport"] {
-	border: 1px solid #373c42;
+	border: 1px solid transparent;
 	border-top-color: #444a51;
-	border-radius: 6px;
-	background: #32373d;
+	border-bottom-color: #373c42;
+	border-radius: 0;
+	background-color: #32373d;
+	background-image: url("resources:transport_divider.svg");
+	background-repeat: no-repeat;
+	background-position: left center;
+	margin: 0;
+}
+
+QToolButton[lmmsRole="transport"][lmmsTransportEdge="start"] {
+	border-left-color: #373c42;
+	border-top-left-radius: 6px;
+	border-bottom-left-radius: 6px;
+	background-image: none;
+}
+
+QToolButton[lmmsRole="transport"][lmmsTransportEdge="end"] {
+	border-right-color: #373c42;
+	border-top-right-radius: 6px;
+	border-bottom-right-radius: 6px;
 }
 
 QToolButton[lmmsRole="transport"]:hover {
-	background: #51555a;
+	background-color: #51555a;
 }
 
 QToolButton[lmmsRole="transport"]:pressed {
-	background: #2b2f34;
+	background-color: #2b2f34;
 	border-top-color: #373c42;
 }
 

@@ -126,6 +126,10 @@ Editor::Editor(bool record, bool stepRecord) :
 		// in behaviour; the role selects the material, not the interaction.
 		button->setProperty("lmmsRole", "transport");
 		button->setProperty("lmmsSize", "regular");
+		// The transport keys share one plate; only the first and last round
+		// their outer corners (ui-spec §2.4.3).
+		if (objectName == "playButton") { button->setProperty("lmmsTransportEdge", "start"); }
+		else if (objectName == "stopButton") { button->setProperty("lmmsTransportEdge", "end"); }
 	};
 
 	// Set up play and record actions
