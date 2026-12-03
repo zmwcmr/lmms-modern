@@ -42,6 +42,20 @@ python3 tests/stress/gui/plugin_editors.py --build build --xvfb \
 python3 tests/stress/gui/run_plugin_editors.py --build build --xvfb
 ```
 
+Random plugin-editor interaction:
+
+```bash
+python3 tests/stress/gui/random_interactions.py --build build \
+  --plugin dexed --seconds 30 --cycles 4 \
+  --display :6 --external-display
+```
+
+This loads a real instrument fixture, opens its editor through `GuiStress`
+`plugin_ui`, and runs `xdotool_driver.py --all-windows` across the LMMS window
+and the plugin window: random clicks, drags, wheel events and keys. It reports
+crashes, hangs, signal exits and CLAP thread warnings. Pass `--project
+/path/to.mmp` to exercise a project that is not in the plugin inventory.
+
 Requirements for the X11 lane: `Xvfb`, `openbox`, `xdotool`, `wmctrl`,
 `xorg-x11-utils`, ImageMagick (`import`). Missing tools are reported, not
 silently ignored.
