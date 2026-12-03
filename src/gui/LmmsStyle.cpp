@@ -617,16 +617,19 @@ void LmmsStyle::drawScrollBar( const QStyleOptionSlider * bar, QPainter * painte
 	arrow.setAlphaF(enabled ? 0.6 : 0.35);
 	for (const auto& button : buttons)
 	{
-		// Same proportions as the arrow asset that was replaced (4x3 for the
-		// vertical ones, 3x4 for the horizontal ones), centred in the 12 px
-		// button cell at each end.
-		const qreal w = horizontal ? 3.0 : 4.0;
-		const qreal h = horizontal ? 4.0 : 3.0;
-		const QRect& r = bar->rect;
+		// Centre the triangle on the track the handle travels in, not on the
+		// full widget: the 3 px strip shifts the handle towards one side, so a
+		// widget-centred arrow reads as sitting high (or left).
+		const QRect cell = subControlRect(QStyle::CC_ScrollBar, bar, button.control, widget);
 		const QPointF centre = horizontal
-			? QPointF(button.direction == Qt::LeftArrow ? r.left() + 6 : r.right() - 4, r.center().y())
-			: QPointF(r.center().x(), button.direction == Qt::UpArrow ? r.top() + 6 : r.bottom() - 4);
-		const QRectF box(centre.x() - w / 2, centre.y() - h / 2, w, h);
+			? QPointF(QRectF(cell).center().x(), QRectF(track).center().y())
+			: QPointF(QRectF(track).center().x(), QRectF(cell).center().y());
+		// Larger than the old 3x4 asset so the arrow stays legible at 100%.
+		const qreal along = 6.0;
+		const qreal across = 8.0;
+		const QSizeF boxSize = horizontal ? QSizeF(along, across) : QSizeF(across, along);
+		const QRectF box(centre.x() - boxSize.width() / 2, centre.y() - boxSize.height() / 2,
+			boxSize.width(), boxSize.height());
 		drawThemeTriangle(painter, box, button.direction, arrow);
 	}
 
