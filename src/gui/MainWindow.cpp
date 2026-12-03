@@ -826,6 +826,7 @@ void MainWindow::applyOwnWindowFrame()
 	updateWindowFrameLayout();
 	updateWindowFrameMask();
 	updateWindowTitleLabel();
+	updateWindowMaximizeButton();
 }
 
 
