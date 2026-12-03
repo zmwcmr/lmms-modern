@@ -122,6 +122,13 @@ lmms--gui--Knob {
 	qproperty-arcInactiveColor: rgba(120, 120, 120, 70);
 }
 
+lmms--gui--FadeButton {
+	qproperty-flatStyle: true;
+	qproperty-inactiveColor: #1f2329;
+	qproperty-normalColor: #1de276;
+	qproperty-borderColor: #373c42;
+}
+
 lmms--gui--Graph {
 	qproperty-pointerColor: #707c91;
 }
