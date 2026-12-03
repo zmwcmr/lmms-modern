@@ -121,10 +121,10 @@ Editor::Editor(bool record, bool stepRecord) :
 		m_toolBar->addAction(action);
 		auto* button = m_toolBar->widgetForAction(action);
 		button->setObjectName(objectName);
-		// ui-spec §2.4: record buttons are transport, everything else here is
-		// a plain action button. The neon light installs the remaining defaults.
-		const bool transport = objectName == "recordButton" || objectName == "recordAccompanyButton";
-		button->setProperty("lmmsRole", transport ? "transport" : "action");
+		// ui-spec §2.4: this toolbar only holds transport controls, so the whole
+		// group shares the low-contrast key base. Stop stays a one-shot action
+		// in behaviour; the role selects the material, not the interaction.
+		button->setProperty("lmmsRole", "transport");
 		button->setProperty("lmmsSize", "regular");
 	};
 

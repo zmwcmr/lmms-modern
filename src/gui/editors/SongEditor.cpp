@@ -1036,7 +1036,12 @@ SongEditorWindow::SongEditorWindow(Song* song) :
 	auto addTransportButton = [songToolBar](QAction* action, const char* name) {
 		songToolBar->addAction(action);
 		if (QWidget* const w = songToolBar->widgetForAction(action))
+		{
 			w->setObjectName(name);
+			// Same transport group as the shared editor toolbar (ui-spec §2.4).
+			w->setProperty("lmmsRole", "transport");
+			w->setProperty("lmmsSize", "regular");
+		}
 	};
 	addTransportButton(m_playAction, "playButton");
 	if (Engine::audioEngine()->audioDev()->supportsCapture())

@@ -856,6 +856,34 @@ QToolButton[lmmsRole]:pressed {
 	background: rgba(0, 0, 0, 36);
 }
 
+/* Transport keys keep a low-contrast solid base so play, record, record while
+   playing and stop read as one row of hardware keys at rest (ui-spec §2.4.3).
+   The single top edge is the only highlight; the state colour still comes from
+   the icon. Stop stays a one-shot action -- the role only picks the material. */
+QToolButton[lmmsRole="transport"] {
+	border: 1px solid #373c42;
+	border-top-color: #444a51;
+	border-radius: 6px;
+	background: #32373d;
+}
+
+QToolButton[lmmsRole="transport"]:hover {
+	background: #51555a;
+}
+
+QToolButton[lmmsRole="transport"]:pressed {
+	background: #2b2f34;
+	border-top-color: #373c42;
+}
+
+/* The plate declares a top edge, so the shared focus rule has to be repeated
+   here to keep the whole 1 px frame green for keyboard users. */
+QToolButton[lmmsKeyboardFocus="true"][lmmsRole="transport"]:focus,
+QToolButton[lmmsKeyboardFocus="true"][lmmsRole="transport"]:focus:hover,
+QToolButton[lmmsKeyboardFocus="true"][lmmsRole="transport"]:focus:pressed {
+	border-color: #0bd556;
+}
+
 /* Text buttons carry the action, so they keep a closed-field plate: controls
    surface with a 1 px neutral border (ui-spec §2.4.3). */
 QPushButton[lmmsRole] {
