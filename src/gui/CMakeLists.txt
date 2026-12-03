@@ -129,6 +129,7 @@ SET(LMMS_SRCS
 	gui/widgets/NStateButton.cpp
 	gui/widgets/Oscilloscope.cpp
 	gui/widgets/PeakIndicator.cpp
+	gui/widgets/ProgressDialog.cpp
 	gui/widgets/PixmapButton.cpp
 	gui/widgets/RoundedCorners.cpp
 	gui/widgets/SimpleTextFloat.cpp

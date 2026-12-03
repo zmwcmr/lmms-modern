@@ -27,12 +27,13 @@
 #include <QApplication>
 #include <QFile>
 #include <QMessageBox>
-#include <QProgressDialog>
+
 
 #include <sstream>
 #include <unordered_map>
 
 #include "MidiImport.h"
+#include "ProgressDialog.h"
 #include "TrackContainer.h"
 #include "InstrumentTrack.h"
 #include "AutomationTrack.h"
@@ -275,7 +276,7 @@ bool MidiImport::readSMF(TrackContainer* tc)
 {
 	constexpr int MIDI_CC_COUNT = 128 + 1; // 0-127 (128) + pitch bend
 	constexpr int preTrackSteps = 2;
-	QProgressDialog pd(TrackContainer::tr("Importing MIDI file..."),
+	gui::ProgressDialog pd(TrackContainer::tr("Importing MIDI file..."),
 	TrackContainer::tr("Cancel"), 0, preTrackSteps, gui::getGUI()->mainWindow());
 	pd.setWindowTitle(TrackContainer::tr("Please wait..."));
 	pd.setWindowModality(Qt::WindowModal);

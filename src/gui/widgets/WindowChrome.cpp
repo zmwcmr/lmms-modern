@@ -6,6 +6,7 @@
 #include <QLayout>
 #include <QMessageBox>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
 #include <QResizeEvent>
@@ -107,6 +108,35 @@ public:
 protected:
 	void resizeEvent(QResizeEvent*) override { layoutChildren(); }
 
+	void paintEvent(QPaintEvent*) override
+	{
+		if (!supportsTranslucentCorners())
+		{
+			QWidget::paintEvent(nullptr);
+			return;
+		}
+
+		QPainter painter(this);
+		painter.setCompositionMode(QPainter::CompositionMode_Source);
+		painter.fillRect(rect(), Qt::transparent);
+		painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+		painter.setRenderHint(QPainter::Antialiasing, true);
+		painter.setPen(Qt::NoPen);
+
+		const qreal r = 8.0;
+		const qreal w = width();
+		const qreal h = height();
+		QPainterPath path;
+		path.moveTo(0, h);
+		path.lineTo(0, r);
+		path.quadTo(0, 0, r, 0);
+		path.lineTo(w - r, 0);
+		path.quadTo(w, 0, w, r);
+		path.lineTo(w, h);
+		path.closeSubpath();
+		painter.fillPath(path, QColor("#2b3035"));
+	}
+
 	void mousePressEvent(QMouseEvent* event) override
 	{
 		if (event->button() == Qt::LeftButton)
@@ -193,6 +223,7 @@ void WindowChrome::attach(QWidget* window)
 	if (!shouldFrame(window)) { return; }
 	window->setProperty("lmmsWindowChrome", true);
 
+	const bool wasVisible = window->isVisible();
 	window->setWindowFlag(Qt::FramelessWindowHint, true);
 
 	if (auto* layout = window->layout())
@@ -238,6 +269,7 @@ void WindowChrome::attach(QWidget* window)
 	}
 
 	layoutWindow(window);
+	if (wasVisible) { window->show(); }
 }
 
 void WindowChrome::applyLayoutMargin(QWidget* window)
@@ -261,10 +293,9 @@ void WindowChrome::applyCorners(QWidget* window)
 {
 	if (supportsTranslucentCorners())
 	{
-		// Same approach as the menus: let the compositor show the desktop
-		// through the four corners instead of shaping the window.
+		// The dialog paints its own rounded background; the graphics effect
+		// used for menus is not stable on a top-level window with children.
 		window->setAttribute(Qt::WA_TranslucentBackground, true);
-		setRoundedCorners(*window, 8);
 		return;
 	}
 
@@ -312,6 +343,17 @@ bool WindowChrome::eventFilter(QObject* watched, QEvent* event)
 	{
 		attach(window);
 		return QObject::eventFilter(watched, event);
+	}
+
+	if (supportsTranslucentCorners() && m_bars.contains(window)
+		&& watched == window && event->type() == QEvent::Paint)
+	{
+		QPainter painter(window);
+		painter.setRenderHint(QPainter::Antialiasing, true);
+		QPainterPath shape;
+		shape.addRoundedRect(QRectF(window->rect()), 8, 8);
+		painter.fillPath(shape, window->palette().color(QPalette::Window));
+		return true;
 	}
 
 	auto* bar = m_bars.value(window, nullptr);
