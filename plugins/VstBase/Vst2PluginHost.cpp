@@ -274,6 +274,22 @@ bool Vst2PluginHost::setParameter(uint32_t id, double value, int sampleOffset)
 		return false;
 	}
 
+	m_values[id] = value;
+	// The audio thread must not wait for a GUI state/preset transaction.
+	// Try the transport first; a late parameter is retried by process().
+	if (!m_plugin->tryLock())
+	{
+		std::unique_lock<std::mutex> lock(m_pendingParameterMutex,
+			std::try_to_lock);
+		if (!lock.owns_lock() || m_pendingParameters.size() >= 1024)
+		{
+			return true;
+		}
+		m_pendingParameters.push_back(
+			{id, static_cast<float>(value)});
+		return true;
+	}
+
 	if (sampleOffset > 0)
 	{
 		const ParameterEvent event{
@@ -286,8 +302,32 @@ bool Vst2PluginHost::setParameter(uint32_t id, double value, int sampleOffset)
 	{
 		m_plugin->setParam(static_cast<int>(id), static_cast<float>(value));
 	}
-	m_values[id] = value;
+	m_plugin->unlock();
 	return true;
+}
+
+void Vst2PluginHost::flushPendingParameters()
+{
+	if (!m_plugin->tryLock())
+	{
+		return;
+	}
+	std::vector<PendingParameterChange> pending;
+	{
+		std::unique_lock<std::mutex> lock(m_pendingParameterMutex,
+			std::try_to_lock);
+		if (!lock.owns_lock())
+		{
+			m_plugin->unlock();
+			return;
+		}
+		pending.swap(m_pendingParameters);
+	}
+	for (const auto& change : pending)
+	{
+		m_plugin->setParam(static_cast<int>(change.id), change.value);
+	}
+	m_plugin->unlock();
 }
 
 
@@ -364,6 +404,8 @@ bool Vst2PluginHost::process(const PluginProcessBlock& block)
 	{
 		return false;
 	}
+
+	flushPendingParameters();
 
 	const auto* mainInputs = block.inputs;
 	int mainInputChannels = block.inputChannels;

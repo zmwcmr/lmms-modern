@@ -27,6 +27,7 @@
 
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #include <QStringList>
@@ -65,6 +66,12 @@ public:
 	void setPluginFactory(PluginFactory factory) { m_factory = std::move(factory); }
 	VstPlugin* nativePlugin() const { return m_plugin.get(); }
 
+	struct PendingParameterChange
+	{
+		uint32_t id = 0;
+		float value = 0.0f;
+	};
+
 	bool load(const PluginLoadRequest& request,
 		QString* error = nullptr) override;
 	void unload() override;
@@ -95,6 +102,9 @@ public:
 	void refreshParameterValues();
 	//! Update the cached value after a plugin-originated change.
 	void noteParameterValue(uint32_t id, double value);
+	//! Send parameter changes which could not take the plugin transport on
+	//! the audio thread. Must not block when the lock is busy.
+	void flushPendingParameters();
 
 	int programCount() const override;
 	int currentProgram() const override;
@@ -113,6 +123,8 @@ private:
 	PluginFactory m_factory;
 	std::unique_ptr<VstPlugin> m_plugin;
 	std::vector<PluginParameterInfo> m_parameters;
+	std::mutex m_pendingParameterMutex;
+	std::vector<PendingParameterChange> m_pendingParameters;
 	std::vector<double> m_values;
 	QStringList m_programNames;
 	std::vector<SampleFrame> m_inputFrames;

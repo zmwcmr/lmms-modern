@@ -292,9 +292,12 @@ bool RemotePlugin::process( const SampleFrame* _in_buf, SampleFrame* _out_buf )
 		// in a later stage of this procedure
 		if( m_audioBufferSize == 0 )
 		{
-			lock();
-			fetchAndProcessAllMessages();
-			unlock();
+			// Startup only: never wait for a GUI transaction here.
+			if( tryLock() )
+			{
+				fetchAndProcessAllMessages();
+				unlock();
+			}
 		}
 		zeroOutput();
 		return false;
@@ -446,9 +449,11 @@ bool RemotePlugin::processChannels( const SampleFrame* _in_buf,
 	{
 		if( m_audioBufferSize == 0 )
 		{
-			lock();
-			fetchAndProcessAllMessages();
-			unlock();
+			if( tryLock() )
+			{
+				fetchAndProcessAllMessages();
+				unlock();
+			}
 		}
 		silenceOutputs();
 		return false;
