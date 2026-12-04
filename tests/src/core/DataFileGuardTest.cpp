@@ -158,6 +158,24 @@ private slots:
 		DataFile file(bomb);
 		QVERIFY(file.documentElement().isNull());
 	}
+
+	void rejectsExcessivelyNestedXml()
+	{
+		QByteArray nested;
+		for (int i = 0; i < 1100; ++i)
+		{
+			nested += "<n>";
+		}
+		for (int i = 0; i < 1100; ++i)
+		{
+			nested += "</n>";
+		}
+
+		QVERIFY(xmlNestingExceeds(nested, 1000));
+
+		DataFile file(nested);
+		QVERIFY(file.documentElement().isNull());
+	}
 };
 
 QTEST_MAIN(DataFileGuardTest)

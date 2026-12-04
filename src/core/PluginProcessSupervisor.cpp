@@ -46,13 +46,13 @@ public:
 
 	void stop()
 	{
-		m_quit = true;
+		m_quit.store(true, std::memory_order_relaxed);
 		quit();
 	}
 
 	void reset()
 	{
-		m_quit = false;
+		m_quit.store(false, std::memory_order_relaxed);
 	}
 
 protected:
@@ -66,13 +66,13 @@ protected:
 		// Give queued protocol messages a chance to drain before the client
 		// declares the transport dead; bounded so a half-closed socket cannot
 		// keep the watcher alive forever.
-		for (int waited = 0; !m_quit && waited < 5000
+		for (int waited = 0; !m_quit.load(std::memory_order_relaxed) && waited < 5000
 			&& m_owner->m_hasPendingMessages && m_owner->m_hasPendingMessages();
 			waited += 200)
 		{
 			msleep(200);
 		}
-		if (!m_quit)
+		if (!m_quit.load(std::memory_order_relaxed))
 		{
 			qWarning() << "Plugin host process died";
 			emit m_owner->crashed();
@@ -83,7 +83,7 @@ private:
 	PluginProcessSupervisor* const m_owner;
 	QString m_exec;
 	QStringList m_args;
-	bool m_quit = false;
+	std::atomic<bool> m_quit{false};
 };
 
 

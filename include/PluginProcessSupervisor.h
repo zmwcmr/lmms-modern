@@ -26,6 +26,7 @@
 #define LMMS_PLUGIN_PROCESS_SUPERVISOR_H
 
 #include <functional>
+#include <atomic>
 
 #include <QObject>
 #include <QProcess>

@@ -69,6 +69,21 @@ using LocklessListElement = LocklessList<PlayHandle*>::Element;
 
 static thread_local bool s_renderingThread = false;
 
+namespace
+{
+
+// Not every PlayHandle belongs to an audio bus (SampleRecordHandle records
+// input and has no output bus), so never dereference the optional pointer.
+void removePlayHandleFromBus(PlayHandle* handle)
+{
+	if (auto* bus = handle->audioBusHandle())
+	{
+		bus->removePlayHandle(handle);
+	}
+}
+
+} // namespace
+
 AudioEngine::AudioEngine(bool renderOnly)
 	: m_renderOnly(renderOnly)
 	, m_framesPerAudioBuffer(std::clamp(
@@ -207,7 +222,7 @@ void AudioEngine::renderStageNoteSetup()
 
 		if( it != m_playHandles.end() )
 		{
-			(*it)->audioBusHandle()->removePlayHandle(*it);
+			removePlayHandleFromBus(*it);
 			if((*it)->type() == PlayHandle::Type::NotePlayHandle)
 			{
 				NotePlayHandleManager::release((NotePlayHandle*)*it);
@@ -270,7 +285,7 @@ void AudioEngine::renderStageEffects()
 		}
 		if( ( *it )->isFinished() )
 		{
-			(*it)->audioBusHandle()->removePlayHandle(*it);
+			removePlayHandleFromBus(*it);
 			if((*it)->type() == PlayHandle::Type::NotePlayHandle)
 			{
 				NotePlayHandleManager::release((NotePlayHandle*)*it);
@@ -529,7 +544,10 @@ bool AudioEngine::addPlayHandle( PlayHandle* handle )
 			}
 			return false;
 		}
-		handle->audioBusHandle()->addPlayHandle(handle);
+		if (auto* bus = handle->audioBusHandle())
+		{
+			bus->addPlayHandle(handle);
+		}
 		return true;
 	}
 
@@ -550,7 +568,7 @@ void AudioEngine::removePlayHandle(PlayHandle * ph)
 	// which were created in a thread different than the audio engine thread
 	if (ph->affinityMatters() && ph->affinity() == QThread::currentThread())
 	{
-		ph->audioBusHandle()->removePlayHandle(ph);
+		removePlayHandleFromBus(ph);
 		bool removedFromList = false;
 		// Check m_newPlayHandles first because doing it the other way around
 		// creates a race condition
@@ -616,7 +634,7 @@ void AudioEngine::removePlayHandlesOfTypes(Track * track, PlayHandle::Types type
 
 		if (ph->isFromTrack(track) && (ph->type() & types))
 		{
-			ph->audioBusHandle()->removePlayHandle(ph);
+			removePlayHandleFromBus(ph);
 			if (ph->type() == PlayHandle::Type::NotePlayHandle)
 			{
 				NotePlayHandleManager::release((NotePlayHandle*)ph);
@@ -648,7 +666,7 @@ void AudioEngine::removePlayHandlesOfTypes(Track * track, PlayHandle::Types type
 	{
 		if ((*it)->isFromTrack(track) && ((*it)->type() & types))
 		{
-			(*it)->audioBusHandle()->removePlayHandle(*it);
+			removePlayHandleFromBus(*it);
 			if((*it)->type() == PlayHandle::Type::NotePlayHandle)
 			{
 				NotePlayHandleManager::release((NotePlayHandle*)*it);
