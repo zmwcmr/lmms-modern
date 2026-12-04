@@ -86,6 +86,7 @@
 #include "MainWindow.h"
 #include "MixHelpers.h"
 #include "OutputSettings.h"
+#include "PluginScanNotifier.h"
 #include "ProjectRenderer.h"
 #include "RenderManager.h"
 #include "Song.h"
@@ -1194,6 +1195,11 @@ int main( int argc, char * * argv )
 	}
 
 	const int ret = app->exec();
+
+	// Scanner workers use the application object and the engine. Join them
+	// while both are still alive; Engine::destroy() is called later (and, for
+	// renders, after the QApplication has already been deleted).
+	PluginScanNotifier::shutdownScans();
 
 	// Stop the audio device before the GUI is torn down. Controllers are
 	// still alive during QApplication destruction and emit valueChanged()

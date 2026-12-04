@@ -24,6 +24,8 @@
 #ifndef LMMS_PLUGIN_SCAN_NOTIFIER_H
 #define LMMS_PLUGIN_SCAN_NOTIFIER_H
 
+#include <functional>
+
 #include <QObject>
 
 #include "PluginScanResult.h"
@@ -45,6 +47,13 @@ public:
 	static PluginScanNotifier& instance();
 
 	void notify(PluginScanFormat format);
+
+	//! Register a callback which joins a scanner worker before the audio
+	//! engine and song are destroyed. Handlers must be idempotent.
+	static void registerShutdownHandler(std::function<void()> handler);
+	//! Stop and join all registered scanner workers. Called when the
+	//! application and the engine shut down; safe to call more than once.
+	static void shutdownScans();
 
 signals:
 	void scanFinished(int format);

@@ -24,6 +24,8 @@
 
 #include "ClapScan.h"
 
+#include "PluginScanNotifier.h"
+
 #ifdef LMMS_HAVE_CLAP
 
 #include <dlfcn.h>
@@ -272,8 +274,16 @@ int refreshClapScanCache()
 
 ClapScanner& ClapScanner::instance()
 {
-	static ClapScanner scanner;
-	return scanner;
+	// Lives for the process lifetime: scanner completion is queued back to
+	// this object and may arrive during application shutdown.
+	static auto* scanner = new ClapScanner;
+	static const bool registered = [] {
+		PluginScanNotifier::registerShutdownHandler(
+			[] { ClapScanner::instance().shutdown(); });
+		return true;
+	}();
+	Q_UNUSED(registered)
+	return *scanner;
 }
 
 ClapScanner::ClapScanner(QObject* parent) : QObject(parent)
@@ -286,15 +296,30 @@ void ClapScanner::requestScan()
 	{
 		return;
 	}
-	QThread* thread = QThread::create([this] {
+	if (m_thread != nullptr)
+	{
+		m_thread->wait();
+		delete m_thread;
+	}
+	m_thread = QThread::create([this] {
 		const int entries = refreshClapScanCache();
 		QMetaObject::invokeMethod(this, [this, entries] {
 			m_scanning.store(false, std::memory_order_release);
 			emit scanFinished(entries);
 		}, Qt::QueuedConnection);
 	});
-	connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-	thread->start();
+	m_thread->start();
+}
+
+void ClapScanner::shutdown()
+{
+	if (m_thread != nullptr)
+	{
+		m_thread->wait();
+		delete m_thread;
+		m_thread = nullptr;
+	}
+	m_scanning.store(false, std::memory_order_release);
 }
 
 } // namespace lmms
@@ -326,8 +351,14 @@ int refreshClapScanCache()
 
 ClapScanner& ClapScanner::instance()
 {
-	static ClapScanner scanner;
-	return scanner;
+	static auto* scanner = new ClapScanner;
+	static const bool registered = [] {
+		PluginScanNotifier::registerShutdownHandler(
+			[] { ClapScanner::instance().shutdown(); });
+		return true;
+	}();
+	Q_UNUSED(registered)
+	return *scanner;
 }
 
 ClapScanner::ClapScanner(QObject* parent) : QObject(parent)
@@ -337,6 +368,11 @@ ClapScanner::ClapScanner(QObject* parent) : QObject(parent)
 void ClapScanner::requestScan()
 {
 	emit scanFinished(0);
+}
+
+void ClapScanner::shutdown()
+{
+	m_scanning.store(false, std::memory_order_release);
 }
 
 } // namespace lmms

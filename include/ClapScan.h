@@ -35,6 +35,8 @@
 #include "PluginScanResult.h"
 #include "lmms_export.h"
 
+class QThread;
+
 namespace lmms
 {
 
@@ -52,6 +54,8 @@ public:
 
 	void requestScan();
 	bool isScanning() const { return m_scanning.load(std::memory_order_acquire); }
+	//! Wait for the current scan thread. Called during engine shutdown.
+	void shutdown();
 
 signals:
 	void scanFinished(int entries);
@@ -59,6 +63,7 @@ signals:
 private:
 	explicit ClapScanner(QObject* parent = nullptr);
 	std::atomic<bool> m_scanning{false};
+	QThread* m_thread = nullptr;
 };
 
 //! Default directories searched for `.clap` bundles.

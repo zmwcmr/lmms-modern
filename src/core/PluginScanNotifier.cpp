@@ -23,6 +23,10 @@
 
 #include "PluginScanNotifier.h"
 
+#include <mutex>
+#include <utility>
+#include <vector>
+
 namespace lmms
 {
 
@@ -36,6 +40,43 @@ PluginScanNotifier& PluginScanNotifier::instance()
 
 PluginScanNotifier::PluginScanNotifier(QObject* parent) : QObject(parent)
 {
+}
+
+namespace
+{
+
+// Leaked so scanner shutdown handlers stay valid during static destruction.
+std::mutex& shutdownMutex()
+{
+	static auto* mutex = new std::mutex;
+	return *mutex;
+}
+
+std::vector<std::function<void()>>& shutdownHandlers()
+{
+	static auto* handlers = new std::vector<std::function<void()>>;
+	return *handlers;
+}
+
+} // namespace
+
+void PluginScanNotifier::registerShutdownHandler(std::function<void()> handler)
+{
+	std::lock_guard<std::mutex> lock(shutdownMutex());
+	shutdownHandlers().push_back(std::move(handler));
+}
+
+void PluginScanNotifier::shutdownScans()
+{
+	std::vector<std::function<void()>> handlers;
+	{
+		std::lock_guard<std::mutex> lock(shutdownMutex());
+		handlers = shutdownHandlers();
+	}
+	for (const auto& handler : handlers)
+	{
+		handler();
+	}
 }
 
 void PluginScanNotifier::notify(PluginScanFormat format)

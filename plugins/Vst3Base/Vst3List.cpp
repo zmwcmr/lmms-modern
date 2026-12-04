@@ -491,6 +491,14 @@ namespace lmms
 Vst3List* Vst3List::inst()
 {
 	static Vst3List list;
+#ifndef VST3BASE_STATIC_DEFINE
+	static const bool registered = [&list] {
+		PluginScanNotifier::registerShutdownHandler(
+			[&list] { list.stopBackgroundScan(); });
+		return true;
+	}();
+	Q_UNUSED(registered)
+#endif
 	return &list;
 }
 
@@ -607,6 +615,10 @@ void Vst3List::scanDefaultDirs()
 
 void Vst3List::scanDirRecursive(const std::filesystem::path& dirPath)
 {
+	if (m_scanStopped.load(std::memory_order_acquire))
+	{
+		return;
+	}
 	std::error_code ec;
 	if (!fs::is_directory(dirPath, ec))
 	{
@@ -672,6 +684,10 @@ Vst3List::BundleStamp Vst3List::bundleStamp(
 
 void Vst3List::scanBundle(const std::filesystem::path& bundlePath)
 {
+	if (m_scanStopped.load(std::memory_order_acquire))
+	{
+		return;
+	}
 	const auto canonical = canonicalPath(bundlePath);
 	const auto key = canonical.string();
 	if (!m_seenBundles.insert(key).second)
@@ -919,9 +935,25 @@ void Vst3List::joinScanThread()
 	}
 }
 
+void Vst3List::stopBackgroundScan()
+{
+	{
+		std::lock_guard<std::mutex> lock(m_scanMutex);
+		m_scanStopped.store(true, std::memory_order_release);
+		m_scanPending = false;
+	}
+	// The worker uses Engine's audio engine and song while probing; it must
+	// finish before Engine::destroy() tears them down.
+	joinScanThread();
+}
+
 void Vst3List::startBackgroundScan()
 {
 	std::lock_guard<std::mutex> lock(m_scanMutex);
+	if (m_scanStopped)
+	{
+		return;
+	}
 	if (m_scanning)
 	{
 		// A scan is already running; run it once more afterwards instead of

@@ -114,6 +114,7 @@ private:
 	void publishSnapshot();
 	void startBackgroundScan();
 	void joinScanThread();
+	void stopBackgroundScan();
 	void loadCache();
 	void saveCache();
 	void scanDefaultDirs();
@@ -139,6 +140,7 @@ private:
 	mutable std::mutex m_scanMutex;
 	bool m_scanning = false;
 	bool m_scanPending = false;
+	std::atomic<bool> m_scanStopped{false};
 	std::shared_ptr<const Snapshot> m_snapshot;
 	std::thread m_scanThread;
 
