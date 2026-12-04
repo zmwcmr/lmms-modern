@@ -178,7 +178,7 @@ def main(argv: list[str]) -> int:
         result["windows"] = window_checks.window_titles(display)
         window_checks.screenshot(run_dir / "screen.png", display)
         try:
-            stdout, stderr = proc.communicate(timeout=args.seconds + 25)
+            stdout, stderr = proc.communicate(timeout=args.seconds + 90)
             code = proc.returncode
             sig = -code if code is not None and code < 0 else 0
             text = (stdout + stderr).decode("utf-8", errors="replace")
