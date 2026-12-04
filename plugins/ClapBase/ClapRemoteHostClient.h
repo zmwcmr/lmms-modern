@@ -97,6 +97,7 @@ private:
 	bool collectBlock();
 	void onWatchdog();
 	void sendMessage(const QJsonObject& message);
+	bool appendSocketData();
 	bool waitReady(QString* error);
 
 	struct PendingParameter { uint32_t id; double value; int offset; };

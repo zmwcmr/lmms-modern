@@ -262,6 +262,25 @@ void ClapRemoteHostClient::sendMessage(const QJsonObject& message)
 	}
 }
 
+bool ClapRemoteHostClient::appendSocketData()
+{
+	if (m_socket == nullptr)
+	{
+		return false;
+	}
+	// A broken child can send a line without a newline forever. Cap the
+	// pending line and drop the transport instead of growing without bound.
+	constexpr qint64 maxReadBufferBytes = 64 * 1024 * 1024;
+	if (m_readBuffer.size() + m_socket->bytesAvailable() > maxReadBufferBytes)
+	{
+		m_readBuffer.clear();
+		m_socket->abort();
+		return false;
+	}
+	m_readBuffer += m_socket->readAll();
+	return true;
+}
+
 bool ClapRemoteHostClient::waitReady(QString* error)
 {
 	while (true)
@@ -308,7 +327,7 @@ bool ClapRemoteHostClient::waitReady(QString* error)
 			return true;
 		}
 		if (!m_socket->waitForReadyRead(10000)) { return false; }
-		m_readBuffer += m_socket->readAll();
+		if (!appendSocketData()) { return false; }
 	}
 }
 
@@ -365,7 +384,7 @@ void ClapRemoteHostClient::loadParameterDisplays()
 			return;
 		}
 		if (!m_socket->waitForReadyRead(1000)) { return; }
-		m_readBuffer += m_socket->readAll();
+		if (!appendSocketData()) { return; }
 	}
 }
 
@@ -411,7 +430,7 @@ QString ClapRemoteHostClient::parameterDisplayValue(uint32_t id, double value)
 			return text;
 		}
 		if (!m_socket->waitForReadyRead(1000)) { return {}; }
-		m_readBuffer += m_socket->readAll();
+		if (!appendSocketData()) { return {}; }
 	}
 }
 
@@ -744,7 +763,7 @@ void ClapRemoteHostClient::reloadParameters()
 			return;
 		}
 		if (!m_socket->waitForReadyRead(1000)) { return; }
-		m_readBuffer += m_socket->readAll();
+		if (!appendSocketData()) { return; }
 	}
 }
 
@@ -812,7 +831,7 @@ bool ClapRemoteHostClient::openPluginEditor(quintptr, QString* error)
 			return m_editorOpen;
 		}
 		if (!m_socket->waitForReadyRead(3000)) { return false; }
-		m_readBuffer += m_socket->readAll();
+		if (!appendSocketData()) { return false; }
 	}
 }
 
@@ -856,7 +875,7 @@ PluginStateBlob ClapRemoteHostClient::saveState(QString* error)
 			return blob;
 		}
 		if (!m_socket->waitForReadyRead(2000)) { return blob; }
-		m_readBuffer += m_socket->readAll();
+		if (!appendSocketData()) { return blob; }
 	}
 }
 
@@ -891,7 +910,7 @@ bool ClapRemoteHostClient::loadState(const PluginStateBlob& state, QString* erro
 			return message.value(QStringLiteral("ok")).toBool();
 		}
 		if (!m_socket->waitForReadyRead(2000)) { return false; }
-		m_readBuffer += m_socket->readAll();
+		if (!appendSocketData()) { return false; }
 	}
 }
 
