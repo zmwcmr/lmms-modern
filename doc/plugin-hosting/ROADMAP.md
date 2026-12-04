@@ -210,9 +210,11 @@ SysEx 的插件收到消息。
   - Linux 上 `Lv2Proc::lv2RemoteMode()` 默认启用隔离宿主；
     `LMMS_LV2_INPROCESS=1` 保留为逃生口，`LMMS_LV2_REMOTE=0` 也可
     显式关闭。
-- **F2 DSP 看门狗**（已完成 2026-12-01）
+- **F2 DSP 看门狗**（已完成 2026-12-01，CLAP 2026-12-02）
   - VST3 远程 DSP 已有处理超时检测与看门狗自动重启；崩溃时插件视图
     弹出提示。VST2 由 `PluginProcessSupervisor` 监控。
+  - CLAP 隔离宿主有 2 秒处理超时和 2 秒看门狗；重启后恢复缓存状态与
+    当前参数值，`LMMS_CLAP_REMOTE_RESTART=0` 可关闭。
 - **F3 崩溃报告**（部分完成 2026-12-01）
   - VST3 宿主崩溃提示包含插件名、轨道名与“音频处理”阶段，并写入
     qWarning 日志；扫描/编辑器阶段仍使用各自日志。
@@ -247,9 +249,12 @@ SysEx 的插件收到消息。
 
 CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
 
+状态（2026-12-02）：**H1–H6 功能完成；H7 验收进行中（Surge XT 已通过）**。
+能力清单、已知限制和验收步骤见 [`formats/clap.md`](formats/clap.md)。
+
 - **H1 SDK 与开关**（已完成 2026-12-01）
   - CLAP 1.2.2 头文件已 vendor 到 `src/3rdparty/clap/include`；
-    `WANT_CLAP` 构建选项（默认 OFF）加入头文件搜索路径。
+    `WANT_CLAP` 在 Linux 上默认 ON，其他平台强制关闭。
   - 插件目录扫描在 H2 接入。
 - **H2 发现与扫描**（已完成 2026-12-02）
   - `PluginScanFormat::Clap`、缓存文件名与 Scan manager 格式项已加入。
@@ -307,8 +312,9 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
     窗口管理器关闭、隔离宿主关闭均已处理。
   - 效果面板已接入：`ClapEffectControlDialog` 提供 Bypass、Show GUI、
     参数旋钮和侧链输入选择，进程内与隔离宿主都可打开。
-  - 仍缺：只支持 floating 的插件仍会额外创建一个空容器窗口；
-    原生 Wayland 不支持，只走 XWayland。
+  - 只支持 floating 的插件直接使用插件自己的窗口，不再额外创建空容器；
+    raise/activate 只能尽力而为。
+  - 仍缺：原生 Wayland 不支持，只走 XWayland。
 - **H5 参数与自动化**（已完成 2026-12-02）
   - 参数 ID/名称/范围/默认值/步进进入 `HostedPluginModels`，面板可
     列出并绑定自动化；采样精确参数变化已送入插件。
@@ -326,7 +332,7 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
     清空/重建参数模型与面板；隔离宿主通过 `SharedAudio::paramsChanged`
     回到客户端后重新拉取参数列表。
   - CLAP 参数没有分组/单元元数据，因此不做分组（与 VST3 unit 不同）。
-- **H6 路由**（基本完成 2026-12-02）
+- **H6 路由**（功能完成 2026-12-02，待真实音频验收）
   - 所有输入/输出 audio port 暴露为总线；`HostedInstrument` /
     `HostedEffect` 的通用总线处理与远程共享音频块都支持多总线。
   - `ClapInstrumentView` 已接 Routing、A/B、Portability、Default 与
@@ -340,8 +346,12 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
 - **H7 验收**（部分完成 2026-12-02）
   - 已在 X11 下验证 Dexed 1.1.0、OB-Xf 1.0.3、sforzando（ARIA）的
     加载、处理、状态、编辑器、关闭/重开。
-  - 仍缺：Surge XT、Vital 等其它开源 CLAP，以及自动化/多输出/长稳
-    插件矩阵。
+  - Surge XT 1.9（Nightly）的乐器与效果 CLAP 已验证：扫描、参数
+    （61 个效果参数）、`value_to_text`、编辑器、关闭/重开；Surge 的
+    thread-check 暴露并推动了 `start_processing()` 的音频线程修复。
+  - Odin2 4.1（乐器，depth-32/ARGB 编辑器）和 ChowMultiTool 1.1.0
+    （效果，83 个参数）也已通过加载、参数、显示值和编辑器验证。
+  - 仍缺：Vital 等其它开源 CLAP，以及自动化/多输出/长稳插件矩阵。
 
 **风险**：CLAP 的 thread-check 比 VST3 严格（host 线程语义）；
 `clap.gui` 在不同工具包上的窗口嵌入差异；SDK 版本兼容。
@@ -406,7 +416,7 @@ E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 | E 预设与状态 | 4.5/5 ≈ 90% | E5 程序/单元与预设同步 |
 | F 稳定性 | 2.5/5 = 50% | F3 崩溃报告、F4 资源限制、F5 长稳 |
 | G 导出与离线 | 2.5/4 ≈ 63% | G3 freeze/bounce；G2/G4 的插件扩展与采样率变化 |
-| H CLAP | 6.1/7 ≈ 87% | H6 真实音频路由验收、H7 插件矩阵 |
+| H CLAP | 6.1/7 ≈ 87%（H1–H6 功能完成，H7 待验收） | H6 真实音频路由验收、H7 插件矩阵 |
 | I 体验/性能 | 0.5/7 ≈ 7% | I1 CLAP 缩放、I2–I7 |
 
 里程碑：**M2 已完成**；M1/M3 约 65%；M4 约 57%；M5 约 87%；
@@ -447,6 +457,8 @@ M6 约 7%。
 - CLAP 效果额外输出：`HostedEffect` 支持最多 4 条输出总线，效果对话框
   可选择总线并设置增益；用双输出测试插件验证了 UI 与双总线 process
   路径。
+- CLAP 隔离宿主加入看门狗：处理超时标记宿主失效，2 秒后自动重启并
+  恢复缓存状态与参数值。
 - 已手工验证：Dexed 1.1.0、OB-Xf 1.0.3、sforzando（ARIA）在
   隔离宿主与进程内两种模式下都能显示并交互。
 

@@ -88,6 +88,12 @@ public:
 	bool isPluginEditorOpen() const override { return isEditorOpen(); }
 	void onMainThread();
 	bool hasEditor() const;
+	bool supportsEmbeddedEditor() const;
+	bool supportsFloatingEditor() const;
+	bool editorUsesFloatingWindow() const
+	{
+		return supportsFloatingEditor() && !supportsEmbeddedEditor();
+	}
 	//! Milliseconds until the next host timer is due, or -1 when idle.
 	int nextTimerDelayMs() const;
 	bool registerTimer(uint32_t periodMs, uint32_t* timerId);
@@ -209,6 +215,7 @@ private:
 	double m_sampleRate = 44100.0;
 	int m_maxBlockSize = 512;
 	bool m_active = false;
+	bool m_processingStarted = false;
 	int m_latency = 0;
 	int m_tail = 0;
 	std::function<void(uint32_t, bool)> m_gestureCallback;

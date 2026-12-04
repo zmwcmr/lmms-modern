@@ -41,9 +41,15 @@ namespace lmms
 QStringList clapSearchPaths()
 {
 	QStringList paths;
+	const auto environment = qEnvironmentVariable("CLAP_PATH");
+	if (!environment.isEmpty())
+	{
+		paths << environment.split(QLatin1Char(':'), Qt::SkipEmptyParts);
+	}
 	paths << QDir::homePath() + QStringLiteral("/.clap");
 	paths << QStringLiteral("/usr/lib/clap");
 	paths << QStringLiteral("/usr/local/lib/clap");
+	paths.removeDuplicates();
 	return paths;
 }
 

@@ -10,6 +10,7 @@ LMMS lives under this directory.
 | [`formats/vst2.md`](formats/vst2.md) | VST2 (Vestige) hosting |
 | [`formats/vst3.md`](formats/vst3.md) | VST3 hosting |
 | [`formats/lv2.md`](formats/lv2.md) | LV2 plugin UIs |
+| [`formats/clap.md`](formats/clap.md) | CLAP hosting, extensions and acceptance checklist |
 | [`design/host-framework.md`](design/host-framework.md) | Shared host framework and bus routing design |
 | [`design/lv2-isolation.md`](design/lv2-isolation.md) | Isolated LV2 host process design |
 

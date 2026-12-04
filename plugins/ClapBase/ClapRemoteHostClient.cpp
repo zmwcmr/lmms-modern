@@ -20,6 +20,7 @@
 #include <QLocalSocket>
 #include <QProcess>
 #include <QSharedMemory>
+#include <QTimer>
 #include <QUuid>
 
 #include <semaphore.h>
@@ -51,7 +52,15 @@ std::unique_ptr<PluginHost> makeClapPluginHost()
 	return std::make_unique<ClapRemoteHostClient>();
 }
 
-ClapRemoteHostClient::ClapRemoteHostClient() = default;
+ClapRemoteHostClient::ClapRemoteHostClient() :
+	QObject(nullptr)
+{
+	m_watchdog = new QTimer(this);
+	m_watchdog->setInterval(2000);
+	connect(m_watchdog, &QTimer::timeout, this, [this] { onWatchdog(); });
+	m_autoRestart = qEnvironmentVariableIsEmpty("LMMS_CLAP_REMOTE_RESTART")
+		|| qEnvironmentVariableIntValue("LMMS_CLAP_REMOTE_RESTART") != 0;
+}
 
 ClapRemoteHostClient::~ClapRemoteHostClient()
 {
@@ -60,6 +69,11 @@ ClapRemoteHostClient::~ClapRemoteHostClient()
 
 QString ClapRemoteHostClient::hostExecutable()
 {
+	const auto override = qEnvironmentVariable("LMMS_CLAP_HOST");
+	if (!override.isEmpty() && QFileInfo::exists(override))
+	{
+		return override;
+	}
 	const auto candidate = runtimePath();
 	if (QFileInfo::exists(candidate)) { return candidate; }
 	const auto plugins = QDir(QCoreApplication::applicationDirPath()).filePath(
@@ -96,6 +110,12 @@ void ClapRemoteHostClient::unload()
 
 void ClapRemoteHostClient::stop()
 {
+	m_stopping = true;
+	m_running = false;
+	m_started = false;
+	m_editorOpen = false;
+	m_readBuffer.clear();
+	if (m_watchdog != nullptr) { m_watchdog->stop(); }
 	if (m_request != nullptr) { sem_post(static_cast<sem_t*>(m_request)); }
 	if (m_process != nullptr)
 	{
@@ -133,13 +153,17 @@ void ClapRemoteHostClient::stop()
 
 bool ClapRemoteHostClient::isLoaded() const
 {
-	return m_audio != nullptr && m_process != nullptr
+	return m_running && m_audio != nullptr && m_process != nullptr
 		&& m_process->state() != QProcess::NotRunning;
 }
 
 bool ClapRemoteHostClient::start(const PluginLoadRequest& request,
 	QString* error)
 {
+	stop();
+	m_stopping = false;
+	m_loadRequest = request;
+	m_started = false;
 	const auto executable = hostExecutable();
 	if (executable.isEmpty())
 	{
@@ -206,7 +230,11 @@ bool ClapRemoteHostClient::start(const PluginLoadRequest& request,
 	load.insert(QStringLiteral("sampleRate"), request.sampleRate);
 	load.insert(QStringLiteral("maxBlockSize"), request.maxBlockSize);
 	sendMessage(load);
-	return waitReady(error);
+	if (!waitReady(error)) { return false; }
+	m_running = true;
+	m_started = true;
+	if (m_autoRestart && m_watchdog != nullptr) { m_watchdog->start(); }
+	return true;
 }
 
 void ClapRemoteHostClient::sendMessage(const QJsonObject& message)
@@ -453,7 +481,11 @@ bool ClapRemoteHostClient::process(const PluginProcessBlock& block)
 	timeout.tv_sec += 2;
 	while (sem_timedwait(static_cast<sem_t*>(m_done), &timeout) != 0)
 	{
-		if (errno != EINTR) { return false; }
+		if (errno != EINTR)
+		{
+			m_running = false;
+			return false;
+		}
 	}
 
 	for (int bus = 0; bus < audio->outputBusCount; ++bus)
@@ -695,6 +727,8 @@ PluginStateBlob ClapRemoteHostClient::saveState(QString* error)
 				message.value(QStringLiteral("primary")).toString().toLatin1());
 			blob.secondary = QByteArray::fromBase64(
 				message.value(QStringLiteral("secondary")).toString().toLatin1());
+			m_cachedStatePrimary = blob.primary;
+			m_cachedStateSecondary = blob.secondary;
 			if (error) { *error = message.value(QStringLiteral("error")).toString(); }
 			return blob;
 		}
@@ -705,6 +739,8 @@ PluginStateBlob ClapRemoteHostClient::saveState(QString* error)
 
 bool ClapRemoteHostClient::loadState(const PluginStateBlob& state, QString* error)
 {
+	m_cachedStatePrimary = state.primary;
+	m_cachedStateSecondary = state.secondary;
 	if (m_socket == nullptr) { return false; }
 	QJsonObject request;
 	request.insert(QStringLiteral("type"), QStringLiteral("set-state"));
@@ -733,6 +769,41 @@ bool ClapRemoteHostClient::loadState(const PluginStateBlob& state, QString* erro
 		}
 		if (!m_socket->waitForReadyRead(2000)) { return false; }
 		m_readBuffer += m_socket->readAll();
+	}
+}
+
+void ClapRemoteHostClient::onWatchdog()
+{
+	if (m_stopping || !m_started || m_running) { return; }
+	if (m_loadRequest.path.isEmpty() || m_loadRequest.classId.isEmpty())
+	{
+		return;
+	}
+	const auto values = m_values;
+	const auto primary = m_cachedStatePrimary;
+	const auto secondary = m_cachedStateSecondary;
+	const auto request = m_loadRequest;
+	QString error;
+	if (start(request, &error))
+	{
+		if (!primary.isEmpty() || !secondary.isEmpty())
+		{
+			PluginStateBlob state;
+			state.primary = primary;
+			state.secondary = secondary;
+			loadState(state);
+		}
+		for (const auto& [id, value] : values)
+		{
+			setParameter(id, value, 0);
+		}
+		qWarning("CLAP host restarted");
+	}
+	else
+	{
+		m_started = true;
+		qWarning("CLAP host restart failed: %s",
+			error.toUtf8().constData());
 	}
 }
 

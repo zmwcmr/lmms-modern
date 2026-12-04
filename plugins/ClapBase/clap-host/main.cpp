@@ -161,6 +161,12 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 				{
 					error = QStringLiteral("The CLAP plugin has no GUI.");
 				}
+				else if (host->editorUsesFloatingWindow())
+				{
+					// The plugin owns its own floating X11 window; do not
+					// create an empty container around it.
+					ok = host->openEditor(0, &error);
+				}
 				else
 				{
 					if (!g_editor) { g_editor = std::make_unique<lmms::X11EditorWindow>(); }
