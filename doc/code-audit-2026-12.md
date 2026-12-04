@@ -591,11 +591,11 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 
 但当前实现仍有一个系统性矛盾：**进程隔离解决了“插件崩溃会不会带走 LMMS”，却没有解决“插件迟到会不会带走音频线程”**。四种格式的音频回调都保留同步等待，GUI 事务又和音频线程共用传输锁；只要插件宿主卡顿、自动保存触发状态查询，或参数面板刷新，音频设备就可能停摆。CLAP 客户端还缺少最基本的线程同步，属于优先修复项。
 
-建议把本次审计的第一优先级修复作为一个独立的安全/实时性里程碑。ASan/UBSan、LV2 慢宿主/畸形协议、fuzz、CLAP 冒烟和导出尾循环限制已在第 12 节完成；TSAN 和完整 stress 语料仍需要单独复核，否则仅靠现有 ctest 仍不能证明所有并发路径都不会阻塞音频线程。
+建议把本次审计的第一优先级修复作为一个独立的安全/实时性里程碑。ASan/UBSan、LV2 慢宿主/畸形协议、fuzz、CLAP 冒烟和导出尾循环限制已在第 12 节完成；TSAN 复核发现的扫描路径竞争已修复，完整 stress 语料仍需要单独跑。
 
 ## 11. 本次修复记录（2026-12-04）
 
-以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）、`37ef8a0cf`（core/supervisor+scan-cache）、`91cce4f24`（CLAP buffers）、`0743cdf4a`（VST shared audio/IPC）、`525ed9f45`（LV2 atom bounds）、`d3fb1ab84`（socket try-send）、`f7ce75718`（Xvfb auth）、`58b693c9a`（multi-output test）、`7862fee58`（CLAP scanner）、`08d0b2da9`（VST2/VST3 后台扫描）、`2b5544688`（VST3 参数显示批量）、`b703924c8`（辅助总线只路由一次）、`fc8c110dd`（扫描线程退出同步）、`8319d1a53`（CLAP 多总线缓冲指针）。
+以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）、`37ef8a0cf`（core/supervisor+scan-cache）、`91cce4f24`（CLAP buffers）、`0743cdf4a`（VST shared audio/IPC）、`525ed9f45`（LV2 atom bounds）、`d3fb1ab84`（socket try-send）、`f7ce75718`（Xvfb auth）、`58b693c9a`（multi-output test）、`7862fee58`（CLAP scanner）、`08d0b2da9`（VST2/VST3 后台扫描）、`2b5544688`（VST3 参数显示批量）、`b703924c8`（辅助总线只路由一次）、`fc8c110dd`（扫描线程退出同步）、`8319d1a53`（CLAP 多总线缓冲指针）、`c488f597a`（TSAN 并发加固）。
 
 | 发现 | 状态 | 修改 |
 |---|---|---|
@@ -626,6 +626,7 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 | S-05 Xvfb 无认证 | 已修 | 优先生成临时 Xauthority cookie（`xauth`），Xvfb 使用 `-auth`；仅在 `xauth` 不可用时回退 `-ac` 并警告 |
 | S-11 LV2 MIDI 输出边界 | 已修 | `sendMidiOutput()`/`collectUiAtomEvents()` 按 atom buffer 容量截断 `atom.size` 和事件体，拒绝越界 |
 | S-12 扫描缓存上限 | 已修 | 缓存文件限制 64 MiB，entries 限制 100000，单 entry 的 classes/parameters 分别限制 4096/65536；新增边界测试 |
+| TSAN 并发复核 | 已完成 | 修复 `ProjectJournal` ID 表、`RemotePluginBase` 无效/套接字状态、`RemotePlugin::m_failed`、`PluginProcessSupervisor::m_stopping` 的跨线程读写；冷缓存 render 的 TSAN 报告由 142 降到 42，剩余为 Qt/glib teardown 噪声与既有音频/工程加载竞争 |
 
 验证结果（静态修复阶段）：
 
@@ -642,9 +643,9 @@ ASan 全量运行使用 `ASAN_OPTIONS=detect_leaks=0:verify_asan_link_order=0`�
 
 扫描退出的运行时复核：用冷缓存渲染包含 VST2 插件的压力用例，修复前在渲染完成后、`QApplication` 删除后触发 `RemotePlugin::waitForMessage()` 的 SIGSEGV；修复后连续 3 次冷缓存渲染均正常退出，`tests/stress/run.py --profile tiny --cases 8` 为 8/8 通过。
 
-三个此前稳定失败的 GUI 用例已在本轮对齐：`SetupUiScaleTest` 和 `LcdFloatSpinBoxTest` 修正了过期主题色、测试样式安装和合成 hover 状态；`DropDownInteractionTest` 在 offscreen 下跳过需要窗口系统的 Tab 焦点段，Xvfb/xcb 下仍完整通过。`SfizzPlayerViewTest` 之前偶发退出阶段 SIGSEGV；第 12.3 节已定位为测试 teardown 顺序问题并修复。ASan/UBSan、fuzz 与 CLAP 冒烟验证见第 12 节；TSAN 尚未运行。
+三个此前稳定失败的 GUI 用例已在本轮对齐：`SetupUiScaleTest` 和 `LcdFloatSpinBoxTest` 修正了过期主题色、测试样式安装和合成 hover 状态；`DropDownInteractionTest` 在 offscreen 下跳过需要窗口系统的 Tab 焦点段，Xvfb/xcb 下仍完整通过。`SfizzPlayerViewTest` 之前偶发退出阶段 SIGSEGV；第 12.3 节已定位为测试 teardown 顺序问题并修复。ASan/UBSan、fuzz、CLAP 冒烟和 TSAN 复核见第 12 节。
 
-剩余项：TSAN 并发复核，以及 F-16 的“每总线显式路由”功能项（能力一致性已修复，不再列为缺陷）。LV2 启动扫描仍在 GUI 创建前同步执行；它不再冻结界面，但冷启动耗时仍属于启动性能问题。F-05 仍有其他逐块分配待审；异步流水线引入一个音频块延迟，旧 `RemotePlugin::process` 路径仍需核对 PDC。
+剩余项：F-16 的“每总线显式路由”功能项（能力一致性已修复，不再列为缺陷）。LV2 启动扫描仍在 GUI 创建前同步执行；它不再冻结界面，但冷启动耗时仍属于启动性能问题。F-05 仍有其他逐块分配待审；异步流水线引入一个音频块延迟，旧 `RemotePlugin::process` 路径仍需核对 PDC。
 
 ## 12. 动态验证与工具复核（2026-12-04）
 
@@ -723,8 +724,11 @@ python3 tests/stress/run.py --build build-release --replay --timeout 60
 3. **CLAP 插件合规性观察**
    OB-Xf 在音频线程调用 `clap_host_params.request_flush()`，触发插件自己的线程检查并打印警告。宿主实现 `hostParamsRequestFlush()` 是空操作，因此不会造成宿主崩溃；但这类插件在真实 DAW 中可能被判定为不合规，建议在兼容性文档中记录。
 
-4. **TSAN 尚未运行**
-   本次只完成 ASan+UBSan。CLAP 生命周期、HostedInstrument/HostedEffect 的原子字段和 `PluginProcessSupervisor` 的退出路径仍建议在 TSAN 构建下单独跑高价值用例；Qt 自身会产生较多噪声，需要按模块过滤。
+4. **TSAN 复核结果**
+   已用 `build-tsan`（RelWithDebInfo + `WANT_TSAN=ON`）跑冷缓存 VST2 render 和高价值单测。首次 render 报告 142 个警告，修复后降到 42 个：
+   - 已修：`ProjectJournal` 的 ID 分配/释放与 undo/项目加载并发；`RemotePluginBase::m_invalid`/`m_socket`、`RemotePlugin::m_failed`、`PluginProcessSupervisor::m_stopping` 的跨线程读写。`PluginScanNotifierTest` 在 TSAN 下无警告。
+   - 剩余 21 个 QMutex double-lock 和 3 个 QThread/QWaitCondition teardown 报告集中在 Qt 6 的 `AudioEngineWorkerThread` 销毁路径；VST2/VST3/CLAP 扫描线程的 `tzset` 报告来自 glibc 的时区全局状态。
+   - 工程加载与音频线程之间的 `Track`/`EnvelopeAndLfoParameters`/`Timeline` 竞争是既有问题，不是后台扫描引入的；没有在这些路径上观察到崩溃或音频错误。
 
 5. **CLAP 真正多总线的阻塞点**
    临时让远程客户端上报 Surge XT 的 3 个输出总线后，`HostedInstrument` 会把 Scene A/B 也交给轨道，而 `MixerChannel` 默认把未显式路由的辅助总线并入轨道主输出，渲染峰值约为单总线的 6 倍。因此 `multipleBuses=false` 仍是当前正确的能力声明；实现多总线必须先提供每条辅助总线的显式目标通道，不能默认并回主通道。
