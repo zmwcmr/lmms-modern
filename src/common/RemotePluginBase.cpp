@@ -33,6 +33,8 @@
 #endif
 
 #if !defined(SYNC_WITH_SHM_FIFO) && !defined(_WIN32)
+#include <cerrno>
+#include <sys/socket.h>
 #include <poll.h>
 #endif
 
@@ -140,10 +142,85 @@ bool RemotePluginBase::trySendMessage(const message & _m)
 	m_out->messageSent();
 	return true;
 #else
-	// The socket fallback has no portable non-blocking message write. Keep
-	// the old behavior rather than dropping audio-thread messages silently.
+#ifdef _WIN32
+	// No portable non-blocking socket write here; keep the old behavior.
 	sendMessage(_m);
 	return true;
+#else
+	if (isInvalid() || m_socket < 0)
+	{
+		return false;
+	}
+	// Never wait for the GUI thread's in-flight write. If it owns the lock,
+	// this block is skipped and the caller retries on the next period.
+	if (pthread_mutex_trylock(&m_sendMutex) != 0)
+	{
+		return false;
+	}
+	struct SendGuard
+	{
+		pthread_mutex_t* mutex;
+		~SendGuard() { pthread_mutex_unlock(mutex); }
+	} guard{&m_sendMutex};
+
+	constexpr std::size_t maxMessageBytes = 64u * 1024u * 1024u;
+	std::string payload;
+	payload.reserve(16);
+	const auto appendInt = [&payload](int32_t value) {
+		payload.append(reinterpret_cast<const char*>(&value), sizeof(value));
+	};
+	appendInt(_m.id);
+	if (_m.data.size() > 0x7fffffffu)
+	{
+		return false;
+	}
+	appendInt(static_cast<int32_t>(_m.data.size()));
+	for (const auto& part : _m.data)
+	{
+		if (part.size() > maxMessageBytes)
+		{
+			return false;
+		}
+		appendInt(static_cast<int32_t>(part.size()));
+		payload.append(part);
+		if (payload.size() > maxMessageBytes)
+		{
+			return false;
+		}
+	}
+
+	std::size_t sent = 0;
+	int sendFlags = MSG_DONTWAIT;
+#ifdef MSG_NOSIGNAL
+	sendFlags |= MSG_NOSIGNAL;
+#endif
+	while (sent < payload.size())
+	{
+		const ssize_t written = ::send(m_socket, payload.data() + sent,
+			payload.size() - sent, sendFlags);
+		if (written > 0)
+		{
+			sent += static_cast<std::size_t>(written);
+			continue;
+		}
+		if (written < 0 && errno == EINTR)
+		{
+			continue;
+		}
+		if (written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+		{
+			// Nothing was written: the complete message can be retried.
+			// A partial frame would desynchronise the stream, so drop the
+			// transport rather than writing the rest later.
+			if (sent == 0) { return false; }
+			invalidate();
+			return false;
+		}
+		invalidate();
+		return false;
+	}
+	return true;
+#endif
 #endif
 }
 
