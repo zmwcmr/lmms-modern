@@ -1636,6 +1636,7 @@ void Lv2Proc::initPlugin()
 bool Lv2Proc::startRemote()
 {
 	m_remote = std::make_unique<Lv2HostClient>();
+	m_pendingRemoteMidi.clear();
 	const QString uri = QString::fromUtf8(pluginUri());
 	const auto sampleRate = Engine::audioEngine()->outputSampleRate();
 	const f_cnt_t frames = Engine::audioEngine()->framesPerPeriod();
@@ -1698,7 +1699,6 @@ void Lv2Proc::copyModelsToRemote()
 	// The GUI may reload/stop the host (and delete m_remote) at any time;
 	// the audio thread must not touch the client without this lock.
 	std::lock_guard<std::recursive_mutex> lock(m_stateMutex);
-	std::vector<lv2host::MidiEventData> events;
 	if (m_midiIn)
 	{
 		while (m_midiInputReader.read_space() > 0)
@@ -1710,13 +1710,21 @@ void Lv2Proc::copyModelsToRemote()
 			const std::size_t size = writeToByteSeq(ev.ev, buffer.data(), buffer.size());
 			if (size > 0)
 			{
-				events.push_back(lv2host::MidiEventData{
+				m_pendingRemoteMidi.push_back(lv2host::MidiEventData{
 					stamp,
 					std::vector<uint8_t>(buffer.data(), buffer.data() + size)});
 			}
 		}
 	}
-	m_remote->setMidiEvents(std::move(events));
+	// A GUI state/preset transaction may own the transport for several
+	// blocks. Keep the events and retry instead of blocking the audio thread.
+	if (!m_pendingRemoteMidi.empty())
+	{
+		if (m_remote->trySetMidiEvents(std::move(m_pendingRemoteMidi)))
+		{
+			m_pendingRemoteMidi.clear();
+		}
+	}
 	pushRemoteControlValues();
 }
 
@@ -1742,8 +1750,8 @@ void Lv2Proc::pushRemoteControlValues()
 			|| std::isnan(m_lastRemoteControl[i])
 			|| m_lastRemoteControl[i] != value)
 		{
-			m_remote->setControlValue(static_cast<int>(i), value);
-			if (i < m_lastRemoteControl.size())
+			if (m_remote->trySetControlValue(static_cast<int>(i), value)
+				&& i < m_lastRemoteControl.size())
 			{
 				m_lastRemoteControl[i] = value;
 			}
@@ -1756,6 +1764,7 @@ void Lv2Proc::pushRemoteControlValues()
 
 void Lv2Proc::shutdownPlugin()
 {
+	m_pendingRemoteMidi.clear();
 	if (m_remote)
 	{
 		m_remote->stop();

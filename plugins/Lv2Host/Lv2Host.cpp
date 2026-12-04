@@ -861,7 +861,8 @@ void Lv2HostProcess::publishOutputControlValues()
 	std::lock_guard<std::mutex> lock(m_stateMutex);
 	for (std::size_t i = 0; i < m_controlPortIsOutput.size(); ++i)
 	{
-		if (m_controlPortIsOutput[i] && i < m_controlValues.size())
+		if (i < m_controlValues.size() && i < m_audioControlValues.size()
+			&& m_controlPortIsOutput[i])
 		{
 			m_controlValues[i] = m_audioControlValues[i];
 		}

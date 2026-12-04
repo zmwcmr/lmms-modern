@@ -94,7 +94,9 @@ public:
 	{
 	public:
 		//! use only for std::map internals
-		Lv2Info() : m_plugin(nullptr) {}
+		Lv2Info() :
+			m_plugin(nullptr), m_type(Plugin::Type::Undefined), m_valid(false)
+		{}
 		//! ctor used inside Lv2Manager
 		Lv2Info(const LilvPlugin* plug, Plugin::Type type, bool valid,
 			QString name = QString(), QString error = QString()) :

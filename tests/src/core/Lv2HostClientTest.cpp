@@ -33,7 +33,10 @@
 
 #include <lilv/lilv.h>
 
+#include <QScopeGuard>
+
 #include <cmath>
+#include <cstring>
 #include <memory>
 #include <vector>
 #include <thread>
@@ -145,6 +148,9 @@ private slots:
 	void echoesInputBlock();
 	void survivesChildKill();
 	void hostDeathWhileRenderingIsContained();
+	void slowHostDoesNotBlockRealtimePath();
+	void malformedProtocolBlobsAreRejected();
+	void messageAccessorsAreBoundsChecked();
 	void matchesInProcessGain();
 	void forwardsMidiEvents();
 	void stateRoundTrip();
@@ -216,7 +222,7 @@ void Lv2HostClientTest::survivesChildKill()
 	QElapsedTimer timer;
 	timer.start();
 	QVERIFY(!client.processBlock(in, out, BlockSize));
-	QVERIFY2(timer.elapsed() < 6000, "processBlock() blocked on a dead child");
+	QVERIFY2(timer.elapsed() < 1000, "processBlock() blocked on a dead child");
 
 	// A failed block must not leak the previous content.
 	QCOMPARE(outLeft[0], 0.0f);
@@ -280,6 +286,117 @@ void Lv2HostClientTest::hostDeathWhileRenderingIsContained()
 
 	QVERIFY(!client.isRunning());
 	client.stop();
+}
+
+
+void Lv2HostClientTest::slowHostDoesNotBlockRealtimePath()
+{
+	qputenv("LV2_PATH",
+		QFileInfo(QString::fromUtf8(LMMS_FAKE_LV2_GAIN_BUNDLE))
+			.absolutePath().toUtf8());
+	const auto delayGuard = qScopeGuard([] { qunsetenv("FAKE_LV2_GAIN_DELAY_MS"); });
+	qputenv("FAKE_LV2_GAIN_DELAY_MS", "40");
+
+	Lv2HostClient client;
+	QVERIFY2(client.start(QStringLiteral(LMMS_LV2_HOST_EXECUTABLE),
+		QString::fromUtf8(GainUri), 44100, BlockSize, 15000),
+		qPrintable(client.errorString()));
+
+	std::vector<float> input(BlockSize, 0.5f);
+	std::vector<float> left(BlockSize), right(BlockSize);
+	const float* in[2] = { input.data(), input.data() };
+	float* out[2] = { left.data(), right.data() };
+
+	QElapsedTimer timer;
+	timer.start();
+	QVERIFY(!client.processBlock(in, out, BlockSize));
+	QVERIFY2(timer.elapsed() < 25, "submitting a block waited for the plugin");
+
+	timer.restart();
+	QVERIFY(!client.processBlock(in, out, BlockSize));
+	QVERIFY2(timer.elapsed() < 25, "realtime processBlock() waited for a slow host");
+
+	bool gotResult = false;
+	QElapsedTimer total;
+	total.start();
+	while (total.elapsed() < 2000)
+	{
+		QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+		timer.restart();
+		const bool ready = client.processBlock(in, out, BlockSize);
+		QVERIFY2(timer.elapsed() < 25, "realtime processBlock() waited for a slow host");
+		if (ready)
+		{
+			gotResult = true;
+			break;
+		}
+		QThread::msleep(1);
+	}
+	QVERIFY2(gotResult, "the slow host never returned a block");
+
+	// The plugin applies its 0.5 gain; it must not return silence or stale data.
+	for (f_cnt_t i = 0; i < BlockSize; ++i)
+	{
+		QVERIFY(std::abs(left[i] - 0.25f) < 1e-4f);
+	}
+
+	client.stop();
+}
+
+
+void Lv2HostClientTest::malformedProtocolBlobsAreRejected()
+{
+	using namespace lmms::lv2host;
+
+	QVERIFY(decodeMidiEvents({}).empty());
+	QVERIFY(decodeControlValues({}).empty());
+
+	// A peer-controlled count must not reserve gigabytes before the first
+	// truncated event is noticed.
+	std::string blob(sizeof(uint32_t), '\0');
+	const uint32_t hugeCount = 0xffffffffu;
+	std::memcpy(blob.data(), &hugeCount, sizeof(hugeCount));
+	QVERIFY(decodeMidiEvents(blob).empty());
+	QVERIFY(decodeControlValues(blob).empty());
+
+	const std::vector<MidiEventData> events {
+		{ 12, { 0x90, 60, 100 } },
+		{ 0, { 0x80, 60, 0 } },
+	};
+	const auto roundTrip = decodeMidiEvents(encodeMidiEvents(events));
+	QCOMPARE(roundTrip.size(), events.size());
+	QCOMPARE(roundTrip[0].frame, events[0].frame);
+	QCOMPARE(roundTrip[1].frame, events[1].frame);
+	QVERIFY(roundTrip[0].data == events[0].data);
+	QVERIFY(roundTrip[1].data == events[1].data);
+
+	// A declared event body longer than the remaining blob stops decoding.
+	blob.resize(3 * sizeof(uint32_t) + 1);
+	const uint32_t one = 1;
+	const uint32_t frame = 0;
+	const uint32_t size = 16;
+	std::memcpy(blob.data(), &one, sizeof(one));
+	std::memcpy(blob.data() + 4, &frame, sizeof(frame));
+	std::memcpy(blob.data() + 8, &size, sizeof(size));
+	QVERIFY(decodeMidiEvents(blob).empty());
+}
+
+
+void Lv2HostClientTest::messageAccessorsAreBoundsChecked()
+{
+	RemotePluginBase::message m(lv2host::IdReady);
+	m.addInt(42);
+	m.addFloat(0.25f);
+	m.addString("payload");
+	QCOMPARE(m.getInt(0), 42);
+	QCOMPARE(m.getFloat(1), 0.25f);
+	QVERIFY(m.getString(2) == "payload");
+	QCOMPARE(m.getInt(3), 0);
+	QCOMPARE(m.getFloat(3), 0.0f);
+	QVERIFY(m.getString(3).empty());
+	QCOMPARE(m.getInt(-1), 0);
+	QCOMPARE(m.getFloat(-1), 0.0f);
+	QVERIFY(m.getString(-1).empty());
 }
 
 

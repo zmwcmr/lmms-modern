@@ -357,30 +357,46 @@ bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cn
 		m_midiOutput.clear();
 		return false;
 	}
-	if (!m_stopping && !m_supervisor.isRunning())
+	if (m_stopping)
 	{
-		markFailed(tr("The LV2 host process is not running"));
 		silenceOutput(out, frames);
 		m_midiOutput.clear();
 		return false;
 	}
 
 	// A device callback may render several engine periods back to back.
-	// Give a pending block a fraction of one period to arrive before
-	// substituting silence. Offline rendering can use the full host timeout.
-	const auto budget = mode == ProcessingMode::Offline
-		? microseconds{seconds{5}}
-		: microseconds{static_cast<int64_t>(frames) * 250000 /
-			static_cast<int64_t>(std::max(1u, m_sampleRate))};
-	if (m_blockPending && !waitForBlock(budget))
+	// Offline rendering may wait for the pending block; the realtime audio
+	// thread only drains messages that are already available. It must never
+	// sleep or poll for the child here.
+	if (m_blockPending)
 	{
-		if (!m_failed && (mode == ProcessingMode::Offline || ++m_missedBlocks > m_maxMissedBlocks))
+		if (mode == ProcessingMode::Offline)
 		{
-			markFailed(tr("The LV2 host stopped responding"));
+			if (!waitForBlock(microseconds{seconds{5}}))
+			{
+				if (!m_failed)
+				{
+					markFailed(tr("The LV2 host stopped responding"));
+				}
+				silenceOutput(out, frames);
+				m_midiOutput.clear();
+				return false;
+			}
 		}
-		silenceOutput(out, frames);
-		m_midiOutput.clear();
-		return false;
+		else
+		{
+			drainMessages();
+			if (!m_blockDone)
+			{
+				if (!m_failed && ++m_missedBlocks > m_maxMissedBlocks)
+				{
+					markFailed(tr("The LV2 host stopped responding"));
+				}
+				silenceOutput(out, frames);
+				m_midiOutput.clear();
+				return false;
+			}
+		}
 	}
 
 	const bool hadResult = m_blockDone;
@@ -428,12 +444,18 @@ bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cn
 
 	if (!m_pendingMidi.empty())
 	{
-		sendMessage(message(lv2host::IdMidiEvents)
-			.addString(lv2host::encodeMidiEvents(m_pendingMidi)));
+		if (!trySendMessage(message(lv2host::IdMidiEvents)
+			.addString(lv2host::encodeMidiEvents(m_pendingMidi))))
+		{
+			return hadResult;
+		}
 		m_pendingMidi.clear();
 	}
 
-	sendMessage(message(IdStartProcessing));
+	if (!trySendMessage(message(IdStartProcessing)))
+	{
+		return hadResult;
+	}
 	m_blockPending = true;
 	return hadResult;
 }
@@ -588,6 +610,21 @@ bool Lv2HostClient::setControlValue(int portIndex, float value)
 
 
 
+bool Lv2HostClient::trySetControlValue(int portIndex, float value)
+{
+	std::unique_lock<QRecursiveMutex> lock(m_commMutex, std::try_to_lock);
+	if (!lock.owns_lock() || m_failed || portIndex < 0)
+	{
+		return false;
+	}
+	return trySendMessage(message(lv2host::IdControlValue)
+		.addInt(portIndex)
+		.addFloat(value));
+}
+
+
+
+
 void Lv2HostClient::setMidiEvents(std::vector<lv2host::MidiEventData> events)
 {
 	const CommGuard commGuard(m_commMutex);
@@ -596,6 +633,23 @@ void Lv2HostClient::setMidiEvents(std::vector<lv2host::MidiEventData> events)
 	for (auto& event : m_pendingMidi) { event.frame = 0; }
 	m_pendingMidi.insert(m_pendingMidi.end(), std::make_move_iterator(events.begin()),
 		std::make_move_iterator(events.end()));
+}
+
+
+
+
+bool Lv2HostClient::trySetMidiEvents(std::vector<lv2host::MidiEventData>&& events)
+{
+	std::unique_lock<QRecursiveMutex> lock(m_commMutex, std::try_to_lock);
+	if (!lock.owns_lock() || m_failed)
+	{
+		return false;
+	}
+	for (auto& event : m_pendingMidi) { event.frame = 0; }
+	m_pendingMidi.insert(m_pendingMidi.end(),
+		std::make_move_iterator(events.begin()),
+		std::make_move_iterator(events.end()));
+	return true;
 }
 
 

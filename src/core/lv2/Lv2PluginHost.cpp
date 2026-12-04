@@ -40,6 +40,7 @@
 
 #include "AudioEngine.h"
 #include "ComboBoxModel.h"
+#include "DataFile.h"
 #include "Engine.h"
 #include "Lv2Ports.h"
 #include "MidiEvent.h"
@@ -735,6 +736,16 @@ bool Lv2PluginHost::loadState(const PluginStateBlob& state, QString* error)
 	if (state.primary.isEmpty())
 	{
 		setError(error, QStringLiteral("The LV2 state blob is empty"));
+		return false;
+	}
+
+	constexpr int maxXmlDepth = 1000;
+	constexpr qsizetype maxStateBytes = 64 * 1024 * 1024;
+	if (state.primary.size() > maxStateBytes
+		|| xmlNestingExceeds(state.primary, maxXmlDepth))
+	{
+		setError(error, QStringLiteral(
+			"The LV2 state is too large or too deeply nested"));
 		return false;
 	}
 

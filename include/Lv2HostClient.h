@@ -103,9 +103,15 @@ public:
 
 	//! Send a control-port value to the child. Applied at the next block.
 	bool setControlValue(int portIndex, float value);
+	//! Non-blocking variant for the audio thread. Returns false when the GUI
+	//! currently owns the transport; the caller should retry next block.
+	bool trySetControlValue(int portIndex, float value);
 
 	//! Queue MIDI events for the next processBlock() call.
 	void setMidiEvents(std::vector<lv2host::MidiEventData> events);
+	//! Non-blocking variant for the audio thread. On failure the input is left
+	//! untouched so the caller can retry it in the next block.
+	bool trySetMidiEvents(std::vector<lv2host::MidiEventData>&& events);
 
 	//! MIDI events produced by the last processBlock() call.
 	const std::vector<lv2host::MidiEventData>& midiOutput() const { return m_midiOutput; }

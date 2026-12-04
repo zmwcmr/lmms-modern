@@ -166,6 +166,11 @@ inline std::vector<MidiEventData> decodeMidiEvents(const std::string& blob)
 	{
 		return events;
 	}
+	// `count` comes from the peer. Do not let a malformed value reserve
+	// gigabytes before the first truncated event is noticed.
+	const uint32_t maxBySize = static_cast<uint32_t>(
+		(blob.size() - sizeof(uint32_t)) / (2 * sizeof(uint32_t)));
+	count = std::min(count, maxBySize);
 	events.reserve(count);
 	for (uint32_t i = 0; i < count; ++i)
 	{
