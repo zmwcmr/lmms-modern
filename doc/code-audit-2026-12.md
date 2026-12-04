@@ -42,7 +42,7 @@
 | S2 | 10 | 功能错误、数据竞争、协议/解析健壮性不足 |
 | S3 | 12 | 加固建议、可维护性问题、低概率路径 |
 
-第 12 节另记录动态验证阶段定位的 10 项问题（D-01～D-10）及其修复；其中 D-01 由 UBSan 直接确认，D-02/D-05 是运行时生命周期问题，D-09/D-10 由随机工程超时和 ASan 渲染复现，其余来自 cppcheck 或崩溃回溯复核。
+第 12 节另记录动态验证阶段定位的 11 项问题（D-01～D-11）及其修复；其中 D-01 由 UBSan 直接确认，D-02/D-05 是运行时生命周期问题，D-09/D-10 由随机工程超时和 ASan 渲染复现，D-11 是 GUI 测试与主题绘制复核，其余来自 cppcheck 或崩溃回溯复核。
 
 最重要的五个问题：
 
@@ -595,7 +595,7 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 
 ## 11. 本次修复记录（2026-12-04）
 
-以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）。
+以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）。
 
 | 发现 | 状态 | 修改 |
 |---|---|---|
@@ -626,11 +626,11 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 ```text
 ninja -C build-release / build-asan       通过
 相关 ctest（插件/混音/宿主/解析）         17/17 通过
-全量 release ctest（72 个）                69/72 通过
-全量 ASan+UBSan ctest（72 个）             69/72 通过（无 sanitizer 报告）
+全量 release ctest（72 个）                72/72 通过
+全量 ASan+UBSan ctest（72 个）             72/72 通过（无 sanitizer 报告）
 ```
 
-全量测试的 3 个稳定失败仍是 `SetupUiScaleTest`、`LcdFloatSpinBoxTest`、`DropDownInteractionTest`。`DropDownInteractionTest` 在 Xvfb/xcb 下通过；另外两个是主题背景色/像素断言（实际 `#1f2329`，期望 `#1b2024`），与本次改动无关。`SfizzPlayerViewTest` 之前在全量运行和单独运行中偶发退出阶段 SIGSEGV；第 12.3 节已定位为测试 teardown 顺序问题并修复，修复后 release 连续 10 次、ASan 下均通过。ASan/UBSan、fuzz 与 CLAP 冒烟验证见第 12 节；TSAN 尚未运行。
+三个此前稳定失败的 GUI 用例已在本轮对齐：`SetupUiScaleTest` 和 `LcdFloatSpinBoxTest` 修正了过期主题色、测试样式安装和合成 hover 状态；`DropDownInteractionTest` 在 offscreen 下跳过需要窗口系统的 Tab 焦点段，Xvfb/xcb 下仍完整通过。`SfizzPlayerViewTest` 之前偶发退出阶段 SIGSEGV；第 12.3 节已定位为测试 teardown 顺序问题并修复。ASan/UBSan、fuzz 与 CLAP 冒烟验证见第 12 节；TSAN 尚未运行。
 
 剩余高优先级项：F-05 的 VST3 adapter 逐块分配、F-11 的 VST3 参数显示批量协议、F-12/F-13 的子进程扫描、S-04 的 unbounded read buffer。异步流水线引入一个音频块延迟；VST2/VST3/CLAP 的延迟查询已加入该块长，`ZynAddSubFx` 等旧 `RemotePlugin::process` 路径仍需单独核对 PDC。
 
@@ -669,7 +669,7 @@ python3 tests/stress/run.py --build build-release --replay --timeout 60
 
 | 验证 | 结果 | 说明 |
 |---|---|---|
-| ASan+UBSan 全量 ctest | 69/72 通过 | 3 个失败仍是已知的主题/offscreen 用例；日志中没有 `ERROR: AddressSanitizer` 或 UBSan 运行时错误 |
+| ASan+UBSan 全量 ctest | 72/72 通过 | 三个此前的主题/offscreen 用例已对齐；日志中没有 `ERROR: AddressSanitizer` 或 UBSan 运行时错误 |
 | `Lv2HostClientTest` | 12 通过 / 2 跳过 | 新增慢宿主、畸形 blob、消息访问器边界测试；ASan 下也通过 |
 | `SfizzPlayerViewTest` | release 连续 10/10；ASan 通过 | 修复 teardown 后不再出现退出阶段 SIGSEGV |
 | `fuzz_xml`（ASan） | 20/20 进程以 SIGABRT 结束 | 全部是 LeakSanitizer 的退出报告（约 3.6 KiB / 105 次分配），没有越界/UAF；见 12.4 |
@@ -693,6 +693,7 @@ python3 tests/stress/run.py --build build-release --replay --timeout 60
 | D-08 | S3 | `plugins/Lv2Host/Lv2Host.cpp` | `publishOutputControlValues()` 在检查 `i < m_controlValues.size()` 之前先读 `m_controlPortIsOutput[i]`；调整判断顺序并对 `m_audioControlValues` 一起做边界检查 |
 | D-09 | S1 | `src/core/ProjectRenderer.cpp` | 导出尾循环用 `f_cnt_t`（`uint64_t`）保存剩余帧数；最后一块大于剩余尾长时下溢，循环永不结束，持续写出音频直到进程被杀。改用 `std::int64_t` 并在空 buffer 时退出。回归用例 `tests/stress/corpus/regressions/export-tail-unsigned-underflow.mmp` 修复前 120 s 超时、写出超过 1 GiB，修复后约 3.3 s 完成、WAV 71.7 s |
 | D-10 | S0/S1 | `src/core/SampleThumbnailCache.cpp` | ASan 在加载回归用例时报告 `SampleThumbnailCache::compress()` 堆越界：3321 个 peak 压缩到 830 时，最后一个窗口的 `ceil((out+1)*factor)` 为 3322，`std::accumulate` 读取 one-past-end。将结束索引 clamp 到 `size()`，并新增 `SampleThumbnailCacheTest` 覆盖 3321→830 |
+| D-11 | S3/UI | `SetupUiScaleTest`、`LcdFloatSpinBoxTest`、`DropDownInteractionTest`、`SetupDialog.cpp`、`LcdWidget.cpp`、`style.css` | 三个 GUI 失败中，palette 期望是旧主题色（`#1b2024/#292f34/#494e52`），Lcd 测试未安装 `LmmsStyle` 且合成 hover 未设置 `WA_UnderMouse`，DropDown 在 offscreen 无窗口焦点。测试改为安装样式、发送 Enter/Leave、更新主题色，offscreen 跳过 Tab 段（Xvfb 下完整通过）；同时用事件坐标驱动 `SetupSpinHover`、把 LCD hover tint 移到不透明 cells 之后、值 hover 时让步进器保持字段底色 |
 
 另外两处测试适配不属于产品修复：
 
