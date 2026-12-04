@@ -1,6 +1,6 @@
 # 插件托管现状与差距
 
-- 快照：2026-12-01，`feature/vst-improvements`
+- 快照：2026-12-02，`feature/vst-improvements`
 - 阅读方式：这张表只描述**当前代码**；要做的事在 [`ROADMAP.md`](ROADMAP.md)。
 - 证据：括号内为代码位置；行号会随代码变化，优先按符号名查找。
 
@@ -29,37 +29,46 @@
 | 采样精确参数变化 | 完成 | `HostedPluginModels::queueChanges(frames)` |
 | 采样精确 MIDI 偏移 | 完成 | `Vst3Host`（`sampleOffset`）, `Vst2` (`sendMidi`) |
 | LV2 worker / options / state | 完成 | `src/core/lv2/Lv2Worker.cpp`, `Lv2Options.cpp` |
+| CLAP 乐器托管 | 完成 | `plugins/ClapBase/ClapPluginHost.cpp`, `plugins/ClapInstrument` |
+| CLAP 效果托管 | 完成（含编辑/参数面板） | `plugins/ClapEffect` |
+| CLAP 效果面板 | 完成 2026-12-02 | `ClapEffectControlDialog.cpp`（Bypass、Show GUI、参数、侧链） |
+| CLAP 扫描与缓存 | 完成 | `src/core/ClapScan.cpp`, `PluginScanManagerDialog.cpp` |
+| CLAP 参数枚举与状态 chunk | 完成 | `ClapPluginHost::refreshParameters/saveState/loadState` |
+| CLAP 乐器编辑器（进程内 + 隔离宿主） | 完成 2026-12-02 | `ClapX11Editor.cpp`, `clap-host/main.cpp`, `X11EditorWindow.cpp` |
+| CLAP 隔离宿主 | 完成 | `ClapRemoteHostClient.cpp`, `clap-host/main.cpp` |
+| CLAP host 扩展 | 完成 2026-12-02 | `ClapPluginHost.cpp`（timer、posix-fd、gui、state、latency、log、thread-check） |
+| CLAP 实时/离线渲染切换 | 完成 2026-12-02 | `ClapPluginHost::applyRenderMode`（`clap.render`） |
 
 ## 2. 差距矩阵
 
-| 能力 | VST2 | VST3 | LV2 | 目标阶段 |
-|---|---|---|---|---|
-| 速度（tempo） | 有 | 有 | 有 | — |
-| 拍号 | **有** | **有**（取自歌曲） | **有**（time:Position） | — |
-| 走带位置（音乐时间/小节） | **有**（ppq/小节/帧） | **有**（四分音符 + 小节位置，单宿主） | **有**（frame/beat/bar） | — |
-| 循环区间 | 缺失 | 缺失（LMMS 无循环播放 API） | 缺失 | A1 剩余 |
-| 离线/导出状态告知 | **有**（process level 4） | **有**（kOffline 切换） | 无标准标志 | — |
-| SysEx | **有** | **有**（单宿主进程） | **有** | — |
-| 参数回传（插件 UI → 模型） | 有 | **有**（编辑器 + DSP） | 有（UI 事件） | — |
-| 参数手势/触摸录制 | 部分 | **有**（撤销检查点） | 部分 | — |
-| 参数显示值（枚举/单位） | **有** | **有**（单宿主） | **有** | — |
-| 参数分组/单元树 | — | 部分（unit 列表） | — | B3 |
-| 多输出（多条额外总线） | **有**（通道对） | **有**（乐器 + 效果） | **有**（乐器 + 效果） | — |
-| 侧链输入 | 无 | **有**（可选总线） | **有**（可选总线） | — |
-| 通道/端口映射 UI | 额外输出总线 + 增益 | 额外输出总线 + 增益 | 额外输出总线 + 增益 | C4 剩余 |
-| 扫描管理 UI/黑名单 | **有**（查看/禁用/重扫/清缓存） | **有** | **有** | — |
-| 预设浏览器/分类 | **有**（文件/最近/收藏/分组） | **有**（文件/最近/收藏/分组） | **有**（lilv 预设/分组） | — |
-| A/B、设为默认 | **A/B + 默认** | **A/B + 默认** | **A/B + 默认** | — |
-| 用户预设管理 | 重命名/删除/拖入 | 重命名/删除/拖入 | 重命名/删除/拖入 | — |
-| 状态可移植性 | 大小 + 缺失文件 + 重定位 | 大小 + 缺失文件 + 重定位 | 大小 + 缺失文件 + 重定位 | — |
-| 程序/单元与预设同步 | — | 状态加载清除程序选择 | — | E5 |
-| 默认进程隔离 | 有 | 有 | **有** | — |
-| DSP 看门狗 | 子进程监控 | **有**（超时重启 + 插件/轨道提示） | — | — |
-| 插件 bypass | **有**（乐器） | **有**（乐器 + 效果） | **有**（乐器 + 效果） | — |
-| 导出尾部渲染 | **有** | **有** | **有** | — |
-| 导出采样率/块大小一致性 | 复用引擎参数 | 复用引擎参数 | 复用引擎参数 | — |
-| 编辑器 DPI/缩放统一 | 部分 | 部分 | 部分（`LMMS_LV2_UI_SCALE`） | I1 |
-| CLAP | — | — | — | H |
+| 能力 | VST2 | VST3 | LV2 | CLAP | 目标阶段 |
+|---|---|---|---|---|---|
+| 速度（tempo） | 有 | 有 | 有 | **有** | — |
+| 拍号 | **有** | **有**（取自歌曲） | **有**（time:Position） | **有** | — |
+| 走带位置（音乐时间/小节） | **有**（ppq/小节/帧） | **有**（四分音符 + 小节位置，单宿主） | **有**（frame/beat/bar） | **有**（beats + seconds + 小节） | — |
+| 循环区间 | 缺失 | 缺失（LMMS 无循环播放 API） | 缺失 | **有**（transport loop 字段） | A1 剩余 |
+| 离线/导出状态告知 | **有**（process level 4） | **有**（kOffline 切换） | 无标准标志 | **有**（`clap.render` 实时/离线切换） | — |
+| SysEx | **有** | **有**（单宿主进程） | **有** | **有** | — |
+| 参数回传（插件 UI → 模型） | 有 | **有**（编辑器 + DSP） | 有（UI 事件） | **有**（输出事件 → 模型） | — |
+| 参数手势/触摸录制 | 部分 | **有**（撤销检查点） | 部分 | **有**（撤销检查点） | — |
+| 参数显示值（枚举/单位） | **有** | **有**（单宿主） | **有** | **有**（`value_to_text`，批量请求） | — |
+| 参数分组/单元树 | — | 部分（unit 列表） | — | —（CLAP 无分组元数据） | — |
+| 多输出（多条额外总线） | **有**（通道对） | **有**（乐器 + 效果） | **有**（乐器 + 效果） | **有**（最多 4 条，效果面板可选总线/增益） | H6 |
+| 侧链输入 | 无 | **有**（可选总线） | **有**（可选总线） | **有**（效果面板可选） | H6 |
+| 通道/端口映射 UI | 额外输出总线 + 增益 | 额外输出总线 + 增益 | 额外输出总线 + 增益 | 有（乐器面板；效果待接） | C4 剩余 |
+| 扫描管理 UI/黑名单 | **有**（查看/禁用/重扫/清缓存） | **有** | **有** | **有**（Scan manager） | — |
+| 预设浏览器/分类 | **有**（文件/最近/收藏/分组） | **有**（文件/最近/收藏/分组） | **有**（lilv 预设/分组） | **无**（无文件预设格式） | E1/H |
+| A/B、设为默认 | **A/B + 默认** | **A/B + 默认** | **A/B + 默认** | **有**（乐器面板 + 效果对话框） | — |
+| 用户预设管理 | 重命名/删除/拖入 | 重命名/删除/拖入 | 重命名/删除/拖入 | **无** | E3/H |
+| 状态可移植性 | 大小 + 缺失文件 + 重定位 | 大小 + 缺失文件 + 重定位 | 大小 + 缺失文件 + 重定位 | 有（乐器面板 + 效果对话框） | — |
+| 程序/单元与预设同步 | — | 状态加载清除程序选择 | — | **无** | E5 |
+| 默认进程隔离 | 有 | 有 | **有** | **有**（DSP 与编辑器都在 `lmms-clap-host`） | — |
+| DSP 看门狗 | 子进程监控 | **有**（超时重启 + 插件/轨道提示） | — | 部分（2s 超时返回失败，无自动重启） | F2 |
+| 插件 bypass | **有**（乐器） | **有**（乐器 + 效果） | **有**（乐器 + 效果） | **有**（Hosted 通用） | — |
+| 导出尾部渲染 | **有** | **有** | **有** | **有**（固定 10s + 静音提前结束） | — |
+| 导出采样率/块大小一致性 | 复用引擎参数 | 复用引擎参数 | 复用引擎参数 | 部分（未监听 `sampleRateChanged`） | G4 |
+| 编辑器 DPI/缩放统一 | 部分 | 部分 | 部分（`LMMS_LV2_UI_SCALE`） | **无** | I1 |
+| CLAP 支持 | — | — | — | **有**（H1–H5 完成，H6 基本完成，H7 部分） | H |
 
 ## 3. 具体证据
 
@@ -132,6 +141,8 @@ begin/end。`Vst3Instrument` 绑定到 `Vst3ParameterModels`：
   （`LMMS_VST3_REMOTE_DSP` 可用 `0` 关闭）。
 - LV2：Linux 上默认隔离；`LMMS_LV2_INPROCESS=1` 或
   `LMMS_LV2_REMOTE=0` 可回退到进程内。
+- CLAP：存在 `lmms-clap-host` 时默认隔离（DSP 与编辑器都在宿主进程）；
+  `LMMS_CLAP_INPROCESS=1` 可回退到进程内。
 
 ### 3.8 多输出与侧链（已实现）
 
@@ -175,14 +186,63 @@ LV2 在没有 `HostedInstrument` 的路径下不显示该对话框。
 ### 3.11 扫描管理（部分实现）
 
 `PluginScanEntry` 增加 `disabled` 字段并写入共享缓存；VST2、VST3、
-LV2 加载缓存时跳过禁用项。插件浏览器的 Scan manager 对话框按格式列出
-缓存条目、状态与失败原因，可切换启用状态或清空格式缓存；VST2/VST3
-在关闭对话框后会重新加载缓存并重扫。
+LV2、CLAP 加载缓存时跳过禁用项。插件浏览器的 Scan manager 对话框按
+格式列出缓存条目、状态与失败原因，可切换启用状态或清空格式缓存；
+VST2/VST3/CLAP 可单独触发重扫。
 
 “Safe mode”复选框把设置写入配置，并在启动时同步为
-`LMMS_PLUGIN_SAFE_MODE`；开启后三格式加载缓存时只接受扫描成功且未
-被禁用的条目。选中条目后可用 “Rescan selected” 删除其缓存，下一次
+`LMMS_PLUGIN_SAFE_MODE`；开启后各格式加载缓存时只接受扫描成功且
+未被禁用的条目。选中条目后可用 “Rescan selected” 删除其缓存，下一次
 重扫只重扫这些插件。
+
+### 3.12 CLAP 宿主（已实现，2026-12-02）
+
+`plugins/ClapBase/ClapPluginHost.cpp` 负责 bundle 加载、factory 创建、
+参数、状态、音频端口与事件。进程内由 `ClapInstrument` / `ClapEffect`
+直接使用；默认通过 `ClapRemoteHostClient` 启动 `lmms-clap-host`，音频
+经 `Vst3SharedAudio` 共享内存、控制消息经 `QLocalSocket` 传输。
+
+编辑器：
+
+- `ClapX11Editor`（进程内）与 `clap-host`（隔离进程）共用
+  `X11EditorWindow`。
+- 宿主提供 `clap.timer-support` 与 `clap.posix-fd-support`：
+  - JUCE 插件（Dexed、OB-Xf）在 `on_timer` 里派发消息队列；
+  - ARIA 插件（sforzando）在 `on_fd` 里处理 X11 连接。
+  宿主不提供这两个扩展时，编辑器会黑屏或子窗口不映射。
+- 编辑器按 `get_size()` 调整外层窗口；非可缩放时设置固定尺寸；
+  关闭请求从 X11 事件泵中排队后再销毁。
+
+已验证：Dexed 1.1.0、OB-Xf 1.0.3、sforzando 在隔离宿主与进程内
+两种模式下都能显示并交互；transport 已送入 `process->transport`，
+插件 GUI 的参数变化会回传模型并生成撤销检查点。CLAP 效果的
+`Controls` 窗口提供 Bypass、Show GUI、参数旋钮与侧链选择，进程内和
+隔离宿主两种路径都能打开。
+
+`ClapEffect::nodeName()` 曾返回 `clapeffect`，而 `EffectChain` 用
+`effect` 标签匹配，导致效果被替换成 DummyEffect；现已改回基类实现。
+`ClapInstrument/ClapEffect::loadSettings()` 现在只在 `file`/`id`
+非空且变化时更新并重载，避免最小工程把路径覆盖成空。
+`ClapInstrumentView` 已接 Routing/A/B/Portability/Default/Reload；
+效果选择对话框新增 CLAP 分类按钮。
+
+参数显示值：进程内直接调用 `value_to_text`；隔离宿主新增
+`parameter-displays` 批量请求，避免逐参数往返。远程客户端的参数
+存储从“按数组下标”改为“按 CLAP 参数 ID”，修复了参数编辑被丢弃
+以及模型初始值显示为 0 的问题。效果对话框也显示每个参数的
+`value_to_text`，并提供 A/B 快照与 Portability。
+
+参数重扫：`clap_host_params.rescan` 会刷新宿主参数列表并重建
+`HostedPluginModels` 与面板；隔离宿主通过 `SharedAudio::paramsChanged`
+通知客户端重新拉取参数列表。CLAP 参数没有分组元数据，面板保持平铺。
+
+宿主扩展：`clap_host_gui` 的 resize/show/hide/closed 已接到进程内
+`ClapX11Editor` 与隔离宿主的 `X11EditorWindow`；`mark_dirty` 通过
+`SharedAudio::dirtyFlag` 回到客户端并标记工程已修改；
+`clap_host_thread-check` 用 load/process 时记录的线程 id 判断。
+
+仍缺：真实多输出/侧链 CLAP 插件的音频路由验收、每端口 pin 映射、
+Surge XT/Vital 矩阵。
 
 ## 4. 与 Carla/Ardour 的结构性差异
 
@@ -193,8 +253,8 @@ LV2 加载缓存时跳过禁用项。插件浏览器的 Scan manager 对话框�
 | 插件内联界面 | 无 | — | 有 |
 | 轨道冻结/离线渲染 | 无 | 有（离线渲染） | 有（freeze） |
 | CV/调制线 | 无 | 有 | 有 |
-| 默认沙箱 | VST2/VST3 有，LV2 无 | 有 | 无 |
-| CLAP | 无 | 无 | 无（截至快照） |
+| 默认沙箱 | VST2/VST3/LV2 有（LV2 默认隔离）；CLAP DSP + 编辑器隔离 | 有 | 无 |
+| CLAP | 有（X11 编辑器，进程内/隔离） | 有（源码；发行版 2.5 未启用） | 无（截至快照） |
 
 ## 5. 维护
 

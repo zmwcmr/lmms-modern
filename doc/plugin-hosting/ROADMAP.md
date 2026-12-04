@@ -1,7 +1,8 @@
 # 插件托管路线图（对标 Carla / Ardour 并超越）
 
-- 快照：2026-12-01，`feature/vst-improvements`
-- 状态：计划文档。已完成项见 [`COMPATIBILITY.md`](COMPATIBILITY.md)。
+- 快照：2026-12-02，`feature/vst-improvements`
+- 状态：计划文档。2026-12-02 的 CLAP 编辑器/隔离宿主进展已并入 H2–H4，
+  当前完成度见 §15。已完成项见 [`COMPATIBILITY.md`](COMPATIBILITY.md)。
 - 目标：与 Carla、Ardour 在插件托管上功能对等，并在若干方面超过；
   新增 **CLAP** 支持。
 - 非目标（本阶段明确不做）：Windows/macOS 专属功能与打包；Linux 上用
@@ -228,10 +229,17 @@ SysEx 的插件收到消息。
   - VST2 返回 process level 4，VST3 切换 process mode。
   - LV2 没有标准的 offline 标志/feature，插件只能通过样本率、块大小
     或自身扩展感知；LMMS 不伪造私有标志。CLAP 后续使用其离线语义。
-- **G2 尾部渲染**：工程末尾之后继续处理，直到所有插件静音或到达
-  上限（对标 Ardour plugin tail）。
+- **G2 尾部渲染**（已完成 2026-12-02，固定上限）
+  - `ProjectRenderer` 在歌曲结束后继续渲染 10 秒
+    （`LMMS_EXPORT_TAIL_SECONDS` 可覆盖），连续 4 个静音周期后提前结束。
+  - 尚未读取各格式的 tail 扩展（VST3/CLAP 已读取 `tailSamples`，
+    导出流程还没有使用它）。
 - **G3 freeze/bounce**：可选，轨道级冻结。
-- **G4 采样率/块大小一致性**：导出参数变化时插件正确重启。
+- **G4 采样率/块大小一致性**（部分完成 2026-12-02）
+  - 导出复用引擎的采样率/块大小；`ProjectRenderer` 切换文件设备后会
+    触发 `sampleRateChanged()`。
+  - 仍缺：`HostedInstrument` / `HostedEffect` 没有监听该信号，插件在
+    导出采样率变化时不会重新 activate/setup。
 
 **验收**：带长混响的工程导出尾巴完整；导出结果与实时播放一致。
 
@@ -243,14 +251,15 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
   - CLAP 1.2.2 头文件已 vendor 到 `src/3rdparty/clap/include`；
     `WANT_CLAP` 构建选项（默认 OFF）加入头文件搜索路径。
   - 插件目录扫描在 H2 接入。
-- **H2 发现与扫描**（进行中 2026-12-02）
+- **H2 发现与扫描**（已完成 2026-12-02）
   - `PluginScanFormat::Clap`、缓存文件名与 Scan manager 格式项已加入。
   - `ClapScan` 可扫描默认目录、`dlopen` bundle、读取 `clap_entry` 并
     枚举 factory 插件，生成扫描条目。
   - Scan manager 新增 “Scan CLAP”：扫描并写入 CLAP 缓存，条目可直接
     查看/禁用/清理。
-  - 仍缺：插件列表展示与描述符注册。
-- **H3 DSP**（进行中 2026-12-02，CLAP 乐器可构建）
+  - `clapinstrument` / `clapeffect` 描述符与 `ClapSubPluginFeatures`
+    子插件列表已接入（沿用现有 SubPluginFeatures 机制）。
+- **H3 DSP**（基本完成 2026-12-02）
   - `ClapPluginHost` 骨架：bundle 加载、factory `create_plugin`、
     init/activate/start_processing、立体声 audio ports 处理。
   - `WANT_CLAP=ON` 时构建 `clapbase` 静态目标，已在独立构建目录
@@ -271,31 +280,79 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
   - 真实插件冒烟：Dexed.clap 成功加载、182 个参数、process 返回继续。
   - `clap.gui` 浮动 X11 编辑器：create/show/hide/destroy，乐器面板可
     打开/关闭。
-  - 乐器视图创建原生 QWidget 容器；优先 floating，不支持时用
-    `set_parent` 嵌入 X11。Dexed 等仅嵌入插件可用。
+  - 编辑器统一走共享 `X11EditorWindow`：进程内由 `ClapX11Editor`
+    创建，隔离宿主在 `lmms-clap-host` 内创建；优先 `set_parent`
+    嵌入，只有 floating 可用时才让插件创建自己的窗口。
   - 已提供 `editorSize/canResizeEditor/resizeEditor/setEditorScale`；
-    嵌入时按插件报告尺寸设置容器最小值，关闭时记忆尺寸。
+    窗口按插件报告尺寸调整，非可缩放时设置固定尺寸。
   - Dexed 嵌入崩溃已修复：不在 create 后调用 `set_scale`（Dexed 会在
     该调用中崩溃）；嵌入冒烟成功，尺寸 866x674。
-  - 仍缺：更广的真实插件矩阵。
-- **H4 编辑器**
-  - `clap.gui`：X11/XWayland 浮动窗口（复用 `X11EditorWindow`）、
-    resize、scale；必要时进程外编辑器。
-- **H5 参数与自动化**
-  - 参数 ID/名称/单位/步进进入 `HostedPluginModels`；显示值；
-    手势录制。
-- **H6 路由**
-  - 多输出/侧链接入 C0 统一总线层。
-- **H7 验收**
-  - 真实插件矩阵（如 Surge XT、Vital、其它开源 CLAP），覆盖
-    加载/处理/自动化/状态/编辑器/多输出。
+  - 隔离宿主 `lmms-clap-host`：独立进程加载 DSP，通过共享内存传输
+    音频、参数、MIDI、参数回传，通过本地套接字传输状态与编辑器指令。
+  - transport 已接入：`process->transport` 与 `CLAP_EVENT_TRANSPORT`
+    同时提供 tempo、拍号、beats/seconds 位置、小节起点/编号、循环与
+    播放状态。
+  - `clap.render` 已接入：transport 的 offline 变化会在主线程切换
+    `CLAP_RENDER_REALTIME` / `CLAP_RENDER_OFFLINE`。
+  - 已提供 `clap_host_gui`（resize/show/hide/closed）、`clap_host_state`
+    （mark_dirty）、`clap_host_latency`、`clap_host_log`、
+    `clap_host_thread-check` 扩展。
+- **H4 编辑器**（已完成 2026-12-02，X11）
+  - `clap.gui`：X11/XWayland 浮动窗口（复用 `X11EditorWindow`）；
+    进程内与隔离宿主两种路径共用同一窗口实现。
+  - 宿主实现 `clap.timer-support` 与 `clap.posix-fd-support`，分别从
+    Qt 定时器（进程内）和宿主循环（隔离进程）泵 `on_timer` / `on_fd`。
+    这是 JUCE（Dexed、OB-Xf）与 ARIA（sforzando）编辑器能显示的关键。
+  - 按插件报告尺寸设置窗口，非可缩放插件设置固定尺寸；关闭/重开、
+    窗口管理器关闭、隔离宿主关闭均已处理。
+  - 效果面板已接入：`ClapEffectControlDialog` 提供 Bypass、Show GUI、
+    参数旋钮和侧链输入选择，进程内与隔离宿主都可打开。
+  - 仍缺：只支持 floating 的插件仍会额外创建一个空容器窗口；
+    原生 Wayland 不支持，只走 XWayland。
+- **H5 参数与自动化**（已完成 2026-12-02）
+  - 参数 ID/名称/范围/默认值/步进进入 `HostedPluginModels`，面板可
+    列出并绑定自动化；采样精确参数变化已送入插件。
+  - 插件 GUI → 模型回传已接通：process 输出事件的 `PARAM_VALUE` 与
+    `PARAM_GESTURE_BEGIN/END` 在主线程更新模型并添加撤销检查点；
+    隔离宿主通过共享内存回传，`ClapInstrument` / `ClapEffect` 用
+    16ms 定时器派发。
+  - 参数显示值使用 `clap_plugin_params.value_to_text`；隔离宿主用
+    `parameter-displays` 一次取回全部初始文本，单值变化时再按需查询。
+  - 修复远程客户端的参数映射：`m_values` 现在按 CLAP 参数 ID 存储，
+    不再把 ID 当数组下标，因此 LMMS 面板的参数编辑能真正送到插件。
+  - 效果参数也走同一套回传与模型绑定，效果对话框的旋钮可编辑参数；
+    插件通过 `mark_dirty` 或参数回传会把工程标记为已修改。
+  - `clap_host_params.rescan` 已接入：宿主刷新参数列表并通知视图
+    清空/重建参数模型与面板；隔离宿主通过 `SharedAudio::paramsChanged`
+    回到客户端后重新拉取参数列表。
+  - CLAP 参数没有分组/单元元数据，因此不做分组（与 VST3 unit 不同）。
+- **H6 路由**（基本完成 2026-12-02）
+  - 所有输入/输出 audio port 暴露为总线；`HostedInstrument` /
+    `HostedEffect` 的通用总线处理与远程共享音频块都支持多总线。
+  - `ClapInstrumentView` 已接 Routing、A/B、Portability、Default 与
+    Reload；效果对话框已提供 A/B、Portability、侧链选择、参数值显示。
+  - `HostedEffect` 现在最多传递 4 条输出总线，效果对话框可选择
+    额外输出总线（2..N）并设置 0–4x 增益；第二个输出写入混音器的
+    secondary output 缓冲。
+  - 已用一个双输出 CLAP 测试插件验证效果面板的总线枚举、选择和
+    HostedEffect 的双总线 process 路径。
+  - 仍缺：真实多输出/侧链 CLAP 插件的音频路由验收；每端口 pin 映射。
+- **H7 验收**（部分完成 2026-12-02）
+  - 已在 X11 下验证 Dexed 1.1.0、OB-Xf 1.0.3、sforzando（ARIA）的
+    加载、处理、状态、编辑器、关闭/重开。
+  - 仍缺：Surge XT、Vital 等其它开源 CLAP，以及自动化/多输出/长稳
+    插件矩阵。
 
 **风险**：CLAP 的 thread-check 比 VST3 严格（host 线程语义）；
 `clap.gui` 在不同工具包上的窗口嵌入差异；SDK 版本兼容。
 
 ## 11. 阶段 I：体验与性能（超越项）
 
-- **I1 编辑器缩放**：三格式 + CLAP 统一的 DPI/scale 处理。
+- **I1 编辑器缩放**（部分完成 2026-12-02）
+  - develop 已加入接口缩放设置，VST3 内嵌/独立窗口与 LV2 编辑器会
+    跟随 `pluginUiScale()`。
+  - CLAP 编辑器尚未接入缩放；三种格式的独立窗口也还没有统一的
+    DPI 处理。
 - **I2 内联插件界面**：轨道/效果链内嵌（Ardour 有，Carla 无）。
 - **I3 窗口状态记忆**：位置/大小/是否打开。
 - **I4 大参数集性能**：上千参数的面板与自动化列表。
@@ -334,3 +391,67 @@ E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 3. Wayland 原生嵌入（无 XWayland）受工具包限制，可能长期不可行。
 4. CLAP 生态仍在演进，需锁定 SDK 版本并保留降级路径。
 5. 32 位桥接与 Wine 桥接明确不在本阶段范围。
+
+## 15. 当前进度（2026-12-02）
+
+按 50 个路线图子项粗算，整体约完成 **63%**。阶段完成度（已完成 /
+总数）：
+
+| 阶段 | 完成度 | 主要剩余 |
+|---|---|---|
+| A 宿主信息 | 4/5 ≈ 80% | A5 程序/库变更一致性 |
+| B 参数与自动化 | 3/6 = 50% | B3 参数分组、B4 自动化质量、B5 MIDI learn 复核 |
+| C 路由 | 6/6 = 100% | — |
+| D 插件管理 | 2/5 = 40% | D3 后台扫描/进度、D4 收藏/最近、D5 崩溃恢复 UX |
+| E 预设与状态 | 4.5/5 ≈ 90% | E5 程序/单元与预设同步 |
+| F 稳定性 | 2.5/5 = 50% | F3 崩溃报告、F4 资源限制、F5 长稳 |
+| G 导出与离线 | 2.5/4 ≈ 63% | G3 freeze/bounce；G2/G4 的插件扩展与采样率变化 |
+| H CLAP | 6.1/7 ≈ 87% | H6 真实音频路由验收、H7 插件矩阵 |
+| I 体验/性能 | 0.5/7 ≈ 7% | I1 CLAP 缩放、I2–I7 |
+
+里程碑：**M2 已完成**；M1/M3 约 65%；M4 约 57%；M5 约 87%；
+M6 约 7%。
+
+### 2026-12-02 本轮进展
+
+- 合并 `develop`，带入接口缩放（I1 对 VST3/LV2 部分生效）。
+- CLAP 编辑器黑窗修复：
+  - `ClapPluginHost` 实现 `clap.timer-support`：JUCE 插件依赖它的
+    `on_timer` 派发消息队列。
+  - `ClapPluginHost` 实现 `clap.posix-fd-support`：ARIA 插件通过它
+    处理 X11 连接事件。
+  - 进程内编辑器用 16ms `QTimer` 泵 `onMainThread()`；隔离宿主按
+    最近定时器/fd 调整等待时间。
+  - 编辑器按插件尺寸 resize、非可缩放插件固定尺寸、关闭请求移出
+    X11 事件泵；`X11EditorWindow.cpp` 编入 CLAP 插件，修复进程内
+    链接失败。
+- CLAP transport 已实现：`process->transport` 与 transport 事件提供
+  速度、拍号、位置、循环与播放状态。
+- CLAP 参数回传/手势已实现：插件 GUI 改参数会更新 LMMS 模型并生成
+  撤销检查点；进程内与隔离宿主两条路径都验证过。
+- CLAP 效果面板已实现：Bypass、Show GUI、参数旋钮、侧链输入选择；
+  并修复 `ClapEffect::nodeName()` 返回 `clapeffect` 导致效果链把它
+  替换成 DummyEffect 的问题。
+- CLAP host 扩展补齐：gui/state/latency/log/thread-check；`clap.render`
+  跟随 transport 的 offline 标志切换实时/离线模式；参数回传和
+  `mark_dirty` 都会标记工程已修改。
+- `ClapInstrumentView` 接入 Routing/A/B/Portability/Default/Reload；
+  效果选择对话框新增 CLAP 分类；`ClapEffectControlDialog` 已有侧链。
+- 修复最小 CLAP 工程加载时 `loadSettings()` 把 `file`/`id` 覆盖成空值
+  的问题（现在只在非空且变化时更新/重载）。
+- CLAP 参数显示值接入 `value_to_text`（进程内直接调用，隔离宿主批量
+  请求）；同时修复远程客户端按数组下标而非参数 ID 存值的问题，远程
+  参数编辑现在能真正到达插件。
+- CLAP 效果对话框补齐 A/B 快照、Portability，以及每个参数旋钮下方的
+  插件原生显示值。
+- CLAP 效果额外输出：`HostedEffect` 支持最多 4 条输出总线，效果对话框
+  可选择总线并设置增益；用双输出测试插件验证了 UI 与双总线 process
+  路径。
+- 已手工验证：Dexed 1.1.0、OB-Xf 1.0.3、sforzando（ARIA）在
+  隔离宿主与进程内两种模式下都能显示并交互。
+
+### 建议的下一步
+
+1. **H6**：真实多输出/侧链 CLAP 插件的音频路由验收；每端口 pin 映射。
+2. **H7**：Surge XT/Vital 等更多插件矩阵。
+3. **D3–D5、F4/F5**：后台扫描、资源限制与长稳，补齐 M3/M4。

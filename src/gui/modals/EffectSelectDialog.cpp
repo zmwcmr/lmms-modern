@@ -124,8 +124,8 @@ EffectSelectDialog::EffectSelectDialog(QWidget* parent) :
 	QVBoxLayout* leftSectionLayout = new QVBoxLayout();
 
 	QList<QPushButton*> categoryButtons;
-	QStringList buttonLabels = { tr("All"), "LMMS", "LADSPA", "LV2", "VST" };
-	QStringList buttonSearchString = { "", "LMMS", "LADSPA", "LV2", "VST" };
+	QStringList buttonLabels = { tr("All"), "LMMS", "LADSPA", "LV2", "VST", "CLAP" };
+	QStringList buttonSearchString = { "", "LMMS", "LADSPA", "LV2", "VST", "CLAP" };
 
 	const QFont filterFont = bodyFont(font());
 	int filterButtonWidth = 50;

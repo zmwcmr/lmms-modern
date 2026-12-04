@@ -11,6 +11,8 @@
 
 #include "HostedInstrument.h"
 
+class QTimer;
+
 namespace lmms
 {
 
@@ -25,14 +27,21 @@ public:
 	void saveSettings(QDomDocument& doc, QDomElement& parent) override;
 	void loadSettings(const QDomElement& parent) override;
 	QString nodeName() const override;
+	const QString& filePath() const { return m_path; }
+
+	//! Unload and reload the bundle, then rebuild the parameter models.
+	bool reloadPlugin();
 
 	gui::PluginView* instantiateView(QWidget* parent) override;
 
 private:
 	bool openPlugin();
+	void connectHostFeedback();
+	void pumpHost();
 
 	QString m_path;
 	QString m_classId;
+	QTimer* m_feedbackTimer = nullptr;
 };
 
 } // namespace lmms

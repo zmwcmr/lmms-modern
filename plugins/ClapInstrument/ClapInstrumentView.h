@@ -13,6 +13,7 @@ namespace lmms
 {
 
 class ClapInstrument;
+class ClapX11Editor;
 
 namespace gui
 {
@@ -24,7 +25,7 @@ class ClapInstrumentView : public InstrumentView
 	Q_OBJECT
 public:
 	ClapInstrumentView(Instrument* instrument, QWidget* parent);
-	~ClapInstrumentView() override = default;
+	~ClapInstrumentView() override;
 
 	QSize sizeHint() const override { return QSize(380, 360); }
 	QSize minimumSizeHint() const override { return QSize(320, 240); }
@@ -35,7 +36,7 @@ private:
 
 	ClapInstrument* m_instrument = nullptr;
 	HostedPluginPanel* m_panel = nullptr;
-	QWidget* m_editorHost = nullptr;
+	ClapX11Editor* m_editor = nullptr;
 };
 
 } // namespace gui

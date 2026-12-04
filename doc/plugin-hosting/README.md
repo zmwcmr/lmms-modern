@@ -34,8 +34,9 @@ and test/audit infrastructure lives with the testing effort.
 | VST2 | `plugins/VstBase`, `plugins/Vst2Instrument`, `plugins/Vestige` |
 | VST3 | `plugins/Vst3Base`, `plugins/Vst3Instrument`, `plugins/Vst3Effect` |
 | LV2 | `src/core/lv2`, `plugins/Lv2Instrument`, `plugins/Lv2Effect`, `plugins/Lv2Host` |
-| Editor windows | `src/gui/X11EditorWindow.cpp`, `plugins/Vst3Base/Vst3*Editor*`, `src/gui/Lv2ProcView.cpp` |
-| Scanning | `plugins/*/…Scanner*`, `src/core/PluginScanCache.cpp`, `src/core/PluginFactory.cpp` |
+| CLAP | `plugins/ClapBase`, `plugins/ClapBase/clap-host`, `plugins/ClapInstrument`, `plugins/ClapEffect` |
+| Editor windows | `src/gui/X11EditorWindow.cpp`, `plugins/Vst3Base/Vst3*Editor*`, `plugins/ClapBase/ClapX11Editor.cpp`, `src/gui/Lv2ProcView.cpp` |
+| Scanning | `plugins/*/…Scanner*`, `src/core/ClapScan.cpp`, `src/core/PluginScanCache.cpp`, `src/core/PluginFactory.cpp` |
 
 ## Keeping this directory honest
 

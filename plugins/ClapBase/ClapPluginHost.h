@@ -25,9 +25,14 @@
 #ifndef LMMS_CLAP_PLUGIN_HOST_H
 #define LMMS_CLAP_PLUGIN_HOST_H
 
+#include <chrono>
 #include <functional>
+#include <utility>
 #include <map>
+#include <mutex>
+#include <thread>
 #include <memory>
+#include <vector>
 
 #include "PluginHost.h"
 #include "lmms_export.h"
@@ -68,11 +73,80 @@ public:
 	bool setParameter(uint32_t id, double value,
 		int sampleOffset = 0) override;
 	double parameterValue(uint32_t id) const override;
+	//! Plugin-native display text for a parameter value, if available.
+	QString parameterDisplayValue(uint32_t id, double value);
 
 	void sendMidi(const PluginMidiEvent& event) override;
 	bool process(const PluginProcessBlock& block) override;
 
+	bool openPluginEditor(quintptr parentWindow = 0,
+		QString* error = nullptr) override
+	{
+		return openEditor(parentWindow, error);
+	}
+	void closePluginEditor() override { closeEditor(); }
+	bool isPluginEditorOpen() const override { return isEditorOpen(); }
+	void onMainThread();
 	bool hasEditor() const;
+	//! Milliseconds until the next host timer is due, or -1 when idle.
+	int nextTimerDelayMs() const;
+	bool registerTimer(uint32_t periodMs, uint32_t* timerId);
+	bool unregisterTimer(uint32_t timerId);
+	//! True when the plugin registered POSIX file descriptors to poll.
+	bool hasRegisteredPosixFds() const { return !m_posixFds.empty(); }
+	bool registerPosixFd(int fd, int32_t flags);
+	bool modifyPosixFd(int fd, int32_t flags);
+	bool unregisterPosixFd(int fd);
+	//! Called on the main thread when the plugin changes a parameter value.
+	void setParameterChangeCallback(
+		std::function<void(uint32_t, double)> callback)
+	{
+		m_parameterChangeCallback = std::move(callback);
+	}
+	void setTransport(const PluginTransportInfo& info) override;
+	void setDirtyCallback(std::function<void()> callback)
+	{
+		m_dirtyCallback = std::move(callback);
+	}
+	void setParamsRescanCallback(std::function<void()> callback)
+	{
+		m_paramsRescanCallback = std::move(callback);
+	}
+	void setEditorResizeCallback(std::function<bool(int, int)> callback)
+	{
+		m_editorResizeCallback = std::move(callback);
+	}
+	void setEditorShowCallback(std::function<bool()> callback)
+	{
+		m_editorShowCallback = std::move(callback);
+	}
+	void setEditorHideCallback(std::function<bool()> callback)
+	{
+		m_editorHideCallback = std::move(callback);
+	}
+	void setEditorClosedCallback(std::function<void(bool)> callback)
+	{
+		m_editorClosedCallback = std::move(callback);
+	}
+	bool requestEditorResize(int width, int height)
+	{
+		return m_editorResizeCallback
+			&& m_editorResizeCallback(width, height);
+	}
+	bool requestEditorShow()
+	{
+		return m_editorShowCallback && m_editorShowCallback();
+	}
+	bool requestEditorHide()
+	{
+		return m_editorHideCallback && m_editorHideCallback();
+	}
+	void notifyEditorClosed(bool wasDestroyed)
+	{
+		if (!m_editorOpen) { return; }
+		m_editorOpen = false;
+		if (m_editorClosedCallback) { m_editorClosedCallback(wasDestroyed); }
+	}
 	bool openEditor(quintptr parentWindow = 0, QString* error = nullptr);
 	void closeEditor();
 	bool isEditorOpen() const { return m_editorOpen; }
@@ -93,10 +167,33 @@ public:
 	bool loadState(const PluginStateBlob& state,
 		QString* error = nullptr) override;
 
+	bool isMainThread() const;
+	bool isAudioThread() const;
+	void refreshLatency();
+	void markDirty();
+	void markParamsRescan();
+
 private:
 	clap_host* ensureHost();
 	void refreshParameters();
 	void destroyPlugin();
+	void runPosixFds();
+	void applyRenderMode(bool offline);
+
+	struct HostTimer
+	{
+		uint32_t id = 0;
+		uint32_t periodMs = 0;
+		std::chrono::steady_clock::time_point due;
+	};
+
+	struct ParameterFeedback
+	{
+		uint32_t id = 0;
+		double value = 0.0;
+		bool isGesture = false;
+		bool gestureBegin = false;
+	};
 
 	void* m_library = nullptr;
 	const clap_plugin_entry* m_entry = nullptr;
@@ -117,6 +214,30 @@ private:
 	std::function<void(uint32_t, bool)> m_gestureCallback;
 	const void* m_guiExtension = nullptr;
 	bool m_editorOpen = false;
+	std::vector<HostTimer> m_timers;
+	uint32_t m_nextTimerId = 1;
+	std::map<int, int32_t> m_posixFds;
+	std::mutex m_feedbackMutex;
+	std::vector<ParameterFeedback> m_pendingFeedback;
+	std::function<void(uint32_t, double)> m_parameterChangeCallback;
+	std::function<void()> m_dirtyCallback;
+	std::function<void()> m_paramsRescanCallback;
+	std::function<bool(int, int)> m_editorResizeCallback;
+	std::function<bool()> m_editorShowCallback;
+	std::function<bool()> m_editorHideCallback;
+	std::function<void(bool)> m_editorClosedCallback;
+	PluginTransportInfo m_transport;
+	bool m_transportValid = false;
+	const void* m_renderExtension = nullptr;
+	const void* m_latencyExtension = nullptr;
+	bool m_offline = false;
+	bool m_hasPendingRenderMode = false;
+	bool m_pendingOffline = false;
+	bool m_pendingDirty = false;
+	bool m_pendingParamsRescan = false;
+	std::thread::id m_mainThreadId;
+	std::thread::id m_audioThreadId;
+	std::recursive_mutex m_mutex;
 };
 
 } // namespace lmms

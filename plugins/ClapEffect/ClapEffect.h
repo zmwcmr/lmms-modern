@@ -9,6 +9,8 @@
 
 #include "HostedEffect.h"
 
+class QTimer;
+
 namespace lmms
 {
 
@@ -22,13 +24,17 @@ public:
 
 	void saveSettings(QDomDocument& doc, QDomElement& parent) override;
 	void loadSettings(const QDomElement& parent) override;
-	QString nodeName() const override { return QStringLiteral("clapeffect"); }
 
+	const QString& filePath() const { return m_path; }
 
 private:
 	bool openPlugin();
+	void connectHostFeedback();
+	void pumpHost();
+
 	QString m_path;
 	QString m_classId;
+	QTimer* m_feedbackTimer = nullptr;
 };
 
 } // namespace lmms
