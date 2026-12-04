@@ -25,6 +25,10 @@
 
 #include "SampleThumbnailCache.h"
 
+#include <algorithm>
+#include <cmath>
+#include <numeric>
+
 namespace {
 constexpr auto AggregationPerZoomStep = 4;
 } // namespace
@@ -84,7 +88,12 @@ auto SampleThumbnailCache::Thumbnail::compress(f_cnt_t outputWidth) const -> Thu
 	for (f_cnt_t out = 0; out < outputWidth; ++out)
 	{
 		const auto start = m_peaks.begin() + static_cast<f_cnt_t>(std::floor(out * factor));
-		const auto end = m_peaks.begin() + static_cast<f_cnt_t>(std::ceil((out + 1) * factor));
+		// Floating-point rounding can push the last window one element past
+		// the end (3321 peaks compressed to 830 is one such case); clamp it
+		// before dereferencing the one-past-the-end iterator.
+		const auto endIndex = std::min(
+			static_cast<f_cnt_t>(std::ceil((out + 1) * factor)), size());
+		const auto end = m_peaks.begin() + endIndex;
 		compressedThumbnail[out] = std::accumulate(start, end, Peak{});
 	}
 

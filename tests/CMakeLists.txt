@@ -25,6 +25,7 @@ set(LMMS_TESTS
 	src/core/ProjectVersionTest.cpp
 	src/core/RelativePathsTest.cpp
 	src/core/SampleDecoderTest.cpp
+	src/core/SampleThumbnailCacheTest.cpp
 	src/core/SongAutomationTest.cpp
 	src/core/TimelineTest.cpp
 	src/core/TimePosTest.cpp
