@@ -42,7 +42,7 @@
 | S2 | 10 | 功能错误、数据竞争、协议/解析健壮性不足 |
 | S3 | 12 | 加固建议、可维护性问题、低概率路径 |
 
-第 12 节另记录动态验证阶段定位的 8 项问题（D-01～D-08）及其修复；其中 D-01 由 UBSan 直接确认，D-02/D-05 是运行时生命周期问题，其余来自 cppcheck 或崩溃回溯复核。
+第 12 节另记录动态验证阶段定位的 10 项问题（D-01～D-10）及其修复；其中 D-01 由 UBSan 直接确认，D-02/D-05 是运行时生命周期问题，D-09/D-10 由随机工程超时和 ASan 渲染复现，其余来自 cppcheck 或崩溃回溯复核。
 
 最重要的五个问题：
 
@@ -591,11 +591,11 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 
 但当前实现仍有一个系统性矛盾：**进程隔离解决了“插件崩溃会不会带走 LMMS”，却没有解决“插件迟到会不会带走音频线程”**。四种格式的音频回调都保留同步等待，GUI 事务又和音频线程共用传输锁；只要插件宿主卡顿、自动保存触发状态查询，或参数面板刷新，音频设备就可能停摆。CLAP 客户端还缺少最基本的线程同步，属于优先修复项。
 
-建议把本次审计的第一优先级修复作为一个独立的安全/实时性里程碑。ASan/UBSan、LV2 慢宿主/畸形协议、fuzz 和 CLAP 冒烟已在第 12 节完成；TSAN、完整 stress 语料和导出长度异常仍需要单独复核，否则仅靠现有 ctest 仍不能证明所有并发路径都不会阻塞音频线程。
+建议把本次审计的第一优先级修复作为一个独立的安全/实时性里程碑。ASan/UBSan、LV2 慢宿主/畸形协议、fuzz、CLAP 冒烟和导出尾循环限制已在第 12 节完成；TSAN 和完整 stress 语料仍需要单独复核，否则仅靠现有 ctest 仍不能证明所有并发路径都不会阻塞音频线程。
 
 ## 11. 本次修复记录（2026-12-04）
 
-以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）。
+以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）。
 
 | 发现 | 状态 | 修改 |
 |---|---|---|
@@ -626,7 +626,8 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 ```text
 ninja -C build-release / build-asan       通过
 相关 ctest（插件/混音/宿主/解析）         17/17 通过
-全量 release ctest（71 个）                68/71 通过
+全量 release ctest（72 个）                69/72 通过
+全量 ASan+UBSan ctest（72 个）             69/72 通过（无 sanitizer 报告）
 ```
 
 全量测试的 3 个稳定失败仍是 `SetupUiScaleTest`、`LcdFloatSpinBoxTest`、`DropDownInteractionTest`。`DropDownInteractionTest` 在 Xvfb/xcb 下通过；另外两个是主题背景色/像素断言（实际 `#1f2329`，期望 `#1b2024`），与本次改动无关。`SfizzPlayerViewTest` 之前在全量运行和单独运行中偶发退出阶段 SIGSEGV；第 12.3 节已定位为测试 teardown 顺序问题并修复，修复后 release 连续 10 次、ASan 下均通过。ASan/UBSan、fuzz 与 CLAP 冒烟验证见第 12 节；TSAN 尚未运行。
@@ -659,6 +660,7 @@ python3 tests/stress/fuzz_xml.py     --build build-asan --cases 20 --timeout 60
 python3 tests/stress/fuzz_numbers.py --build build-release --cases 20 --timeout 60
 python3 tests/stress/plugins/state_fuzz.py --build build-release \
     --plugin ob-xf-vst3 --kind instrument --cases 10 --timeout 60
+python3 tests/stress/run.py --build build-release --replay --timeout 60
 ```
 
 `cppcheck 2.17.1` 用于补充静态扫描：对 `compile_commands.json` 中 323 个 fork 增量翻译单元运行 `--enable=warning,performance,portability`。由于 Qt 宏未展开，部分文件报 `unknownMacro`，这类结果未计入结论。
@@ -667,14 +669,15 @@ python3 tests/stress/plugins/state_fuzz.py --build build-release \
 
 | 验证 | 结果 | 说明 |
 |---|---|---|
-| ASan+UBSan 全量 ctest | 68/71 通过 | 3 个失败仍是已知的主题/offscreen 用例；日志中没有 `ERROR: AddressSanitizer` 或 UBSan 运行时错误 |
+| ASan+UBSan 全量 ctest | 69/72 通过 | 3 个失败仍是已知的主题/offscreen 用例；日志中没有 `ERROR: AddressSanitizer` 或 UBSan 运行时错误 |
 | `Lv2HostClientTest` | 12 通过 / 2 跳过 | 新增慢宿主、畸形 blob、消息访问器边界测试；ASan 下也通过 |
 | `SfizzPlayerViewTest` | release 连续 10/10；ASan 通过 | 修复 teardown 后不再出现退出阶段 SIGSEGV |
 | `fuzz_xml`（ASan） | 20/20 进程以 SIGABRT 结束 | 全部是 LeakSanitizer 的退出报告（约 3.6 KiB / 105 次分配），没有越界/UAF；见 12.4 |
 | `fuzz_numbers`（release） | 20/20 通过 | NaN/Inf/INT_MAX 属性的工程均可完成或按已知策略超时 |
 | `state_fuzz`（OB-Xf VST3） | 冷缓存 2/20 超时；热缓存 10/10 通过 | 冷缓存超时发生在 VST3 扫描器 `waitForFinished(60000)`，热缓存每个用例约 2 s |
 | CLAP 冒烟 | Surge XT、OB-Xf、LSP Compressor 均能加载并渲染出非零 WAV | OB-Xf 自身在音频线程调用 `request_flush` 并打印线程警告，属于插件侧行为；宿主回调为空实现 |
-| `run.py --profile tiny` | 第 1 个用例超时，未继续 | 用例 `tests/stress/failures/tiny-warm/tiny-000001` 的导出长度是 73 小节 / 14208 ticks，但实际写出超过 1.1 GiB；见 12.4 |
+| `run.py --profile tiny` | 修复前第 1 个用例超时；修复后回归用例通过 | 原因为导出尾循环的无符号回绕；回归用例现在约 3.3 s 完成，WAV 时长 71.7 s |
+| 缩略图压缩边界 | ASan heap-buffer-overflow，已修 | 3321 帧样本压缩到 830 时最后一个窗口 `ceil` 到 3322，读越界；新增 `SampleThumbnailCacheTest` |
 
 ### 12.3 动态阶段定位并修复的问题
 
@@ -688,6 +691,8 @@ python3 tests/stress/plugins/state_fuzz.py --build build-release \
 | D-06 | 测试 | `tests/src/gui/SfizzPlayerViewTest.cpp` | 原测试没有清理 `GuiApplication`/`Engine`，进程退出时音频线程仍可能调用已析构的乐器，导致偶发 SIGSEGV。新增 `cleanupTestCase()`，按“先停止引擎并清空工程，再删除 GUI”的顺序收尾；修复后 10/10 通过 |
 | D-07 | S3 | `include/Lv2Manager.h` | `Lv2Info()` 默认构造只初始化 `m_plugin`，`m_type`/`m_valid` 是未定义值。补为 `Plugin::Type::Undefined` / `false` |
 | D-08 | S3 | `plugins/Lv2Host/Lv2Host.cpp` | `publishOutputControlValues()` 在检查 `i < m_controlValues.size()` 之前先读 `m_controlPortIsOutput[i]`；调整判断顺序并对 `m_audioControlValues` 一起做边界检查 |
+| D-09 | S1 | `src/core/ProjectRenderer.cpp` | 导出尾循环用 `f_cnt_t`（`uint64_t`）保存剩余帧数；最后一块大于剩余尾长时下溢，循环永不结束，持续写出音频直到进程被杀。改用 `std::int64_t` 并在空 buffer 时退出。回归用例 `tests/stress/corpus/regressions/export-tail-unsigned-underflow.mmp` 修复前 120 s 超时、写出超过 1 GiB，修复后约 3.3 s 完成、WAV 71.7 s |
+| D-10 | S0/S1 | `src/core/SampleThumbnailCache.cpp` | ASan 在加载回归用例时报告 `SampleThumbnailCache::compress()` 堆越界：3321 个 peak 压缩到 830 时，最后一个窗口的 `ceil((out+1)*factor)` 为 3322，`std::accumulate` 读取 one-past-end。将结束索引 clamp 到 `size()`，并新增 `SampleThumbnailCacheTest` 覆盖 3321→830 |
 
 另外两处测试适配不属于产品修复：
 
@@ -696,19 +701,16 @@ python3 tests/stress/plugins/state_fuzz.py --build build-release \
 
 ### 12.4 未解决与新发现
 
-1. **导出长度异常（需单独复核，疑似 S1/S2）**  
-   `tests/stress/failures/tiny-warm/tiny-000001/case.mmp` 在 release 下可稳定复现：`Song::startExport()` 报告 `m_length=73` 小节、`m_exportSongEnd=14208` ticks（288 BPM 下约 62 s），但渲染进程持续写出远多于 62 s 的音频（120 s 测试超时时已写出约 1.1 GiB，进度条长期停在 100%）。该工程包含 `note pos="-100"`、`len="-192"` 等生成器变异，可能是负位置/长度影响导出位置推进，也可能是 `isExportDone()` 与播放位置推进不一致。为避免在未定位根因时改动音频引擎，本次没有修改 `AudioEngineWorkerThread`/导出循环；该用例已保留在 failures 目录供后续复核。
-
-2. **LeakSanitizer 噪声**  
+1. **LeakSanitizer 噪声**
    ASan fuzz 的 20 个用例都在进程退出时被 LSAN 判为泄漏（约 3.6 KiB，105 次分配，堆栈多落在未带符号的插件模块），因此 fuzz harness 把它们记为 crash。日志中没有堆越界/UAF；后续跑 fuzz 时应在 harness 中显式关闭 `detect_leaks` 或补全插件模块的 LSAN suppressions，否则无法用退出码判断内存安全。
 
-3. **冷扫描仍然是启动瓶颈**  
+2. **冷扫描仍然是启动瓶颈**
    冷缓存下 OB-Xf 状态 fuzz 的 2/20 用例在 60 s 测试超时内没有完成，gdb 栈停在 VST3 扫描器的 `QProcess::waitForFinished(60000)`；热缓存下同一批用例 10/10 在约 2 s 内完成。这与 F-13 一致：扫描器有 60 s 单插件上限，但整个扫描仍在启动/ GUI 线程同步执行，冷启动可能长达数分钟。
 
-4. **CLAP 插件合规性观察**  
+3. **CLAP 插件合规性观察**
    OB-Xf 在音频线程调用 `clap_host_params.request_flush()`，触发插件自己的线程检查并打印警告。宿主实现 `hostParamsRequestFlush()` 是空操作，因此不会造成宿主崩溃；但这类插件在真实 DAW 中可能被判定为不合规，建议在兼容性文档中记录。
 
-5. **TSAN 尚未运行**  
+4. **TSAN 尚未运行**
    本次只完成 ASan+UBSan。CLAP 生命周期、HostedInstrument/HostedEffect 的原子字段和 `PluginProcessSupervisor` 的退出路径仍建议在 TSAN 构建下单独跑高价值用例；Qt 自身会产生较多噪声，需要按模块过滤。
 
 
