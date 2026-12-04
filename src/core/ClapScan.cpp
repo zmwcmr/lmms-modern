@@ -31,6 +31,7 @@
 #include <clap/clap.h>
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFileInfo>
 
 #include "PluginScanCache.h"
@@ -126,11 +127,14 @@ std::vector<PluginScanEntry> scanClapBundles()
 	{
 		const QDir dir(directory);
 		if (!dir.exists()) { continue; }
-		const auto files = dir.entryInfoList({QStringLiteral("*.clap")},
-			QDir::Files | QDir::Readable);
-		for (const auto& file : files)
+		// CLAP bundles are often installed in vendor subdirectories
+		// (~/.clap/u-he/...), so a top-level listing misses them.
+		QDirIterator it(directory, {QStringLiteral("*.clap")},
+			QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
+		while (it.hasNext())
 		{
-			auto scanned = scanClapBundle(file.absoluteFilePath());
+			const QString path = it.next();
+			auto scanned = scanClapBundle(path);
 			entries.insert(entries.end(),
 				std::make_move_iterator(scanned.begin()),
 				std::make_move_iterator(scanned.end()));

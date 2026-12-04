@@ -8,6 +8,7 @@
 #define LMMS_CLAP_REMOTE_HOST_CLIENT_H
 
 #include <atomic>
+#include <array>
 #include <functional>
 #include <map>
 #include <memory>
@@ -18,6 +19,7 @@
 #include <QObject>
 
 #include "PluginHost.h"
+#include "Vst3SharedAudio.h"
 
 class QJsonObject;
 class QLocalServer;
@@ -58,9 +60,13 @@ public:
 	void sendMidi(const PluginMidiEvent& event) override;
 	bool process(const PluginProcessBlock& block) override;
 
-	int latencySamples() const override { return m_latency; }
-	void setTempo(double bpm) override { m_tempo = bpm; }
-	void setPlaying(bool playing) override { m_playing = playing; }
+	int latencySamples() const override
+	{
+		return m_latency.load(std::memory_order_relaxed)
+			+ m_blockDelay.load(std::memory_order_relaxed);
+	}
+	void setTempo(double bpm) override;
+	void setPlaying(bool playing) override;
 	void setTransport(const PluginTransportInfo& info) override;
 	//! Called on the main thread when the plugin changes a parameter value.
 	void setParameterChangeCallback(
@@ -88,6 +94,7 @@ public:
 private:
 	bool start(const PluginLoadRequest& request, QString* error);
 	void stop();
+	bool collectBlock();
 	void onWatchdog();
 	void sendMessage(const QJsonObject& message);
 	bool waitReady(QString* error);
@@ -100,6 +107,12 @@ private:
 		bool isGesture = false;
 		bool gestureBegin = false;
 	};
+	//! Serializes lifecycle/transport state against the audio thread. The
+	//! audio thread only ever uses try_lock on this mutex.
+	std::mutex m_lifecycleMutex;
+	//! Protects the parameter/MIDI/transport queues. Held only for short
+	//! copies, never across the request semaphore wait.
+	mutable std::mutex m_queueMutex;
 	std::mutex m_feedbackMutex;
 	std::vector<Feedback> m_pendingFeedback;
 	std::function<void(uint32_t, double)> m_parameterChangeCallback;
@@ -137,7 +150,12 @@ private:
 	bool m_started = false;
 	bool m_stopping = false;
 	bool m_autoRestart = true;
-	int m_latency = 0;
+	std::atomic<int> m_latency{0};
+	std::atomic<int> m_blockDelay{0};
+	bool m_blockPending = false;
+	int m_pendingFrames = 0;
+	int m_pendingOutputBusCount = 1;
+	std::array<int, vst3::maxBuses> m_pendingOutputChannels{};
 	bool m_editorOpen = false;
 	int m_blockSize = 512;
 };
