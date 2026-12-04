@@ -26,6 +26,7 @@
 #define LMMS_VST3_INSTRUMENT_H
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include <QByteArray>
@@ -75,6 +76,9 @@ public:
 	//! Whether native `.vstpreset` files can be used for the loaded plugin
 	bool canUsePresetFiles() const;
 	QString parameterDisplayString(uint32_t id, double normalised);
+	//! Warm the display-text cache for several parameters in one request.
+	void parameterDisplayStrings(
+		const std::vector<std::pair<uint32_t, double>>& values);
 	//! Replaces the plugin state with the content of a `.vstpreset` file
 	bool loadPresetFile(const QString& path, QString* error = nullptr);
 	//! Stores the current plugin state in a `.vstpreset` file

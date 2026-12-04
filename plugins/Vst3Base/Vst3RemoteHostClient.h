@@ -32,6 +32,8 @@
 #include <mutex>
 #include <vector>
 
+#include <QHash>
+
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
@@ -124,6 +126,8 @@ public:
 		return m_latency + m_blockDelay.load(std::memory_order_relaxed);
 	}
 	QString parameterDisplayValue(uint32_t id, double normalised) override;
+	QHash<uint32_t, QString> parameterDisplayValues(
+		const std::vector<std::pair<uint32_t, double>>& values) override;
 
 	bool hasEditor() const override { return m_hasEditor; }
 	bool openEditor(void* parentWindow, QString* error = nullptr) override;
@@ -162,6 +166,10 @@ private:
 
 	void sendMessage(const QJsonObject& message);
 	void processIncoming();
+	//! Fill @p texts for the ids in @p values with one request. The transport
+	//! mutex must be held by the caller; unanswered ids are left out.
+	void requestDisplayStrings(const QHash<uint32_t, double>& values,
+		QHash<uint32_t, QString>& texts);
 	bool appendSocketData();
 	bool waitForMessage(const QString& type, QJsonObject& out, int timeoutMs);
 	bool requestState();

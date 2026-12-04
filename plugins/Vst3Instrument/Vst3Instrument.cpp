@@ -410,6 +410,18 @@ QString Vst3Instrument::parameterDisplayString(uint32_t id, double normalised)
 
 
 
+void Vst3Instrument::parameterDisplayStrings(
+	const std::vector<std::pair<uint32_t, double>>& values)
+{
+	if (m_host != nullptr && !values.empty())
+	{
+		m_host->parameterDisplayValues(values);
+	}
+}
+
+
+
+
 bool Vst3Instrument::canShowEditor() const
 {
 	return m_host != nullptr && Vst3EditorWindow::isSupported(m_host.get());

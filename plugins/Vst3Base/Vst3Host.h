@@ -31,7 +31,7 @@
 #include <vector>
 
 #include <QByteArray>
-
+#include <QHash>
 #include <QString>
 
 #include "vst3base_export.h"
@@ -197,6 +197,21 @@ public:
 	virtual QString parameterDisplayValue(uint32_t, double normalised)
 	{
 		return QString::number(normalised, 'f', 3);
+	}
+
+	//! Display strings for several parameters at once. Adapters with a
+	//! request/response channel override this to avoid one round trip per
+	//! parameter when a panel is populated.
+	virtual QHash<uint32_t, QString> parameterDisplayValues(
+		const std::vector<std::pair<uint32_t, double>>& values)
+	{
+		QHash<uint32_t, QString> result;
+		result.reserve(static_cast<int>(values.size()));
+		for (const auto& [id, normalised] : values)
+		{
+			result.insert(id, parameterDisplayValue(id, normalised));
+		}
+		return result;
 	}
 
 	virtual QByteArray componentState() const = 0;

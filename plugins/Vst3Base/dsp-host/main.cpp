@@ -441,6 +441,32 @@ int main(int argc, char* argv[])
 						message.value(QStringLiteral("value")).toDouble()));
 				sendMessage(socket, reply);
 			}
+			else if (type == QLatin1String("parameter-strings"))
+			{
+				QJsonArray items;
+				const auto requested =
+					message.value(QStringLiteral("items")).toArray();
+				const int count = std::min<int>(
+					static_cast<int>(requested.size()), 100000);
+				for (int index = 0; index < count; ++index)
+				{
+					const auto item = requested[index].toObject();
+					const auto id = static_cast<uint32_t>(
+						item.value(QStringLiteral("id")).toDouble());
+					QJsonObject replyItem;
+					replyItem.insert(QStringLiteral("id"),
+						static_cast<double>(id));
+					replyItem.insert(QStringLiteral("text"),
+						host.parameterDisplayValue(id,
+							item.value(QStringLiteral("value")).toDouble()));
+					items.append(replyItem);
+				}
+				QJsonObject reply;
+				reply.insert(QStringLiteral("type"),
+					QStringLiteral("parameter-strings"));
+				reply.insert(QStringLiteral("items"), items);
+				sendMessage(socket, reply);
+			}
 			else if (type == QLatin1String("get-state"))
 			{
 				QJsonArray values;

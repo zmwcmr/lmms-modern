@@ -131,6 +131,7 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 			return entries;
 		}
 		const auto& models = m_instrument->parameterModels();
+		std::vector<std::pair<uint32_t, double>> displayValues;
 		for (int index = 0; index < models.count(); ++index)
 		{
 			auto* model = models.model(index);
@@ -149,8 +150,12 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 				return instrument != nullptr
 					? instrument->parameterDisplayString(id, value) : QString();
 			};
+			displayValues.emplace_back(id, model->value());
 			entries.push_back(std::move(entry));
 		}
+		// The panel formats every value immediately. Fetch all of them in one
+		// request instead of one synchronous round trip per parameter.
+		m_instrument->parameterDisplayStrings(displayValues);
 		return entries;
 	}, this);
 	layout->addWidget(m_panel);

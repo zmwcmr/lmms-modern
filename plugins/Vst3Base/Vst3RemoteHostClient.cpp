@@ -1000,9 +1000,11 @@ void Vst3RemoteHostClient::processIncoming()
 		const auto message = document.object();
 		const auto type = message.value(QStringLiteral("type")).toString();
 		if (type == QLatin1String("ready") || type == QLatin1String("state")
-			|| type == QLatin1String("error") || type == QLatin1String("editor"))
+			|| type == QLatin1String("error") || type == QLatin1String("editor")
+			|| type == QLatin1String("parameter-string")
+			|| type == QLatin1String("parameter-strings"))
 		{
-			if (m_inbox.size() < 32)
+			if (m_inbox.size() < 64)
 			{
 				m_inbox.push_back(message);
 			}
@@ -1221,7 +1223,7 @@ void Vst3RemoteHostClient::setParameterGestureCallback(
 	m_parameterGestureCallback = std::move(callback);
 }
 
-	QString Vst3RemoteHostClient::parameterDisplayValue(uint32_t id,
+QString Vst3RemoteHostClient::parameterDisplayValue(uint32_t id,
 	double normalised)
 {
 	std::lock_guard<std::mutex> lock(m_transportMutex);
@@ -1230,55 +1232,108 @@ void Vst3RemoteHostClient::setParameterGestureCallback(
 	{
 		return cached->second.second;
 	}
-	if (m_socket == nullptr
-		|| m_socket->state() != QLocalSocket::ConnectedState)
-	{
-		return Vst3HostBase::parameterDisplayValue(id, normalised);
-	}
 
-	QJsonObject request;
-	request.insert(QStringLiteral("type"), QStringLiteral("parameter-string"));
-	request.insert(QStringLiteral("id"), static_cast<double>(id));
-	request.insert(QStringLiteral("value"), normalised);
-	sendMessage(request);
-
-	while (true)
-	{
-		const int newline = m_readBuffer.indexOf('\n');
-		if (newline >= 0)
-		{
-			const auto document = QJsonDocument::fromJson(
-				m_readBuffer.left(newline));
-			m_readBuffer.remove(0, newline + 1);
-			if (!document.isObject()) { continue; }
-			const auto message = document.object();
-			if (message.value(QStringLiteral("type")).toString()
-					!= QLatin1String("parameter-string"))
-			{
-				continue;
-			}
-			if (static_cast<uint32_t>(
-					message.value(QStringLiteral("id")).toDouble()) != id)
-			{
-				continue;
-			}
-			const QString text = message.value(QStringLiteral("text")).toString();
-			m_displayCache[id] = {normalised, text};
-			return text;
-		}
-		if (!m_socket->waitForReadyRead(1000))
-		{
-			return Vst3HostBase::parameterDisplayValue(id, normalised);
-		}
-		if (!appendSocketData())
-		{
-			return Vst3HostBase::parameterDisplayValue(id, normalised);
-		}
-	}
+	QHash<uint32_t, double> values;
+	values.insert(id, normalised);
+	QHash<uint32_t, QString> texts;
+	requestDisplayStrings(values, texts);
+	const auto text = texts.find(id);
+	return text != texts.end()
+		? text.value() : Vst3HostBase::parameterDisplayValue(id, normalised);
 }
 
+QHash<uint32_t, QString> Vst3RemoteHostClient::parameterDisplayValues(
+	const std::vector<std::pair<uint32_t, double>>& values)
+{
+	std::lock_guard<std::mutex> lock(m_transportMutex);
+	QHash<uint32_t, QString> result;
+	QHash<uint32_t, double> missing;
+	for (const auto& [id, normalised] : values)
+	{
+		const auto cached = m_displayCache.find(id);
+		if (cached != m_displayCache.end()
+			&& cached->second.first == normalised)
+		{
+			result.insert(id, cached->second.second);
+		}
+		else
+		{
+			missing.insert(id, normalised);
+		}
+	}
+	if (missing.isEmpty())
+	{
+		return result;
+	}
+	requestDisplayStrings(missing, result);
+	for (auto it = missing.cbegin(); it != missing.cend(); ++it)
+	{
+		if (!result.contains(it.key()))
+		{
+			result.insert(it.key(),
+				Vst3HostBase::parameterDisplayValue(it.key(), it.value()));
+		}
+	}
+	return result;
+}
 
+void Vst3RemoteHostClient::requestDisplayStrings(
+	const QHash<uint32_t, double>& values, QHash<uint32_t, QString>& texts)
+{
+	if (values.isEmpty() || m_socket == nullptr
+		|| m_socket->state() != QLocalSocket::ConnectedState)
+	{
+		return;
+	}
 
+	QJsonArray items;
+	for (auto it = values.cbegin(); it != values.cend(); ++it)
+	{
+		QJsonObject item;
+		item.insert(QStringLiteral("id"), static_cast<double>(it.key()));
+		item.insert(QStringLiteral("value"), it.value());
+		items.append(item);
+	}
+	QJsonObject request;
+	request.insert(QStringLiteral("type"), QStringLiteral("parameter-strings"));
+	request.insert(QStringLiteral("items"), items);
+	sendMessage(request);
+
+	QHash<uint32_t, double> pending = values;
+	QElapsedTimer timer;
+	timer.start();
+	while (!pending.isEmpty() && timer.elapsed() < 1000)
+	{
+		processIncoming();
+		for (auto it = m_inbox.begin(); it != m_inbox.end();)
+		{
+			if (it->value(QStringLiteral("type")).toString()
+					!= QLatin1String("parameter-strings"))
+			{
+				++it;
+				continue;
+			}
+			const auto replyItems =
+				it->value(QStringLiteral("items")).toArray();
+			for (const auto& entry : replyItems)
+			{
+				const auto object = entry.toObject();
+				const auto id = static_cast<uint32_t>(
+					object.value(QStringLiteral("id")).toDouble());
+				const auto wanted = pending.find(id);
+				if (wanted == pending.end()) { continue; }
+				const QString text =
+					object.value(QStringLiteral("text")).toString();
+				m_displayCache[id] = {wanted.value(), text};
+				texts.insert(id, text);
+				pending.erase(wanted);
+			}
+			it = m_inbox.erase(it);
+		}
+		if (pending.isEmpty()) { break; }
+		if (!m_socket->waitForReadyRead(100)) { continue; }
+	}
+}
 
 void Vst3RemoteHostClient::sendMessage(const QJsonObject& message)
 {
