@@ -71,7 +71,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--build", default="build")
     parser.add_argument("--project", default="")
     parser.add_argument("--scenario", default="plugin_ui",
-                        choices=("plugin_ui", "ui_soak"))
+                        choices=("plugin_ui", "effect_ui", "ui_soak"))
+    parser.add_argument("--effect", default="",
+                        help="effect id for --scenario effect_ui")
     parser.add_argument("--plugin", default="dexed")
     parser.add_argument("--seconds", type=float, default=900)
     parser.add_argument("--cycles", type=int, default=0)
@@ -103,8 +105,17 @@ def main(argv: list[str]) -> int:
         if project is None:
             project = REPO_ROOT / "data" / "projects" / "shorties" / "Crunk(Demo).mmp"
         data = project.read_bytes()
+    elif args.scenario == "effect_ui" and project is None:
+        plugins = inventory.discover(include_optional=True)
+        effect_id = args.effect or args.plugin
+        try:
+            plugin = inventory.by_id(plugins, effect_id)
+        except KeyError:
+            print(f"effect not in inventory: {effect_id}", file=sys.stderr)
+            return 2
+        data = fixtures.load_or_create(plugin, "effects")
     elif project is None:
-        plugins = inventory.load_inventory()
+        plugins = inventory.discover(include_optional=True)
         try:
             plugin = inventory.by_id(plugins, args.plugin)
         except KeyError:
@@ -125,6 +136,8 @@ def main(argv: list[str]) -> int:
            "QT_QPA_PLATFORM": "xcb"}
     if args.scenario == "ui_soak":
         env["LMMS_UI_SOAK_SECONDS"] = str(int(args.seconds + 15))
+    elif args.scenario == "effect_ui":
+        env["LMMS_EFFECT_UI_SECONDS"] = str(int(args.seconds + 15))
     else:
         env["LMMS_PLUGIN_UI_SECONDS"] = str(int(args.seconds + 8))
         env["LMMS_PLUGIN_UI_CYCLES"] = str(max(0, args.cycles))

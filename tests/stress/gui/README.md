@@ -67,6 +67,15 @@ python3 tests/stress/gui/random_interactions.py --build build \
 
 It keeps the project loaded and clicks controls in every editor.
 
+For effects, `--scenario effect_ui --effect <id>` loads an effect fixture,
+opens the effect's control dialog and keeps it open for the same click
+campaign. The plugin matrix runner invokes both shapes for every installed
+plugin:
+
+```bash
+python3 tests/stress/plugins/plugin_matrix.py --build build --seconds 8
+```
+
 Pass `--destructive` to include Save/Load/Open/Delete/Clear buttons. The
 campaign runs with a temporary config and a copied project; modal dialogs are
 auto-dismissed by the in-process watchdog. Quit is tested separately because
