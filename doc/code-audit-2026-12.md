@@ -595,13 +595,13 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 
 ## 11. 本次修复记录（2026-12-04）
 
-以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）。
+以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）、`37ef8a0cf`（core/supervisor+scan-cache）、`91cce4f24`（CLAP buffers）、`0743cdf4a`（VST shared audio/IPC）、`525ed9f45`（LV2 atom bounds）、`d3fb1ab84`（socket try-send）、`f7ce75718`（Xvfb auth）、`58b693c9a`（multi-output test）。
 
 | 发现 | 状态 | 修改 |
 |---|---|---|
 | F-03 CLAP 线程同步/UAF | 已修 | 增加 lifecycle/queue mutex；音频线程 try_lock；`stop()` 先禁止 `process()` 再释放共享内存；`isLoaded()` 只读原子状态；`setParameter`/`sendMidi`/`setTransport` 加锁 |
 | F-02 GUI 事务阻塞音频 | 部分修复 | VST3 `process`/`processBuses` 改为 try_lock；CLAP 同上；LV2 的 MIDI/控制值发送改为 `trySet*`，GUI 持锁时保留事件到下一块；VST2 的 `processChannels`/`process` 只 try 取传输锁 |
-| F-01 音频线程同步等待 | 主要修复 | VST2 `processChannels`/`process`、VST3、CLAP 改为“提交当前块 + 消费上一块”的异步流水线；LV2 实时路径不再 `waitForBlock()`；音频路径的 shm 写入改用 `trySendMessage()`。仍剩 `VstPlugin::setParam` 等 GUI/音频共用 IPC 路径和 socket fallback |
+| F-01 音频线程同步等待 | 主要修复 | VST2 `processChannels`/`process`、VST3、CLAP 改为“提交当前块 + 消费上一块”的异步流水线；LV2 实时路径不再 `waitForBlock()`；shm 和非 Windows socket 路径都走 `trySendMessage()`，socket 写满时丢块而不是阻塞（Windows 仍保留阻塞回退）。仍剩 `VstPlugin::setParam` 等 GUI/音频共用 IPC 路径 |
 | F-04 Hosted 字段/布局竞态 | 部分修复 | `HostedInstrument` 的 bypass/bus/gain 改为原子；输出总线布局加递归 mutex，音频线程 try_lock 失败时输出静音；`HostedPluginModels` 增加锁，音频 `queueChanges()` try_lock；`HostedEffect` 的 bypass/bus/gain 改为原子 |
 | F-08 混音依赖排序/跨类型环 | 已修 | 起点改为 `!hasDependencies()`；统一 send/sidechain/multi-output 环检测；修正 `MixerSidechainTest` 中本身构成环的测试数据 |
 | F-09 状态 XML 嵌套绕过 | 已修 | 导出 `xmlNestingExceeds()`；LV2/VST2 状态加载前检查 64 MiB 上限和 1000 层嵌套 |
@@ -611,8 +611,8 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 | F-14 VST3 离线模式 | 已修 | `processData.process_mode` 跟随 `m_impl->offline` |
 | F-16 CLAP 总线能力不一致 | 部分修复 | 远程 CLAP 不再错误宣称 `multipleBuses`；真正的多总线报告仍未实现 |
 | F-06 每块传输更新 | 部分修复 | VST2 改为只在 tempo 真正变化时发送；VST3/CLAP 仍每块接收 transport 快照（位置需要逐块更新） |
-| F-07 多输出总线接线 | 主要修复 | `InstrumentTrack::syncInstrumentOutputBuses()` 把乐器总线注册到 `AudioBusHandle`；`MixerChannel::doProcessing()` 把 secondary 输入并回主缓冲；仍需端到端音频测试确认路由与增益 |
-| F-05 音频路径逐块分配 | 部分修复 | `HostedEffect` 缓存总线布局/复用 scratch 向量；`HostedInstrument` 预分配输出缓冲；VST3 plugin adapter 的逐块 bus 向量仍待处理 |
+| F-07 多输出总线接线 | 主要修复 | `InstrumentTrack::syncInstrumentOutputBuses()` 把乐器总线注册到 `AudioBusHandle`；`MixerChannel::doProcessing()` 把 secondary 输入并回主缓冲；新增 `HostedInstrument` 多输出缓冲测试，但 `InstrumentTrack`/`MixerChannel` 的端到端 render 验证仍缺 |
+| F-05 音频路径逐块分配 | 部分修复 | `HostedEffect` 缓存总线布局/复用 scratch 向量；`HostedInstrument` 预分配输出缓冲；VST3 plugin adapter 的 bus 向量改为线程局部复用，仍有其他逐块分配待审 |
 | F-11 VST3 参数显示 IPC | 部分修复 | 增加按参数值缓存的显示文本；首次仍逐参数请求，批量协议仍未实现 |
 | F-15 Sfizz 音频阻塞 | 已修 | 旧 synth 的 `sfizz_free()` 移到音频锁外；`play()` 改为 `tryLock`，拿不到锁输出静音 |
 | S-01 supervisor `m_quit` 竞争 | 已修 | 改为 `std::atomic<bool>` |
@@ -620,6 +620,12 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 | S-08 `erase(end())` | 已修 | 先检查 `std::find` 结果 |
 | S-09 混音目标 -1 越界 | 已修 | `mixToChannel` 要求 `m_nextMixerChannel >= 0` |
 | S-10 VST3 输出通道空指针 | 已修 | 检查 `output.channels` 是否为空 |
+| S-02 supervisor 状态 | 已修 | `PluginProcessSupervisor` 增加原子 `m_running`，`isRunning()` 不再从音频线程访问 `QProcess::state()` |
+| S-03 VST3 共享内存校验 | 已修 | `SharedAudio` 由 placement new 初始化，客户端和 DSP host 都校验 `magic`/`version` |
+| S-04 无界读缓冲 | 已修 | VST3/CLAP 的 socket 读取统一走 `appendSocketData()`，64 MiB 上限后断开；VST3 inbox 限制为 32 条 |
+| S-05 Xvfb 无认证 | 已修 | 优先生成临时 Xauthority cookie（`xauth`），Xvfb 使用 `-auth`；仅在 `xauth` 不可用时回退 `-ac` 并警告 |
+| S-11 LV2 MIDI 输出边界 | 已修 | `sendMidiOutput()`/`collectUiAtomEvents()` 按 atom buffer 容量截断 `atom.size` 和事件体，拒绝越界 |
+| S-12 扫描缓存上限 | 已修 | 缓存文件限制 64 MiB，entries 限制 100000，单 entry 的 classes/parameters 分别限制 4096/65536；新增边界测试 |
 
 验证结果（静态修复阶段）：
 
@@ -632,7 +638,7 @@ ninja -C build-release / build-asan       通过
 
 三个此前稳定失败的 GUI 用例已在本轮对齐：`SetupUiScaleTest` 和 `LcdFloatSpinBoxTest` 修正了过期主题色、测试样式安装和合成 hover 状态；`DropDownInteractionTest` 在 offscreen 下跳过需要窗口系统的 Tab 焦点段，Xvfb/xcb 下仍完整通过。`SfizzPlayerViewTest` 之前偶发退出阶段 SIGSEGV；第 12.3 节已定位为测试 teardown 顺序问题并修复。ASan/UBSan、fuzz 与 CLAP 冒烟验证见第 12 节；TSAN 尚未运行。
 
-剩余高优先级项：F-05 的 VST3 adapter 逐块分配、F-11 的 VST3 参数显示批量协议、F-12/F-13 的子进程扫描、S-04 的 unbounded read buffer。异步流水线引入一个音频块延迟；VST2/VST3/CLAP 的延迟查询已加入该块长，`ZynAddSubFx` 等旧 `RemotePlugin::process` 路径仍需单独核对 PDC。
+剩余项：F-12/F-13（CLAP 扫描子进程隔离、后台扫描）、F-11（VST3 参数显示批量协议）、F-16（CLAP 真正多总线）、F-07 的 `InstrumentTrack`/`MixerChannel` 端到端验证、S-07（LV2 UI 修改进程 CWD）、以及 TSAN 并发复核。F-05 仍有其他逐块分配待审；异步流水线引入一个音频块延迟，旧 `RemotePlugin::process` 路径仍需核对 PDC。
 
 ## 12. 动态验证与工具复核（2026-12-04）
 
