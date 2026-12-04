@@ -249,6 +249,15 @@ void WindowChrome::attach(QWidget* window)
 	auto* bar = new DialogTitleBar(window, window);
 	m_bars.insert(window, bar);
 
+	// The manager outlives the dialog; drop every entry when the window goes
+	// away, otherwise a later dialog reusing the address would find a stale
+	// bar and crash.
+	connect(window, &QObject::destroyed, this, [this, window] {
+		m_bars.remove(window);
+		m_handles.remove(window);
+		m_baseMargins.remove(window);
+	});
+
 	// Frameless windows lose the window manager's resize border; add one back
 	// for dialogs that can actually be resized.
 	if (window->minimumSize() != window->maximumSize())
@@ -275,8 +284,12 @@ void WindowChrome::attach(QWidget* window)
 void WindowChrome::applyLayoutMargin(QWidget* window)
 {
 	auto* layout = window->layout();
+	// A dialog layout may legitimately have zero margins; that is a recorded
+	// base like any other and still needs the title-bar inset. Testing
+	// QMargins::isNull() would treat it as "no layout" and leave the content
+	// under the bar (the Settings tab strip lost the top of its first plate).
+	if (!layout || !m_baseMargins.contains(window)) { return; }
 	const auto base = m_baseMargins.value(window);
-	if (!layout || base.isNull()) { return; }
 
 	const auto current = layout->contentsMargins();
 	const QMargins wanted(base.left(), base.top() + BarHeight, base.right(), base.bottom());
@@ -345,6 +358,13 @@ bool WindowChrome::eventFilter(QObject* watched, QEvent* event)
 		return QObject::eventFilter(watched, event);
 	}
 
+	// QMessageBox rebuilds its layout during show and can reset the margin
+	// after the Show event; make sure it is in place before the dialog paints.
+	if (m_bars.contains(window) && event->type() == QEvent::Paint)
+	{
+		applyLayoutMargin(window);
+	}
+
 	if (supportsTranslucentCorners() && m_bars.contains(window)
 		&& watched == window && event->type() == QEvent::Paint)
 	{
@@ -369,6 +389,13 @@ bool WindowChrome::eventFilter(QObject* watched, QEvent* event)
 		bar->show();
 		applyLayoutMargin(window);
 		layoutWindow(window);
+		// QMessageBox rebuilds its layout inside its own showEvent, after this
+		// filter has already run, which drops the bar inset again. Re-apply it
+		// once the dialog has finished showing.
+		QMetaObject::invokeMethod(window, [this, window] {
+			applyLayoutMargin(window);
+			layoutWindow(window);
+		}, Qt::QueuedConnection);
 		break;
 	case QEvent::WindowTitleChange:
 		static_cast<DialogTitleBar*>(bar)->updateTitle(window->windowTitle());

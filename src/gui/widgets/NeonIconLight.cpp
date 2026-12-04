@@ -229,10 +229,26 @@ bool NeonIconLight::eventFilter(QObject* object, QEvent* event)
 	if (button->isDown()) { option.state |= QStyle::State_Sunken; }
 	if (button->isChecked()) { option.state |= QStyle::State_On; }
 	if (!button->isFlat() && !button->isDown()) { option.state |= QStyle::State_Raised; }
-	applyTo(option.icon, option.iconSize);
+
+	// Large icon-only buttons (the settings page tabs) must not inflate their
+	// icon box to the padded glow size: the style then centres a pixmap taller
+	// than the contents rect and clips the top of the glyph. Draw the style
+	// background without an icon and centre the lit pixmap ourselves.
+	const bool centredIcon = option.text.isEmpty() && button->iconSize().height() >= 32;
+	if (centredIcon) { option.icon = QIcon(); }
+	else { applyTo(option.icon, option.iconSize); }
 
 	QPainter painter(m_button);
 	button->style()->drawControl(QStyle::CE_PushButton, &option, &painter, button);
+
+	if (centredIcon && !m_paintedIcon.isNull())
+	{
+		QRect target(QPoint(), m_paintedSize);
+		target.moveCenter(button->rect().center());
+		m_paintedIcon.paint(&painter, target, Qt::AlignCenter,
+			button->isEnabled() ? QIcon::Normal : QIcon::Disabled,
+			button->isChecked() ? QIcon::On : QIcon::Off);
+	}
 	return true;
 }
 
