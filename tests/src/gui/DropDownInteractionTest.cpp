@@ -1,5 +1,6 @@
 #include <QDir>
 #include <QFile>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QMenu>
 #include <QPushButton>
@@ -61,6 +62,12 @@ private slots:
 		QCOMPARE(borderPixel(combo.grab().toImage()), borderPixel(normal));
 
 		previous.setFocus(Qt::OtherFocusReason);
+		if (QGuiApplication::platformName().startsWith(QStringLiteral("offscreen")))
+		{
+			// The offscreen plugin has no window activation, so Tab traversal
+			// cannot move the focus widget. The Xvfb/xcb lane covers this.
+			QSKIP("keyboard focus traversal needs a window system");
+		}
 		QTest::keyClick(&previous, Qt::Key_Tab);
 		QTRY_VERIFY(combo.hasFocus());
 		QVERIFY(combo.property("lmmsKeyboardFocus").toBool());

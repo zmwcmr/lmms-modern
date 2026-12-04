@@ -354,6 +354,14 @@ lmms--gui--SetupDialog QDoubleSpinBox::down-button {
 	margin: 0 1px 1px 0;
 	border-bottom-right-radius: 5px;
 }
+/* When only the value is hovered, the stepper keeps the normal field
+   surface; hovering a button applies the arrow overlay below. */
+lmms--gui--SetupDialog QSpinBox[lmmsSpinEditHover="true"]::up-button:enabled,
+lmms--gui--SetupDialog QDoubleSpinBox[lmmsSpinEditHover="true"]::up-button:enabled,
+lmms--gui--SetupDialog QSpinBox[lmmsSpinEditHover="true"]::down-button:enabled,
+lmms--gui--SetupDialog QDoubleSpinBox[lmmsSpinEditHover="true"]::down-button:enabled {
+	background-color: #2b3035;
+}
 lmms--gui--SetupDialog QSpinBox::up-button:hover,
 lmms--gui--SetupDialog QDoubleSpinBox::up-button:hover,
 lmms--gui--SetupDialog QSpinBox::down-button:hover,

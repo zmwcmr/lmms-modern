@@ -35,6 +35,7 @@
 #include <QGroupBox>
 #include <QGridLayout>
 #include <QGuiApplication>
+#include <QHoverEvent>
 #include <QImageReader>
 #include <QLabel>
 #include <QLayout>
@@ -132,7 +133,32 @@ protected:
 		option.buttonSymbols = spin->buttonSymbols();
 		const auto up = spin->style()->subControlRect(QStyle::CC_SpinBox, &option, QStyle::SC_SpinBoxUp, spin);
 		const auto down = spin->style()->subControlRect(QStyle::CC_SpinBox, &option, QStyle::SC_SpinBoxDown, spin);
-		const QPoint pos = spin->mapFromGlobal(QCursor::pos());
+		// Prefer the position carried by the event. QCursor::pos() is not
+		// updated by synthetic mouse events, which makes the hover state
+		// impossible to exercise in headless GUI tests.
+		QPoint pos;
+		if (event->type() == QEvent::HoverMove || event->type() == QEvent::HoverEnter)
+		{
+			auto* hover = static_cast<QHoverEvent*>(event);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+			pos = spin->mapFromGlobal(hover->globalPosition().toPoint());
+#else
+			pos = spin->mapFromGlobal(widget->mapToGlobal(hover->pos()));
+#endif
+		}
+		else if (event->type() == QEvent::MouseMove)
+		{
+			auto* mouse = static_cast<QMouseEvent*>(event);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+			pos = spin->mapFromGlobal(mouse->globalPosition().toPoint());
+#else
+			pos = spin->mapFromGlobal(widget->mapToGlobal(mouse->pos()));
+#endif
+		}
+		else
+		{
+			pos = spin->mapFromGlobal(QCursor::pos());
+		}
 		const bool overValue = spin->isEnabled() && spin->rect().contains(pos)
 			&& !up.contains(pos) && !down.contains(pos);
 		if (spin->property("lmmsSpinEditHover").toBool() != overValue)

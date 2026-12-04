@@ -4,6 +4,7 @@
 #include <QGroupBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSlider>
@@ -224,7 +225,15 @@ private slots:
 		QVERIFY(spin && spin->isEnabled());
 		spin->setValue(100);
 		const auto moveTo = [spin](QPoint pos) {
+			const bool inside = spin->rect().contains(pos);
 			QCursor::setPos(spin->mapToGlobal(pos));
+			// QWidget::underMouse() drives the :hover style; synthetic mouse
+			// events do not update it, so mirror the platform state here.
+			spin->setAttribute(Qt::WA_UnderMouse, inside);
+			QMouseEvent move(QEvent::MouseMove, QPointF(pos),
+				QPointF(spin->mapToGlobal(pos)), Qt::NoButton, Qt::NoButton,
+				Qt::NoModifier);
+			QApplication::sendEvent(spin, &move);
 			QTest::qWait(80);
 		};
 		moveTo(QPoint(20, spin->height() / 2));
@@ -256,7 +265,7 @@ private slots:
 		moveTo(QPoint(20, spin->height() / 2));
 		QTest::mouseClick(spin, Qt::LeftButton, Qt::NoModifier, QPoint(20, spin->height() / 2));
 		QVERIFY(spin->hasFocus());
-		QCursor::setPos(dialog.mapToGlobal(QPoint(dialog.width() - 10, dialog.height() - 10)));
+		moveTo(QPoint(-10, -10));
 		QTRY_VERIFY(!spin->property("lmmsSpinEditHover").toBool());
 		const auto focusedAway = spin->grab().toImage();
 		QCOMPARE(pixel(focusedAway, valueX, upY), pixel(focusedAway, arrowX, downY));
@@ -268,18 +277,28 @@ private slots:
 		secondField.show();
 		auto* first = &firstField;
 		auto* second = &secondField;
+		const auto moveToWidget = [](QSpinBox* target, QPoint pos) {
+			const bool inside = target->rect().contains(pos);
+			QCursor::setPos(target->mapToGlobal(pos));
+			target->setAttribute(Qt::WA_UnderMouse, inside);
+			QMouseEvent move(QEvent::MouseMove, QPointF(pos),
+				QPointF(target->mapToGlobal(pos)), Qt::NoButton, Qt::NoButton,
+				Qt::NoModifier);
+			QApplication::sendEvent(target, &move);
+			QTest::qWait(80);
+		};
 		QTest::qWait(80);
 		const auto unfocusedImage = first->grab().toImage();
-		QCursor::setPos(first->mapToGlobal(QPoint(20, first->height() / 2)));
+		moveToWidget(first, QPoint(20, first->height() / 2));
 		QTRY_VERIFY(first->property("lmmsSpinEditHover").toBool());
 		QTest::mouseClick(first, Qt::LeftButton, Qt::NoModifier, QPoint(20, first->height() / 2));
-		QCursor::setPos(second->mapToGlobal(QPoint(20, second->height() / 2)));
+		moveToWidget(second, QPoint(20, second->height() / 2));
 		QTRY_VERIFY(second->property("lmmsSpinEditHover").toBool());
 		QTRY_VERIFY(!first->property("lmmsSpinEditHover").toBool());
 		const auto firstImage = first->grab().toImage();
 		const auto secondImage = second->grab().toImage();
-		QCOMPARE(pixel(firstImage, 100, 6), QColor("#292f34"));
-		QCOMPARE(pixel(secondImage, 100, 6), QColor("#494e52"));
+		QCOMPARE(pixel(firstImage, 100, 6), QColor("#2b3035"));
+		QCOMPARE(pixel(secondImage, 100, 6), QColor("#4b4f53"));
 		QCOMPARE(pixel(firstImage, 100, 0), pixel(unfocusedImage, 100, 0));
 		QCOMPARE(pixel(firstImage, 0, 15), pixel(unfocusedImage, 0, 15));
 	}
@@ -316,7 +335,7 @@ private slots:
 			QVERIFY(!browse->accessibleName().isEmpty());
 			QVERIFY(field->height() >= field->fontMetrics().height() + 6);
 			QCOMPARE(browse->height(), field->height());
-			QCOMPARE(field->palette().color(QPalette::Base), QColor("#1b2024"));
+			QCOMPARE(field->palette().color(QPalette::Base), QColor("#1f2329"));
 		}
 		QVERIFY(paths >= 6);
 	}

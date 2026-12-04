@@ -219,6 +219,19 @@ void LcdWidget::paintEvent( QPaintEvent* )
 
 	p.restore();
 
+	if (defaultTheme && isEnabled() && m_interactionHighlight)
+	{
+		// The LCD cells are opaque and are painted after the frame, so the
+		// PE_Frame hover tint must be applied afterwards to stay visible.
+		p.save();
+		p.setRenderHint(QPainter::Antialiasing);
+		p.setPen(Qt::NoPen);
+		p.setBrush(QColor(255, 255, 255, 38));
+		p.drawRoundedRect(QRectF(displayLeft, 0, lcdWidth,
+			m_cellHeight + 2 * margin).adjusted(0.5, 0.5, -0.5, -0.5), 3, 3);
+		p.restore();
+	}
+
 	if (!defaultTheme)
 	{
 		drawFrame();
