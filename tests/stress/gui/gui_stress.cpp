@@ -97,6 +97,57 @@ bool destructiveLabel(const QString& text)
 	return false;
 }
 
+//! Click a bounded sample of safe controls under root.
+void clickControlSoup(QWidget* root, int count, unsigned seed)
+{
+	if (root == nullptr) { return; }
+	std::minstd_rand rng(seed);
+	QList<QPointer<QWidget>> targets;
+	for (QWidget* widget : root->findChildren<QWidget*>())
+	{
+		if (!widget->isVisible() || !widget->isEnabled()
+			|| widget->width() < 12 || widget->height() < 12)
+		{
+			continue;
+		}
+		QString label = widget->toolTip();
+		if (auto* button = dynamic_cast<QAbstractButton*>(widget))
+		{
+			label += QLatin1Char(' ') + button->text();
+		}
+		else if (auto* combo = dynamic_cast<QComboBox*>(widget))
+		{
+			label += QLatin1Char(' ') + combo->currentText();
+		}
+		if (destructiveLabel(label)) { continue; }
+		const bool safeButton = dynamic_cast<QCheckBox*>(widget) != nullptr
+			|| dynamic_cast<QRadioButton*>(widget) != nullptr;
+		if (safeButton
+			|| dynamic_cast<QAbstractSlider*>(widget) != nullptr
+			|| dynamic_cast<QAbstractSpinBox*>(widget) != nullptr
+			|| dynamic_cast<QComboBox*>(widget) != nullptr
+			|| dynamic_cast<QLineEdit*>(widget) != nullptr)
+		{
+			targets.append(widget);
+		}
+	}
+	for (int i = 0; i < count && !targets.isEmpty(); ++i)
+	{
+		QWidget* widget = targets[rng() % targets.size()].data();
+		if (widget == nullptr || !widget->isVisible() || !widget->isEnabled())
+		{
+			continue;
+		}
+		QTest::mouseClick(widget, Qt::LeftButton, Qt::NoModifier,
+			widget->rect().center());
+		QTest::qWait(6);
+		if (dynamic_cast<QComboBox*>(widget) != nullptr)
+		{
+			QTest::keyClick(widget, Qt::Key_Escape);
+		}
+	}
+}
+
 //! Click the controls of the LMMS instrument window (Plugin, FX, MIDI…)
 //! rather than the plugin's own native editor.
 void panelStorm(InstrumentTrackWindow* window, LedCheckBox* guiButton)
@@ -507,6 +558,44 @@ void pluginBrowserStorm()
 	search->clear();
 	tree->expandAll();
 	QTest::qWait(50);
+}
+
+//! Keep one project loaded and exercise every main editor with mouse
+//! events for a long period.
+void uiSoak(const QString& project)
+{
+	auto* gui = getGUI();
+	if (gui == nullptr) { return; }
+	if (!project.isEmpty() && QFileInfo::exists(project))
+	{
+		Engine::getSong()->loadProject(project);
+		QTest::qWait(600);
+	}
+
+	QWidget* editors[] = {
+		gui->songEditor(), gui->patternEditor(), gui->pianoRoll(),
+		gui->automationEditor(), gui->mixerView(),
+	};
+	for (int round = 0; round < 5; ++round)
+	{
+		for (std::size_t index = 0; index < std::size(editors); ++index)
+		{
+			QWidget* editor = editors[index];
+			if (editor == nullptr) { continue; }
+			editor->show();
+			editor->raise();
+			QTest::qWait(40);
+			clickControlSoup(editor, 25,
+				static_cast<unsigned>(round * 17 + index + 1));
+			QTest::qWait(40);
+		}
+		pluginBrowserStorm();
+		subWindowStorm();
+	}
+
+	int hold = qEnvironmentVariableIntValue("LMMS_UI_SOAK_SECONDS");
+	if (hold <= 0) { hold = 30; }
+	QTest::qWait(hold * 1000);
 }
 
 //! Toggle transport recording and step recording on the piano roll. The
@@ -921,6 +1010,10 @@ int main(int argc, char** argv)
 	else if (scenario == "plugin_browser")
 	{
 		pluginBrowserStorm();
+	}
+	else if (scenario == "ui_soak")
+	{
+		uiSoak(project);
 	}
 	else if (scenario == "piano_roll_record")
 	{

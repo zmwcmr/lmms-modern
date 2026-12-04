@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Random but bounded X11 input for LMMS GUI/plugin windows."""
+"""High-throughput, bounded X11 input for LMMS GUI/plugin windows."""
 
 from __future__ import annotations
 
@@ -37,10 +37,10 @@ def geometry(window: str) -> tuple[int, int]:
         return 800, 600
 
 
-def visible_windows(exclude: list[str]) -> list[tuple[str, str]]:
-    """Return mapped top-level windows that are safe to click."""
+def visible_windows(exclude: list[str]) -> list[tuple[str, str, int, int]]:
+    """Return mapped top-level windows that are safe to click, with geometry."""
     ids = _run(["xdotool", "search", "--onlyvisible", "--name", ".*"]).split()
-    result: list[tuple[str, str]] = []
+    result: list[tuple[str, str, int, int]] = []
     for window in dict.fromkeys(ids):
         title = _run(["xdotool", "getwindowname", window]).strip()
         if not title:
@@ -50,7 +50,7 @@ def visible_windows(exclude: list[str]) -> list[tuple[str, str]]:
         width, height = geometry(window)
         if width < 80 or height < 60:
             continue
-        result.append((window, title))
+        result.append((window, title, width, height))
     return result
 
 
@@ -59,7 +59,8 @@ def main() -> int:
     parser.add_argument("--window", default="LMMS")
     parser.add_argument("--seconds", type=float, default=10)
     parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--clicks", type=int, default=100)
+    parser.add_argument("--clicks", type=int, default=0,
+                        help="stop after N pointer actions (0 = unlimited)")
     parser.add_argument("--all-windows", action="store_true",
                         help="click main and plugin/dialog windows too")
     parser.add_argument("--drag", action="store_true",
@@ -85,54 +86,61 @@ def main() -> int:
     deadline = time.monotonic() + args.seconds
     clicks = 0
     seen_titles: set[str] = set()
-    while time.monotonic() < deadline and clicks < args.clicks:
-        targets = visible_windows(args.exclude_title) if args.all_windows else []
-        if main_window is not None:
-            targets.append((main_window, "main"))
+    targets: list[tuple[str, str, int, int]] = []
+    last_refresh = 0.0
+
+    while time.monotonic() < deadline and (args.clicks <= 0 or clicks < args.clicks):
+        now = time.monotonic()
+        # Refresh occasionally: plugin editors appear/disappear while the
+        # campaign runs, but querying every window before every click is
+        # what kept the old driver at only a few actions per second.
+        if now - last_refresh > 0.5 or not targets:
+            targets = visible_windows(args.exclude_title) if args.all_windows else []
+            if main_window is not None:
+                width, height = geometry(main_window)
+                targets.append((main_window, "main", width, height))
+            last_refresh = now
         if not targets:
-            time.sleep(0.1)
-            continue
-        window, title = rng.choice(targets)
-        seen_titles.add(title)
-        width, height = geometry(window)
-        if width < 20 or height < 40:
             time.sleep(0.05)
+            continue
+        window, title, width, height = rng.choice(targets)
+        seen_titles.add(title)
+        if width < 20 or height < 40:
             continue
         # Keep away from the title bar so random clicks do not close windows.
         x = rng.randrange(8, max(9, width - 8))
         y = rng.randrange(36, max(37, height - 8))
         action = rng.randrange(5 if args.drag else 4)
         if action == 0:
-            _run(["xdotool", "mousemove", "--window", window, str(x), str(y)])
-            _run(["xdotool", "click", "1"])
+            # One xdotool process per action (commands are chained).
+            _run(["xdotool", "mousemove", "--window", window,
+                  str(x), str(y), "click", "1"])
             clicks += 1
         elif action == 1:
-            _run(["xdotool", "mousemove", "--window", window, str(x), str(y)])
-            if args.scroll:
-                _run(["xdotool", "click", str(rng.choice([4, 5]))])
-            else:
-                _run(["xdotool", "click", "1"])
+            button = str(rng.choice([4, 5])) if args.scroll else "1"
+            _run(["xdotool", "mousemove", "--window", window,
+                  str(x), str(y), "click", button])
             clicks += 1
         elif action == 2:
-            _run(["xdotool", "windowfocus", window])
-            _run(["xdotool", "key", rng.choice(keys)])
+            _run(["xdotool", "windowfocus", window, "key", rng.choice(keys)])
         elif action == 3:
-            _run(["xdotool", "mousemove", "--window", window, str(x), str(y)])
-            _run(["xdotool", "mousedown", "1"])
             x2 = rng.randrange(8, max(9, width - 8))
             y2 = rng.randrange(36, max(37, height - 8))
-            _run(["xdotool", "mousemove", "--window", window, str(x2), str(y2)])
-            _run(["xdotool", "mouseup", "1"])
+            _run(["xdotool", "mousemove", "--window", window,
+                  str(x), str(y), "mousedown", "1",
+                  "mousemove", "--window", window, str(x2), str(y2),
+                  "mouseup", "1"])
             clicks += 1
         else:
-            _run(["xdotool", "mousemove", "--window", window, str(x), str(y)])
-            _run(["xdotool", "mousedown", "1"])
             _run(["xdotool", "mousemove", "--window", window,
+                  str(x), str(y), "mousedown", "1",
+                  "mousemove", "--window", window,
                   str(min(width - 8, x + rng.randint(-80, 80))),
-                  str(min(height - 8, y + rng.randint(-40, 40)))])
-            _run(["xdotool", "mouseup", "1"])
+                  str(min(height - 8, y + rng.randint(-40, 40))),
+                  "mouseup", "1"])
             clicks += 1
-        time.sleep(0.02)
+        # Minimal yield; xdotool itself is the bottleneck.
+        time.sleep(0.002)
     print(f"window={main_window} clicks={clicks} seconds={args.seconds} "
           f"windows={sorted(seen_titles)}")
     return 0

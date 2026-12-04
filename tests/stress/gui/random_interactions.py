@@ -70,12 +70,16 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--build", default="build")
     parser.add_argument("--project", default="")
+    parser.add_argument("--scenario", default="plugin_ui",
+                        choices=("plugin_ui", "ui_soak"))
     parser.add_argument("--plugin", default="dexed")
-    parser.add_argument("--seconds", type=float, default=60)
-    parser.add_argument("--cycles", type=int, default=6)
+    parser.add_argument("--seconds", type=float, default=900)
+    parser.add_argument("--cycles", type=int, default=0)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--display", default=":99")
     parser.add_argument("--external-display", action="store_true")
+    parser.add_argument("--replace", action="store_true",
+                        help="replace the instrument at the end (destructive)")
     parser.add_argument("--run-id", default="plugin-random")
     args = parser.parse_args(argv)
 
@@ -93,7 +97,11 @@ def main(argv: list[str]) -> int:
 
     project = Path(args.project) if args.project else None
     plugin = None
-    if project is None:
+    if args.scenario == "ui_soak":
+        if project is None:
+            project = REPO_ROOT / "data" / "projects" / "shorties" / "Crunk(Demo).mmp"
+        data = project.read_bytes()
+    elif project is None:
         plugins = inventory.load_inventory()
         try:
             plugin = inventory.by_id(plugins, args.plugin)
@@ -112,15 +120,20 @@ def main(argv: list[str]) -> int:
     env = {**os.environ,
            "LMMS_DATA_DIR": str(REPO_ROOT / "data"),
            "LMMS_PLUGIN_DIR": str(binary.parent / "plugins"),
-           "QT_QPA_PLATFORM": "xcb",
-           "LMMS_PLUGIN_UI_SECONDS": str(int(args.seconds + 8)),
-           "LMMS_PLUGIN_UI_CYCLES": str(max(0, args.cycles)),
-           "LMMS_PLUGIN_UI_PANEL": "1",
-           "LMMS_PLUGIN_UI_REPLACE": "1"}
+           "QT_QPA_PLATFORM": "xcb"}
+    if args.scenario == "ui_soak":
+        env["LMMS_UI_SOAK_SECONDS"] = str(int(args.seconds + 15))
+    else:
+        env["LMMS_PLUGIN_UI_SECONDS"] = str(int(args.seconds + 8))
+        env["LMMS_PLUGIN_UI_CYCLES"] = str(max(0, args.cycles))
+        env["LMMS_PLUGIN_UI_PANEL"] = "1"
+        if args.replace:
+            env["LMMS_PLUGIN_UI_REPLACE"] = "1"
     env.pop("LMMS_CLAP_INPROCESS", None)
 
     result = {
         "plugin": plugin["id"] if plugin else None,
+        "scenario": args.scenario,
         "project": str(project_path),
         "seconds": args.seconds,
         "cycles": args.cycles,
@@ -134,7 +147,7 @@ def main(argv: list[str]) -> int:
     def run(display: str) -> None:
         env["DISPLAY"] = display
         proc = subprocess.Popen(
-            [str(gui_stress), "--scenario", "plugin_ui",
+            [str(gui_stress), "--scenario", args.scenario,
              "--project", str(project_path)],
             env=env,
             stdout=subprocess.PIPE,
@@ -148,7 +161,7 @@ def main(argv: list[str]) -> int:
             driver = subprocess.run(
                 [sys.executable, str(GUI_DIR / "xdotool_driver.py"),
                  "--all-windows", "--seconds", str(args.seconds),
-                 "--clicks", str(max(50, int(args.seconds * 8))),
+                 "--clicks", "0",
                  "--seed", str(args.seed), "--drag", "--scroll",
                  "--exclude-title", "LMMS tests",
                  "--exclude-title", "GuiStress"],

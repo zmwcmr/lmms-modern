@@ -46,13 +46,26 @@ Random plugin-editor interaction:
 
 ```bash
 python3 tests/stress/gui/random_interactions.py --build build \
-  --plugin dexed --seconds 60 --cycles 6 \
+  --plugin dexed --seconds 900 --cycles 0 \
   --display :6 --external-display
 ```
 
-This loads a real instrument fixture, opens its editor through `GuiStress`
-`plugin_ui`, and runs `xdotool_driver.py --all-windows` across the LMMS window
-and the plugin window: random clicks, drags, wheel events and keys. It reports
+This loads one real instrument fixture, opens its editor through `GuiStress`
+`plugin_ui`, and keeps that project alive while `xdotool_driver.py
+--all-windows` clicks and drags across the LMMS window and the plugin window.
+`--cycles 0` leaves the editor open for the whole soak; `--replace` opts into
+the destructive instrument-replacement step at the end.
+
+For a long soak over all main editors (song editor, pattern editor, piano
+roll, automation editor, mixer, plugin browser) on one project:
+
+```bash
+python3 tests/stress/gui/random_interactions.py --build build \
+  --scenario ui_soak --project 'data/projects/shorties/Crunk(Demo).mmp' \
+  --seconds 900 --display :6 --external-display
+```
+
+It keeps the project loaded and clicks controls in every editor. It reports
 crashes, hangs, signal exits and CLAP thread warnings. Pass `--project
 /path/to.mmp` to exercise a project that is not in the plugin inventory.
 
