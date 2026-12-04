@@ -20,7 +20,9 @@ void ClapSubPluginFeatures::listSubPluginKeys(const Plugin::Descriptor* desc,
 	PluginScanCache cache(PluginScanFormat::Clap);
 	if (!cache.load(path) || cache.entries().empty())
 	{
-		refreshClapScanCache();
+		// Never dlopen third-party bundles on the GUI thread. The scan runs
+		// in the helper process; PluginBrowser reloads when it finishes.
+		ClapScanner::instance().requestScan();
 		cache.load(path);
 	}
 	for (const auto& entry : cache.entries())
@@ -39,7 +41,7 @@ void ClapSubPluginFeatures::listSubPluginKeys(const Plugin::Descriptor* desc,
 
 void ClapSubPluginFeatures::rescan()
 {
-	refreshClapScanCache();
+	ClapScanner::instance().requestScan();
 }
 
 

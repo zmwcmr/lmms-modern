@@ -25,8 +25,10 @@
 #ifndef LMMS_CLAP_SCAN_H
 #define LMMS_CLAP_SCAN_H
 
+#include <atomic>
 #include <vector>
 
+#include <QObject>
 #include <QString>
 #include <QStringList>
 
@@ -35,6 +37,29 @@
 
 namespace lmms
 {
+
+/*! Runs CLAP discovery off the GUI thread.
+ *
+ *  A scan can dlopen arbitrary third-party code; it is performed in a
+ *  short-lived scanner process and this object only schedules the work and
+ *  reports completion.
+ */
+class LMMS_EXPORT ClapScanner : public QObject
+{
+	Q_OBJECT
+public:
+	static ClapScanner& instance();
+
+	void requestScan();
+	bool isScanning() const { return m_scanning.load(std::memory_order_acquire); }
+
+signals:
+	void scanFinished(int entries);
+
+private:
+	explicit ClapScanner(QObject* parent = nullptr);
+	std::atomic<bool> m_scanning{false};
+};
 
 //! Default directories searched for `.clap` bundles.
 LMMS_EXPORT QStringList clapSearchPaths();

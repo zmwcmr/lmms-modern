@@ -30,9 +30,19 @@
 
 #include <clap/clap.h>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMetaObject>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QTemporaryFile>
+#include <QThread>
 
 #include "PluginScanCache.h"
 
@@ -120,6 +130,111 @@ std::vector<PluginScanEntry> scanClapBundle(const QString& path)
 	return entries;
 }
 
+namespace
+{
+
+QString clapScannerExecutable()
+{
+	const QString override = qEnvironmentVariable("LMMS_CLAP_SCANNER");
+	if (!override.isEmpty() && QFileInfo(override).isExecutable())
+	{
+		return override;
+	}
+	const QString appDir = QCoreApplication::applicationDirPath();
+	QStringList candidates{
+		appDir + QStringLiteral("/lmms-clap-scanner"),
+		appDir + QStringLiteral("/plugins/lmms-clap-scanner"),
+		QStandardPaths::findExecutable(QStringLiteral("lmms-clap-scanner")),
+	};
+	if (const QByteArray pluginDir = qgetenv("LMMS_PLUGIN_DIR");
+		!pluginDir.isEmpty())
+	{
+		candidates.append(QString::fromLocal8Bit(pluginDir)
+			+ QStringLiteral("/lmms-clap-scanner"));
+	}
+	candidates.append(QFileInfo(QDir(QStringLiteral("plugins:")),
+		QStringLiteral("lmms-clap-scanner")).absoluteFilePath());
+	for (const auto& candidate : candidates)
+	{
+		if (!candidate.isEmpty() && QFileInfo(candidate).isExecutable())
+		{
+			return candidate;
+		}
+	}
+	return {};
+}
+
+/*! Scan a bundle in the helper process.
+ *
+ *  A malicious or broken CLAP can hang or crash in init()/get_factory();
+ *  the scanner runs as a child with a bounded lifetime, so the LMMS process
+ *  only sees an empty result. If the helper is unavailable, keep the old
+ *  in-process path for compatibility.
+ */
+std::vector<PluginScanEntry> scanClapBundleIsolated(const QString& path)
+{
+	const QString scanner = clapScannerExecutable();
+	if (scanner.isEmpty())
+	{
+		qWarning("lmms-clap-scanner was not found; scanning %s in-process",
+			qPrintable(path));
+		return scanClapBundle(path);
+	}
+
+	QTemporaryFile output(QDir::tempPath()
+		+ QStringLiteral("/lmms-clap-scan-XXXXXX.json"));
+	if (!output.open()) { return {}; }
+	const QString outputPath = output.fileName();
+	output.close();
+
+	QProcess process;
+	process.setProgram(scanner);
+	process.setArguments({path, QStringLiteral("--output"), outputPath});
+	process.setProcessChannelMode(QProcess::SeparateChannels);
+	process.start();
+	if (!process.waitForStarted(5000))
+	{
+		return {};
+	}
+	if (!process.waitForFinished(30000))
+	{
+		process.kill();
+		process.waitForFinished(5000);
+		qWarning("CLAP scanner timed out for %s", qPrintable(path));
+		return {};
+	}
+	if (process.exitStatus() != QProcess::NormalExit
+		|| process.exitCode() != 0)
+	{
+		qWarning("CLAP scanner failed for %s: %s", qPrintable(path),
+			qPrintable(QString::fromLocal8Bit(process.readAllStandardError())));
+		return {};
+	}
+
+	QFile file(outputPath);
+	if (!file.open(QIODevice::ReadOnly)) { return {}; }
+	const auto document = QJsonDocument::fromJson(file.readAll());
+	if (!document.isObject()) { return {}; }
+
+	const QString absolutePath = QFileInfo(path).absoluteFilePath();
+	std::vector<PluginScanEntry> entries;
+	for (const auto& value : document.object().value(
+			QStringLiteral("entries")).toArray())
+	{
+		auto entry = PluginScanEntry::fromJson(value.toObject());
+		if (entry.format != PluginScanFormat::Clap
+			|| QFileInfo(entry.path).absoluteFilePath() != absolutePath)
+		{
+			continue;
+		}
+		entry.path = absolutePath;
+		entries.push_back(std::move(entry));
+	}
+	return entries;
+}
+
+} // namespace
+
 std::vector<PluginScanEntry> scanClapBundles()
 {
 	std::vector<PluginScanEntry> entries;
@@ -134,7 +249,7 @@ std::vector<PluginScanEntry> scanClapBundles()
 		while (it.hasNext())
 		{
 			const QString path = it.next();
-			auto scanned = scanClapBundle(path);
+			auto scanned = scanClapBundleIsolated(path);
 			entries.insert(entries.end(),
 				std::make_move_iterator(scanned.begin()),
 				std::make_move_iterator(scanned.end()));
@@ -153,6 +268,33 @@ int refreshClapScanCache()
 	for (const auto& entry : entries) { cache.upsert(entry); }
 	cache.save(path);
 	return static_cast<int>(entries.size());
+}
+
+ClapScanner& ClapScanner::instance()
+{
+	static ClapScanner scanner;
+	return scanner;
+}
+
+ClapScanner::ClapScanner(QObject* parent) : QObject(parent)
+{
+}
+
+void ClapScanner::requestScan()
+{
+	if (m_scanning.exchange(true, std::memory_order_acq_rel))
+	{
+		return;
+	}
+	QThread* thread = QThread::create([this] {
+		const int entries = refreshClapScanCache();
+		QMetaObject::invokeMethod(this, [this, entries] {
+			m_scanning.store(false, std::memory_order_release);
+			emit scanFinished(entries);
+		}, Qt::QueuedConnection);
+	});
+	connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+	thread->start();
 }
 
 } // namespace lmms
@@ -180,6 +322,21 @@ std::vector<PluginScanEntry> scanClapBundles()
 int refreshClapScanCache()
 {
 	return 0;
+}
+
+ClapScanner& ClapScanner::instance()
+{
+	static ClapScanner scanner;
+	return scanner;
+}
+
+ClapScanner::ClapScanner(QObject* parent) : QObject(parent)
+{
+}
+
+void ClapScanner::requestScan()
+{
+	emit scanFinished(0);
 }
 
 } // namespace lmms

@@ -1050,6 +1050,12 @@ if(WANT_CLAP)
 		"${CMAKE_SOURCE_DIR}/src/gui")
 	target_link_libraries(lmms-clap-host PRIVATE Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network X11 ${CMAKE_DL_LIBS} pthread)
 	install(TARGETS lmms-clap-host RUNTIME DESTINATION "${PLUGIN_DIR}")
+	add_executable(lmms-clap-scanner
+		plugins/ClapBase/clap-scanner/main.cpp)
+	target_include_directories(lmms-clap-scanner PRIVATE
+		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include")
+	target_link_libraries(lmms-clap-scanner PRIVATE Qt${QT_VERSION_MAJOR}::Core ${CMAKE_DL_LIBS})
+	install(TARGETS lmms-clap-scanner RUNTIME DESTINATION "${PLUGIN_DIR}")
 	target_include_directories(clapbase PRIVATE
 		"${CMAKE_SOURCE_DIR}/include"
 		"${CMAKE_BINARY_DIR}/src"
