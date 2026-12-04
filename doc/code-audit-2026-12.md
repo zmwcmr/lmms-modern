@@ -595,7 +595,7 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 
 ## 11. 本次修复记录（2026-12-04）
 
-以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）、`37ef8a0cf`（core/supervisor+scan-cache）、`91cce4f24`（CLAP buffers）、`0743cdf4a`（VST shared audio/IPC）、`525ed9f45`（LV2 atom bounds）、`d3fb1ab84`（socket try-send）、`f7ce75718`（Xvfb auth）、`58b693c9a`（multi-output test）、`7862fee58`（CLAP scanner）。
+以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）、`37ef8a0cf`（core/supervisor+scan-cache）、`91cce4f24`（CLAP buffers）、`0743cdf4a`（VST shared audio/IPC）、`525ed9f45`（LV2 atom bounds）、`d3fb1ab84`（socket try-send）、`f7ce75718`（Xvfb auth）、`58b693c9a`（multi-output test）、`7862fee58`（CLAP scanner）、`08d0b2da9`（VST2/VST3 后台扫描）。
 
 | 发现 | 状态 | 修改 |
 |---|---|---|
@@ -607,7 +607,7 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 | F-09 状态 XML 嵌套绕过 | 已修 | 导出 `xmlNestingExceeds()`；LV2/VST2 状态加载前检查 64 MiB 上限和 1000 层嵌套 |
 | F-10 IPC 解码边界 | 已修 | `message` 访问器做范围检查；`receiveMessage()` 增加 64 MiB 总字节上限；`decodeMidiEvents()` 按 blob 长度限制 `reserve(count)` |
 | F-12 CLAP 扫描 | 已修 | 新增 `lmms-clap-scanner` 子进程，逐个 bundle 扫描并设 30 s 超时；扫描器缺失时才回退进程内 `dlopen`，递归发现 vendor 子目录仍保留 |
-| F-13 扫描阻塞 GUI | 部分修复 | CLAP 扫描改由 `ClapScanner` 后台线程执行，完成后发信号让 `PluginBrowser` reload；VST2/VST3/LV2 的扫描/重扫仍在调用线程同步执行 |
+| F-13 扫描阻塞 GUI | 已修 | CLAP 由 `ClapScanner` 后台线程扫描；VST2/VST3 增加不可变快照，GUI 只读缓存视图，首次读取和 `rescan()` 都在工作线程扫描，完成后由 `PluginScanNotifier` 通知 `PluginBrowser`/`EffectSelectDialog` reload。LV2 不支持运行时重扫（`canRescan()` 为 false），其唯一一次扫描发生在 GUI 创建之前，不属于本项的 GUI 阻塞路径 |
 | F-14 VST3 离线模式 | 已修 | `processData.process_mode` 跟随 `m_impl->offline` |
 | F-16 CLAP 总线能力不一致 | 部分修复 | 远程 CLAP 不再错误宣称 `multipleBuses`；真正的多总线报告仍未实现 |
 | F-06 每块传输更新 | 部分修复 | VST2 改为只在 tempo 真正变化时发送；VST3/CLAP 仍每块接收 transport 快照（位置需要逐块更新） |
@@ -632,13 +632,17 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 ```text
 ninja -C build-release / build-asan       通过
 相关 ctest（插件/混音/宿主/解析）         17/17 通过
-全量 release ctest（72 个）                72/72 通过
-全量 ASan+UBSan ctest（72 个）             72/72 通过（无 sanitizer 报告）
+全量 release ctest（73 个）                73/73 通过
+全量 ASan+UBSan ctest（73 个）             73/73 通过（无 sanitizer 报告）
 ```
+
+ASan 全量运行使用 `ASAN_OPTIONS=detect_leaks=0:verify_asan_link_order=0`：GUI 用例本身会留下测试 widget/模型（LSAN 噪声），而 `Vst2CrashTest` 的崩溃注入子进程需要关闭 ASan 链接顺序检查。新增的 `PluginScanNotifierTest` 覆盖工作线程通知到 GUI 线程的投递。
+
+后台扫描的运行时复核：在隔离的 `HOME`/`XDG_CACHE_HOME` 下用 Xvfb 启动 release 构建，40 s 内生成 CLAP/LV2/VST2/VST3 四份扫描缓存，日志中没有崩溃或断言；VST2 探测期间仍会打印预期的 “Remote plugin crashed”（大量不兼容插件被隔离探针），但 GUI 线程不再等待这些探测。
 
 三个此前稳定失败的 GUI 用例已在本轮对齐：`SetupUiScaleTest` 和 `LcdFloatSpinBoxTest` 修正了过期主题色、测试样式安装和合成 hover 状态；`DropDownInteractionTest` 在 offscreen 下跳过需要窗口系统的 Tab 焦点段，Xvfb/xcb 下仍完整通过。`SfizzPlayerViewTest` 之前偶发退出阶段 SIGSEGV；第 12.3 节已定位为测试 teardown 顺序问题并修复。ASan/UBSan、fuzz 与 CLAP 冒烟验证见第 12 节；TSAN 尚未运行。
 
-剩余项：F-13 的 VST2/VST3/LV2 扫描后台化、F-11（VST3 参数显示批量协议）、F-16（CLAP 真正多总线）、F-07 的 `InstrumentTrack`/`MixerChannel` 端到端验证、S-07（LV2 UI 修改进程 CWD）、以及 TSAN 并发复核。F-05 仍有其他逐块分配待审；异步流水线引入一个音频块延迟，旧 `RemotePlugin::process` 路径仍需核对 PDC。
+剩余项：F-11（VST3 参数显示批量协议）、F-16（CLAP 真正多总线）、F-07 的 `InstrumentTrack`/`MixerChannel` 端到端验证、S-07（LV2 UI 修改进程 CWD）、以及 TSAN 并发复核。LV2 启动扫描仍在 GUI 创建前同步执行；它不再冻结界面，但冷启动耗时仍属于启动性能问题。F-05 仍有其他逐块分配待审；异步流水线引入一个音频块延迟，旧 `RemotePlugin::process` 路径仍需核对 PDC。
 
 ## 12. 动态验证与工具复核（2026-12-04）
 
@@ -712,7 +716,7 @@ python3 tests/stress/run.py --build build-release --replay --timeout 60
    ASan fuzz 的 20 个用例都在进程退出时被 LSAN 判为泄漏（约 3.6 KiB，105 次分配，堆栈多落在未带符号的插件模块），因此 fuzz harness 把它们记为 crash。日志中没有堆越界/UAF；后续跑 fuzz 时应在 harness 中显式关闭 `detect_leaks` 或补全插件模块的 LSAN suppressions，否则无法用退出码判断内存安全。
 
 2. **冷扫描仍然是启动瓶颈**
-   冷缓存下 OB-Xf 状态 fuzz 的 2/20 用例在 60 s 测试超时内没有完成，gdb 栈停在 VST3 扫描器的 `QProcess::waitForFinished(60000)`；热缓存下同一批用例 10/10 在约 2 s 内完成。这与 F-13 一致：扫描器有 60 s 单插件上限，但 VST2/VST3/LV2 的整体扫描仍在启动/GUI 线程同步执行，冷启动可能长达数分钟；CLAP 已改为后台 `ClapScanner`。
+   冷缓存下 OB-Xf 状态 fuzz 的 2/20 用例在 60 s 测试超时内没有完成，gdb 栈停在 VST3 扫描器的 `QProcess::waitForFinished(60000)`；热缓存下同一批用例 10/10 在约 2 s 内完成。F-13 修复后 VST3 扫描已在工作线程执行，单个 bundle 仍可能占用扫描线程 60 s，但不再阻塞 GUI；冷启动首次打开插件列表会先显示磁盘缓存，扫描完成后自动刷新。LV2 的首次 `lilv_world_load_all()` 仍在 GUI 创建前执行，冷启动总时长仍受它影响。
 
 3. **CLAP 插件合规性观察**
    OB-Xf 在音频线程调用 `clap_host_params.request_flush()`，触发插件自己的线程检查并打印警告。宿主实现 `hostParamsRequestFlush()` 是空操作，因此不会造成宿主崩溃；但这类插件在真实 DAW 中可能被判定为不合规，建议在兼容性文档中记录。
