@@ -595,7 +595,7 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 
 ## 11. 本次修复记录（2026-12-04）
 
-以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）、`37ef8a0cf`（core/supervisor+scan-cache）、`91cce4f24`（CLAP buffers）、`0743cdf4a`（VST shared audio/IPC）、`525ed9f45`（LV2 atom bounds）、`d3fb1ab84`（socket try-send）、`f7ce75718`（Xvfb auth）、`58b693c9a`（multi-output test）、`7862fee58`（CLAP scanner）、`08d0b2da9`（VST2/VST3 后台扫描）、`2b5544688`（VST3 参数显示批量）。
+以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）、`37ef8a0cf`（core/supervisor+scan-cache）、`91cce4f24`（CLAP buffers）、`0743cdf4a`（VST shared audio/IPC）、`525ed9f45`（LV2 atom bounds）、`d3fb1ab84`（socket try-send）、`f7ce75718`（Xvfb auth）、`58b693c9a`（multi-output test）、`7862fee58`（CLAP scanner）、`08d0b2da9`（VST2/VST3 后台扫描）、`2b5544688`（VST3 参数显示批量）、`b703924c8`（辅助总线只路由一次）、`fc8c110dd`（扫描线程退出同步）。
 
 | 发现 | 状态 | 修改 |
 |---|---|---|
@@ -607,11 +607,11 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 | F-09 状态 XML 嵌套绕过 | 已修 | 导出 `xmlNestingExceeds()`；LV2/VST2 状态加载前检查 64 MiB 上限和 1000 层嵌套 |
 | F-10 IPC 解码边界 | 已修 | `message` 访问器做范围检查；`receiveMessage()` 增加 64 MiB 总字节上限；`decodeMidiEvents()` 按 blob 长度限制 `reserve(count)` |
 | F-12 CLAP 扫描 | 已修 | 新增 `lmms-clap-scanner` 子进程，逐个 bundle 扫描并设 30 s 超时；扫描器缺失时才回退进程内 `dlopen`，递归发现 vendor 子目录仍保留 |
-| F-13 扫描阻塞 GUI | 已修 | CLAP 由 `ClapScanner` 后台线程扫描；VST2/VST3 增加不可变快照，GUI 只读缓存视图，首次读取和 `rescan()` 都在工作线程扫描，完成后由 `PluginScanNotifier` 通知 `PluginBrowser`/`EffectSelectDialog` reload。LV2 不支持运行时重扫（`canRescan()` 为 false），其唯一一次扫描发生在 GUI 创建之前，不属于本项的 GUI 阻塞路径 |
+| F-13 扫描阻塞 GUI | 已修 | CLAP 由 `ClapScanner` 后台线程扫描；VST2/VST3 增加不可变快照，GUI 只读缓存视图，首次读取和 `rescan()` 都在工作线程扫描，完成后由 `PluginScanNotifier` 通知 `PluginBrowser`/`EffectSelectDialog` reload。扫描线程在 `app->exec()` 返回后、`Engine::destroy()` 前 join；修复冷缓存 render 退出阶段在 `RemotePlugin::waitForMessage()` 的 SIGSEGV。LV2 不支持运行时重扫（`canRescan()` 为 false），其唯一一次扫描发生在 GUI 创建之前，不属于本项的 GUI 阻塞路径 |
 | F-14 VST3 离线模式 | 已修 | `processData.process_mode` 跟随 `m_impl->offline` |
 | F-16 CLAP 总线能力不一致 | 部分修复 | 远程 CLAP 不再错误宣称 `multipleBuses`；真正的多总线报告仍未实现 |
 | F-06 每块传输更新 | 部分修复 | VST2 改为只在 tempo 真正变化时发送；VST3/CLAP 仍每块接收 transport 快照（位置需要逐块更新） |
-| F-07 多输出总线接线 | 主要修复 | `InstrumentTrack::syncInstrumentOutputBuses()` 把乐器总线注册到 `AudioBusHandle`；`MixerChannel::doProcessing()` 把 secondary 输入并回主缓冲；新增 `HostedInstrument` 多输出缓冲测试，但 `InstrumentTrack`/`MixerChannel` 的端到端 render 验证仍缺 |
+| F-07 多输出总线接线 | 已修 | `InstrumentTrack::syncInstrumentOutputBuses()` 把乐器总线注册到 `AudioBusHandle`；`MixerChannel::doProcessing()` 把 secondary 输入并回主缓冲，已路由到其他通道的总线不再重复并入源通道，并在效果链和 send 读取前同步 interleaved 视图。`AudioBusHandleTest` 用 `AudioBusHandle`→`Mixer::mixToChannel()`→目标通道→master 缓冲验证主/辅助总线电平 |
 | F-05 音频路径逐块分配 | 部分修复 | `HostedEffect` 缓存总线布局/复用 scratch 向量；`HostedInstrument` 预分配输出缓冲；VST3 plugin adapter 的 bus 向量改为线程局部复用，仍有其他逐块分配待审 |
 | F-11 VST3 参数显示 IPC | 已修 | 增加 `parameter-strings` 批量请求：面板构建前用一次往返预热按参数值缓存的显示文本，单值请求复用同一路径；同步读取改为消费 `m_inbox`，不再丢弃 `readyRead` 已收下的回复。`Vst3RemoteBusTest` 覆盖批量文本与缓存命中 |
 | F-15 Sfizz 音频阻塞 | 已修 | 旧 synth 的 `sfizz_free()` 移到音频锁外；`play()` 改为 `tryLock`，拿不到锁输出静音 |
@@ -632,17 +632,19 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 ```text
 ninja -C build-release / build-asan       通过
 相关 ctest（插件/混音/宿主/解析）         17/17 通过
-全量 release ctest（73 个）                73/73 通过
-全量 ASan+UBSan ctest（73 个）             73/73 通过（无 sanitizer 报告）
+全量 release ctest（74 个）                74/74 通过
+全量 ASan+UBSan ctest（74 个）             74/74 通过（无 sanitizer 报告）
 ```
 
 ASan 全量运行使用 `ASAN_OPTIONS=detect_leaks=0:verify_asan_link_order=0`：GUI 用例本身会留下测试 widget/模型（LSAN 噪声），而 `Vst2CrashTest` 的崩溃注入子进程需要关闭 ASan 链接顺序检查。新增的 `PluginScanNotifierTest` 覆盖工作线程通知到 GUI 线程的投递。
 
 后台扫描的运行时复核：在隔离的 `HOME`/`XDG_CACHE_HOME` 下用 Xvfb 启动 release 构建，40 s 内生成 CLAP/LV2/VST2/VST3 四份扫描缓存，日志中没有崩溃或断言；VST2 探测期间仍会打印预期的 “Remote plugin crashed”（大量不兼容插件被隔离探针），但 GUI 线程不再等待这些探测。
 
+扫描退出的运行时复核：用冷缓存渲染包含 VST2 插件的压力用例，修复前在渲染完成后、`QApplication` 删除后触发 `RemotePlugin::waitForMessage()` 的 SIGSEGV；修复后连续 3 次冷缓存渲染均正常退出，`tests/stress/run.py --profile tiny --cases 8` 为 8/8 通过。
+
 三个此前稳定失败的 GUI 用例已在本轮对齐：`SetupUiScaleTest` 和 `LcdFloatSpinBoxTest` 修正了过期主题色、测试样式安装和合成 hover 状态；`DropDownInteractionTest` 在 offscreen 下跳过需要窗口系统的 Tab 焦点段，Xvfb/xcb 下仍完整通过。`SfizzPlayerViewTest` 之前偶发退出阶段 SIGSEGV；第 12.3 节已定位为测试 teardown 顺序问题并修复。ASan/UBSan、fuzz 与 CLAP 冒烟验证见第 12 节；TSAN 尚未运行。
 
-剩余项：F-16（CLAP 真正多总线）、F-07 的 `InstrumentTrack`/`MixerChannel` 端到端验证、S-07（LV2 UI 修改进程 CWD）、以及 TSAN 并发复核。LV2 启动扫描仍在 GUI 创建前同步执行；它不再冻结界面，但冷启动耗时仍属于启动性能问题。F-05 仍有其他逐块分配待审；异步流水线引入一个音频块延迟，旧 `RemotePlugin::process` 路径仍需核对 PDC。
+剩余项：F-16（CLAP 真正多总线）、S-07（LV2 UI 修改进程 CWD）、以及 TSAN 并发复核。LV2 启动扫描仍在 GUI 创建前同步执行；它不再冻结界面，但冷启动耗时仍属于启动性能问题。F-05 仍有其他逐块分配待审；异步流水线引入一个音频块延迟，旧 `RemotePlugin::process` 路径仍需核对 PDC。
 
 ## 12. 动态验证与工具复核（2026-12-04）
 
