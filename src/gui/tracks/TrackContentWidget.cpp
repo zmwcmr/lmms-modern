@@ -93,9 +93,19 @@ TrackContentWidget::TrackContentWidget( TrackView * parent ) :
 
 
 void TrackContentWidget::updateBackground()
-{		
+{
+	// The track model can outlive the GUI singleton during Engine::destroy().
+	// TrackView::update() is still called while views are being removed, so
+	// bail out instead of dereferencing a destroyed GuiApplication.
+	auto* gui = getGUI();
+	auto* songEditor = gui != nullptr ? gui->songEditor() : nullptr;
+	if (songEditor == nullptr || songEditor->m_editor == nullptr)
+	{
+		return;
+	}
+
 	// use snapSize to determine number of lines to draw
-	float snapSize = getGUI()->songEditor()->m_editor->getSnapSize();
+	float snapSize = songEditor->m_editor->getSnapSize();
 	if (!(snapSize > 0.0f))
 	{
 		snapSize = 1.0f;
@@ -220,7 +230,14 @@ void TrackContentWidget::update()
 
 void TrackContentWidget::changePosition( const TimePos & newPos )
 {
-	if (m_trackView->trackContainerView() == getGUI()->patternEditor()->m_editor)
+	// During shutdown the GUI singleton can already be gone while track
+	// views are still being torn down by Track::~Track(). Do not dereference
+	// the pattern editor in that case; the widget only needs to move the
+	// clip views.
+	auto* gui = getGUI();
+	auto* patternEditor = gui != nullptr ? gui->patternEditor() : nullptr;
+	if (patternEditor != nullptr
+		&& m_trackView->trackContainerView() == patternEditor->m_editor)
 	{
 		const int curPattern = Engine::patternStore()->currentPattern();
 		setUpdatesEnabled( false );

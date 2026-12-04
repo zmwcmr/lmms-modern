@@ -226,6 +226,16 @@ private slots:
 		QCOMPARE(spy.count(), 2);
 	}
 
+	void cleanupTestCase()
+	{
+		// Stop the engine and clear the project while the GUI singleton is
+		// still alive: Track::~Track() closes its view and the view calls
+		// back into the GUI.
+		Engine::destroy();
+		delete m_gui;
+		m_gui = nullptr;
+	}
+
 	//! Opt-in: paints a real Sforzando instrument
 	//! LMMS_SFZ_UI_SAMPLE=.../SM_Drums_kit.sfz LMMS_SFZ_UI_SCREENSHOT=/tmp/ui.png
 	void paintsRealInstrumentUi()
