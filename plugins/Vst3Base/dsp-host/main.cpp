@@ -173,6 +173,12 @@ int main(int argc, char* argv[])
 		return 1;
 	}
 	auto* const audio = static_cast<lmms::vst3::SharedAudio*>(shared.data());
+	if (audio->magic != lmms::vst3::sharedMagic
+		|| audio->version != lmms::vst3::sharedVersion)
+	{
+		QTextStream(stderr) << "Shared audio segment has an incompatible layout\n";
+		return 1;
+	}
 
 	QLocalSocket socket;
 	socket.connectToServer(socketName);

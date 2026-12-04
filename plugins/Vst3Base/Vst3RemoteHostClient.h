@@ -162,6 +162,7 @@ private:
 
 	void sendMessage(const QJsonObject& message);
 	void processIncoming();
+	bool appendSocketData();
 	bool waitForMessage(const QString& type, QJsonObject& out, int timeoutMs);
 	bool requestState();
 	void onWatchdog();

@@ -47,6 +47,7 @@
 #include <QSharedMemory>
 
 #include <fcntl.h>
+#include <new>
 #include <semaphore.h>
 #include <time.h>
 
@@ -116,7 +117,17 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 		stop();
 		return false;
 	}
-	m_audio = static_cast<vst3::SharedAudio*>(m_shared->data());
+	m_audio = new (m_shared->data()) vst3::SharedAudio();
+	if (m_audio->magic != vst3::sharedMagic
+		|| m_audio->version != vst3::sharedVersion)
+	{
+		if (error != nullptr)
+		{
+			*error = tr("The shared audio segment has an incompatible layout");
+		}
+		stop();
+		return false;
+	}
 
 	sem_unlink(m_requestName.toUtf8().constData());
 	sem_unlink(m_doneName.toUtf8().constData());
@@ -972,7 +983,7 @@ void Vst3RemoteHostClient::processIncoming()
 	{
 		return;
 	}
-	m_readBuffer += m_socket->readAll();
+	if (!appendSocketData()) { return; }
 	while (true)
 	{
 		const int newline = m_readBuffer.indexOf('\n');
@@ -991,7 +1002,10 @@ void Vst3RemoteHostClient::processIncoming()
 		if (type == QLatin1String("ready") || type == QLatin1String("state")
 			|| type == QLatin1String("error") || type == QLatin1String("editor"))
 		{
-			m_inbox.push_back(message);
+			if (m_inbox.size() < 32)
+			{
+				m_inbox.push_back(message);
+			}
 		}
 		else if (type == QLatin1String("editor-resize"))
 		{
@@ -1033,6 +1047,23 @@ void Vst3RemoteHostClient::processIncoming()
 			}
 		}
 	}
+}
+
+bool Vst3RemoteHostClient::appendSocketData()
+{
+	if (m_socket == nullptr)
+	{
+		return false;
+	}
+	constexpr qint64 maxReadBufferBytes = 64 * 1024 * 1024;
+	if (m_readBuffer.size() + m_socket->bytesAvailable() > maxReadBufferBytes)
+	{
+		m_readBuffer.clear();
+		m_socket->abort();
+		return false;
+	}
+	m_readBuffer += m_socket->readAll();
+	return true;
 }
 
 bool Vst3RemoteHostClient::waitForMessage(
@@ -1239,7 +1270,10 @@ void Vst3RemoteHostClient::setParameterGestureCallback(
 		{
 			return Vst3HostBase::parameterDisplayValue(id, normalised);
 		}
-		m_readBuffer += m_socket->readAll();
+		if (!appendSocketData())
+		{
+			return Vst3HostBase::parameterDisplayValue(id, normalised);
+		}
 	}
 }
 
