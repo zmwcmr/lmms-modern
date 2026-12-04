@@ -81,6 +81,7 @@ public:
 
 	int index() const { return m_channelIndex; }
 	void setIndex(int index) { m_channelIndex = index; }
+	friend class Mixer;
 
 	//! Optional sidechain input for this channel's effect chain.
 	void setSidechainSource(MixerChannel* source);
@@ -109,6 +110,12 @@ public:
 	int multiOutputTargetCount() const
 	{
 		return static_cast<int>(m_multiOutputTargets.size());
+	}
+	//! True when this channel must wait for another channel before processing.
+	bool hasDependencies() const
+	{
+		return !m_receives.empty() || m_sidechainSource != nullptr
+			|| !m_multiOutputSources.empty();
 	}
 
 	//! Route one extra stereo output (1-based bus) into another channel.
@@ -242,6 +249,8 @@ public:
 	// sendTo would result in an infinite mixer loop.
 	bool isInfiniteLoop(mix_ch_t fromChannel, mix_ch_t toChannel);
 	bool checkInfiniteLoop( MixerChannel * from, MixerChannel * to );
+	//! Does an existing route from @a start (inclusive) reach @a goal?
+	bool routeReaches(MixerChannel* start, MixerChannel* goal) const;
 
 	// return the FloatModel of fromChannel sending its output to the input of
 	// toChannel. NULL if there is no send.

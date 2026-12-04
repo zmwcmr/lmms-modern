@@ -302,7 +302,8 @@ void AudioBusHandle::doProcessing()
 		Engine::mixer()->markChannelMultiOutput(m_nextMixerChannel,
 			secondaryOutputCount());
 	}
-	if (anyOutputAfterEffects || m_bufferUsage)
+	if (m_nextMixerChannel >= 0
+		&& (anyOutputAfterEffects || m_bufferUsage))
 	{
 		// TODO: improve the flow here - convert to pull model
 		Engine::mixer()->mixToChannel(m_buffer, m_secondaryBuffers,

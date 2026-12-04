@@ -39,6 +39,7 @@ namespace lmms
 void HostedPluginModels::initialize(Model* parent, PluginHost* host,
 	const QString& settingPrefix)
 {
+	std::lock_guard<std::recursive_mutex> lock(m_mutex);
 	clear();
 	m_host = host;
 	if (m_host == nullptr)
@@ -99,6 +100,7 @@ void HostedPluginModels::initialize(Model* parent, PluginHost* host,
 
 void HostedPluginModels::clear()
 {
+	std::lock_guard<std::recursive_mutex> lock(m_mutex);
 	for (auto* model : m_models)
 	{
 		delete model;
@@ -115,6 +117,7 @@ void HostedPluginModels::clear()
 void HostedPluginModels::setParameterChangeCallback(
 	std::function<void(uint32_t, double, int)> callback)
 {
+	std::lock_guard<std::recursive_mutex> lock(m_mutex);
 	m_changeCallback = std::move(callback);
 }
 
@@ -123,7 +126,14 @@ void HostedPluginModels::setParameterChangeCallback(
 
 void HostedPluginModels::queueChanges(int frames)
 {
-	if (m_host == nullptr || frames <= 0)
+	if (frames <= 0)
+	{
+		return;
+	}
+	// Called from the audio thread while a GUI reload may be rebuilding the
+	// models. Never wait for that rebuild; the next block retries.
+	std::unique_lock<std::recursive_mutex> lock(m_mutex, std::try_to_lock);
+	if (!lock.owns_lock() || m_host == nullptr)
 	{
 		return;
 	}
@@ -180,6 +190,7 @@ void HostedPluginModels::queueChanges(int frames)
 
 void HostedPluginModels::setValueFromHost(uint32_t id, double value)
 {
+	std::lock_guard<std::recursive_mutex> lock(m_mutex);
 	for (std::size_t index = 0; index < m_models.size(); ++index)
 	{
 		if (m_parameters[index].id != id)
@@ -204,6 +215,7 @@ void HostedPluginModels::applyParameterGesture(uint32_t id, bool begin)
 	{
 		return;
 	}
+	std::lock_guard<std::recursive_mutex> lock(m_mutex);
 	for (std::size_t index = 0; index < m_models.size(); ++index)
 	{
 		if (m_parameters[index].id == id)
@@ -219,6 +231,7 @@ void HostedPluginModels::applyParameterGesture(uint32_t id, bool begin)
 
 void HostedPluginModels::refreshFromHost()
 {
+	std::lock_guard<std::recursive_mutex> lock(m_mutex);
 	if (m_host == nullptr)
 	{
 		return;
@@ -242,6 +255,7 @@ void HostedPluginModels::refreshFromHost()
 void HostedPluginModels::saveSettings(
 	QDomDocument& doc, QDomElement& parent) const
 {
+	std::lock_guard<std::recursive_mutex> lock(m_mutex);
 	for (std::size_t index = 0; index < m_models.size(); ++index)
 	{
 		m_models[index]->saveSettings(doc, parent, settingName(
@@ -254,6 +268,7 @@ void HostedPluginModels::saveSettings(
 
 void HostedPluginModels::loadSettings(const QDomElement& parent)
 {
+	std::lock_guard<std::recursive_mutex> lock(m_mutex);
 	for (std::size_t index = 0; index < m_models.size(); ++index)
 	{
 		const QString name = settingName(static_cast<int>(index));
@@ -271,6 +286,7 @@ void HostedPluginModels::loadSettings(const QDomElement& parent)
 
 FloatModel* HostedPluginModels::model(int index) const
 {
+	std::lock_guard<std::recursive_mutex> lock(m_mutex);
 	if (index < 0 || static_cast<std::size_t>(index) >= m_models.size())
 	{
 		return nullptr;
@@ -283,6 +299,7 @@ FloatModel* HostedPluginModels::model(int index) const
 
 const PluginParameterInfo& HostedPluginModels::parameter(int index) const
 {
+	std::lock_guard<std::recursive_mutex> lock(m_mutex);
 	return m_parameters[static_cast<std::size_t>(index)];
 }
 

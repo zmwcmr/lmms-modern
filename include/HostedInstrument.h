@@ -26,7 +26,9 @@
 #define LMMS_HOSTED_INSTRUMENT_H
 
 #include <array>
+#include <atomic>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #include "HostedPluginModels.h"
@@ -72,8 +74,11 @@ public:
 	void initializeModels();
 
 	//! Skip DSP while keeping the plugin and its state loaded.
-	bool isBypassed() const { return m_bypassed; }
-	void setBypassed(bool bypassed) { m_bypassed = bypassed; }
+	bool isBypassed() const { return m_bypassed.load(std::memory_order_relaxed); }
+	void setBypassed(bool bypassed)
+	{
+		m_bypassed.store(bypassed, std::memory_order_relaxed);
+	}
 
 	//! Number of output buses reported by the plugin (>= 1).
 	int outputBusCount() const;
@@ -81,7 +86,10 @@ public:
 	//! -1 disables the extra output.
 	int secondaryOutputBus() const;
 	void setSecondaryOutputBus(int bus);
-	double secondaryOutputGain() const { return m_secondaryGain; }
+	double secondaryOutputGain() const
+	{
+		return m_secondaryGain.load(std::memory_order_relaxed);
+	}
 	void setSecondaryOutputGain(double gain);
 
 	//! A/B state snapshots for the current session.
@@ -125,13 +133,16 @@ private:
 	std::vector<PluginBusBlock> m_outputBusBlocks;
 	//! [bus] -> buffer owned by the track's AudioBusHandle
 	std::vector<AudioBuffer*> m_outputBusBuffers;
-	bool m_bypassed = false;
+	std::atomic<bool> m_bypassed{false};
 	std::array<PluginStateBlob, 2> m_snapshots;
 	std::array<bool, 2> m_hasSnapshot{};
-	mutable int m_outputBusCount = 1;
-	int m_secondaryBusIndex = -1;
-	double m_secondaryGain = 1.0;
-	mutable bool m_outputBusLayoutKnown = false;
+	mutable std::atomic<int> m_outputBusCount{1};
+	std::atomic<int> m_secondaryBusIndex{-1};
+	std::atomic<double> m_secondaryGain{1.0};
+	mutable std::atomic<bool> m_outputBusLayoutKnown{false};
+	//! Protects the output-bus vectors against GUI-triggered layout refresh.
+	//! The audio thread only uses try_lock and skips the block on contention.
+	mutable std::recursive_mutex m_layoutMutex;
 	PluginTransportInfo m_lastTransport;
 	bool m_transportKnown = false;
 };

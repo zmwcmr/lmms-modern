@@ -83,13 +83,31 @@ private slots:
 		QCOMPARE(mixer.channelMultiOutput(first), -1);
 	}
 
-	void roundTripsXml()
+	void rejectsCrossTypeCycles()
 	{
 		Mixer& mixer = *Engine::mixer();
 		const int first = mixer.createChannel();
 		const int second = mixer.createChannel();
+
+		// second -> first (sidechain), then first -> second (multi-output)
+		// would close a loop in the combined dependency graph.
 		QVERIFY(mixer.setChannelSidechain(first, second));
+		QVERIFY(!mixer.setChannelMultiOutput(first, second));
+		QVERIFY(mixer.setChannelSidechain(first, -1));
 		QVERIFY(mixer.setChannelMultiOutput(first, second));
+	}
+
+	void roundTripsXml()
+	{
+		Mixer& mixer = *Engine::mixer();
+		// Sidechain and multi-output are both dependency edges. Use two
+		// independent pairs so the fixture itself is not a cycle.
+		const int sidechainTarget = mixer.createChannel();
+		const int sidechainSource = mixer.createChannel();
+		const int multiSource = mixer.createChannel();
+		const int multiTarget = mixer.createChannel();
+		QVERIFY(mixer.setChannelSidechain(sidechainTarget, sidechainSource));
+		QVERIFY(mixer.setChannelMultiOutput(multiSource, multiTarget));
 
 		QDomDocument document;
 		QDomElement root = document.createElement(QStringLiteral("mixer"));
@@ -97,8 +115,8 @@ private slots:
 		mixer.saveSettings(document, root);
 
 		mixer.loadSettings(root);
-		QCOMPARE(mixer.channelSidechain(first), second);
-		QCOMPARE(mixer.channelMultiOutput(first), second);
+		QCOMPARE(mixer.channelSidechain(sidechainTarget), sidechainSource);
+		QCOMPARE(mixer.channelMultiOutput(multiSource), multiTarget);
 	}
 };
 

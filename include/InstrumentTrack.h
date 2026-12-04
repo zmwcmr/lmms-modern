@@ -295,6 +295,7 @@ protected slots:
 
 private:
 	void processCCEvent(int controller);
+	void syncInstrumentOutputBuses();
 
 	MidiPort m_midiPort;
 
