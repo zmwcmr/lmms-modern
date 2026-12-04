@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "AudioEngine.h"
+#include "AudioBuffer.h"
 #include "AutomatableModel.h"
 #include "DummyInstrument.h"
 #include "Engine.h"
@@ -118,9 +119,36 @@ private slots:
 		QCOMPARE(instrument.parameterModels().model(0)->value(), 0.25f);
 	}
 
-	void offlineWarmupDetectsSilentFirstNotes()
+	void playsMultipleOutputBuses()
 	{
-		DummyInstrument instrument(nullptr);
+		static const Plugin::Descriptor descriptor{
+			"hostedtest", "Hosted Test", "test", "LMMS", 1,
+			Plugin::Type::Instrument, nullptr, ""
+		};
+
+		auto host = std::make_unique<FakePluginHost>();
+		host->m_outputBuses.push_back(PluginBusInfo{
+			QStringLiteral("Aux"), 2, false, PluginBusRole::Auxiliary, false});
+		HostedInstrument instrument(nullptr, &descriptor, nullptr,
+			std::move(host));
+		instrument.initializeModels();
+
+		const f_cnt_t frames = Engine::audioEngine()->framesPerPeriod();
+		std::vector<SampleFrame> mainBuffer(static_cast<std::size_t>(frames));
+		AudioBuffer auxBuffer(frames, 2);
+		instrument.setOutputBusBuffer(1, &auxBuffer);
+		instrument.play(mainBuffer.data());
+
+		QCOMPARE(mainBuffer[0][0], 0.5f);
+		QCOMPARE(mainBuffer[0][1], 0.5f);
+		const auto auxLeft = auxBuffer.buffer(0);
+		const auto auxRight = auxBuffer.buffer(1);
+		QCOMPARE(auxLeft[0], 0.25f);
+		QCOMPARE(auxRight[frames - 1], 0.25f);
+	}
+
+	void offlineWarmupDetectsSilentFirstNotes()
+	{		DummyInstrument instrument(nullptr);
 		auto& health = RenderHealth::instance();
 		const SampleFrame noise{5e-9f, -5e-9f};
 		const SampleFrame sound{0.0f, -0.25f};
