@@ -991,18 +991,31 @@ void Lv2HostProcess::sendMidiOutput()
 	auto& buffer = m_atomBuffers[m_midiOutPort];
 	auto* sequence = reinterpret_cast<LV2_Atom_Sequence*>(buffer.data());
 	const LV2_URID sequenceType = m_urids.map(LV2_ATOM__Sequence);
+	constexpr std::size_t headerSize = sizeof(LV2_Atom)
+		+ sizeof(LV2_Atom_Sequence_Body);
+	if (buffer.size() < headerSize)
+	{
+		return;
+	}
 
 	std::vector<lv2host::MidiEventData> events;
 	if (sequence->atom.type == sequenceType
 		&& sequence->atom.size > sizeof(LV2_Atom_Sequence_Body))
 	{
-		const uint8_t* cursor =
-			buffer.data() + sizeof(LV2_Atom) + sizeof(LV2_Atom_Sequence_Body);
-		const uint8_t* const end = cursor
-			+ (sequence->atom.size - sizeof(LV2_Atom_Sequence_Body));
+		const std::size_t payload = std::min<std::size_t>(
+			sequence->atom.size - sizeof(LV2_Atom_Sequence_Body),
+			buffer.size() - headerSize);
+		const uint8_t* cursor = buffer.data() + headerSize;
+		const uint8_t* const end = cursor + payload;
 		while (cursor + sizeof(LV2_Atom_Event) <= end)
 		{
 			const auto* atomEvent = reinterpret_cast<const LV2_Atom_Event*>(cursor);
+			const std::size_t remaining = static_cast<std::size_t>(end - cursor)
+				- sizeof(LV2_Atom_Event);
+			if (atomEvent->body.size > remaining)
+			{
+				break;
+			}
 			const std::size_t total = sizeof(LV2_Atom_Event) + atomEvent->body.size;
 			// Events are 64-bit aligned in the sequence; step by the padded
 			// size or the second event is parsed at the wrong offset.
@@ -1049,20 +1062,40 @@ void Lv2HostProcess::collectUiAtomEvents()
 
 		auto& buffer = m_atomBuffers[port];
 		auto* sequence = reinterpret_cast<LV2_Atom_Sequence*>( buffer.data() );
+		constexpr std::size_t headerSize = sizeof( LV2_Atom )
+			+ sizeof( LV2_Atom_Sequence_Body );
+		if( buffer.size() < headerSize )
+		{
+			continue;
+		}
 		if( sequence->atom.type != sequenceType
 			|| sequence->atom.size <= sizeof( LV2_Atom_Sequence_Body ) )
 		{
 			continue;
 		}
+		const std::size_t payload = sequence->atom.size
+				> sizeof( LV2_Atom_Sequence_Body )
+			? std::min<std::size_t>(
+				sequence->atom.size - sizeof( LV2_Atom_Sequence_Body ),
+				buffer.size() - headerSize )
+			: 0;
+		if( payload == 0 )
+		{
+			continue;
+		}
 
-		const uint8_t* cursor = buffer.data() + sizeof( LV2_Atom )
-			+ sizeof( LV2_Atom_Sequence_Body );
-		const uint8_t* const end = cursor
-			+ ( sequence->atom.size - sizeof( LV2_Atom_Sequence_Body ) );
+		const uint8_t* cursor = buffer.data() + headerSize;
+		const uint8_t* const end = cursor + payload;
 
 		while( cursor + sizeof( LV2_Atom_Event ) <= end )
 		{
 			const auto* atomEvent = reinterpret_cast<const LV2_Atom_Event*>( cursor );
+			const std::size_t remaining = static_cast<std::size_t>( end - cursor )
+				- sizeof( LV2_Atom_Event );
+			if( atomEvent->body.size > remaining )
+			{
+				break;
+			}
 			const std::size_t total = sizeof( LV2_Atom_Event ) + atomEvent->body.size;
 			// Events are 64-bit aligned in the sequence; step by the padded
 			// size or the next event is parsed at the wrong offset.
