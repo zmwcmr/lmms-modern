@@ -155,6 +155,30 @@ public:
 		return m_master;
 	}
 
+	//! Ensure room for @a len bytes without waiting. On success the FIFO is
+	//! left locked; the caller must write the reserved bytes and unlock.
+	bool tryReserve(int len)
+	{
+		if (isInvalid() || len < 0 || len > SHM_FIFO_SIZE)
+		{
+			return false;
+		}
+		lock();
+		while (len > SHM_FIFO_SIZE - (m_data->endPtr - m_data->startPtr))
+		{
+			if (m_data->startPtr == 0)
+			{
+				unlock();
+				return false;
+			}
+			memmove(m_data->data, m_data->data + m_data->startPtr,
+				m_data->endPtr - m_data->startPtr);
+			m_data->endPtr -= m_data->startPtr;
+			m_data->startPtr = 0;
+		}
+		return true;
+	}
+
 	// recursive lock
 	inline void lock()
 	{
@@ -396,7 +420,11 @@ public:
 
 		inline std::string getString( int _p = 0 ) const
 		{
-			return data[_p];
+			if (_p < 0 || static_cast<std::size_t>(_p) >= data.size())
+			{
+				return {};
+			}
+			return data[static_cast<std::size_t>(_p)];
 		}
 
 #ifndef BUILD_REMOTE_PLUGIN_CLIENT
@@ -408,12 +436,20 @@ public:
 
 		inline int getInt( int _p = 0 ) const
 		{
-			return atoi( data[_p].c_str() );
+			if (_p < 0 || static_cast<std::size_t>(_p) >= data.size())
+			{
+				return 0;
+			}
+			return atoi( data[static_cast<std::size_t>(_p)].c_str() );
 		}
 
 		inline float getFloat( int _p ) const
 		{
-			return (float) atof( data[_p].c_str() );
+			if (_p < 0 || static_cast<std::size_t>(_p) >= data.size())
+			{
+				return 0.0f;
+			}
+			return (float) atof( data[static_cast<std::size_t>(_p)].c_str() );
 		}
 
 		inline bool operator==( const message & _m ) const
@@ -448,6 +484,9 @@ public:
 #endif
 
 	int sendMessage( const message & _m );
+	//! Send without waiting for FIFO space. Returns false when the transport
+	//! is invalid or the message does not fit; used by audio-thread paths.
+	bool trySendMessage( const message & _m );
 	message receiveMessage();
 
 	inline bool isInvalid() const

@@ -74,6 +74,14 @@ private slots:
 		block.inputBusCount = 2;
 
 		QVERIFY(adapter.process(block));
+		// The remote host consumes the previous block asynchronously; the
+		// first call primes the pipeline. Pump a few blocks until the result
+		// arrives instead of expecting synchronous output.
+		for (int attempt = 0; attempt < 100 && outL[2] == 0.0f; ++attempt)
+		{
+			QTest::qWait(10);
+			adapter.process(block);
+		}
 		for (int frame = 2; frame < frames; ++frame)
 		{
 			QCOMPARE(outL[frame], 0.75f);

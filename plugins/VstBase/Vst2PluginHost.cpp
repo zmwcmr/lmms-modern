@@ -30,6 +30,9 @@
 #include <QDomDocument>
 #include <QDomElement>
 
+#include "DataFile.h"
+#include "AudioEngine.h"
+#include "Engine.h"
 #include "LocaleHelper.h"
 #include "ParameterCurve.h"
 #include "MidiEvent.h"
@@ -152,6 +155,7 @@ void Vst2PluginHost::unload()
 	m_programNames.clear();
 	m_inputFrames.clear();
 	m_outputPointers.clear();
+	m_lastTempo = -1.0;
 }
 
 
@@ -420,7 +424,15 @@ bool Vst2PluginHost::process(const PluginProcessBlock& block)
 
 int Vst2PluginHost::latencySamples() const
 {
-	return isLoaded() ? static_cast<int>(m_plugin->latency()) : 0;
+	if (!isLoaded())
+	{
+		return 0;
+	}
+	// processChannels() now consumes the previous block, so the plugin output
+	// is one engine period late even if the plugin reports zero latency.
+	const auto* engine = Engine::audioEngine();
+	return static_cast<int>(m_plugin->latency())
+		+ (engine != nullptr ? static_cast<int>(engine->framesPerPeriod()) : 0);
 }
 
 
@@ -430,7 +442,27 @@ void Vst2PluginHost::setTempo(double bpm)
 {
 	if (isLoaded())
 	{
+		m_lastTempo = bpm;
 		m_plugin->setTempo(static_cast<bpm_t>(bpm));
+	}
+}
+
+
+
+void Vst2PluginHost::setTransport(const PluginTransportInfo& info)
+{
+	// HostedInstrument/HostedEffect call setTransport whenever the song
+	// position changes, i.e. on every block. VST2 only receives tempo and
+	// playing state here; sending a message per block would flood the IPC
+	// transport (and can sleep when the FIFO is full).
+	if (!isLoaded())
+	{
+		return;
+	}
+	if (info.tempo != m_lastTempo)
+	{
+		m_lastTempo = info.tempo;
+		setTempo(info.tempo);
 	}
 }
 
@@ -542,6 +574,16 @@ bool Vst2PluginHost::loadState(const PluginStateBlob& state, QString* error)
 	if (state.primary.isEmpty())
 	{
 		setError(error, QStringLiteral("The VST2 state blob is empty"));
+		return false;
+	}
+
+	constexpr int maxXmlDepth = 1000;
+	constexpr qsizetype maxStateBytes = 64 * 1024 * 1024;
+	if (state.primary.size() > maxStateBytes
+		|| xmlNestingExceeds(state.primary, maxXmlDepth))
+	{
+		setError(error, QStringLiteral(
+			"The VST2 state is too large or too deeply nested"));
 		return false;
 	}
 

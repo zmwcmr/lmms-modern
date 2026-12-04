@@ -26,6 +26,7 @@
 #define LMMS_VST3_REMOTE_HOST_CLIENT_H
 
 #include <atomic>
+#include <array>
 #include <deque>
 #include <map>
 #include <mutex>
@@ -36,6 +37,7 @@
 #include <QString>
 
 #include "Vst3Host.h"
+#include "Vst3SharedAudio.h"
 #include "vst3base_export.h"
 
 class QLocalServer;
@@ -117,7 +119,10 @@ public:
 	void processBuses(const std::vector<ProcessInputBus>& inputs,
 		const std::vector<ProcessOutputBus>& outputs, int frames) override;
 
-	int latencySamples() const override { return m_latency; }
+	int latencySamples() const override
+	{
+		return m_latency + m_blockDelay.load(std::memory_order_relaxed);
+	}
 	QString parameterDisplayValue(uint32_t id, double normalised) override;
 
 	bool hasEditor() const override { return m_hasEditor; }
@@ -151,6 +156,7 @@ public:
 
 private:
 	bool transferBlock(int frames);
+	bool collectBlock();
 	std::vector<BusInfo> m_inputBuses;
 	std::vector<BusInfo> m_outputBuses;
 
@@ -179,11 +185,17 @@ private:
 	QByteArray m_readBuffer;
 	std::vector<Parameter> m_parameters;
 	std::map<uint32_t, double> m_parameterValues;
+	std::map<uint32_t, std::pair<double, QString>> m_displayCache;
 	std::vector<QString> m_programNames;
 	std::vector<Unit> m_units;
 	int m_currentProgram = -1;
 	int m_currentUnit = -1;
 	int m_latency = 0;
+	std::atomic<int> m_blockDelay{0};
+	bool m_blockPending = false;
+	int m_pendingFrames = 0;
+	int m_pendingOutputBusCount = 1;
+	std::array<int, vst3::maxBuses> m_pendingOutputChannels{};
 	QString m_name;
 	QString m_vendor;
 	QString m_version;

@@ -2092,6 +2092,7 @@ void Vst3Host::Impl::copyOutputBuses(int frames)
 		const auto& output = (*externalOutputs)[bus];
 		const auto availableChannels = stride > 0
 			? outputChannelData[bus].size() / stride : 0;
+		if (output.channels == nullptr) { continue; }
 		for (int channel = 0; channel < output.channelCount; ++channel)
 		{
 			if (output.channels[channel] == nullptr)
@@ -2564,7 +2565,7 @@ void Vst3Host::process(const float* leftIn,
 	m_impl->clearOutputBuffers(frames);
 
 	v3_process_data processData = {};
-	processData.process_mode = V3_REALTIME;
+	processData.process_mode = m_impl->offline ? V3_OFFLINE : V3_REALTIME;
 	processData.symbolic_sample_size = V3_SAMPLE_32;
 	processData.nframes = frames;
 	processData.num_input_buses = static_cast<int32_t>(m_impl->inputBusBuffers.size());
@@ -2634,6 +2635,7 @@ void Vst3Host::processBuses(const std::vector<ProcessInputBus>& inputs,
 	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
 	for (const auto& output : outputs)
 	{
+		if (output.channels == nullptr) { continue; }
 		for (int channel = 0; channel < output.channelCount; ++channel)
 		{
 			if (output.channels[channel] != nullptr)

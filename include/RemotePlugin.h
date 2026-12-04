@@ -118,6 +118,12 @@ public:
 		m_commMutex.lock();
 	}
 
+	//! Non-blocking variant for the audio thread.
+	inline bool tryLock()
+	{
+		return m_commMutex.tryLock();
+	}
+
 	inline void unlock()
 	{
 		m_commMutex.unlock();
@@ -146,6 +152,10 @@ private:
 
 	SharedMemory<float[]> m_audioBuffer;
 	std::size_t m_audioBufferSize;
+	//! A block has been submitted and its result may still be in flight.
+	std::atomic<bool> m_processPending{false};
+	//! Frames of the in-flight block; output layout uses this stride.
+	f_cnt_t m_pendingFrames = 0;
 
 	int m_inputCount;
 	int m_outputCount;

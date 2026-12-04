@@ -86,6 +86,7 @@ public:
 
 	int latencySamples() const override;
 	void setTempo(double bpm) override;
+	void setTransport(const PluginTransportInfo& info) override;
 
 	//! Send a parameter curve; also keeps the cached value in sync.
 	void sendParameterEvents(uint32_t id,
@@ -116,6 +117,7 @@ private:
 	QStringList m_programNames;
 	std::vector<SampleFrame> m_inputFrames;
 	std::vector<float*> m_outputPointers;
+	double m_lastTempo = -1.0;
 };
 
 } // namespace lmms

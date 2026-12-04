@@ -110,9 +110,50 @@ int RemotePluginBase::sendMessage(const message & _m)
 
 
 
+bool RemotePluginBase::trySendMessage(const message & _m)
+{
+#ifdef SYNC_WITH_SHM_FIFO
+	if (isInvalid())
+	{
+		return false;
+	}
+	std::size_t total = 2 * sizeof(int32_t);
+	for (const auto& part : _m.data)
+	{
+		total += sizeof(int32_t) + part.size();
+		if (total > SHM_FIFO_SIZE)
+		{
+			return false;
+		}
+	}
+	if (!m_out->tryReserve(static_cast<int>(total)))
+	{
+		return false;
+	}
+	m_out->writeInt(_m.id);
+	m_out->writeInt(static_cast<int>(_m.data.size()));
+	for (const auto& part : _m.data)
+	{
+		m_out->writeString(part);
+	}
+	m_out->unlock();
+	m_out->messageSent();
+	return true;
+#else
+	// The socket fallback has no portable non-blocking message write. Keep
+	// the old behavior rather than dropping audio-thread messages silently.
+	sendMessage(_m);
+	return true;
+#endif
+}
+
+
+
+
 RemotePluginBase::message RemotePluginBase::receiveMessage()
 {
 	constexpr int maxMessageParts = 1024 * 1024;
+	constexpr std::size_t maxMessageBytes = 64u * 1024u * 1024u;
 #ifdef SYNC_WITH_SHM_FIFO
 	m_in->waitForMessage();
 	m_in->lock();
@@ -125,9 +166,18 @@ RemotePluginBase::message RemotePluginBase::receiveMessage()
 		invalidate();
 		return message();
 	}
+	std::size_t totalBytes = 0;
 	for (int i = 0; i < s; ++i)
 	{
-		m.data.push_back(m_in->readString());
+		auto part = m_in->readString();
+		totalBytes += part.size();
+		if (totalBytes > maxMessageBytes)
+		{
+			m_in->unlock();
+			invalidate();
+			return message();
+		}
+		m.data.push_back(std::move(part));
 	}
 	m_in->unlock();
 #else
@@ -141,9 +191,18 @@ RemotePluginBase::message RemotePluginBase::receiveMessage()
 		invalidate();
 		return message();
 	}
+	std::size_t totalBytes = 0;
 	for (int i = 0; i < s; ++i)
 	{
-		m.data.push_back(readString());
+		auto part = readString();
+		totalBytes += part.size();
+		if (totalBytes > maxMessageBytes)
+		{
+			pthread_mutex_unlock(&m_receiveMutex);
+			invalidate();
+			return message();
+		}
+		m.data.push_back(std::move(part));
 	}
 	pthread_mutex_unlock(&m_receiveMutex);
 #endif

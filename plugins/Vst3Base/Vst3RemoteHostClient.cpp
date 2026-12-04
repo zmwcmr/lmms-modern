@@ -326,6 +326,8 @@ void Vst3RemoteHostClient::stop()
 		m_watchdog->stop();
 	}
 	m_running = false;
+	m_blockPending = false;
+	m_blockDelay.store(0, std::memory_order_relaxed);
 	if (m_audio != nullptr)
 	{
 		m_audio->stop = 1;
@@ -384,6 +386,7 @@ void Vst3RemoteHostClient::stop()
 	}
 	m_parameters.clear();
 	m_parameterValues.clear();
+	m_displayCache.clear();
 	m_programNames.clear();
 	m_units.clear();
 	m_readBuffer.clear();
@@ -611,13 +614,17 @@ void Vst3RemoteHostClient::setPlaying(bool playing)
 bool Vst3RemoteHostClient::transferBlock(int frames)
 {
 	if (!m_running || m_audio == nullptr || m_request == nullptr
-		|| m_done == nullptr)
+		|| m_done == nullptr || m_blockPending)
 	{
 		return false;
 	}
 	frames = std::min(frames, vst3::maxBlockSize);
 	{
-		std::lock_guard<std::mutex> lock(m_queueMutex);
+		std::unique_lock<std::mutex> lock(m_queueMutex, std::try_to_lock);
+		if (!lock.owns_lock())
+		{
+			return false;
+		}
 		m_audio->nframes = frames;
 		m_audio->tempo = m_tempo;
 		m_audio->playing = m_playing ? 1 : 0;
@@ -667,18 +674,45 @@ bool Vst3RemoteHostClient::transferBlock(int frames)
 		m_pendingParameters.clear();
 	}
 
-	sem_post(static_cast<sem_t*>(m_request));
-	timespec timeout = {};
-	clock_gettime(CLOCK_REALTIME, &timeout);
-	timeout.tv_sec += 2;
-	while (sem_timedwait(static_cast<sem_t*>(m_done), &timeout) != 0)
+	m_pendingFrames = frames;
+	m_pendingOutputBusCount = std::min(
+		std::max(1, m_audio->outputBusCount), vst3::maxBuses);
+	for (int bus = 0; bus < m_pendingOutputBusCount; ++bus)
 	{
-		if (errno != EINTR)
+		m_pendingOutputChannels[static_cast<size_t>(bus)] = std::min(
+			std::max(0, m_audio->outputBusInfo[bus].channels),
+			vst3::maxBusChannels);
+	}
+	m_blockDelay.store(frames, std::memory_order_relaxed);
+	m_blockPending = true;
+	sem_post(static_cast<sem_t*>(m_request));
+	return true;
+}
+
+
+bool Vst3RemoteHostClient::collectBlock()
+{
+	if (!m_blockPending || m_done == nullptr)
+	{
+		return false;
+	}
+
+	int result;
+	do
+	{
+		result = sem_trywait(static_cast<sem_t*>(m_done));
+	}
+	while (result != 0 && errno == EINTR);
+
+	if (result != 0)
+	{
+		if (errno != EAGAIN)
 		{
 			m_running = false;
-			return false;
 		}
+		return false;
 	}
+	m_blockPending = false;
 	return true;
 }
 
@@ -703,13 +737,35 @@ void Vst3RemoteHostClient::process(const float* leftIn,
 	{
 		std::memset(rightOut, 0, sizeof(float) * static_cast<size_t>(frames));
 	}
-	std::lock_guard<std::mutex> transportLock(m_transportMutex);
-	if (!m_running || m_audio == nullptr)
+	// The GUI may hold this mutex while it waits for a state or parameter
+	// reply. The audio thread must never wait for that transaction: skip this
+	// block and keep the rest of the graph running.
+	std::unique_lock<std::mutex> transportLock(m_transportMutex, std::try_to_lock);
+	if (!transportLock.owns_lock() || !m_running || m_audio == nullptr)
 	{
 		return;
 	}
 
 	frames = std::min(frames, vst3::maxBlockSize);
+	if (m_blockPending)
+	{
+		if (!collectBlock())
+		{
+			return;
+		}
+		const int copyFrames = std::min(frames, m_pendingFrames);
+		if (leftOut != nullptr)
+		{
+			std::memcpy(leftOut, m_audio->outputBusData[0][0],
+				sizeof(float) * static_cast<size_t>(copyFrames));
+		}
+		if (rightOut != nullptr)
+		{
+			std::memcpy(rightOut, m_audio->outputBusData[0][1],
+				sizeof(float) * static_cast<size_t>(copyFrames));
+		}
+	}
+
 	for (int bus = 0; bus < vst3::maxBuses; ++bus)
 	{
 		for (int channel = 0; channel < vst3::maxBusChannels; ++channel)
@@ -727,20 +783,7 @@ void Vst3RemoteHostClient::process(const float* leftIn,
 		m_audio->inputBusData[0][1][frame] = rightIn != nullptr
 			? rightIn[frame] : m_audio->inputBusData[0][0][frame];
 	}
-	if (!transferBlock(frames))
-	{
-		return;
-	}
-	if (leftOut != nullptr)
-	{
-		std::memcpy(leftOut, m_audio->outputBusData[0][0],
-			sizeof(float) * static_cast<size_t>(frames));
-	}
-	if (rightOut != nullptr)
-	{
-		std::memcpy(rightOut, m_audio->outputBusData[0][1],
-			sizeof(float) * static_cast<size_t>(frames));
-	}
+	transferBlock(frames);
 }
 
 
@@ -766,10 +809,35 @@ void Vst3RemoteHostClient::processBuses(
 			}
 		}
 	}
-	std::lock_guard<std::mutex> transportLock(m_transportMutex);
-	if (!m_running || m_audio == nullptr)
+	std::unique_lock<std::mutex> transportLock(m_transportMutex, std::try_to_lock);
+	if (!transportLock.owns_lock() || !m_running || m_audio == nullptr)
 	{
 		return;
+	}
+
+	if (m_blockPending)
+	{
+		if (!collectBlock())
+		{
+			return;
+		}
+		const int copyFrames = std::min(frames, m_pendingFrames);
+		for (size_t bus = 0; bus < outputs.size()
+			&& bus < static_cast<size_t>(m_pendingOutputBusCount); ++bus)
+		{
+			const int pendingChannels = m_pendingOutputChannels[bus];
+			for (int channel = 0; channel < outputs[bus].channelCount
+				&& channel < pendingChannels; ++channel)
+			{
+				if (outputs[bus].channels != nullptr
+					&& outputs[bus].channels[channel] != nullptr)
+				{
+					std::memcpy(outputs[bus].channels[channel],
+						m_audio->outputBusData[bus][channel],
+						sizeof(float) * static_cast<size_t>(copyFrames));
+				}
+			}
+		}
 	}
 
 	for (int bus = 0; bus < vst3::maxBuses; ++bus)
@@ -797,25 +865,7 @@ void Vst3RemoteHostClient::processBuses(
 			}
 		}
 	}
-	if (!transferBlock(frames))
-	{
-		return;
-	}
-	for (size_t bus = 0; bus < outputs.size()
-		&& bus < static_cast<size_t>(vst3::maxBuses); ++bus)
-	{
-		for (int channel = 0; channel < outputs[bus].channelCount
-			&& channel < vst3::maxBusChannels; ++channel)
-		{
-			if (outputs[bus].channels != nullptr
-				&& outputs[bus].channels[channel] != nullptr)
-			{
-				std::memcpy(outputs[bus].channels[channel],
-					m_audio->outputBusData[bus][channel],
-					sizeof(float) * static_cast<size_t>(frames));
-			}
-		}
-	}
+	transferBlock(frames);
 }
 
 
@@ -1140,10 +1190,15 @@ void Vst3RemoteHostClient::setParameterGestureCallback(
 	m_parameterGestureCallback = std::move(callback);
 }
 
-QString Vst3RemoteHostClient::parameterDisplayValue(uint32_t id,
+	QString Vst3RemoteHostClient::parameterDisplayValue(uint32_t id,
 	double normalised)
 {
 	std::lock_guard<std::mutex> lock(m_transportMutex);
+	const auto cached = m_displayCache.find(id);
+	if (cached != m_displayCache.end() && cached->second.first == normalised)
+	{
+		return cached->second.second;
+	}
 	if (m_socket == nullptr
 		|| m_socket->state() != QLocalSocket::ConnectedState)
 	{
@@ -1176,7 +1231,9 @@ QString Vst3RemoteHostClient::parameterDisplayValue(uint32_t id,
 			{
 				continue;
 			}
-			return message.value(QStringLiteral("text")).toString();
+			const QString text = message.value(QStringLiteral("text")).toString();
+			m_displayCache[id] = {normalised, text};
+			return text;
 		}
 		if (!m_socket->waitForReadyRead(1000))
 		{

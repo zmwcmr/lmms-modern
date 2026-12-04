@@ -107,6 +107,10 @@ int main(int argc, char* argv[])
 
 		client.process(nullptr, nullptr, outputLeft.data(), outputRight.data(),
 			frames);
+		// The remote host is asynchronous; give it a real-time slice so the
+		// next process() can consume the previous block instead of dropping
+		// every block in a tight loop.
+		QThread::msleep(1);
 		for (int frame = 0; frame < frames; ++frame)
 		{
 			peak = std::max({peak, std::abs(outputLeft[frame]),
