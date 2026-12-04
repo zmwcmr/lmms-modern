@@ -595,12 +595,12 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 
 ## 11. 本次修复记录（2026-12-04）
 
-以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）、`37ef8a0cf`（core/supervisor+scan-cache）、`91cce4f24`（CLAP buffers）、`0743cdf4a`（VST shared audio/IPC）、`525ed9f45`（LV2 atom bounds）、`d3fb1ab84`（socket try-send）、`f7ce75718`（Xvfb auth）、`58b693c9a`（multi-output test）、`7862fee58`（CLAP scanner）、`08d0b2da9`（VST2/VST3 后台扫描）、`2b5544688`（VST3 参数显示批量）、`b703924c8`（辅助总线只路由一次）、`fc8c110dd`（扫描线程退出同步）、`8319d1a53`（CLAP 多总线缓冲指针）、`c488f597a`（TSAN 并发加固）。
+以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）、`37ef8a0cf`（core/supervisor+scan-cache）、`91cce4f24`（CLAP buffers）、`0743cdf4a`（VST shared audio/IPC）、`525ed9f45`（LV2 atom bounds）、`d3fb1ab84`（socket try-send）、`f7ce75718`（Xvfb auth）、`58b693c9a`（multi-output test）、`7862fee58`（CLAP scanner）、`08d0b2da9`（VST2/VST3 后台扫描）、`2b5544688`（VST3 参数显示批量）、`b703924c8`（辅助总线只路由一次）、`fc8c110dd`（扫描线程退出同步）、`8319d1a53`（CLAP 多总线缓冲指针）、`c488f597a`（TSAN 并发加固）、`4745907e0`（VST2 参数非阻塞）。
 
 | 发现 | 状态 | 修改 |
 |---|---|---|
 | F-03 CLAP 线程同步/UAF | 已修 | 增加 lifecycle/queue mutex；音频线程 try_lock；`stop()` 先禁止 `process()` 再释放共享内存；`isLoaded()` 只读原子状态；`setParameter`/`sendMidi`/`setTransport` 加锁 |
-| F-02 GUI 事务阻塞音频 | 部分修复 | VST3 `process`/`processBuses` 改为 try_lock；CLAP 同上；LV2 的 MIDI/控制值发送改为 `trySet*`，GUI 持锁时保留事件到下一块；VST2 的 `processChannels`/`process` 只 try 取传输锁 |
+| F-02 GUI 事务阻塞音频 | 已修 | VST3 `process`/`processBuses`、CLAP、LV2 的实时路径都只 try_lock；VST2 的 `processChannels`/`process` 只 try 取传输锁，参数写入改为 tryLock + 有界 pending 队列，GUI 持锁时音频线程不再等待（该插件本块输出静音，下一块补发参数）；启动阶段的消息 drain 也改为 tryLock |
 | F-01 音频线程同步等待 | 主要修复 | VST2 `processChannels`/`process`、VST3、CLAP 改为“提交当前块 + 消费上一块”的异步流水线；LV2 实时路径不再 `waitForBlock()`；shm 和非 Windows socket 路径都走 `trySendMessage()`，socket 写满时丢块而不是阻塞（Windows 仍保留阻塞回退）。仍剩 `VstPlugin::setParam` 等 GUI/音频共用 IPC 路径 |
 | F-04 Hosted 字段/布局竞态 | 部分修复 | `HostedInstrument` 的 bypass/bus/gain 改为原子；输出总线布局加递归 mutex，音频线程 try_lock 失败时输出静音；`HostedPluginModels` 增加锁，音频 `queueChanges()` try_lock；`HostedEffect` 的 bypass/bus/gain 改为原子 |
 | F-08 混音依赖排序/跨类型环 | 已修 | 起点改为 `!hasDependencies()`；统一 send/sidechain/multi-output 环检测；修正 `MixerSidechainTest` 中本身构成环的测试数据 |
