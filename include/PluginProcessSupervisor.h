@@ -102,6 +102,7 @@ private:
 	Watcher* m_watcher = nullptr;
 	std::function<bool()> m_hasPendingMessages;
 	bool m_stopping = false;
+	std::atomic<bool> m_running{false};
 };
 
 } // namespace lmms
