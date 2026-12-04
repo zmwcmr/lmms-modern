@@ -397,6 +397,10 @@ int main(int argc, char** argv)
 		std::vector<float*> outputs;
 		std::vector<lmms::PluginBusBlock> inputBuses;
 		std::vector<lmms::PluginBusBlock> outputBuses;
+		// The per-bus blocks point into these vectors. Reserve up front so a
+		// later push cannot reallocate and leave earlier blocks dangling.
+		inputs.reserve(static_cast<std::size_t>(audio->inputBusCount) * 2);
+		outputs.reserve(static_cast<std::size_t>(audio->outputBusCount) * 2);
 		for (int bus = 0; bus < audio->inputBusCount; ++bus)
 		{
 			inputs.push_back(audio->inputBusData[bus][0]);
