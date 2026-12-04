@@ -595,7 +595,7 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 
 ## 11. 本次修复记录（2026-12-04）
 
-以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）、`37ef8a0cf`（core/supervisor+scan-cache）、`91cce4f24`（CLAP buffers）、`0743cdf4a`（VST shared audio/IPC）、`525ed9f45`（LV2 atom bounds）、`d3fb1ab84`（socket try-send）、`f7ce75718`（Xvfb auth）、`58b693c9a`（multi-output test）、`7862fee58`（CLAP scanner）、`08d0b2da9`（VST2/VST3 后台扫描）。
+以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）、`37ef8a0cf`（core/supervisor+scan-cache）、`91cce4f24`（CLAP buffers）、`0743cdf4a`（VST shared audio/IPC）、`525ed9f45`（LV2 atom bounds）、`d3fb1ab84`（socket try-send）、`f7ce75718`（Xvfb auth）、`58b693c9a`（multi-output test）、`7862fee58`（CLAP scanner）、`08d0b2da9`（VST2/VST3 后台扫描）、`2b5544688`（VST3 参数显示批量）。
 
 | 发现 | 状态 | 修改 |
 |---|---|---|
@@ -613,7 +613,7 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 | F-06 每块传输更新 | 部分修复 | VST2 改为只在 tempo 真正变化时发送；VST3/CLAP 仍每块接收 transport 快照（位置需要逐块更新） |
 | F-07 多输出总线接线 | 主要修复 | `InstrumentTrack::syncInstrumentOutputBuses()` 把乐器总线注册到 `AudioBusHandle`；`MixerChannel::doProcessing()` 把 secondary 输入并回主缓冲；新增 `HostedInstrument` 多输出缓冲测试，但 `InstrumentTrack`/`MixerChannel` 的端到端 render 验证仍缺 |
 | F-05 音频路径逐块分配 | 部分修复 | `HostedEffect` 缓存总线布局/复用 scratch 向量；`HostedInstrument` 预分配输出缓冲；VST3 plugin adapter 的 bus 向量改为线程局部复用，仍有其他逐块分配待审 |
-| F-11 VST3 参数显示 IPC | 部分修复 | 增加按参数值缓存的显示文本；首次仍逐参数请求，批量协议仍未实现 |
+| F-11 VST3 参数显示 IPC | 已修 | 增加 `parameter-strings` 批量请求：面板构建前用一次往返预热按参数值缓存的显示文本，单值请求复用同一路径；同步读取改为消费 `m_inbox`，不再丢弃 `readyRead` 已收下的回复。`Vst3RemoteBusTest` 覆盖批量文本与缓存命中 |
 | F-15 Sfizz 音频阻塞 | 已修 | 旧 synth 的 `sfizz_free()` 移到音频锁外；`play()` 改为 `tryLock`，拿不到锁输出静音 |
 | S-01 supervisor `m_quit` 竞争 | 已修 | 改为 `std::atomic<bool>` |
 | S-06 预设重命名路径穿越 | 已修 | 拒绝含路径分隔符、`.`、`..` 的名称，且不覆盖已有文件 |
@@ -642,7 +642,7 @@ ASan 全量运行使用 `ASAN_OPTIONS=detect_leaks=0:verify_asan_link_order=0`�
 
 三个此前稳定失败的 GUI 用例已在本轮对齐：`SetupUiScaleTest` 和 `LcdFloatSpinBoxTest` 修正了过期主题色、测试样式安装和合成 hover 状态；`DropDownInteractionTest` 在 offscreen 下跳过需要窗口系统的 Tab 焦点段，Xvfb/xcb 下仍完整通过。`SfizzPlayerViewTest` 之前偶发退出阶段 SIGSEGV；第 12.3 节已定位为测试 teardown 顺序问题并修复。ASan/UBSan、fuzz 与 CLAP 冒烟验证见第 12 节；TSAN 尚未运行。
 
-剩余项：F-11（VST3 参数显示批量协议）、F-16（CLAP 真正多总线）、F-07 的 `InstrumentTrack`/`MixerChannel` 端到端验证、S-07（LV2 UI 修改进程 CWD）、以及 TSAN 并发复核。LV2 启动扫描仍在 GUI 创建前同步执行；它不再冻结界面，但冷启动耗时仍属于启动性能问题。F-05 仍有其他逐块分配待审；异步流水线引入一个音频块延迟，旧 `RemotePlugin::process` 路径仍需核对 PDC。
+剩余项：F-16（CLAP 真正多总线）、F-07 的 `InstrumentTrack`/`MixerChannel` 端到端验证、S-07（LV2 UI 修改进程 CWD）、以及 TSAN 并发复核。LV2 启动扫描仍在 GUI 创建前同步执行；它不再冻结界面，但冷启动耗时仍属于启动性能问题。F-05 仍有其他逐块分配待审；异步流水线引入一个音频块延迟，旧 `RemotePlugin::process` 路径仍需核对 PDC。
 
 ## 12. 动态验证与工具复核（2026-12-04）
 
