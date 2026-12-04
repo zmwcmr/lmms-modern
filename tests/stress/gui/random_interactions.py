@@ -80,6 +80,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--external-display", action="store_true")
     parser.add_argument("--replace", action="store_true",
                         help="replace the instrument at the end (destructive)")
+    parser.add_argument("--destructive", action="store_true",
+                        help="also click Save/Load/Open/Delete/Clear buttons")
     parser.add_argument("--run-id", default="plugin-random")
     args = parser.parse_args(argv)
 

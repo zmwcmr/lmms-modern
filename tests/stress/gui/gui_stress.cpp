@@ -119,9 +119,15 @@ void clickControlSoup(QWidget* root, int count, unsigned seed)
 		{
 			label += QLatin1Char(' ') + combo->currentText();
 		}
-		if (destructiveLabel(label)) { continue; }
+		if (!qEnvironmentVariableIsSet("LMMS_UI_DESTRUCTIVE")
+			&& destructiveLabel(label))
+		{
+			continue;
+		}
 		const bool safeButton = dynamic_cast<QCheckBox*>(widget) != nullptr
-			|| dynamic_cast<QRadioButton*>(widget) != nullptr;
+			|| dynamic_cast<QRadioButton*>(widget) != nullptr
+			|| (qEnvironmentVariableIsSet("LMMS_UI_DESTRUCTIVE")
+				&& dynamic_cast<QPushButton*>(widget) != nullptr);
 		if (safeButton
 			|| dynamic_cast<QAbstractSlider*>(widget) != nullptr
 			|| dynamic_cast<QAbstractSpinBox*>(widget) != nullptr
@@ -177,7 +183,11 @@ void panelStorm(InstrumentTrackWindow* window, LedCheckBox* guiButton)
 			{
 				label += QLatin1Char(' ') + combo->currentText();
 			}
-			if (destructiveLabel(label)) { continue; }
+			if (!qEnvironmentVariableIsSet("LMMS_UI_DESTRUCTIVE")
+				&& destructiveLabel(label))
+			{
+				continue;
+			}
 			// Buttons can open file/save/reload dialogs and block the
 			// scenario; knobs, check boxes, combos and fields are safe.
 			QString buttonText;
@@ -188,7 +198,8 @@ void panelStorm(InstrumentTrackWindow* window, LedCheckBox* guiButton)
 			const bool safeButton = dynamic_cast<QCheckBox*>(widget) != nullptr
 				|| dynamic_cast<QRadioButton*>(widget) != nullptr
 				|| (dynamic_cast<QPushButton*>(widget) != nullptr
-					&& (buttonText.contains(QStringLiteral("Reload"),
+					&& (qEnvironmentVariableIsSet("LMMS_UI_DESTRUCTIVE")
+						|| buttonText.contains(QStringLiteral("Reload"),
 							Qt::CaseInsensitive)
 						|| buttonText.contains(QStringLiteral("Parameters"),
 							Qt::CaseInsensitive)));

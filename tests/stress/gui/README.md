@@ -65,7 +65,12 @@ python3 tests/stress/gui/random_interactions.py --build build \
   --seconds 900 --display :6 --external-display
 ```
 
-It keeps the project loaded and clicks controls in every editor. It reports
+It keeps the project loaded and clicks controls in every editor.
+
+Pass `--destructive` to include Save/Load/Open/Delete/Clear buttons. The
+campaign runs with a temporary config and a copied project; modal dialogs are
+auto-dismissed by the in-process watchdog. Quit is tested separately because
+it ends the process. It reports
 crashes, hangs, signal exits and CLAP thread warnings. Pass `--project
 /path/to.mmp` to exercise a project that is not in the plugin inventory.
 
