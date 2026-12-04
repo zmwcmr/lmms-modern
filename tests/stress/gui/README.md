@@ -46,7 +46,7 @@ Random plugin-editor interaction:
 
 ```bash
 python3 tests/stress/gui/random_interactions.py --build build \
-  --plugin dexed --seconds 30 --cycles 4 \
+  --plugin dexed --seconds 60 --cycles 6 \
   --display :6 --external-display
 ```
 

@@ -71,8 +71,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--build", default="build")
     parser.add_argument("--project", default="")
     parser.add_argument("--plugin", default="dexed")
-    parser.add_argument("--seconds", type=float, default=30)
-    parser.add_argument("--cycles", type=int, default=4)
+    parser.add_argument("--seconds", type=float, default=60)
+    parser.add_argument("--cycles", type=int, default=6)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--display", default=":99")
     parser.add_argument("--external-display", action="store_true")
@@ -115,7 +115,8 @@ def main(argv: list[str]) -> int:
            "QT_QPA_PLATFORM": "xcb",
            "LMMS_PLUGIN_UI_SECONDS": str(int(args.seconds + 8)),
            "LMMS_PLUGIN_UI_CYCLES": str(max(0, args.cycles)),
-           "LMMS_PLUGIN_UI_PANEL": "1"}
+           "LMMS_PLUGIN_UI_PANEL": "1",
+           "LMMS_PLUGIN_UI_REPLACE": "1"}
     env.pop("LMMS_CLAP_INPROCESS", None)
 
     result = {

@@ -180,6 +180,19 @@ void panelStorm(InstrumentTrackWindow* window, LedCheckBox* guiButton)
 			QTest::qWait(120);
 		}
 	}
+
+	// Replace the hosted instrument while its editor and LMMS panel are
+	// still alive. This is the teardown path that ordinary random clicks
+	// rarely reach.
+	if (qEnvironmentVariableIsSet("LMMS_PLUGIN_UI_REPLACE"))
+	{
+		if (auto* track = window->model())
+		{
+			track->loadInstrument(QStringLiteral("tripleoscillator"), nullptr,
+				true);
+			QTest::qWait(300);
+		}
+	}
 }
 
 
