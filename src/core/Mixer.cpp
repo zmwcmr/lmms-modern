@@ -299,9 +299,17 @@ void MixerChannel::doProcessing()
 	{
 		// Extra outputs from the instrument/sample bus feeding this channel.
 		// They arrive through mixToChannel() as secondary buffers; fold them
-		// into the channel input before sends and effects run.
-		for (const auto& secondary : m_inputSecondaryBuffers)
+		// into the channel input before sends and effects run. A bus which is
+		// routed to another channel is consumed there instead, otherwise it
+		// would be heard twice.
+		for (std::size_t bus = 0; bus < m_inputSecondaryBuffers.size(); ++bus)
 		{
+			if (bus < m_multiOutputTargets.size()
+				&& m_multiOutputTargets[bus] != nullptr)
+			{
+				continue;
+			}
+			const auto& secondary = m_inputSecondaryBuffers[bus];
 			if (secondary == nullptr) { continue; }
 			MixHelpers::add(m_buffer.groupBuffers(0),
 				secondary->groupBuffers(0));
@@ -403,12 +411,19 @@ void MixerChannel::doProcessing()
 			m_buffer.updateAllSilenceFlags();
 		}
 
+		// Effects process the interleaved view, so publish the folded
+		// secondary buses before the chain reads it.
+		toInterleaved(m_buffer.groupBuffers(0), m_buffer.interleavedBuffer());
+
 		const float v = m_volumeModel.value();
 
 		m_fxChain.setSidechainBuffer(
 			m_sidechainSource != nullptr ? &m_sidechainSource->m_buffer : nullptr);
 		m_fxChain.setSecondaryOutputBuffer(&m_secondaryOutputBuffer);
 		m_stillRunning = m_fxChain.processAudioBuffer(m_buffer);
+		// Sends read the interleaved view. Without effects the folding above
+		// only touched the planar view, so resynchronize it here.
+		toInterleaved(m_buffer.groupBuffers(0), m_buffer.interleavedBuffer());
 		const auto peakSamples = SampleFrame{m_buffer.absPeakValue(0), m_buffer.absPeakValue(1)};
 		m_peakLeft = std::max(m_peakLeft, peakSamples[0] * v);
 		m_peakRight = std::max(m_peakRight, peakSamples[1] * v);
