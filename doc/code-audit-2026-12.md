@@ -595,7 +595,7 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 
 ## 11. 本次修复记录（2026-12-04）
 
-以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）、`37ef8a0cf`（core/supervisor+scan-cache）、`91cce4f24`（CLAP buffers）、`0743cdf4a`（VST shared audio/IPC）、`525ed9f45`（LV2 atom bounds）、`d3fb1ab84`（socket try-send）、`f7ce75718`（Xvfb auth）、`58b693c9a`（multi-output test）、`7862fee58`（CLAP scanner）、`08d0b2da9`（VST2/VST3 后台扫描）、`2b5544688`（VST3 参数显示批量）、`b703924c8`（辅助总线只路由一次）、`fc8c110dd`（扫描线程退出同步）。
+以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）、`37ef8a0cf`（core/supervisor+scan-cache）、`91cce4f24`（CLAP buffers）、`0743cdf4a`（VST shared audio/IPC）、`525ed9f45`（LV2 atom bounds）、`d3fb1ab84`（socket try-send）、`f7ce75718`（Xvfb auth）、`58b693c9a`（multi-output test）、`7862fee58`（CLAP scanner）、`08d0b2da9`（VST2/VST3 后台扫描）、`2b5544688`（VST3 参数显示批量）、`b703924c8`（辅助总线只路由一次）、`fc8c110dd`（扫描线程退出同步）、`8319d1a53`（CLAP 多总线缓冲指针）。
 
 | 发现 | 状态 | 修改 |
 |---|---|---|
@@ -609,7 +609,7 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 | F-12 CLAP 扫描 | 已修 | 新增 `lmms-clap-scanner` 子进程，逐个 bundle 扫描并设 30 s 超时；扫描器缺失时才回退进程内 `dlopen`，递归发现 vendor 子目录仍保留 |
 | F-13 扫描阻塞 GUI | 已修 | CLAP 由 `ClapScanner` 后台线程扫描；VST2/VST3 增加不可变快照，GUI 只读缓存视图，首次读取和 `rescan()` 都在工作线程扫描，完成后由 `PluginScanNotifier` 通知 `PluginBrowser`/`EffectSelectDialog` reload。扫描线程在 `app->exec()` 返回后、`Engine::destroy()` 前 join；修复冷缓存 render 退出阶段在 `RemotePlugin::waitForMessage()` 的 SIGSEGV。LV2 不支持运行时重扫（`canRescan()` 为 false），其唯一一次扫描发生在 GUI 创建之前，不属于本项的 GUI 阻塞路径 |
 | F-14 VST3 离线模式 | 已修 | `processData.process_mode` 跟随 `m_impl->offline` |
-| F-16 CLAP 总线能力不一致 | 部分修复 | 远程 CLAP 不再错误宣称 `multipleBuses`；真正的多总线报告仍未实现 |
+| F-16 CLAP 总线能力不一致 | 已修（按审计建议收敛） | 远程客户端不再宣称 `multipleBuses`，能力与单主总线实现一致；`clap-host` 修复了多总线块指针在 `push_back` 重分配后失效的问题。真正多总线需要先实现每条辅助总线的显式目标通道，见 12.4 |
 | F-06 每块传输更新 | 部分修复 | VST2 改为只在 tempo 真正变化时发送；VST3/CLAP 仍每块接收 transport 快照（位置需要逐块更新） |
 | F-07 多输出总线接线 | 已修 | `InstrumentTrack::syncInstrumentOutputBuses()` 把乐器总线注册到 `AudioBusHandle`；`MixerChannel::doProcessing()` 把 secondary 输入并回主缓冲，已路由到其他通道的总线不再重复并入源通道，并在效果链和 send 读取前同步 interleaved 视图。`AudioBusHandleTest` 用 `AudioBusHandle`→`Mixer::mixToChannel()`→目标通道→master 缓冲验证主/辅助总线电平 |
 | F-05 音频路径逐块分配 | 部分修复 | `HostedEffect` 缓存总线布局/复用 scratch 向量；`HostedInstrument` 预分配输出缓冲；VST3 plugin adapter 的 bus 向量改为线程局部复用，仍有其他逐块分配待审 |
@@ -644,7 +644,7 @@ ASan 全量运行使用 `ASAN_OPTIONS=detect_leaks=0:verify_asan_link_order=0`�
 
 三个此前稳定失败的 GUI 用例已在本轮对齐：`SetupUiScaleTest` 和 `LcdFloatSpinBoxTest` 修正了过期主题色、测试样式安装和合成 hover 状态；`DropDownInteractionTest` 在 offscreen 下跳过需要窗口系统的 Tab 焦点段，Xvfb/xcb 下仍完整通过。`SfizzPlayerViewTest` 之前偶发退出阶段 SIGSEGV；第 12.3 节已定位为测试 teardown 顺序问题并修复。ASan/UBSan、fuzz 与 CLAP 冒烟验证见第 12 节；TSAN 尚未运行。
 
-剩余项：F-16（CLAP 真正多总线）、S-07（LV2 UI 修改进程 CWD）、以及 TSAN 并发复核。LV2 启动扫描仍在 GUI 创建前同步执行；它不再冻结界面，但冷启动耗时仍属于启动性能问题。F-05 仍有其他逐块分配待审；异步流水线引入一个音频块延迟，旧 `RemotePlugin::process` 路径仍需核对 PDC。
+剩余项：TSAN 并发复核，以及 F-16 的“每总线显式路由”功能项（能力一致性已修复，不再列为缺陷）。LV2 启动扫描仍在 GUI 创建前同步执行；它不再冻结界面，但冷启动耗时仍属于启动性能问题。F-05 仍有其他逐块分配待审；异步流水线引入一个音频块延迟，旧 `RemotePlugin::process` 路径仍需核对 PDC。
 
 ## 12. 动态验证与工具复核（2026-12-04）
 
@@ -725,5 +725,11 @@ python3 tests/stress/run.py --build build-release --replay --timeout 60
 
 4. **TSAN 尚未运行**
    本次只完成 ASan+UBSan。CLAP 生命周期、HostedInstrument/HostedEffect 的原子字段和 `PluginProcessSupervisor` 的退出路径仍建议在 TSAN 构建下单独跑高价值用例；Qt 自身会产生较多噪声，需要按模块过滤。
+
+5. **CLAP 真正多总线的阻塞点**
+   临时让远程客户端上报 Surge XT 的 3 个输出总线后，`HostedInstrument` 会把 Scene A/B 也交给轨道，而 `MixerChannel` 默认把未显式路由的辅助总线并入轨道主输出，渲染峰值约为单总线的 6 倍。因此 `multipleBuses=false` 仍是当前正确的能力声明；实现多总线必须先提供每条辅助总线的显式目标通道，不能默认并回主通道。
+
+6. **LV2 UI 的进程 CWD 切换保留**
+   `Lv2ProcView` 的 `CurrentDirGuard` 是为 Zyn Fusion 按相对路径加载 `qml/` 和 `libzest.so` 保留的。suil UI 与宿主同进程，没有 per-thread CWD；彻底消除需要把该 UI 移到独立进程。相关切换只在 GUI 线程、UI 创建/更新/销毁的短窗口内发生，保留为已知 S3 限制。
 
 
