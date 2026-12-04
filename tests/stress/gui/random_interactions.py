@@ -130,8 +130,14 @@ def main(argv: list[str]) -> int:
     project_path = run_dir / "project.mmp"
     project_path.write_bytes(data)
 
+    # Give LMMS a throw-away data tree: random clicks can reach Save/Open
+    # and must never overwrite the repository's demo projects.
+    data_dir = run_dir / "data"
+    if not data_dir.exists():
+        shutil.copytree(REPO_ROOT / "data", data_dir)
+
     env = {**os.environ,
-           "LMMS_DATA_DIR": str(REPO_ROOT / "data"),
+           "LMMS_DATA_DIR": str(data_dir),
            "LMMS_PLUGIN_DIR": str(binary.parent / "plugins"),
            "QT_QPA_PLATFORM": "xcb"}
     if args.scenario == "ui_soak":
@@ -220,6 +226,7 @@ def main(argv: list[str]) -> int:
         with XvfbSession(args.display, "1600x1000x24"):
             run(args.display)
 
+    shutil.rmtree(data_dir, ignore_errors=True)
     (run_dir / "result.json").write_text(json.dumps(result, indent=2),
                                          encoding="utf-8")
     summary = {k: result[k] for k in ("plugin", "exit_code", "problems")}
