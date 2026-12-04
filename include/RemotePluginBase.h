@@ -141,12 +141,12 @@ public:
 
 	inline bool isInvalid() const
 	{
-		return m_invalid;
+		return m_invalid.load(std::memory_order_acquire);
 	}
 
 	void invalidate()
 	{
-		m_invalid = true;
+		m_invalid.store(true, std::memory_order_release);
 	}
 
 	// do we act as master (i.e. not as remote-process?)
@@ -330,7 +330,7 @@ private:
 		unlock();
 	}
 
-	volatile bool m_invalid;
+	std::atomic<bool> m_invalid{false};
 	bool m_master;
 	SharedMemory<shmData> m_data;
 	SystemSemaphore m_dataSem;
@@ -494,7 +494,7 @@ public:
 #ifdef SYNC_WITH_SHM_FIFO
 		return m_in->isInvalid() || m_out->isInvalid();
 #else
-		return m_invalid;
+		return m_invalid.load(std::memory_order_acquire);
 #endif
 	}
 
@@ -611,7 +611,7 @@ protected:
 		m_out->invalidate();
 		m_in->messageSent();
 #else
-		m_invalid = true;
+		m_invalid.store(true, std::memory_order_release);
 #endif
 	}
 
@@ -620,13 +620,13 @@ protected:
 	inline void clearInvalid()
 	{
 #ifndef SYNC_WITH_SHM_FIFO
-		m_invalid = false;
+		m_invalid.store(false, std::memory_order_release);
 #endif
 	}
 
 
 #ifndef SYNC_WITH_SHM_FIFO
-	int m_socket;
+	std::atomic<int> m_socket{-1};
 #endif
 
 
@@ -696,7 +696,7 @@ private:
 	}
 
 
-	bool m_invalid;
+	std::atomic<bool> m_invalid{false};
 
 	pthread_mutex_t m_receiveMutex;
 	pthread_mutex_t m_sendMutex;

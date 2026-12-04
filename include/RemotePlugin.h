@@ -140,7 +140,7 @@ protected:
 	}
 
 
-	bool m_failed;
+	std::atomic<bool> m_failed;
 private:
 	void resizeSharedProcessingMemory();
 
