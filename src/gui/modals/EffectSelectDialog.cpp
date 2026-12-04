@@ -29,6 +29,7 @@
 #include "embed.h"
 #include "FontHelper.h"
 #include "PluginFactory.h"
+#include "PluginScanNotifier.h"
 
 #include <QApplication>
 #include <QDialogButtonBox>
@@ -114,6 +115,8 @@ EffectSelectDialog::EffectSelectDialog(QWidget* parent) :
 	setWindowIcon(embed::getIconPixmap("setup_audio"));
 
 	loadPlugins();
+	connect(&PluginScanNotifier::instance(), &PluginScanNotifier::scanFinished,
+		this, [this](int) { loadPlugins(); });
 
 	// Setup filtering
 	m_model.setSourceModel(&m_sourceModel);

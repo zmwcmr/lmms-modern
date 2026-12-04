@@ -25,6 +25,7 @@
 #include "PluginBrowser.h"
 
 #include "ClapScan.h"
+#include "PluginScanNotifier.h"
 #include "PluginScanManagerDialog.h"
 
 #include <QApplication>
@@ -225,6 +226,8 @@ PluginBrowser::PluginBrowser( QWidget * _parent ) :
 
 	connect(&ClapScanner::instance(), &ClapScanner::scanFinished, this,
 		[this](int) { reloadPlugins(); });
+	connect(&PluginScanNotifier::instance(), &PluginScanNotifier::scanFinished,
+		this, [this](int) { reloadPlugins(); });
 
 	connect( m_descTree, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
 		auto* item = dynamic_cast<PluginItem*>(m_descTree->itemAt(pos));
