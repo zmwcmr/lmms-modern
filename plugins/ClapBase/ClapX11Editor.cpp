@@ -10,6 +10,7 @@
 #include <QTimer>
 
 #include "ClapPluginHost.h"
+#include "FontHelper.h"
 #include "X11EditorWindow.h"
 
 namespace lmms
@@ -54,11 +55,16 @@ ClapX11Editor::ClapX11Editor(ClapPluginHost* host, const QString& title,
 			m_host->resizeEditor(width, height);
 		}
 	};
-	if (!m_host->openEditor(m_window->window()))
-	{
-		m_window->close();
-		return;
-	}
+	// The plugin reports its size after create() and before show(); adopt it
+	// first so the first frame is not painted into the placeholder window.
+	m_host->setEditorPrepareCallback([this](int width, int height) {
+		if (m_window == nullptr) { return; }
+		m_window->resize(width, height);
+		if (m_host != nullptr && !m_host->canResizeEditor())
+		{
+			m_window->setFixedSize(width, height);
+		}
+	});
 	m_host->setEditorResizeCallback([this](int width, int height) {
 		QMetaObject::invokeMethod(this, [this, width, height] {
 			if (m_window) { m_window->resize(width, height); }
@@ -83,15 +89,13 @@ ClapX11Editor::ClapX11Editor(ClapPluginHost* host, const QString& title,
 			if (m_closed) { m_closed(); }
 		}, Qt::QueuedConnection);
 	});
-	int width = 0;
-	int height = 0;
-	if (m_host->editorSize(width, height))
+	// The plugin paints into this X11 window, so the interface scale has to be
+	// passed through the host API; Qt cannot scale it for us here.
+	m_host->setEditorScale(gui::pluginUiScale());
+	if (!m_host->openEditor(m_window->window()))
 	{
-		m_window->resize(width, height);
-		if (!m_host->canResizeEditor())
-		{
-			m_window->setFixedSize(width, height);
-		}
+		m_window->close();
+		return;
 	}
 	m_window->show();
 	m_open = true;

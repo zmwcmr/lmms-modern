@@ -553,6 +553,9 @@ void ClapPluginHost::unload()
 		m_library = nullptr;
 	}
 	m_entry = nullptr;
+	m_guiExtension = nullptr;
+	m_editorCreated = false;
+	m_editorOpen = false;
 	m_active = false;
 	m_parameters.clear();
 	m_pendingParams.clear();
@@ -813,7 +816,7 @@ bool ClapPluginHost::openEditor(quintptr parentWindow, QString* error)
 		if (error) { *error = QStringLiteral("The CLAP plugin has no GUI."); }
 		return false;
 	}
-	if (m_editorOpen) { return true; }
+	if (m_editorCreated) { return true; }
 
 	const bool floating = gui->is_api_supported(m_plugin,
 		CLAP_WINDOW_API_X11, true);
@@ -831,11 +834,29 @@ bool ClapPluginHost::openEditor(quintptr parentWindow, QString* error)
 		if (error) { *error = QStringLiteral("CLAP GUI create failed."); }
 		return false;
 	}
+	m_editorCreated = true;
 	if (!useFloating)
 	{
+		// clap.gui sequence: set_scale, get_size, set_parent, show. The host
+		// window is sized before the plugin is shown, so the first frame does
+		// not use the placeholder size.
+		if (gui->set_scale != nullptr && m_editorScale > 0.0)
+		{
+			gui->set_scale(m_plugin, m_editorScale);
+		}
+		uint32_t width = 0;
+		uint32_t height = 0;
+		if (gui->get_size != nullptr
+			&& gui->get_size(m_plugin, &width, &height)
+			&& width > 0 && height > 0 && m_editorPrepareCallback)
+		{
+			m_editorPrepareCallback(static_cast<int>(width),
+				static_cast<int>(height));
+		}
 		if (gui->set_parent == nullptr)
 		{
 			gui->destroy(m_plugin);
+			m_editorCreated = false;
 			if (error) { *error = QStringLiteral("CLAP GUI cannot embed."); }
 			return false;
 		}
@@ -845,6 +866,7 @@ bool ClapPluginHost::openEditor(quintptr parentWindow, QString* error)
 		if (!gui->set_parent(m_plugin, &window))
 		{
 			gui->destroy(m_plugin);
+			m_editorCreated = false;
 			if (error) { *error = QStringLiteral("CLAP GUI set_parent failed."); }
 			return false;
 		}
@@ -857,7 +879,7 @@ bool ClapPluginHost::openEditor(quintptr parentWindow, QString* error)
 bool ClapPluginHost::editorSize(int& width, int& height) const
 {
 	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
-	if (gui == nullptr || gui->get_size == nullptr || !m_editorOpen)
+	if (gui == nullptr || gui->get_size == nullptr || !m_editorCreated)
 	{
 		return false;
 	}
@@ -873,28 +895,18 @@ bool ClapPluginHost::canResizeEditor() const
 {
 	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
 	return gui != nullptr && gui->can_resize != nullptr
-		&& m_editorOpen && gui->can_resize(m_plugin);
+		&& m_editorCreated && gui->can_resize(m_plugin);
 }
 
 void ClapPluginHost::resizeEditor(int width, int height)
 {
 	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
-	if (gui != nullptr && gui->set_size != nullptr && m_editorOpen)
+	if (gui != nullptr && gui->set_size != nullptr && m_editorCreated)
 	{
 		gui->set_size(m_plugin, static_cast<uint32_t>(std::max(1, width)),
 			static_cast<uint32_t>(std::max(1, height)));
 	}
 }
-
-void ClapPluginHost::setEditorScale(double scale)
-{
-	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
-	if (gui != nullptr && gui->set_scale != nullptr && m_editorOpen)
-	{
-		gui->set_scale(m_plugin, std::max(0.5, scale));
-	}
-}
-
 
 
 
@@ -902,9 +914,10 @@ void ClapPluginHost::closeEditor()
 {
 	std::lock_guard<std::recursive_mutex> lock(m_mutex);
 	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
-	if (gui == nullptr || !m_editorOpen) { return; }
-	if (gui->hide != nullptr) { gui->hide(m_plugin); }
+	if (gui == nullptr || (!m_editorCreated && !m_editorOpen)) { return; }
+	if (m_editorOpen && gui->hide != nullptr) { gui->hide(m_plugin); }
 	if (gui->destroy != nullptr) { gui->destroy(m_plugin); }
+	m_editorCreated = false;
 	m_editorOpen = false;
 }
 

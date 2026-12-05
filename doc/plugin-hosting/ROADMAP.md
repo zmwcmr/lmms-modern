@@ -1,7 +1,7 @@
 # 插件托管路线图（对标 Carla / Ardour 并超越）
 
-- 快照：2026-12-02，`feature/vst-improvements`
-- 状态：计划文档。2026-12-02 的 CLAP 编辑器/隔离宿主进展已并入 H2–H4，
+- 快照：2026-12-05，`feature/vst-improvements`
+- 状态：计划文档。2026-12-05 的 CLAP 编辑器缩放/定尺寸修复已并入 H4，
   当前完成度见 §15。已完成项见 [`COMPATIBILITY.md`](COMPATIBILITY.md)。
 - 目标：与 Carla、Ardour 在插件托管上功能对等，并在若干方面超过；
   新增 **CLAP** 支持。
@@ -289,9 +289,13 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
     创建，隔离宿主在 `lmms-clap-host` 内创建；优先 `set_parent`
     嵌入，只有 floating 可用时才让插件创建自己的窗口。
   - 已提供 `editorSize/canResizeEditor/resizeEditor/setEditorScale`；
-    窗口按插件报告尺寸调整，非可缩放时设置固定尺寸。
-  - Dexed 嵌入崩溃已修复：不在 create 后调用 `set_scale`（Dexed 会在
-    该调用中崩溃）；嵌入冒烟成功，尺寸 866x674。
+    编辑器窗口先保持隐藏，`create()` 之后用 `clap.gui.set_scale()`
+    传入 `gui::pluginUiScale()`，再按 `get_size()` 定好窗口尺寸并
+    `show()`，第一帧就使用最终尺寸；非可缩放时设置固定尺寸。
+    `ClapEditorTest` 用 fake CLAP 插件固定了
+    `create → set_scale → get_size → set_parent → show` 的顺序。
+  - Dexed 曾因在 create 后强制 `set_scale(1.0)` 崩溃（bec59b2c8）；
+    现在传的是实际界面比例而不是固定 1.0。
   - 隔离宿主 `lmms-clap-host`：独立进程加载 DSP，通过共享内存传输
     音频、参数、MIDI、参数回传，通过本地套接字传输状态与编辑器指令。
   - transport 已接入：`process->transport` 与 `CLAP_EVENT_TRANSPORT`

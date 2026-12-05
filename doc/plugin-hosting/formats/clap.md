@@ -79,11 +79,13 @@ messages from `on_timer`, and by ARIA-based plugins (sforzando), which process
 their X11 connection from `on_fd`. Without both extensions the editor stays
 black or its child window never maps.
 
-The window is sized from `get_size()`; non-resizable plugins get a fixed-size
-hint. Closing via LMMS, the window manager or the plugin (`clap_host_gui.closed`)
-is handled. Plugins that only support floating use the plugin's own window;
-no empty container is created. Raise/activate for those windows is
-best-effort.
+The editor window is created hidden. `clap.gui.set_scale()` receives the
+interface scale right after `create()`, the window is sized from `get_size()`
+before `clap.gui.show()` so the first frame uses the final size, and
+non-resizable plugins get a fixed-size hint. Closing via LMMS, the window
+manager or the plugin (`clap_host_gui.closed`) is handled. Plugins that only
+support floating use the plugin's own window; no empty container is created.
+Raise/activate for those windows is best-effort.
 
 ## Out-of-process DSP
 

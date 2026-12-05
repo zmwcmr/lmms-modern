@@ -159,6 +159,8 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 			{
 				QString error;
 				bool ok = false;
+				const double editorScale =
+					message.value(QStringLiteral("scale")).toDouble(1.0);
 				if (!host->hasEditor())
 				{
 					error = QStringLiteral("The CLAP plugin has no GUI.");
@@ -186,6 +188,16 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 								host->resizeEditor(width, height);
 							}
 						};
+						// Size the host window before the plugin is shown.
+						host->setEditorPrepareCallback(
+							[host](int width, int height) {
+								if (!g_editor) { return; }
+								g_editor->resize(width, height);
+								if (!host->canResizeEditor())
+								{
+									g_editor->setFixedSize(width, height);
+								}
+							});
 						host->setEditorResizeCallback([](int width, int height) {
 							if (!g_editor) { return false; }
 							g_editor->resize(width, height);
@@ -208,21 +220,9 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 								[editor] { editor->close(); },
 								Qt::QueuedConnection);
 						});
+						host->setEditorScale(editorScale);
 						ok = host->openEditor(g_editor->window(), &error);
-						if (ok)
-						{
-							int width = 0;
-							int height = 0;
-							if (host->editorSize(width, height))
-							{
-								g_editor->resize(width, height);
-								if (!host->canResizeEditor())
-								{
-									g_editor->setFixedSize(width, height);
-								}
-							}
-							g_editor->show();
-						}
+						if (ok) { g_editor->show(); }
 						else { g_editor->close(); }
 					}
 					else { error = QStringLiteral("Could not create the X11 window."); }

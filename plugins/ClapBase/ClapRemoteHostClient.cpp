@@ -27,6 +27,7 @@
 #include <time.h>
 
 #include "ClapPluginHost.h"
+#include "FontHelper.h"
 #include "Vst3SharedAudio.h"
 
 namespace lmms
@@ -771,6 +772,7 @@ bool ClapRemoteHostClient::openPluginEditor(quintptr, QString* error)
 	if (m_socket == nullptr) { return false; }
 	QJsonObject request;
 	request.insert(QStringLiteral("type"), QStringLiteral("open-editor"));
+	request.insert(QStringLiteral("scale"), gui::pluginUiScale());
 	sendMessage(request);
 	while (true)
 	{

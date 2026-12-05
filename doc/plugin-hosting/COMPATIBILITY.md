@@ -1,9 +1,9 @@
 # 插件托管现状与差距
 
-- 快照：2026-12-02，`feature/vst-improvements`
+- 快照：2026-12-05，`feature/vst-improvements`
 - 阅读方式：这张表只描述**当前代码**；要做的事在 [`ROADMAP.md`](ROADMAP.md)。
 - 证据：括号内为代码位置；行号会随代码变化，优先按符号名查找。
-- CLAP 状态（2026-12-02）：H1–H6 功能完成，H7 验收待补；详见
+- CLAP 状态（2026-12-05）：H1–H6 功能完成，H7 验收待补；详见
   [`formats/clap.md`](formats/clap.md)。
 
 ## 1. 已具备的能力
@@ -212,8 +212,10 @@ VST2/VST3/CLAP 可单独触发重扫。
   - JUCE 插件（Dexed、OB-Xf）在 `on_timer` 里派发消息队列；
   - ARIA 插件（sforzando）在 `on_fd` 里处理 X11 连接。
   宿主不提供这两个扩展时，编辑器会黑屏或子窗口不映射。
-- 编辑器按 `get_size()` 调整外层窗口；非可缩放时设置固定尺寸；
-  关闭请求从 X11 事件泵中排队后再销毁。
+- 编辑器窗口先隐藏创建，`create()` 后把 `gui::pluginUiScale()` 通过
+  `clap.gui.set_scale()` 交给插件，再按 `get_size()` 定好外层窗口尺寸
+  并 `show()`；隔离宿主从 `open-editor` 消息里取同一个比例。非可缩放
+  时设置固定尺寸；关闭请求从 X11 事件泵中排队后再销毁。
 
 已验证：Dexed 1.1.0、OB-Xf 1.0.3、sforzando 在隔离宿主与进程内
 两种模式下都能显示并交互；Surge XT 1.9（Nightly）的乐器与效果也通过
