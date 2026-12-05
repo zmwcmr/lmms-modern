@@ -595,7 +595,7 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 
 ## 11. 本次修复记录（2026-12-04）
 
-以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）、`37ef8a0cf`（core/supervisor+scan-cache）、`91cce4f24`（CLAP buffers）、`0743cdf4a`（VST shared audio/IPC）、`525ed9f45`（LV2 atom bounds）、`d3fb1ab84`（socket try-send）、`f7ce75718`（Xvfb auth）、`58b693c9a`（multi-output test）、`7862fee58`（CLAP scanner）、`08d0b2da9`（VST2/VST3 后台扫描）、`2b5544688`（VST3 参数显示批量）、`b703924c8`（辅助总线只路由一次）、`fc8c110dd`（扫描线程退出同步）、`8319d1a53`（CLAP 多总线缓冲指针）、`c488f597a`（TSAN 并发加固）、`4745907e0`（VST2 参数非阻塞）。
+以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）、`37ef8a0cf`（core/supervisor+scan-cache）、`91cce4f24`（CLAP buffers）、`0743cdf4a`（VST shared audio/IPC）、`525ed9f45`（LV2 atom bounds）、`d3fb1ab84`（socket try-send）、`f7ce75718`（Xvfb auth）、`58b693c9a`（multi-output test）、`7862fee58`（CLAP scanner）、`08d0b2da9`（VST2/VST3 后台扫描）、`2b5544688`（VST3 参数显示批量）、`b703924c8`（辅助总线只路由一次）、`fc8c110dd`（扫描线程退出同步）、`8319d1a53`（CLAP 多总线缓冲指针）、`c488f597a`（TSAN 并发加固）、`4745907e0`（VST2 参数非阻塞）、`3d9a5ff26`（CLAP process scratch）。
 
 | 发现 | 状态 | 修改 |
 |---|---|---|
@@ -612,7 +612,7 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 | F-16 CLAP 总线能力不一致 | 已修（按审计建议收敛） | 远程客户端不再宣称 `multipleBuses`，能力与单主总线实现一致；`clap-host` 修复了多总线块指针在 `push_back` 重分配后失效的问题。真正多总线需要先实现每条辅助总线的显式目标通道，见 12.4 |
 | F-06 每块传输更新 | 部分修复 | VST2 改为只在 tempo 真正变化时发送；VST3/CLAP 仍每块接收 transport 快照（位置需要逐块更新） |
 | F-07 多输出总线接线 | 已修 | `InstrumentTrack::syncInstrumentOutputBuses()` 把乐器总线注册到 `AudioBusHandle`；`MixerChannel::doProcessing()` 把 secondary 输入并回主缓冲，已路由到其他通道的总线不再重复并入源通道，并在效果链和 send 读取前同步 interleaved 视图。`AudioBusHandleTest` 用 `AudioBusHandle`→`Mixer::mixToChannel()`→目标通道→master 缓冲验证主/辅助总线电平 |
-| F-05 音频路径逐块分配 | 部分修复 | `HostedEffect` 缓存总线布局/复用 scratch 向量；`HostedInstrument` 预分配输出缓冲；VST3 plugin adapter 的 bus 向量改为线程局部复用，仍有其他逐块分配待审 |
+| F-05 音频路径逐块分配 | 主要修复 | `HostedEffect` 缓存总线布局/复用 scratch 向量；`HostedInstrument` 预分配输出缓冲；VST3 plugin adapter 的 bus 向量与 CLAP DSP host 的 audio/event/sysex 向量改为线程局部复用，CLAP 的 sysex 指针存储先 reserve，避免追加事件使旧指针失效。仍有少量 core 路径待逐块审查 |
 | F-11 VST3 参数显示 IPC | 已修 | 增加 `parameter-strings` 批量请求：面板构建前用一次往返预热按参数值缓存的显示文本，单值请求复用同一路径；同步读取改为消费 `m_inbox`，不再丢弃 `readyRead` 已收下的回复。`Vst3RemoteBusTest` 覆盖批量文本与缓存命中 |
 | F-15 Sfizz 音频阻塞 | 已修 | 旧 synth 的 `sfizz_free()` 移到音频锁外；`play()` 改为 `tryLock`，拿不到锁输出静音 |
 | S-01 supervisor `m_quit` 竞争 | 已修 | 改为 `std::atomic<bool>` |
