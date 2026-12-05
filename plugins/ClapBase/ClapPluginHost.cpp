@@ -38,6 +38,30 @@
 
 #include <QByteArray>
 
+namespace
+{
+
+// Reused across process() calls on the audio thread. The vectors keep their
+// capacity, so a steady stream of parameter/MIDI events does not allocate.
+struct ClapProcessScratch
+{
+	std::vector<clap_audio_buffer> inputs;
+	std::vector<clap_audio_buffer> outputs;
+	std::vector<clap_event_param_value> paramEvents;
+	std::vector<clap_event_note> noteEvents;
+	std::vector<clap_event_midi> midiEvents;
+	std::vector<clap_event_midi_sysex> sysexEvents;
+	std::vector<QByteArray> sysexDumps;
+};
+
+ClapProcessScratch& processScratch()
+{
+	thread_local ClapProcessScratch scratch;
+	return scratch;
+}
+
+} // namespace
+
 namespace lmms
 {
 
@@ -1127,8 +1151,11 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 
 	const uint32_t inputPortCount = ports->count(m_plugin, true);
 	const uint32_t outputPortCount = ports->count(m_plugin, false);
-	std::vector<clap_audio_buffer> inputs(inputPortCount);
-	std::vector<clap_audio_buffer> outputs(outputPortCount);
+	auto& scratch = processScratch();
+	auto& inputs = scratch.inputs;
+	auto& outputs = scratch.outputs;
+	inputs.assign(inputPortCount, clap_audio_buffer{});
+	outputs.assign(outputPortCount, clap_audio_buffer{});
 	for (uint32_t port = 0; port < inputPortCount; ++port)
 	{
 		clap_audio_port_info info = {};
@@ -1170,7 +1197,8 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 		}
 	}
 
-	std::vector<clap_event_param_value> paramEvents;
+	auto& paramEvents = scratch.paramEvents;
+	paramEvents.clear();
 	paramEvents.reserve(m_pendingParams.size());
 	for (const auto& pending : m_pendingParams)
 	{
@@ -1186,12 +1214,17 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 		event.value = pending.value;
 		paramEvents.push_back(event);
 	}
-	std::vector<clap_event_note> noteEvents;
-	std::vector<clap_event_midi> midiEvents;
-	std::vector<clap_event_midi_sysex> sysexEvents;
-	std::vector<QByteArray> sysexDumps;
+	auto& noteEvents = scratch.noteEvents;
+	auto& midiEvents = scratch.midiEvents;
+	auto& sysexEvents = scratch.sysexEvents;
+	auto& sysexDumps = scratch.sysexDumps;
+	noteEvents.clear();
+	midiEvents.clear();
+	sysexEvents.clear();
+	sysexDumps.clear();
 	noteEvents.reserve(m_pendingMidi.size());
 	midiEvents.reserve(m_pendingMidi.size());
+	sysexDumps.reserve(m_pendingMidi.size());
 	for (const auto& event : m_pendingMidi)
 	{
 		if (event.type == PluginMidiEvent::Type::NoteOn
