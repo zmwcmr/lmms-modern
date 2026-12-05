@@ -595,7 +595,7 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 
 ## 11. 本次修复记录（2026-12-04）
 
-以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）、`37ef8a0cf`（core/supervisor+scan-cache）、`91cce4f24`（CLAP buffers）、`0743cdf4a`（VST shared audio/IPC）、`525ed9f45`（LV2 atom bounds）、`d3fb1ab84`（socket try-send）、`f7ce75718`（Xvfb auth）、`58b693c9a`（multi-output test）、`7862fee58`（CLAP scanner）、`08d0b2da9`（VST2/VST3 后台扫描）、`2b5544688`（VST3 参数显示批量）、`b703924c8`（辅助总线只路由一次）、`fc8c110dd`（扫描线程退出同步）、`8319d1a53`（CLAP 多总线缓冲指针）、`c488f597a`（TSAN 并发加固）、`4745907e0`（VST2 参数非阻塞）、`3d9a5ff26`（CLAP process scratch）。
+以下修复已提交到当前 `develop` 分支（审计基线之后）：`15aadd1db`（LV2）、`64c34edbf`（VST）、`96a44b18a`（CLAP）、`bf6a1ea8b`（core/state）、`eabecf72e`（core/hosted-mixer）、`e705f2e6d`（UI）、`0e52663a0`（core/export-tail）、`cf0348f3c`（core/thumbnail）、`fb74d99b3`（UI hover/tests）、`37ef8a0cf`（core/supervisor+scan-cache）、`91cce4f24`（CLAP buffers）、`0743cdf4a`（VST shared audio/IPC）、`525ed9f45`（LV2 atom bounds）、`d3fb1ab84`（socket try-send）、`f7ce75718`（Xvfb auth）、`58b693c9a`（multi-output test）、`7862fee58`（CLAP scanner）、`08d0b2da9`（VST2/VST3 后台扫描）、`2b5544688`（VST3 参数显示批量）、`b703924c8`（辅助总线只路由一次）、`fc8c110dd`（扫描线程退出同步）、`8319d1a53`（CLAP 多总线缓冲指针）、`c488f597a`（TSAN 并发加固）、`4745907e0`（VST2 参数非阻塞）、`3d9a5ff26`（CLAP process scratch）、`2878d21df`（helper 路径）、`3bed3aa7e`（VST sync 原子写）。
 
 | 发现 | 状态 | 修改 |
 |---|---|---|
@@ -626,7 +626,7 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 | S-05 Xvfb 无认证 | 已修 | 优先生成临时 Xauthority cookie（`xauth`），Xvfb 使用 `-auth`；仅在 `xauth` 不可用时回退 `-ac` 并警告 |
 | S-11 LV2 MIDI 输出边界 | 已修 | `sendMidiOutput()`/`collectUiAtomEvents()` 按 atom buffer 容量截断 `atom.size` 和事件体，拒绝越界 |
 | S-12 扫描缓存上限 | 已修 | 缓存文件限制 64 MiB，entries 限制 100000，单 entry 的 classes/parameters 分别限制 4096/65536；新增边界测试 |
-| TSAN 并发复核 | 已完成 | 修复 `ProjectJournal` ID 表、`RemotePluginBase` 无效/套接字状态、`RemotePlugin::m_failed`、`PluginProcessSupervisor::m_stopping` 的跨线程读写；冷缓存 render 的 TSAN 报告由 142 降到 42，剩余为 Qt/glib teardown 噪声与既有音频/工程加载竞争 |
+| TSAN 并发复核 | 已完成 | 修复 `ProjectJournal` ID 表、`RemotePluginBase` 无效/套接字状态、`RemotePlugin::m_failed`、`PluginProcessSupervisor::m_stopping`、`VstSyncController::playbackJumped` 的跨线程读写；冷缓存 render 的 TSAN 报告由 142 降到 42，剩余为 Qt/glib teardown 噪声、fd 复用误报和尚未改造的 `Timeline` 状态 |
 
 验证结果（静态修复阶段）：
 
@@ -726,9 +726,9 @@ python3 tests/stress/run.py --build build-release --replay --timeout 60
 
 4. **TSAN 复核结果**
    已用 `build-tsan`（RelWithDebInfo + `WANT_TSAN=ON`）跑冷缓存 VST2 render 和高价值单测。首次 render 报告 142 个警告，修复后降到 42 个：
-   - 已修：`ProjectJournal` 的 ID 分配/释放与 undo/项目加载并发；`RemotePluginBase::m_invalid`/`m_socket`、`RemotePlugin::m_failed`、`PluginProcessSupervisor::m_stopping` 的跨线程读写。`PluginScanNotifierTest` 在 TSAN 下无警告。
+   - 已修：`ProjectJournal` 的 ID 分配/释放与 undo/项目加载并发；`RemotePluginBase::m_invalid`/`m_socket`、`RemotePlugin::m_failed`、`PluginProcessSupervisor::m_stopping` 的跨线程读写；`VstSyncController::playbackJumped` 改为 `atomic_ref`（共享内存布局不变）。`PluginScanNotifierTest` 在 TSAN 下无警告。
    - 剩余 21 个 QMutex double-lock 和 3 个 QThread/QWaitCondition teardown 报告集中在 Qt 6 的 `AudioEngineWorkerThread` 销毁路径；VST2/VST3/CLAP 扫描线程的 `tzset` 报告来自 glibc 的时区全局状态。
-   - 工程加载与音频线程之间的 `Track`/`EnvelopeAndLfoParameters`/`Timeline` 竞争是既有问题，不是后台扫描引入的；没有在这些路径上观察到崩溃或音频错误。
+   - `Track`/`EnvelopeAndLfoParameters` 与音频线程的若干报告另一端是 `pipe2`/文件描述符复用，属于 TSAN 的 fd 追踪误报；`Timeline::setTicks` 与音频线程的竞争是真实问题，待把 Timeline 状态改成原子/快照。没有在这些路径上观察到崩溃或音频错误。
 
 5. **CLAP 真正多总线的阻塞点**
    临时让远程客户端上报 Surge XT 的 3 个输出总线后，`HostedInstrument` 会把 Scene A/B 也交给轨道，而 `MixerChannel` 默认把未显式路由的辅助总线并入轨道主输出，渲染峰值约为单总线的 6 倍。因此 `multipleBuses=false` 仍是当前正确的能力声明；实现多总线必须先提供每条辅助总线的显式目标通道，不能默认并回主通道。
