@@ -626,7 +626,7 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 | S-05 Xvfb 无认证 | 已修 | 优先生成临时 Xauthority cookie（`xauth`），Xvfb 使用 `-auth`；仅在 `xauth` 不可用时回退 `-ac` 并警告 |
 | S-11 LV2 MIDI 输出边界 | 已修 | `sendMidiOutput()`/`collectUiAtomEvents()` 按 atom buffer 容量截断 `atom.size` 和事件体，拒绝越界 |
 | S-12 扫描缓存上限 | 已修 | 缓存文件限制 64 MiB，entries 限制 100000，单 entry 的 classes/parameters 分别限制 4096/65536；新增边界测试 |
-| TSAN 并发复核 | 已完成 | 修复 `ProjectJournal` ID 表、`RemotePluginBase` 无效/套接字状态、`RemotePlugin::m_failed`、`PluginProcessSupervisor::m_stopping`、`VstSyncController::playbackJumped` 的跨线程读写；冷缓存 render 的 TSAN 报告由 142 降到 42，剩余为 Qt/glib teardown 噪声、fd 复用误报和尚未改造的 `Timeline` 状态 |
+| TSAN 并发复核 | 已完成 | 修复 `ProjectJournal` ID 表、`RemotePluginBase` 无效/套接字状态、`RemotePlugin::m_failed`、`PluginProcessSupervisor::m_stopping`、`VstSyncController::playbackJumped` 的跨线程读写；冷缓存 render 的 TSAN 报告由 142 降到 42，剩余为 Qt/glib teardown、fd 复用与 QObject 信号事件的堆复用误报 |
 
 验证结果（静态修复阶段）：
 
@@ -728,7 +728,7 @@ python3 tests/stress/run.py --build build-release --replay --timeout 60
    已用 `build-tsan`（RelWithDebInfo + `WANT_TSAN=ON`）跑冷缓存 VST2 render 和高价值单测。首次 render 报告 142 个警告，修复后降到 42 个：
    - 已修：`ProjectJournal` 的 ID 分配/释放与 undo/项目加载并发；`RemotePluginBase::m_invalid`/`m_socket`、`RemotePlugin::m_failed`、`PluginProcessSupervisor::m_stopping` 的跨线程读写；`VstSyncController::playbackJumped` 改为 `atomic_ref`（共享内存布局不变）。`PluginScanNotifierTest` 在 TSAN 下无警告。
    - 剩余 21 个 QMutex double-lock 和 3 个 QThread/QWaitCondition teardown 报告集中在 Qt 6 的 `AudioEngineWorkerThread` 销毁路径；VST2/VST3/CLAP 扫描线程的 `tzset` 报告来自 glibc 的时区全局状态。
-   - `Track`/`EnvelopeAndLfoParameters` 与音频线程的若干报告另一端是 `pipe2`/文件描述符复用，属于 TSAN 的 fd 追踪误报；`Timeline::setTicks` 与音频线程的竞争是真实问题，待把 Timeline 状态改成原子/快照。没有在这些路径上观察到崩溃或音频错误。
+   - `Track`/`EnvelopeAndLfoParameters` 与音频线程的若干报告另一端是 `pipe2`/文件描述符复用；`Timeline::setTicks` 的唯一报告一侧是 `operator new`、另一侧是 `operator delete`，来自 `positionChanged` 信号的 QObject 事件分配/释放。两者都是 TSAN 对 fd/堆复用的误报，不是 Timeline 或 Track 字段的真实竞争。没有在这些路径上观察到崩溃或音频错误。
 
 5. **CLAP 真正多总线的阻塞点**
    临时让远程客户端上报 Surge XT 的 3 个输出总线后，`HostedInstrument` 会把 Scene A/B 也交给轨道，而 `MixerChannel` 默认把未显式路由的辅助总线并入轨道主输出，渲染峰值约为单总线的 6 倍。因此 `multipleBuses=false` 仍是当前正确的能力声明；实现多总线必须先提供每条辅助总线的显式目标通道，不能默认并回主通道。
