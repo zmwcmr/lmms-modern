@@ -53,8 +53,22 @@ def _stat_key(path: Path) -> dict:
     return {"size": st.st_size, "mtime_ns": st.st_mtime_ns}
 
 
+def _preferred_path(*candidates: object) -> str:
+    """Return the first existing candidate, or the home-relative default."""
+
+    for candidate in candidates:
+        if Path(candidate).exists():
+            return str(candidate)
+    return str(candidates[0])
+
+
 def default_plugins() -> list[dict]:
-    """Built-in/known plugins used by the previous stress harness."""
+    """Built-in/known plugins used by the previous stress harness.
+
+    The first candidate is the user-local install; system-wide package
+    installs are accepted as fallbacks so the same inventory works on
+    distributions that install plugins under /usr/lib.
+    """
 
     home = Path.home()
     return [
@@ -70,7 +84,8 @@ def default_plugins() -> list[dict]:
             "id": "surge-xt",
             "format": "lv2",
             "name": "Surge XT",
-            "path": str(home / ".lv2/Surge XT.lv2"),
+            "path": _preferred_path(home / ".lv2/Surge XT.lv2",
+                "/usr/lib/lv2/Surge XT.lv2"),
             "uri": "https://surge-synthesizer.github.io/lv2/surge-xt",
             "role": "instrument",
         },
@@ -78,7 +93,8 @@ def default_plugins() -> list[dict]:
             "id": "surge-xt-vst3",
             "format": "vst3",
             "name": "Surge XT",
-            "path": str(home / ".vst3/Surge XT.vst3"),
+            "path": _preferred_path(home / ".vst3/Surge XT.vst3",
+                "/usr/lib/vst3/Surge XT.vst3"),
             "class": "abcdef019182faeb566d624153675854",
             "role": "instrument",
         },
@@ -86,7 +102,8 @@ def default_plugins() -> list[dict]:
             "id": "ob-xf-vst3",
             "format": "vst3",
             "name": "OB-Xf",
-            "path": str(home / ".vst3/OB-Xf.vst3"),
+            "path": _preferred_path(home / ".vst3/OB-Xf.vst3",
+                "/usr/lib/vst3/OB-Xf.vst3"),
             "class": "abcdef019182faeb535354784f425846",
             "role": "instrument",
         },
@@ -94,7 +111,8 @@ def default_plugins() -> list[dict]:
             "id": "sfizz-vst3",
             "format": "vst3",
             "name": "sfizz",
-            "path": str(home / ".vst3/sfizz.vst3"),
+            "path": _preferred_path(home / ".vst3/sfizz.vst3",
+                "/usr/lib/vst3/sfizz.vst3"),
             "class": "e8fab71815ed46e38b5983101e12993f",
             "role": "instrument",
             "requires_content": True,
@@ -103,14 +121,15 @@ def default_plugins() -> list[dict]:
             "id": "zyn-add-sub-fx",
             "format": "vst2",
             "name": "ZynAddSubFX",
-            "path": str(home / ".vst/ZynAddSubFX.so"),
+            "path": _preferred_path(home / ".vst/ZynAddSubFX.so",
+                "/usr/lib/vst/ZynAddSubFX.so"),
             "role": "instrument",
         },
         {
             "id": "pianoteq-vst2",
             "format": "vst2",
             "name": "Pianoteq 8 STAGE",
-            "path": str(home / ".vst/Pianoteq 8 STAGE.so"),
+            "path": _preferred_path(home / ".vst/Pianoteq 8 STAGE.so"),
             "role": "instrument",
             "requires_content": True,
         },
@@ -118,7 +137,8 @@ def default_plugins() -> list[dict]:
             "id": "surge-xt-effects-vst3",
             "format": "vst3",
             "name": "Surge XT Effects",
-            "path": str(home / ".vst3/Surge XT Effects.vst3"),
+            "path": _preferred_path(home / ".vst3/Surge XT Effects.vst3",
+                "/usr/lib/vst3/Surge XT Effects.vst3"),
             "class": "abcdef019182faeb566d624153465854",
             "role": "effect",
         },
@@ -126,14 +146,16 @@ def default_plugins() -> list[dict]:
             "id": "zyn-chorus-vst2",
             "format": "vst2",
             "name": "ZynChorus",
-            "path": str(home / ".vst/ZynChorus.so"),
+            "path": _preferred_path(home / ".vst/ZynChorus.so",
+                "/usr/lib/vst/ZynChorus.so"),
             "role": "effect",
         },
         {
             "id": "surge-xt-effects-lv2",
             "format": "lv2",
             "name": "Surge XT Effects",
-            "path": str(home / ".lv2/Surge XT Effects.lv2"),
+            "path": _preferred_path(home / ".lv2/Surge XT Effects.lv2",
+                "/usr/lib/lv2/Surge XT Effects.lv2"),
             "uri": "https://surge-synth-team.org//plugins/Surge_XT_Effects",
             "role": "effect",
         },
