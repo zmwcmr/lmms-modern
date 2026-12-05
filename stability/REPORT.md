@@ -1309,3 +1309,19 @@ runner 的超时 kill）。这与 2026-11-30 记录的无窗口管理器对话�
 对话框已被标记为关闭，仍可能是模态循环未返回或第二个不可见对话框。
 先作为动态回归的待归因项，不修改产品代码；下一次 x11 round 若继续出现，按
 import watchdog / Qt modal loop 单独复现。
+
+### 首轮 4 小时：动态回归发现的 LV2 空实例崩溃
+
+- 现象：`plugins` lane 的 `host_kill surge-xt --mode lv2` 在高负载下每轮约 1/3
+  概率让 LMMS 渲染进程 `exit_code=-11`；`coredumpctl` 栈为
+  `lilv_instance_run(instance=0x0)` ← `Lv2Proc::run()`，发生在音频线程。
+- 根因：reload、采样率切换或隔离宿主启动失败时，`m_instance` 与 `m_remote`
+  可能同时为空，`Lv2Proc::run()` 仍调用 `lilv_instance_run`。
+- 修复：`e8721560d` 在 `run()` 中检测空实例，清零输出端口、清空 MIDI 输出并返回。
+- 验证：4 路并行 `host_kill surge-xt lv2` 连续 3 轮 **12/12** 正常退出；
+  release/ASan ctest 74/74。
+- 同轮其他失败（已归因，暂不修产品）：
+  - `sfizz real` 的 `Organ:Great - Bourdon 16ft` 非确定性渲染（同一预设重复出现）；
+  - `AccessibilityTest` 在 8 lane 并发下偶发 1 个绿色像素差异；
+  - `gui_smoke` 21/30 一次 SIGINT 后 5 s 未退出，触发强制退出（无崩溃）；
+  - ASan/LSan 噪声仍集中在 Qt6、测试 widget/model 和未知插件模块。
