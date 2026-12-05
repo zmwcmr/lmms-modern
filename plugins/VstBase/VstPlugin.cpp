@@ -36,13 +36,16 @@
 #include <QTimerEvent>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <limits>
 
 #if defined(LMMS_BUILD_LINUX) && (QT_VERSION < QT_VERSION_CHECK(6,0,0))
 #	include <QX11Info>
 #	include <X11EmbedContainer.h>
 #endif
 
+#include <QScopeGuard>
 #include <QWindow>
 
 
@@ -213,8 +216,16 @@ VstPlugin::VstPlugin( const QString & _plugin, bool skipInit,
 		return;
 	}
 
-	if( !skipInit )
+	if (!skipInit && !failed())
 	{
+		const auto count = m_parameterCount >= 0
+			? static_cast<std::size_t>(m_parameterCount)
+			: static_cast<std::size_t>(parameterDump().size());
+		m_pendingParameters = std::vector<std::atomic<float>>(count);
+		for (auto& pending : m_pendingParameters)
+		{
+			pending.store(std::numeric_limits<float>::quiet_NaN(), std::memory_order_relaxed);
+		}
 		setTempo( Engine::getSong()->getTempo() );
 
 		connect( Engine::getSong(), SIGNAL( tempoChanged( lmms::bpm_t ) ),
@@ -363,9 +374,7 @@ void VstPlugin::toggleUI()
 
 void VstPlugin::setTempo( bpm_t _bpm )
 {
-	lock();
-	sendMessage( message( IdVstSetTempo ).addInt( _bpm ) );
-	unlock();
+	m_pendingTempo.store(_bpm, std::memory_order_release);
 }
 
 
@@ -439,6 +448,13 @@ bool VstPlugin::processMessage( const message & _m )
 {
 	switch( _m.id )
 	{
+	case IdInitDone:
+		if (!_m.getString().empty())
+		{
+			m_parameterCount = std::clamp(_m.getInt(), 0, 1024 * 1024);
+		}
+		return RemotePlugin::processMessage(_m);
+
 	case IdVstPluginWindowID:
 		m_pluginWindowID = _m.getInt();
 		if (m_embedMethod == "none" && !EditorPlatform::isWayland()
@@ -790,10 +806,7 @@ void VstPlugin::savePresetFile(const QString& path)
 
 void VstPlugin::setParam( int i, float f )
 {
-	lock();
-	sendMessage( message( IdVstSetParameter ).addInt( i ).addFloat( f ) );
-	//waitForMessage( IdVstSetParameter, true );
-	unlock();
+	sendParameterChange(i, f, message(IdVstSetParameter).addInt(i).addFloat(f));
 }
 
 
@@ -801,23 +814,82 @@ void VstPlugin::setParam( int i, float f )
 
 void VstPlugin::setParamEvents( int i, const std::vector<ParameterEvent> & events )
 {
-	if( events.empty() )
+	if (events.empty()) { return; }
+
+	message request(IdVstParameterEvents);
+	request.addInt(i).addInt(static_cast<int>(events.size()));
+	for (const auto& event : events)
+	{
+		request.addInt(event.frame).addFloat(event.value);
+	}
+	sendParameterChange(i, events.back().value, request);
+}
+
+
+
+
+void VstPlugin::sendParameterChange(int index, float value, const message& request)
+{
+	if (index < 0 || static_cast<std::size_t>(index) >= m_pendingParameters.size()
+		|| !std::isfinite(value))
 	{
 		return;
 	}
 
-	lock();
-	message m( IdVstParameterEvents );
-	m.addInt( i );
-	m.addInt( static_cast<int>( events.size() ) );
-	for( const auto & event : events )
+	auto& pending = m_pendingParameters[static_cast<std::size_t>(index)];
+	if (!tryLock())
 	{
-		m.addInt( event.frame );
-		m.addFloat( event.value );
+		pending.store(value, std::memory_order_relaxed);
+		m_hasPendingParameters.exchange(true, std::memory_order_release);
+		return;
 	}
-	sendMessage( m );
-	unlock();
+	const auto releaseTransport = qScopeGuard([this] { unlock(); });
+
+	// A new value supersedes any older value deferred for this parameter.
+	constexpr float empty = std::numeric_limits<float>::quiet_NaN();
+	pending.exchange(empty, std::memory_order_relaxed);
+	if (!trySendMessage(request))
+	{
+		float expected = empty;
+		pending.compare_exchange_strong(expected, value, std::memory_order_relaxed);
+		m_hasPendingParameters.exchange(true, std::memory_order_release);
+	}
 }
+
+
+
+
+bool VstPlugin::sendPendingControls()
+{
+	const auto tempo = m_pendingTempo.exchange(0, std::memory_order_acquire);
+	if (tempo != 0 && !trySendMessage(message(IdVstSetTempo).addInt(tempo)))
+	{
+		bpm_t expected = 0;
+		m_pendingTempo.compare_exchange_strong(expected, tempo, std::memory_order_relaxed);
+		return false;
+	}
+	if (!m_hasPendingParameters.exchange(false, std::memory_order_acquire))
+	{
+		return true;
+	}
+
+	constexpr float empty = std::numeric_limits<float>::quiet_NaN();
+	for (std::size_t index = 0; index < m_pendingParameters.size(); ++index)
+	{
+		auto& pending = m_pendingParameters[index];
+		const float value = pending.exchange(empty, std::memory_order_relaxed);
+		if (std::isnan(value)) { continue; }
+		if (!trySendMessage(message(IdVstSetParameter).addInt(static_cast<int>(index)).addFloat(value)))
+		{
+			float expected = empty;
+			pending.compare_exchange_strong(expected, value, std::memory_order_relaxed);
+			m_hasPendingParameters.exchange(true, std::memory_order_release);
+			return false;
+		}
+	}
+	return true;
+}
+
 
 
 

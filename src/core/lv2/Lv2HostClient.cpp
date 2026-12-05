@@ -125,7 +125,7 @@ Lv2HostClient::~Lv2HostClient()
 
 
 bool Lv2HostClient::start(const QString& hostExecutable, const QString& pluginUri,
-	sample_rate_t sampleRate, f_cnt_t framesPerBlock, int timeoutMs)
+	sample_rate_t sampleRate, f_cnt_t framesPerBlock, int timeoutMs, int bufferedBlocks)
 {
 	const CommGuard commGuard(m_commMutex);
 	stop();
@@ -179,11 +179,13 @@ bool Lv2HostClient::start(const QString& hostExecutable, const QString& pluginUr
 
 	m_sampleRate = sampleRate;
 	m_framesPerBlock = framesPerBlock;
+	m_bufferedBlocks = std::clamp(bufferedBlocks, 1, lv2host::AudioSegment::maxSlots - 1);
+	m_slotCount = m_bufferedBlocks == 1 ? 1 : m_bufferedBlocks + 1;
 
 	try
 	{
 		m_audio.create(lv2host::AudioSegment::floatCount(
-			static_cast<std::size_t>(framesPerBlock)));
+			static_cast<std::size_t>(framesPerBlock)) * m_slotCount);
 	}
 	catch (const std::exception& error)
 	{
@@ -264,7 +266,7 @@ bool Lv2HostClient::start(const QString& hostExecutable, const QString& pluginUr
 
 	sendMessage(message(IdBufferSizeInformation).addInt(static_cast<int>(framesPerBlock)));
 	sendMessage(message(IdSampleRateInformation).addInt(static_cast<int>(sampleRate)));
-	sendMessage(message(IdChangeSharedMemoryKey).addString(m_audio.key()));
+	sendMessage(message(IdChangeSharedMemoryKey).addString(m_audio.key()).addInt(m_slotCount));
 
 	if (!waitForReply(lv2host::IdReady, timeoutMs))
 	{
@@ -276,10 +278,7 @@ bool Lv2HostClient::start(const QString& hostExecutable, const QString& pluginUr
 		return false;
 	}
 
-	m_blockPending = false;
-	m_blockDone = false;
-	m_missedBlocks = 0;
-	m_pendingMidiOutput.clear();
+	resetAudioSlots();
 	// Match the old five second reply timeout before declaring the host dead.
 	m_maxMissedBlocks = std::max(1, static_cast<int>(
 		5.0 * sampleRate / static_cast<double>(std::max<f_cnt_t>(1, framesPerBlock))));
@@ -319,10 +318,7 @@ void Lv2HostClient::stop()
 	m_stopping = false;
 	m_failed = true;
 	m_uiOpen = false;
-	m_blockPending = false;
-	m_blockDone = false;
-	m_missedBlocks = 0;
-	m_pendingMidiOutput.clear();
+	resetAudioSlots();
 	clearAudioSegment();
 }
 
@@ -341,80 +337,44 @@ bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cn
 	ProcessingMode mode)
 {
 	using namespace std::chrono;
-	// Never wait for a GUI-side transaction (state save/restore, preset load)
-	// on the audio thread: it can take seconds while a plugin reloads. Output
-	// silence for this block instead of stalling the audio device.
+	const auto period = m_nextPeriod.fetch_add(1, std::memory_order_relaxed);
 	std::unique_lock<QRecursiveMutex> commLock(m_commMutex, std::try_to_lock);
-	if (!commLock.owns_lock())
+	m_midiOutput.clear();
+	if (!commLock.owns_lock() || m_failed || m_stopping || !m_audio
+		|| frames == 0 || frames != m_framesPerBlock)
 	{
 		silenceOutput(out, frames);
-		m_midiOutput.clear();
-		return false;
-	}
-	if (m_failed || !m_audio || frames == 0 || frames != m_framesPerBlock)
-	{
-		silenceOutput(out, frames);
-		m_midiOutput.clear();
-		return false;
-	}
-	if (m_stopping)
-	{
-		silenceOutput(out, frames);
-		m_midiOutput.clear();
 		return false;
 	}
 
-	// A device callback may render several engine periods back to back.
-	// Offline rendering may wait for the pending block; the realtime audio
-	// thread only drains messages that are already available. It must never
-	// sleep or poll for the child here.
-	if (m_blockPending)
+	drainMessages();
+	const bool singleSlot = m_slotCount == 1;
+	const auto delay = static_cast<uint64_t>(m_bufferedBlocks);
+	const auto outputPeriod = period >= delay ? period - delay : 0;
+	const auto outputIndex = singleSlot ? 0 : static_cast<int>(outputPeriod % m_slotCount);
+	auto& outputSlot = m_audioSlots[outputIndex];
+	const bool outputDue = singleSlot || (period >= delay && outputSlot.period == outputPeriod);
+	if (outputDue && outputSlot.state == SlotState::Pending && mode == ProcessingMode::Offline
+		&& !waitForBlocks(seconds{5}, outputIndex))
 	{
-		if (mode == ProcessingMode::Offline)
-		{
-			if (!waitForBlock(microseconds{seconds{5}}))
-			{
-				if (!m_failed)
-				{
-					markFailed(tr("The LV2 host stopped responding"));
-				}
-				silenceOutput(out, frames);
-				m_midiOutput.clear();
-				return false;
-			}
-		}
-		else
-		{
-			drainMessages();
-			if (!m_blockDone)
-			{
-				if (!m_failed && ++m_missedBlocks > m_maxMissedBlocks)
-				{
-					markFailed(tr("The LV2 host stopped responding"));
-				}
-				silenceOutput(out, frames);
-				m_midiOutput.clear();
-				return false;
-			}
-		}
+		if (!m_failed) { markFailed(tr("The LV2 host stopped responding")); }
 	}
 
-	const bool hadResult = m_blockDone;
-	m_blockPending = false;
-	m_blockDone = false;
-	m_missedBlocks = 0;
-	m_midiOutput = std::move(m_pendingMidiOutput);
-	m_pendingMidiOutput.clear();
+	if (m_failed || (hasPendingBlocks() && ++m_missedBlocks > m_maxMissedBlocks))
+	{
+		if (!m_failed) { markFailed(tr("The LV2 host stopped responding")); }
+		silenceOutput(out, frames);
+		return false;
+	}
 
-	float* const data = m_audio.get();
-	float* const input = data + lv2host::AudioSegment::inputOffset();
-	float* const output = data + lv2host::AudioSegment::outputOffset(
-		static_cast<std::size_t>(frames));
+	const bool hadResult = outputDue && outputSlot.state == SlotState::Ready;
 	const auto channelSamples = static_cast<std::size_t>(frames);
 	const std::size_t planeBytes = channelSamples * sizeof(float);
-
 	if (hadResult)
 	{
+		const float* output = m_audio.get()
+			+ lv2host::AudioSegment::slotOffset(channelSamples, outputIndex)
+			+ lv2host::AudioSegment::outputOffset(channelSamples);
 		for (int ch = 0; ch < lv2host::AudioSegment::channels; ++ch)
 		{
 			if (out != nullptr && out[ch] != nullptr)
@@ -422,14 +382,24 @@ bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cn
 				std::memcpy(out[ch], output + ch * channelSamples, planeBytes);
 			}
 		}
+		m_midiOutput.swap(outputSlot.midiOutput);
+		outputSlot.state = SlotState::Free;
 	}
 	else
 	{
 		silenceOutput(out, frames);
 	}
 
-	// Submit this block. The output area is left untouched: it still holds the
-	// result the host will overwrite for this request.
+	const auto inputIndex = static_cast<int>(period % m_slotCount);
+	auto& inputSlot = m_audioSlots[inputIndex];
+	// The child still owns this slot. Once it replies, the slot can be
+	// reused, but its late output is never played in a later period.
+	if (inputSlot.state == SlotState::Pending)
+	{
+		return hadResult;
+	}
+
+	float* input = m_audio.get() + lv2host::AudioSegment::slotOffset(channelSamples, inputIndex);
 	for (int ch = 0; ch < lv2host::AudioSegment::channels; ++ch)
 	{
 		if (in != nullptr && in[ch] != nullptr)
@@ -452,12 +422,47 @@ bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cn
 		m_pendingMidi.clear();
 	}
 
-	if (!trySendMessage(message(IdStartProcessing)))
+	if (trySendMessage(message(IdStartProcessing).addInt(inputIndex)))
 	{
-		return hadResult;
+		inputSlot.period = period;
+		inputSlot.state = SlotState::Pending;
 	}
-	m_blockPending = true;
 	return hadResult;
+}
+
+
+
+
+bool Lv2HostClient::blockPending() const
+{
+	const CommGuard commGuard(m_commMutex);
+	return hasPendingBlocks();
+}
+
+
+
+
+bool Lv2HostClient::hasPendingBlocks(int slot) const
+{
+	if (slot >= 0) { return m_audioSlots[slot].state == SlotState::Pending; }
+	return std::any_of(m_audioSlots.begin(), m_audioSlots.begin() + m_slotCount, [](const AudioSlot& block) {
+		return block.state == SlotState::Pending;
+	});
+}
+
+
+
+
+void Lv2HostClient::resetAudioSlots()
+{
+	for (auto& slot : m_audioSlots)
+	{
+		slot.state = SlotState::Free;
+		slot.midiOutput.clear();
+	}
+	m_nextPeriod.store(0, std::memory_order_relaxed);
+	m_missedBlocks = 0;
+	m_pendingMidiOutput.clear();
 }
 
 
@@ -466,31 +471,27 @@ bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cn
 bool Lv2HostClient::waitForIdle(int timeoutMs)
 {
 	const CommGuard commGuard(m_commMutex);
-	if (!m_blockPending) { return true; }
-	if (!waitForBlock(std::chrono::milliseconds{timeoutMs})) { return false; }
-
-	m_blockDone = false;
-	m_blockPending = false;
-	m_missedBlocks = 0;
-	m_pendingMidiOutput.clear();
+	if (!waitForBlocks(std::chrono::milliseconds{timeoutMs})) { return false; }
+	resetAudioSlots();
 	return true;
 }
 
 
 
 
-bool Lv2HostClient::waitForBlock(std::chrono::microseconds budget)
+bool Lv2HostClient::waitForBlocks(std::chrono::microseconds budget, int slot)
 {
 	using namespace std::chrono;
 	const auto deadline = steady_clock::now() + budget;
 
-	while (!m_failed && !isInvalid())
+	while (hasPendingBlocks(slot))
 	{
+		if (m_failed || isInvalid()) { return false; }
 		drainMessages();
-		if (m_failed) { break; }
-		if (m_blockDone) { return true; }
+		if (m_failed || isInvalid()) { return false; }
+		if (!hasPendingBlocks(slot)) { return true; }
 		const auto remaining = duration_cast<microseconds>(deadline - steady_clock::now());
-		if (remaining <= microseconds::zero()) { break; }
+		if (remaining <= microseconds::zero()) { return false; }
 
 #if defined(LMMS_BUILD_LINUX) && !defined(SYNC_WITH_SHM_FIFO)
 		const auto wholeSeconds = duration_cast<seconds>(remaining);
@@ -498,13 +499,12 @@ bool Lv2HostClient::waitForBlock(std::chrono::microseconds budget)
 		const timespec timeout{static_cast<time_t>(wholeSeconds.count()),
 			static_cast<long>(remainder.count())};
 		pollfd socket{m_socket, POLLIN, 0};
-		if (::ppoll(&socket, 1, &timeout, nullptr) > 0 && !(socket.revents & POLLIN)) { break; }
+		if (::ppoll(&socket, 1, &timeout, nullptr) > 0 && !(socket.revents & POLLIN)) { return false; }
 #else
 		QThread::usleep(static_cast<unsigned long>(std::min(remaining, microseconds{100}).count()));
 #endif
 	}
-
-	return false;
+	return true;
 }
 
 
@@ -565,9 +565,28 @@ bool Lv2HostClient::processMessage(const message& m)
 			break;
 		}
 
-		case IdProcessingDone:
-			m_blockDone = true;
+		case lv2host::IdReady:
+			if (m.getInt(0) != m_slotCount)
+			{
+				// Older helpers omit the slot count and use the first slot only.
+				m_slotCount = 1;
+				m_bufferedBlocks = 1;
+			}
 			break;
+
+		case IdProcessingDone:
+		{
+			const int index = m.getInt(0);
+			if (index >= 0 && index < m_slotCount && m_audioSlots[index].state == SlotState::Pending)
+			{
+				auto& slot = m_audioSlots[index];
+				slot.midiOutput.swap(m_pendingMidiOutput);
+				slot.state = SlotState::Ready;
+				m_missedBlocks = 0;
+			}
+			m_pendingMidiOutput.clear();
+			break;
+		}
 
 		case lv2host::IdUiClosed:
 			m_uiOpen = false;
@@ -723,6 +742,7 @@ bool Lv2HostClient::restoreState(const QString& directory, int timeoutMs)
 	{
 		return false;
 	}
+	if (!waitForIdle(timeoutMs)) { return false; }
 	m_lastStateResult = -1;
 	sendMessage(message(lv2host::IdRestoreState).addString(directory.toStdString()));
 	if (!waitForReply(lv2host::IdStateRestored, timeoutMs))
@@ -742,6 +762,7 @@ bool Lv2HostClient::loadPreset(const QString& presetUri, int timeoutMs)
 	{
 		return false;
 	}
+	if (!waitForIdle(timeoutMs)) { return false; }
 	m_lastStateResult = -1;
 	sendMessage(message(lv2host::IdLoadPreset).addString(presetUri.toStdString()));
 	if (!waitForReply(lv2host::IdPresetLoaded, timeoutMs))

@@ -25,8 +25,6 @@
 
 #include "VstSyncController.h"
 
-#include <atomic>
-
 #include <stdexcept>
 
 #include <QDebug>
@@ -54,6 +52,7 @@ VstSyncController::VstSyncController()
 
 	m_syncData->isPlaying = false;
 	m_syncData->isOffline = false;
+	m_syncData->reservedPlaybackJumped = false;
 	m_syncData->bufferSize = Engine::audioEngine()->framesPerPeriod();
 	m_syncData->timeSigNumer = 4;
 	m_syncData->timeSigDenom = 4;
@@ -131,21 +130,11 @@ void VstSyncController::stopCycle()
 
 
 
-void VstSyncController::setPlaybackJumped(bool jumped)
-{
-	if (!m_syncData) { return; }
-
-	// The GUI sets this on a seek while the audio thread clears it after a
-	// block. Keep the shared-memory layout unchanged for the VST host but use
-	// an atomic operation for the two parent-process writers.
-	std::atomic_ref<bool>(m_syncData->playbackJumped)
-		.store(jumped, std::memory_order_relaxed);
-}
-
-
-
 void VstSyncController::update()
 {
+	// Capture one seek generation for all plugins in this engine block.
+	m_blockJumpGeneration = m_jumpGeneration.load(std::memory_order_relaxed);
+
 	if (!m_syncData) { return; }
 
 	m_syncData->bufferSize = Engine::audioEngine()->framesPerPeriod();

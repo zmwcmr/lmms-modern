@@ -501,9 +501,9 @@ Vst3List* Vst3List::inst()
 {
 	static Vst3List list;
 #ifndef VST3BASE_STATIC_DEFINE
-	static const bool registered = [&list] {
+	static const bool registered = [] {
 		PluginScanNotifier::registerShutdownHandler(
-			[&list] { list.stopBackgroundScan(); });
+			[] { list.stopBackgroundScan(); });
 		return true;
 	}();
 	Q_UNUSED(registered)

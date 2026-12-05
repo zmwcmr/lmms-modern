@@ -297,25 +297,6 @@ void MixerChannel::doProcessing()
 
 	if( m_muted == false )
 	{
-		// Extra outputs from the instrument/sample bus feeding this channel.
-		// They arrive through mixToChannel() as secondary buffers; fold them
-		// into the channel input before sends and effects run. A bus which is
-		// routed to another channel is consumed there instead, otherwise it
-		// would be heard twice.
-		for (std::size_t bus = 0; bus < m_inputSecondaryBuffers.size(); ++bus)
-		{
-			if (bus < m_multiOutputTargets.size()
-				&& m_multiOutputTargets[bus] != nullptr)
-			{
-				continue;
-			}
-			const auto& secondary = m_inputSecondaryBuffers[bus];
-			if (secondary == nullptr) { continue; }
-			MixHelpers::add(m_buffer.groupBuffers(0),
-				secondary->groupBuffers(0));
-			m_buffer.mixSilenceFlags(*secondary);
-		}
-
 		for( MixerRoute * senderRoute : m_receives )
 		{
 			MixerChannel * sender = senderRoute->sender();
@@ -377,6 +358,25 @@ void MixerChannel::doProcessing()
 		}
 
 
+		// Extra outputs from the instrument/sample bus feeding this channel.
+		// They arrive through mixToChannel() as secondary buffers; fold them
+		// into the channel input after incoming sends have been mixed. A bus which is
+		// routed to another channel is consumed there instead, otherwise it
+		// would be heard twice.
+		for (std::size_t bus = 0; bus < m_inputSecondaryBuffers.size(); ++bus)
+		{
+			if (bus < m_multiOutputTargets.size()
+				&& m_multiOutputTargets[bus] != nullptr)
+			{
+				continue;
+			}
+			const auto& secondary = m_inputSecondaryBuffers[bus];
+			if (secondary == nullptr) { continue; }
+			MixHelpers::add(m_buffer.groupBuffers(0),
+				secondary->groupBuffers(0));
+			m_buffer.mixSilenceFlags(*secondary);
+		}
+
 		m_secondaryOutputBuffer.silenceAllChannels();
 		if (!m_multiOutputSources.empty())
 		{
@@ -411,8 +411,7 @@ void MixerChannel::doProcessing()
 			m_buffer.updateAllSilenceFlags();
 		}
 
-		// Effects process the interleaved view, so publish the folded
-		// secondary buses before the chain reads it.
+		// Effects and outgoing sends use the interleaved view.
 		toInterleaved(m_buffer.groupBuffers(0), m_buffer.interleavedBuffer());
 
 		const float v = m_volumeModel.value();

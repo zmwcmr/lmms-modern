@@ -109,6 +109,13 @@ public:
 		}) == 0;
 	}
 
+	auto tryAcquire() noexcept -> bool
+	{
+		return retryWhileInterrupted([&]() noexcept {
+			return sem_trywait(m_sem);
+		}) == 0;
+	}
+
 	auto release() noexcept -> bool { return sem_post(m_sem) == 0; }
 
 private:
@@ -148,6 +155,7 @@ public:
 	}
 
 	auto acquire() noexcept -> bool { return WaitForSingleObject(m_sem.get(), INFINITE) == WAIT_OBJECT_0; }
+	auto tryAcquire() noexcept -> bool { return WaitForSingleObject(m_sem.get(), 0) == WAIT_OBJECT_0; }
 	auto release() noexcept -> bool { return ReleaseSemaphore(m_sem.get(), 1, nullptr); }
 
 private:
@@ -176,6 +184,7 @@ SystemSemaphore::SystemSemaphore(SystemSemaphore&& other) noexcept = default;
 auto SystemSemaphore::operator=(SystemSemaphore&& other) noexcept -> SystemSemaphore& = default;
 
 auto SystemSemaphore::acquire() noexcept -> bool { return m_impl->acquire(); }
+auto SystemSemaphore::tryAcquire() noexcept -> bool { return m_impl->tryAcquire(); }
 auto SystemSemaphore::release() noexcept -> bool { return m_impl->release(); }
 
 } // namespace lmms

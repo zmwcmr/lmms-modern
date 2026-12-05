@@ -208,9 +208,9 @@ namespace lmms
 VstList* VstList::inst()
 {
 	static VstList list;
-	static const bool registered = [&list] {
+	static const bool registered = [] {
 		PluginScanNotifier::registerShutdownHandler(
-			[&list] { list.stopBackgroundScan(); });
+			[] { list.stopBackgroundScan(); });
 		return true;
 	}();
 	Q_UNUSED(registered)

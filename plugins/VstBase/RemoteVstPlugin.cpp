@@ -520,6 +520,8 @@ private:
 	};
 
 	Sync m_sync;
+	int m_jumpGeneration = 0;
+	std::atomic<bool> m_playbackJumped{false};
 	bool m_skipInit;
 	//! Directory with the plugin's UI data files (e.g. Zyn Fusion assets)
 	std::string m_uiDataDir;
@@ -596,6 +598,16 @@ RemoteVstPlugin::~RemoteVstPlugin()
 
 bool RemoteVstPlugin::processMessage( const message & _m )
 {
+	if (_m.id == IdStartProcessing)
+	{
+		const int generation = _m.getInt();
+		m_playbackJumped.store(generation != m_jumpGeneration, std::memory_order_relaxed);
+		m_jumpGeneration = generation;
+		const bool keepRunning = RemotePluginClient::processMessage(_m);
+		m_playbackJumped.store(false, std::memory_order_relaxed);
+		return keepRunning;
+	}
+
 	if (! EMBED)
 	{
 		switch( _m.id )
@@ -839,7 +851,7 @@ void RemoteVstPlugin::init( const std::string & _plugin_file )
 		sendMessage( message( IdVstIsSynth ) );
 	}
 
-	sendMessage( IdInitDone );
+	sendMessage(message(IdInitDone).addInt(m_plugin->numParams));
 
 	debugMessage( "initialization done\n" );
 	m_initialized = true;
@@ -2279,7 +2291,7 @@ intptr_t RemoteVstPlugin::hostCallback( AEffect * _effect, int32_t _opcode,
 
 			if ((_timeInfo.flags & (kVstTransportPlaying | kVstTransportCycleActive))
 				!= (__plugin->m_sync.lastFlags & (kVstTransportPlaying | kVstTransportCycleActive))
-				|| syncData->playbackJumped)
+				|| __plugin->m_playbackJumped.load(std::memory_order_relaxed))
 			{
 				_timeInfo.flags |= kVstTransportChanged;
 			}

@@ -317,10 +317,16 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 
 int HostedInstrument::outputBusCount() const
 {
-	std::lock_guard<std::recursive_mutex> layoutLock(m_layoutMutex);
-	if (!m_outputBusLayoutKnown.load(std::memory_order_relaxed))
+	// Called from the GUI timer that keeps the extra outputs in sync. Do not
+	// take the layout mutex when the layout is already known: the audio
+	// thread holds it for the whole block and would skip a period.
+	if (!m_outputBusLayoutKnown.load(std::memory_order_acquire))
 	{
-		const_cast<HostedInstrument*>(this)->refreshOutputBusLayout();
+		std::lock_guard<std::recursive_mutex> layoutLock(m_layoutMutex);
+		if (!m_outputBusLayoutKnown.load(std::memory_order_relaxed))
+		{
+			const_cast<HostedInstrument*>(this)->refreshOutputBusLayout();
+		}
 	}
 	return m_outputBusCount.load(std::memory_order_relaxed);
 }

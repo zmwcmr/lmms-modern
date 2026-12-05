@@ -24,6 +24,8 @@
 
 #include "RemotePlugin.h"
 
+#include <mutex>
+
 //#define DEBUG_REMOTE_PLUGIN
 #ifdef DEBUG_REMOTE_PLUGIN
 #include <QDebug>
@@ -39,8 +41,10 @@
 #include "Song.h"
 
 #include <QCoreApplication>
+#include <QDeadlineTimer>
 #include <QDebug>
 #include <QDir>
+#include <QThread>
 #include <QUuid>
 
 #ifndef SYNC_WITH_SHM_FIFO
@@ -168,6 +172,7 @@ bool RemotePlugin::init(const QString &pluginExecutable,
 {
 	lock();
 	m_processPending = false;
+	m_processDone = false;
 	m_pendingFrames = 0;
 	if( m_failed )
 	{
@@ -277,6 +282,16 @@ bool RemotePlugin::process( const SampleFrame* _in_buf, SampleFrame* _out_buf )
 		}
 	};
 
+	const auto* song = Engine::getSong();
+	const bool offline = song != nullptr && song->isExporting();
+	std::unique_lock transportLock(m_commMutex, std::defer_lock);
+	if (offline) { transportLock.lock(); }
+	else if (!transportLock.try_lock())
+	{
+		zeroOutput();
+		return false;
+	}
+
 	if( m_failed )
 	{
 		m_processPending = false;
@@ -292,12 +307,7 @@ bool RemotePlugin::process( const SampleFrame* _in_buf, SampleFrame* _out_buf )
 		// in a later stage of this procedure
 		if( m_audioBufferSize == 0 )
 		{
-			// Startup only: never wait for a GUI transaction here.
-			if( tryLock() )
-			{
-				fetchAndProcessAllMessages();
-				unlock();
-			}
+			fetchAndProcessAllMessages();
 		}
 		zeroOutput();
 		return false;
@@ -306,24 +316,7 @@ bool RemotePlugin::process( const SampleFrame* _in_buf, SampleFrame* _out_buf )
 	bool hadResult = false;
 	if( m_processPending )
 	{
-		bool done = false;
-		if( !tryLock() )
-		{
-			zeroOutput();
-			return false;
-		}
-		while( !m_failed && messagesLeft() )
-		{
-			const auto msg = fetchAndProcessNextMessage();
-			if( msg.id == IdUndefined || m_failed ) { break; }
-			if( msg.id == IdProcessingDone )
-			{
-				done = true;
-				break;
-			}
-		}
-		unlock();
-		if( !done || m_failed )
+		if (!collectProcessingResult(offline))
 		{
 			zeroOutput();
 			return false;
@@ -408,16 +401,7 @@ bool RemotePlugin::process( const SampleFrame* _in_buf, SampleFrame* _out_buf )
 		}
 	}
 
-	if( !tryLock() )
-	{
-		return hadResult;
-	}
-	if( trySendMessage( message(IdStartProcessing) ) && !m_failed )
-	{
-		m_processPending = true;
-		m_pendingFrames = frames;
-	}
-	unlock();
+	submitProcessingBlock(frames, offline);
 
 	return hadResult;
 }
@@ -429,6 +413,7 @@ bool RemotePlugin::processChannels( const SampleFrame* _in_buf,
 	float* const* _out_channels, int _out_channel_count, f_cnt_t frames )
 {
 	const auto silenceOutputs = [&] {
+		if (_out_channels == nullptr) { return; }
 		for( int ch = 0; ch < _out_channel_count; ++ch )
 		{
 			if( _out_channels[ch] != nullptr )
@@ -437,6 +422,16 @@ bool RemotePlugin::processChannels( const SampleFrame* _in_buf,
 			}
 		}
 	};
+
+	const auto* song = Engine::getSong();
+	const bool offline = song != nullptr && song->isExporting();
+	std::unique_lock transportLock(m_commMutex, std::defer_lock);
+	if (offline) { transportLock.lock(); }
+	else if (!transportLock.try_lock())
+	{
+		silenceOutputs();
+		return false;
+	}
 
 	if( m_failed )
 	{
@@ -449,11 +444,7 @@ bool RemotePlugin::processChannels( const SampleFrame* _in_buf,
 	{
 		if( m_audioBufferSize == 0 )
 		{
-			if( tryLock() )
-			{
-				fetchAndProcessAllMessages();
-				unlock();
-			}
+			fetchAndProcessAllMessages();
 		}
 		silenceOutputs();
 		return false;
@@ -465,30 +456,13 @@ bool RemotePlugin::processChannels( const SampleFrame* _in_buf,
 		return false;
 	}
 
-	// Consume the result of the previously submitted block without waiting.
+	// In live playback, consume the previous result only if it is ready.
 	// The result is one block late, matching the host-side latency reported by
 	// Vst2PluginHost; the audio graph keeps running while the child is busy.
 	bool hadResult = false;
 	if( m_processPending )
 	{
-		bool done = false;
-		if( !tryLock() )
-		{
-			silenceOutputs();
-			return false;
-		}
-		while( !m_failed && messagesLeft() )
-		{
-			const auto msg = fetchAndProcessNextMessage();
-			if( msg.id == IdUndefined || m_failed ) { break; }
-			if( msg.id == IdProcessingDone )
-			{
-				done = true;
-				break;
-			}
-		}
-		unlock();
-		if( !done || m_failed )
+		if (!collectProcessingResult(offline))
 		{
 			silenceOutputs();
 			return false;
@@ -534,20 +508,71 @@ bool RemotePlugin::processChannels( const SampleFrame* _in_buf,
 		}
 	}
 
-	if( !tryLock() )
-	{
-		// A GUI-side transaction owns the transport. The previous output (if
-		// any) is still valid; drop this input and retry next block.
-		return hadResult;
-	}
-	if( trySendMessage( message(IdStartProcessing) ) && !m_failed )
-	{
-		m_processPending = true;
-		m_pendingFrames = frames;
-	}
-	unlock();
+	submitProcessingBlock(frames, offline);
 
 	return hadResult;
+}
+
+
+
+
+bool RemotePlugin::collectProcessingResult(bool offline)
+{
+	QDeadlineTimer deadline;
+	if (offline) { deadline.setRemainingTime(5000); }
+	while (!m_failed && !isInvalid())
+	{
+		while (!m_processDone && !m_failed && messagesLeft())
+		{
+			if (fetchAndProcessNextMessage().id == IdUndefined) { break; }
+		}
+		if (m_processDone && !m_failed)
+		{
+			m_processDone = false;
+			return true;
+		}
+		if (!offline) { return false; }
+		if (deadline.hasExpired())
+		{
+			qWarning("Timed out waiting for the remote plugin to process audio");
+			m_failed = true;
+			m_processPending = false;
+			invalidate();
+			return false;
+		}
+		QThread::usleep(100);
+	}
+	return false;
+}
+
+
+
+
+void RemotePlugin::submitProcessingBlock(f_cnt_t frames, bool offline)
+{
+	const auto* song = Engine::getSong();
+	message request(IdStartProcessing);
+	request.addInt(song != nullptr ? song->vstPlaybackJumpGeneration() : 0);
+	QDeadlineTimer deadline;
+	if (offline) { deadline.setRemainingTime(5000); }
+	while (!m_failed && !isInvalid())
+	{
+		if (sendPendingControls() && trySendMessage(request))
+		{
+			m_pendingFrames = frames;
+			m_processPending = true;
+			return;
+		}
+		if (!offline) { return; }
+		if (deadline.hasExpired())
+		{
+			qWarning("Timed out submitting audio to the remote plugin");
+			m_failed = true;
+			invalidate();
+			return;
+		}
+		QThread::usleep(100);
+	}
 }
 
 
@@ -688,6 +713,9 @@ bool RemotePlugin::processMessage( const message & _m )
 			break;
 
 		case IdProcessingDone:
+			m_processDone = m_processPending;
+			break;
+
 		case IdQuit:
 		default:
 			break;

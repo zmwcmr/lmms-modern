@@ -155,27 +155,29 @@ public:
 		return m_master;
 	}
 
-	//! Ensure room for @a len bytes without waiting. On success the FIFO is
-	//! left locked; the caller must write the reserved bytes and unlock.
-	bool tryReserve(int len)
+	//! Publish a complete message without waiting for the reader or space.
+	bool tryWrite(const void* data, int length)
 	{
-		if (isInvalid() || len < 0 || len > SHM_FIFO_SIZE)
+		if (isInvalid() || length > SHM_FIFO_SIZE || !m_dataSem.tryAcquire())
 		{
 			return false;
 		}
-		lock();
-		while (len > SHM_FIFO_SIZE - (m_data->endPtr - m_data->startPtr))
+		const int used = m_data->endPtr - m_data->startPtr;
+		if (length > SHM_FIFO_SIZE - used)
 		{
-			if (m_data->startPtr == 0)
-			{
-				unlock();
-				return false;
-			}
-			memmove(m_data->data, m_data->data + m_data->startPtr,
-				m_data->endPtr - m_data->startPtr);
-			m_data->endPtr -= m_data->startPtr;
-			m_data->startPtr = 0;
+			m_dataSem.release();
+			return false;
 		}
+		if (length > SHM_FIFO_SIZE - m_data->endPtr)
+		{
+			std::memmove(m_data->data, m_data->data + m_data->startPtr, used);
+			m_data->startPtr = 0;
+			m_data->endPtr = used;
+		}
+		std::memcpy(m_data->data + m_data->endPtr, data, length);
+		m_data->endPtr += length;
+		messageSent();
+		m_dataSem.release();
 		return true;
 	}
 

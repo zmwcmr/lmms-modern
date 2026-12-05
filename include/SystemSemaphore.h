@@ -47,6 +47,7 @@ public:
 	auto operator=(SystemSemaphore&& other) noexcept -> SystemSemaphore&;
 
 	auto acquire() noexcept -> bool;
+	auto tryAcquire() noexcept -> bool;
 	auto release() noexcept -> bool;
 
 	auto key() const noexcept -> const std::string& { return m_key; }

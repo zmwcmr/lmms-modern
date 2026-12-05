@@ -341,6 +341,7 @@ public:
 	void setKeymap(unsigned int index, std::shared_ptr<Keymap> newMap);
 
 	const std::string& syncKey() const noexcept { return m_vstSyncController.sharedMemoryKey(); }
+	int vstPlaybackJumpGeneration() const { return m_vstSyncController.blockJumpGeneration(); }
 
 	Metronome& metronome() { return m_metronome; }
 

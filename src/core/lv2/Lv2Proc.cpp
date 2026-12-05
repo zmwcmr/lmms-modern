@@ -1657,8 +1657,12 @@ bool Lv2Proc::startRemote()
 	m_pendingRemoteMidi.clear();
 	const QString uri = QString::fromUtf8(pluginUri());
 	const auto sampleRate = Engine::audioEngine()->outputSampleRate();
-	const f_cnt_t frames = Engine::audioEngine()->framesPerPeriod();
-	if (!m_remote->start(QString(), uri, sampleRate, frames))
+	const auto* engine = Engine::audioEngine();
+	const f_cnt_t frames = engine->framesPerPeriod();
+	// Device callbacks can render several engine periods consecutively.
+	// Buffer those periods together so the child has a device cycle to run.
+	const auto bufferedBlocks = static_cast<int>((engine->framesPerAudioBuffer() + frames - 1) / frames);
+	if (!m_remote->start(QString(), uri, sampleRate, frames, 10000, bufferedBlocks))
 	{
 		qCritical() << "Could not start the isolated LV2 host for" << uri
 			<< ":" << m_remote->errorString();

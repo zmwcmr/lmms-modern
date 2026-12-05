@@ -176,7 +176,14 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 
 void Vst3Instrument::closePlugin()
 {
-	hideEditor();
+	// The editor window calls back into the host from its destructor, and it
+	// is created with WA_DeleteOnClose, so close() only schedules the delete.
+	// Destroy it now while the host is still valid instead of letting the
+	// deferred deletion run after m_host has been freed.
+	if (!m_editorWindow.isNull())
+	{
+		delete m_editorWindow.data();
+	}
 	m_parameterModels.setQueueCallback({});
 	static_cast<Vst3PluginHost*>(HostedInstrument::host())->adopt(nullptr);
 	m_host.reset();

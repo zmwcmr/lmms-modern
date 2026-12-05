@@ -26,6 +26,8 @@
 #ifndef LMMS_VST_SYNC_CONTROLLER_H
 #define LMMS_VST_SYNC_CONTROLLER_H
 
+#include <atomic>
+
 #include <QObject>
 
 #include "SharedMemory.h"
@@ -46,7 +48,8 @@ public:
 	void setTimeSignature(int num, int denom);
 	void startCycle(int startTick, int endTick);
 	void stopCycle();
-	void setPlaybackJumped(bool jumped);
+	void notifyPlaybackJump() { m_jumpGeneration.fetch_add(1, std::memory_order_relaxed); }
+	int blockJumpGeneration() const { return m_blockJumpGeneration; }
 	void update();
 
 	const std::string& sharedMemoryKey() const noexcept { return m_syncData.key(); }
@@ -56,6 +59,8 @@ private slots:
 
 private:
 	SharedMemory<VstSyncData> m_syncData;
+	std::atomic<int> m_jumpGeneration{0};
+	int m_blockJumpGeneration = 0;
 };
 
 

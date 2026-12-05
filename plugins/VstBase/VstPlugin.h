@@ -199,6 +199,8 @@ public slots:
 	void handleClientEmbed();
 
 private:
+	bool sendPendingControls() override;
+	void sendParameterChange(int index, float value, const message& request);
 	void loadChunk( const QByteArray & _chunk );
 	QByteArray saveChunk();
 
@@ -226,6 +228,10 @@ private:
 	QString p_name;
 
 	QMap<QString, QString> m_parameterDump;
+	int m_parameterCount = -1;
+	std::vector<std::atomic<float>> m_pendingParameters;
+	std::atomic<bool> m_hasPendingParameters{false};
+	std::atomic<bpm_t> m_pendingTempo{0};
 
 	int m_currentProgram;
 

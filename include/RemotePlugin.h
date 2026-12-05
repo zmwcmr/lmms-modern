@@ -134,6 +134,9 @@ public slots:
 	virtual void hideUI();
 
 protected:
+	//! Called with the communication lock held, before submitting a block.
+	virtual bool sendPendingControls() { return true; }
+
 	inline void setSplittedChannels( bool _on )
 	{
 		m_splitChannels = _on;
@@ -143,6 +146,8 @@ protected:
 	std::atomic<bool> m_failed;
 private:
 	void resizeSharedProcessingMemory();
+	bool collectProcessingResult(bool offline);
+	void submitProcessingBlock(f_cnt_t frames, bool offline);
 
 
 	PluginProcessSupervisor m_supervisor;
@@ -154,6 +159,8 @@ private:
 	std::size_t m_audioBufferSize;
 	//! A block has been submitted and its result may still be in flight.
 	std::atomic<bool> m_processPending{false};
+	//! Set by the common message dispatcher, including during GUI requests.
+	bool m_processDone = false;
 	//! Frames of the in-flight block; output layout uses this stride.
 	f_cnt_t m_pendingFrames = 0;
 

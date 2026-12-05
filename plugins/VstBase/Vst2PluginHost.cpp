@@ -229,6 +229,7 @@ void Vst2PluginHost::rebuildParameters()
 	const auto& labels = m_plugin->allParameterLabels();
 	const auto& names = m_plugin->allParameterNames();
 	const int count = dump.size();
+	m_values = std::vector<std::atomic<double>>(static_cast<std::size_t>(count));
 	for (int index = 0; index < count; ++index)
 	{
 		PluginParameterInfo info;
@@ -244,7 +245,7 @@ void Vst2PluginHost::rebuildParameters()
 		info.defaultValue = dumpValue(dump, index);
 		info.automatable = true;
 		m_parameters.push_back(info);
-		m_values.push_back(info.defaultValue);
+		m_values[index].store(info.defaultValue, std::memory_order_relaxed);
 	}
 }
 
@@ -260,7 +261,7 @@ void Vst2PluginHost::refreshValues()
 	const auto& dump = m_plugin->parameterDump();
 	for (std::size_t index = 0; index < m_values.size(); ++index)
 	{
-		m_values[index] = dumpValue(dump, static_cast<int>(index));
+		m_values[index].store(dumpValue(dump, static_cast<int>(index)), std::memory_order_relaxed);
 	}
 }
 
@@ -274,60 +275,16 @@ bool Vst2PluginHost::setParameter(uint32_t id, double value, int sampleOffset)
 		return false;
 	}
 
-	m_values[id] = value;
-	// The audio thread must not wait for a GUI state/preset transaction.
-	// Try the transport first; a late parameter is retried by process().
-	if (!m_plugin->tryLock())
-	{
-		std::unique_lock<std::mutex> lock(m_pendingParameterMutex,
-			std::try_to_lock);
-		if (!lock.owns_lock() || m_pendingParameters.size() >= 1024)
-		{
-			return true;
-		}
-		m_pendingParameters.push_back(
-			{id, static_cast<float>(value)});
-		return true;
-	}
-
 	if (sampleOffset > 0)
 	{
-		const ParameterEvent event{
-			sampleOffset,
-			static_cast<float>(value)
-		};
-		m_plugin->setParamEvents(static_cast<int>(id), { event });
+		m_plugin->setParamEvents(static_cast<int>(id), {{sampleOffset, static_cast<float>(value)}});
 	}
 	else
 	{
 		m_plugin->setParam(static_cast<int>(id), static_cast<float>(value));
 	}
-	m_plugin->unlock();
+	noteParameterValue(id, value);
 	return true;
-}
-
-void Vst2PluginHost::flushPendingParameters()
-{
-	if (!m_plugin->tryLock())
-	{
-		return;
-	}
-	std::vector<PendingParameterChange> pending;
-	{
-		std::unique_lock<std::mutex> lock(m_pendingParameterMutex,
-			std::try_to_lock);
-		if (!lock.owns_lock())
-		{
-			m_plugin->unlock();
-			return;
-		}
-		pending.swap(m_pendingParameters);
-	}
-	for (const auto& change : pending)
-	{
-		m_plugin->setParam(static_cast<int>(change.id), change.value);
-	}
-	m_plugin->unlock();
 }
 
 
@@ -335,7 +292,7 @@ void Vst2PluginHost::flushPendingParameters()
 
 double Vst2PluginHost::parameterValue(uint32_t id) const
 {
-	return id < m_values.size() ? m_values[id] : 0.0;
+	return id < m_values.size() ? m_values[id].load(std::memory_order_relaxed) : 0.0;
 }
 
 
@@ -404,8 +361,6 @@ bool Vst2PluginHost::process(const PluginProcessBlock& block)
 	{
 		return false;
 	}
-
-	flushPendingParameters();
 
 	const auto* mainInputs = block.inputs;
 	int mainInputChannels = block.inputChannels;
@@ -494,9 +449,7 @@ void Vst2PluginHost::setTempo(double bpm)
 void Vst2PluginHost::setTransport(const PluginTransportInfo& info)
 {
 	// HostedInstrument/HostedEffect call setTransport whenever the song
-	// position changes, i.e. on every block. VST2 only receives tempo and
-	// playing state here; sending a message per block would flood the IPC
-	// transport (and can sleep when the FIFO is full).
+	// position changes, i.e. on every block. Only queue tempo on a change.
 	if (!isLoaded())
 	{
 		return;
@@ -537,7 +490,7 @@ void Vst2PluginHost::noteParameterValue(uint32_t id, double value)
 {
 	if (id < m_values.size())
 	{
-		m_values[id] = value;
+		m_values[id].store(value, std::memory_order_relaxed);
 	}
 }
 

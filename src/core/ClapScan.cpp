@@ -28,11 +28,13 @@
 
 #ifdef LMMS_HAVE_CLAP
 
+#include <algorithm>
 #include <dlfcn.h>
 
 #include <clap/clap.h>
 
 #include <QCoreApplication>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -166,22 +168,9 @@ QString clapScannerExecutable()
 	return {};
 }
 
-/*! Scan a bundle in the helper process.
- *
- *  A malicious or broken CLAP can hang or crash in init()/get_factory();
- *  the scanner runs as a child with a bounded lifetime, so the LMMS process
- *  only sees an empty result. If the helper is unavailable, keep the old
- *  in-process path for compatibility.
- */
-std::vector<PluginScanEntry> scanClapBundleIsolated(const QString& path)
+std::vector<PluginScanEntry> scanClapBundleIsolated(const QString& path, const QString& scanner)
 {
-	const QString scanner = clapScannerExecutable();
-	if (scanner.isEmpty())
-	{
-		qWarning("lmms-clap-scanner was not found; scanning %s in-process",
-			qPrintable(path));
-		return scanClapBundle(path);
-	}
+	const auto* thread = QThread::currentThread();
 
 	QTemporaryFile output(QDir::tempPath()
 		+ QStringLiteral("/lmms-clap-scan-XXXXXX.json"));
@@ -194,17 +183,30 @@ std::vector<PluginScanEntry> scanClapBundleIsolated(const QString& path)
 	process.setArguments({path, QStringLiteral("--output"), outputPath});
 	process.setProcessChannelMode(QProcess::SeparateChannels);
 	process.start();
-	if (!process.waitForStarted(5000))
+	QDeadlineTimer startDeadline(5000);
+	while (process.state() == QProcess::Starting && !startDeadline.hasExpired()
+		&& !thread->isInterruptionRequested())
 	{
-		return {};
+		process.waitForStarted(static_cast<int>(std::min<qint64>(100, startDeadline.remainingTime())));
 	}
-	if (!process.waitForFinished(30000))
+
+	QDeadlineTimer scanDeadline(30000);
+	while (process.state() == QProcess::Running && !scanDeadline.hasExpired()
+		&& !thread->isInterruptionRequested())
+	{
+		process.waitForFinished(static_cast<int>(std::min<qint64>(100, scanDeadline.remainingTime())));
+	}
+	if (process.state() != QProcess::NotRunning)
 	{
 		process.kill();
 		process.waitForFinished(5000);
-		qWarning("CLAP scanner timed out for %s", qPrintable(path));
+		if (!thread->isInterruptionRequested())
+		{
+			qWarning("CLAP scanner timed out for %s", qPrintable(path));
+		}
 		return {};
 	}
+	if (thread->isInterruptionRequested()) { return {}; }
 	if (process.exitStatus() != QProcess::NormalExit
 		|| process.exitCode() != 0)
 	{
@@ -240,6 +242,14 @@ std::vector<PluginScanEntry> scanClapBundleIsolated(const QString& path)
 std::vector<PluginScanEntry> scanClapBundles()
 {
 	std::vector<PluginScanEntry> entries;
+	const QString scanner = clapScannerExecutable();
+	if (scanner.isEmpty())
+	{
+		qWarning("lmms-clap-scanner was not found; skipping CLAP discovery");
+		return entries;
+	}
+
+	const auto* thread = QThread::currentThread();
 	for (const auto& directory : clapSearchPaths())
 	{
 		const QDir dir(directory);
@@ -248,10 +258,10 @@ std::vector<PluginScanEntry> scanClapBundles()
 		// (~/.clap/u-he/...), so a top-level listing misses them.
 		QDirIterator it(directory, {QStringLiteral("*.clap")},
 			QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
-		while (it.hasNext())
+		while (!thread->isInterruptionRequested() && it.hasNext())
 		{
 			const QString path = it.next();
-			auto scanned = scanClapBundleIsolated(path);
+			auto scanned = scanClapBundleIsolated(path, scanner);
 			entries.insert(entries.end(),
 				std::make_move_iterator(scanned.begin()),
 				std::make_move_iterator(scanned.end()));
@@ -292,7 +302,7 @@ ClapScanner::ClapScanner(QObject* parent) : QObject(parent)
 
 void ClapScanner::requestScan()
 {
-	if (m_scanning.exchange(true, std::memory_order_acq_rel))
+	if (m_stopping || m_scanning.exchange(true, std::memory_order_acq_rel))
 	{
 		return;
 	}
@@ -305,7 +315,7 @@ void ClapScanner::requestScan()
 		const int entries = refreshClapScanCache();
 		QMetaObject::invokeMethod(this, [this, entries] {
 			m_scanning.store(false, std::memory_order_release);
-			emit scanFinished(entries);
+			if (!m_stopping) { emit scanFinished(entries); }
 		}, Qt::QueuedConnection);
 	});
 	m_thread->start();
@@ -313,8 +323,10 @@ void ClapScanner::requestScan()
 
 void ClapScanner::shutdown()
 {
+	m_stopping = true;
 	if (m_thread != nullptr)
 	{
+		m_thread->requestInterruption();
 		m_thread->wait();
 		delete m_thread;
 		m_thread = nullptr;
@@ -367,11 +379,12 @@ ClapScanner::ClapScanner(QObject* parent) : QObject(parent)
 
 void ClapScanner::requestScan()
 {
-	emit scanFinished(0);
+	if (!m_stopping) { emit scanFinished(0); }
 }
 
 void ClapScanner::shutdown()
 {
+	m_stopping = true;
 	m_scanning.store(false, std::memory_order_release);
 }
 

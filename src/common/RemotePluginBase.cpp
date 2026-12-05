@@ -114,56 +114,16 @@ int RemotePluginBase::sendMessage(const message & _m)
 
 bool RemotePluginBase::trySendMessage(const message & _m)
 {
-#ifdef SYNC_WITH_SHM_FIFO
 	if (isInvalid())
 	{
 		return false;
 	}
-	std::size_t total = 2 * sizeof(int32_t);
-	for (const auto& part : _m.data)
-	{
-		total += sizeof(int32_t) + part.size();
-		if (total > SHM_FIFO_SIZE)
-		{
-			return false;
-		}
-	}
-	if (!m_out->tryReserve(static_cast<int>(total)))
-	{
-		return false;
-	}
-	m_out->writeInt(_m.id);
-	m_out->writeInt(static_cast<int>(_m.data.size()));
-	for (const auto& part : _m.data)
-	{
-		m_out->writeString(part);
-	}
-	m_out->unlock();
-	m_out->messageSent();
-	return true;
-#else
-#ifdef _WIN32
-	// No portable non-blocking socket write here; keep the old behavior.
-	sendMessage(_m);
-	return true;
-#else
-	if (isInvalid() || m_socket < 0)
-	{
-		return false;
-	}
-	// Never wait for the GUI thread's in-flight write. If it owns the lock,
-	// this block is skipped and the caller retries on the next period.
-	if (pthread_mutex_trylock(&m_sendMutex) != 0)
-	{
-		return false;
-	}
-	struct SendGuard
-	{
-		pthread_mutex_t* mutex;
-		~SendGuard() { pthread_mutex_unlock(mutex); }
-	} guard{&m_sendMutex};
 
+#ifdef SYNC_WITH_SHM_FIFO
+	constexpr std::size_t maxMessageBytes = SHM_FIFO_SIZE;
+#else
 	constexpr std::size_t maxMessageBytes = 64u * 1024u * 1024u;
+#endif
 	std::string payload;
 	payload.reserve(16);
 	const auto appendInt = [&payload](int32_t value) {
@@ -188,6 +148,22 @@ bool RemotePluginBase::trySendMessage(const message & _m)
 			return false;
 		}
 	}
+
+#ifdef SYNC_WITH_SHM_FIFO
+	return m_out->tryWrite(payload.data(), static_cast<int>(payload.size()));
+#elif defined(_WIN32)
+	// Windows builds use the shared-memory transport above.
+	return false;
+#else
+	if (m_socket < 0 || pthread_mutex_trylock(&m_sendMutex) != 0)
+	{
+		return false;
+	}
+	struct SendGuard
+	{
+		pthread_mutex_t* mutex;
+		~SendGuard() { pthread_mutex_unlock(mutex); }
+	} guard{&m_sendMutex};
 
 	std::size_t sent = 0;
 	int sendFlags = MSG_DONTWAIT;
@@ -220,7 +196,6 @@ bool RemotePluginBase::trySendMessage(const message & _m)
 		return false;
 	}
 	return true;
-#endif
 #endif
 }
 

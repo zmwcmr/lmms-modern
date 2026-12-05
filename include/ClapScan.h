@@ -54,7 +54,7 @@ public:
 
 	void requestScan();
 	bool isScanning() const { return m_scanning.load(std::memory_order_acquire); }
-	//! Wait for the current scan thread. Called during engine shutdown.
+	//! Cancel and join the current scan thread during engine shutdown.
 	void shutdown();
 
 signals:
@@ -63,6 +63,7 @@ signals:
 private:
 	explicit ClapScanner(QObject* parent = nullptr);
 	std::atomic<bool> m_scanning{false};
+	bool m_stopping = false;
 	QThread* m_thread = nullptr;
 };
 
@@ -72,7 +73,7 @@ LMMS_EXPORT QStringList clapSearchPaths();
 //! Scan one `.clap` bundle and return one entry per plugin class.
 LMMS_EXPORT std::vector<PluginScanEntry> scanClapBundle(const QString& path);
 
-//! Scan all default directories (non-recursive).
+//! Scan all default directories recursively using the scanner executable.
 LMMS_EXPORT std::vector<PluginScanEntry> scanClapBundles();
 
 //! Scan, update the CLAP scan cache and return the number of classes found.
