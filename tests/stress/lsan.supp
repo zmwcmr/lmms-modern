@@ -26,3 +26,17 @@ leak:libX11
 leak:libxkbcommon
 leak:libEGL
 leak:libGL
+
+# Qt 6 is not instrumented and keeps process-lifetime caches.
+leak:libQt6
+
+# GUI tests create widgets/models on the heap and intentionally leave them
+# to the test process. These allocations are not product leaks.
+leak:AutomatableSliderTest
+leak:AccessibilityTest
+leak:EffectPanelLayoutTest
+leak:SetupUiScaleTest
+leak:TabOrderTest
+leak:Lv2ProcTest
+leak:Vst3ProjectTest
+leak:SfizzPlayerViewTest
