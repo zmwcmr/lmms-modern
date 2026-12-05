@@ -28,6 +28,7 @@
 #include <QEvent>
 #include <QStyleOptionFrame>
 #include <QPainter>
+#include <QPainterPath>
 
 #include "LcdWidget.h"
 #include "ConfigManager.h"
@@ -176,6 +177,15 @@ void LcdWidget::paintEvent( QPaintEvent* )
 	if (defaultTheme) { drawFrame(); }
 
 	p.save();
+	if (defaultTheme)
+	{
+		// The LCD sprite is an opaque square bitmap; clip it to the rounded
+		// frame so it cannot paint over the corners on one side.
+		QPainterPath clip;
+		clip.addRoundedRect(QRectF(displayLeft, 0, lcdWidth,
+			m_cellHeight + 2 * margin).adjusted(0.5, 0.5, -0.5, -0.5), 3, 3);
+		p.setClipPath(clip);
+	}
 	p.translate(displayLeft, 0);
 
 	// Don't skip any space and don't draw margin on the left side in seamless mode
