@@ -1325,3 +1325,16 @@ import watchdog / Qt modal loop 单独复现。
   - `AccessibilityTest` 在 8 lane 并发下偶发 1 个绿色像素差异；
   - `gui_smoke` 21/30 一次 SIGINT 后 5 s 未退出，触发强制退出（无崩溃）；
   - ASan/LSan 噪声仍集中在 Qt6、测试 widget/model 和未知插件模块。
+
+## 2026-12-05 14:30 巡检停止后的修复收尾
+
+- 巡检已于 13:30 停止，`stability/STOP` 保留，8 条 lane 全部 DEAD。
+- 停止后完成：
+  - `2878d21df`：VST3 scanner/DSP host、CLAP host 也通过 `LMMS_PLUGIN_DIR` 查找；
+  - `3bed3aa7e`：`VstSyncController::playbackJumped` 改用 `atomic_ref`，不改变共享内存布局；
+  - `62f41e172`：复核 TSAN 栈，确认 `Track`/`Envelope` 是 fd 复用误报，
+    `Timeline` 是 `positionChanged` 事件分配/释放的堆复用误报，不是模型字段竞争。
+- 最终验证：release/ASan ctest 74/74；TSAN 冷缓存 render 42 warnings，无 VstSync 帧。
+- 仍未处理：S-07（LV2 UI 改 CWD）、3685 B/105 次分配的退出期泄漏归因、
+  F-05 的少量实时分配、Windows 阻塞发送回退。
+

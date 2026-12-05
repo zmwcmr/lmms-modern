@@ -601,7 +601,7 @@ rg -n 'decodeMidiEvents|reserve\(count\)|getString\(|getInt\(' include src plugi
 |---|---|---|
 | F-03 CLAP 线程同步/UAF | 已修 | 增加 lifecycle/queue mutex；音频线程 try_lock；`stop()` 先禁止 `process()` 再释放共享内存；`isLoaded()` 只读原子状态；`setParameter`/`sendMidi`/`setTransport` 加锁 |
 | F-02 GUI 事务阻塞音频 | 已修 | VST3 `process`/`processBuses`、CLAP、LV2 的实时路径都只 try_lock；VST2 的 `processChannels`/`process` 只 try 取传输锁，参数写入改为 tryLock + 有界 pending 队列，GUI 持锁时音频线程不再等待（该插件本块输出静音，下一块补发参数）；启动阶段的消息 drain 也改为 tryLock |
-| F-01 音频线程同步等待 | 主要修复 | VST2 `processChannels`/`process`、VST3、CLAP 改为“提交当前块 + 消费上一块”的异步流水线；LV2 实时路径不再 `waitForBlock()`；shm 和非 Windows socket 路径都走 `trySendMessage()`，socket 写满时丢块而不是阻塞（Windows 仍保留阻塞回退）。仍剩 `VstPlugin::setParam` 等 GUI/音频共用 IPC 路径 |
+| F-01 音频线程同步等待 | 已修（Linux） | VST2 `processChannels`/`process`、VST3、CLAP 改为“提交当前块 + 消费上一块”的异步流水线；LV2 实时路径不再 `waitForBlock()`；shm 和非 Windows socket 路径都走 `trySendMessage()`，socket 写满时丢块而不是阻塞。VST2 参数写入改为 tryLock + 有界 pending 队列（F-02），启动消息 drain 也不再阻塞。Windows 的 socket 回退仍保留阻塞写，属于平台限制 |
 | F-04 Hosted 字段/布局竞态 | 部分修复 | `HostedInstrument` 的 bypass/bus/gain 改为原子；输出总线布局加递归 mutex，音频线程 try_lock 失败时输出静音；`HostedPluginModels` 增加锁，音频 `queueChanges()` try_lock；`HostedEffect` 的 bypass/bus/gain 改为原子 |
 | F-08 混音依赖排序/跨类型环 | 已修 | 起点改为 `!hasDependencies()`；统一 send/sidechain/multi-output 环检测；修正 `MixerSidechainTest` 中本身构成环的测试数据 |
 | F-09 状态 XML 嵌套绕过 | 已修 | 导出 `xmlNestingExceeds()`；LV2/VST2 状态加载前检查 64 MiB 上限和 1000 层嵌套 |
@@ -715,8 +715,8 @@ python3 tests/stress/run.py --build build-release --replay --timeout 60
 
 ### 12.4 未解决与新发现
 
-1. **LeakSanitizer 噪声**
-   ASan fuzz 的 20 个用例都在进程退出时被 LSAN 判为泄漏（约 3.6 KiB，105 次分配，堆栈多落在未带符号的插件模块），因此 fuzz harness 把它们记为 crash。日志中没有堆越界/UAF；后续跑 fuzz 时应在 harness 中显式关闭 `detect_leaks` 或补全插件模块的 LSAN suppressions，否则无法用退出码判断内存安全。
+1. **LeakSanitizer 噪声与未归因泄漏**
+   ASan fuzz 和最小工程 render 都会在退出时报告同一组约 3.6 KiB / 105 次分配的泄漏，分配栈落在已卸载、未带符号的插件/第三方模块；`tests/stress/lsan.supp` 已补 Qt6 和常见测试类，但无法归因这些模块。日志中没有堆越界/UAF，暂不确认是 LMMS 自身泄漏；后续需要禁用插件类别逐项隔离，或在 ctest 阶段使用 `detect_leaks=0`、把 leak 检查留给定向 probe。
 
 2. **冷扫描仍然是启动瓶颈**
    冷缓存下 OB-Xf 状态 fuzz 的 2/20 用例在 60 s 测试超时内没有完成，gdb 栈停在 VST3 扫描器的 `QProcess::waitForFinished(60000)`；热缓存下同一批用例 10/10 在约 2 s 内完成。F-13 修复后 VST3 扫描已在工作线程执行，单个 bundle 仍可能占用扫描线程 60 s，但不再阻塞 GUI；冷启动首次打开插件列表会先显示磁盘缓存，扫描完成后自动刷新。LV2 的首次 `lilv_world_load_all()` 仍在 GUI 创建前执行，冷启动总时长仍受它影响。
@@ -736,4 +736,11 @@ python3 tests/stress/run.py --build build-release --replay --timeout 60
 6. **LV2 UI 的进程 CWD 切换保留**
    `Lv2ProcView` 的 `CurrentDirGuard` 是为 Zyn Fusion 按相对路径加载 `qml/` 和 `libzest.so` 保留的。suil UI 与宿主同进程，没有 per-thread CWD；彻底消除需要把该 UI 移到独立进程。相关切换只在 GUI 线程、UI 创建/更新/销毁的短窗口内发生，保留为已知 S3 限制。
 
-
+7. **2026-12-05 动态回归收尾**
+   24 小时 campaign 在 8 条 lane 上运行约 4.5 小时，13:30 用 `stability/STOP` 停止。期间：
+   - 修复 LV2 音频线程空实例崩溃（`e8721560d`，并行 host-kill 12/12 通过）；
+   - 修复 VST3 editor test 栈对象 `bad-free`（`790540d53`）；
+   - 修复 helper 程序不识别 `LMMS_PLUGIN_DIR`（`2878d21df`）；
+   - 修复 `VstSyncController::playbackJumped` 跨线程写（`3bed3aa7e`）；
+   - 真实插件矩阵覆盖 Surge XT VST3/LV2、OB-Xf VST3、sfizz VST3、ZynAddSubFX VST2、Surge XT Effects，以及 CLAP Surge/OB-Xf；编辑器、1/4 实例和宿主 kill 首轮均通过。
+   最终 release/ASan ctest 74/74；TSAN 冷缓存 render 42 warnings，VstSync 竞争消失。巡检保持停止状态，重新启动需删除 `stability/STOP`。
