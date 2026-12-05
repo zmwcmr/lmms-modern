@@ -44,7 +44,8 @@ Plugin::Descriptor PLUGIN_EXPORT clapeffect_plugin_descriptor =
 ClapEffect::ClapEffect(Model* parent,
 	const Descriptor::SubPluginFeatures::Key* key) :
 	HostedEffect(&clapeffect_plugin_descriptor, parent, key,
-		makeClapPluginHost())
+		makeClapPluginHost(remoteAudioBufferPeriods(
+			Engine::audioEngine()->framesPerAudioBuffer(), Engine::audioEngine()->framesPerPeriod())))
 {
 	hostedControls().setCreateViewCallback([this] {
 		return new gui::ClapEffectControlDialog(this);

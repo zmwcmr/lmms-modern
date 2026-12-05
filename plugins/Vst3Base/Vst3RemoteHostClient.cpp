@@ -44,6 +44,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QTimer>
+#include <QUuid>
 #include <QSharedMemory>
 
 #include <fcntl.h>
@@ -56,7 +57,7 @@
 namespace lmms
 {
 
-Vst3RemoteHostClient::Vst3RemoteHostClient()
+Vst3RemoteHostClient::Vst3RemoteHostClient(int bufferedPeriods) : m_pipeline(bufferedPeriods)
 {
 	m_watchdog = new QTimer(this);
 	m_watchdog->setInterval(2000);
@@ -107,7 +108,7 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 	m_doneName = QStringLiteral("/lmms-vst3-done-") + unique;
 
 	m_shared = new QSharedMemory(m_key, this);
-	if (!m_shared->create(sizeof(vst3::SharedAudio)))
+	if (!m_shared->create(vst3::SharedAudio::sizeFor(m_pipeline.slotCount())))
 	{
 		if (error != nullptr)
 		{
@@ -117,17 +118,7 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 		stop();
 		return false;
 	}
-	m_audio = new (m_shared->data()) vst3::SharedAudio();
-	if (m_audio->magic != vst3::sharedMagic
-		|| m_audio->version != vst3::sharedVersion)
-	{
-		if (error != nullptr)
-		{
-			*error = tr("The shared audio segment has an incompatible layout");
-		}
-		stop();
-		return false;
-	}
+	m_audio = vst3::SharedAudio::create(m_shared->data(), m_pipeline.slotCount());
 
 	sem_unlink(m_requestName.toUtf8().constData());
 	sem_unlink(m_doneName.toUtf8().constData());
@@ -337,11 +328,11 @@ void Vst3RemoteHostClient::stop()
 		m_watchdog->stop();
 	}
 	m_running = false;
-	m_blockPending = false;
+	m_pipeline.reset();
 	m_blockDelay.store(0, std::memory_order_relaxed);
 	if (m_audio != nullptr)
 	{
-		m_audio->stop = 1;
+		m_audio->stop.store(true, std::memory_order_relaxed);
 	}
 	if (m_request != nullptr)
 	{
@@ -610,7 +601,7 @@ void Vst3RemoteHostClient::setTransport(const PluginTransportInfo& info)
 	m_cycleActive = info.cycleActive;
 	m_cycleStartQuarters = info.cycleStartQuarters;
 	m_cycleEndQuarters = info.cycleEndQuarters;
-	m_offline = info.offline;
+	m_offline.store(info.offline, std::memory_order_relaxed);
 }
 
 
@@ -622,179 +613,72 @@ void Vst3RemoteHostClient::setPlaying(bool playing)
 	m_playing = playing;
 }
 
-bool Vst3RemoteHostClient::transferBlock(int frames)
+bool Vst3RemoteHostClient::fillBlock(vst3::SharedAudioBlock& audio, int frames, bool offline)
 {
-	if (!m_running || m_audio == nullptr || m_request == nullptr
-		|| m_done == nullptr || m_blockPending)
+	std::unique_lock<std::mutex> lock(m_queueMutex, std::defer_lock);
+	if (offline) { lock.lock(); }
+	else if (!lock.try_lock()) { return false; }
+	audio.nframes = frames;
+	audio.tempo = m_tempo;
+	audio.playing = m_playing ? 1 : 0;
+	audio.projectTimeQuarters = m_projectTimeQuarters;
+	audio.barPositionQuarters = m_barPositionQuarters;
+	audio.timeSigNumerator = m_timeSigNumerator;
+	audio.timeSigDenominator = m_timeSigDenominator;
+	audio.cycleActive = m_cycleActive ? 1 : 0;
+	audio.cycleStartQuarters = m_cycleStartQuarters;
+	audio.cycleEndQuarters = m_cycleEndQuarters;
+	audio.offline = offline ? 1 : 0;
+	const int midiCount = std::min(static_cast<int>(m_pendingMidi.size()),
+		vst3::maxMidiEvents);
+	audio.midiCount = midiCount;
+	for (int index = 0; index < midiCount; ++index)
 	{
-		return false;
-	}
-	frames = std::min(frames, vst3::maxBlockSize);
-	{
-		std::unique_lock<std::mutex> lock(m_queueMutex, std::try_to_lock);
-		if (!lock.owns_lock())
+		const auto& source = m_pendingMidi[static_cast<size_t>(index)];
+		auto& target = audio.midi[index];
+		target.type = static_cast<int32_t>(source.type);
+		target.channel = source.channel;
+		target.data1 = source.data1;
+		target.data2 = source.data2;
+		target.sampleOffset = source.sampleOffset;
+		target.value = source.value;
+		target.sysexSize = std::min<int32_t>(
+			static_cast<int32_t>(source.sysex.size()),
+			static_cast<int32_t>(sizeof(target.sysex)));
+		if (target.sysexSize > 0)
 		{
-			return false;
+			std::memcpy(target.sysex, source.sysex.constData(),
+				static_cast<size_t>(target.sysexSize));
 		}
-		m_audio->nframes = frames;
-		m_audio->tempo = m_tempo;
-		m_audio->playing = m_playing ? 1 : 0;
-		m_audio->projectTimeQuarters = m_projectTimeQuarters;
-		m_audio->barPositionQuarters = m_barPositionQuarters;
-		m_audio->timeSigNumerator = m_timeSigNumerator;
-		m_audio->timeSigDenominator = m_timeSigDenominator;
-		m_audio->cycleActive = m_cycleActive ? 1 : 0;
-		m_audio->cycleStartQuarters = m_cycleStartQuarters;
-		m_audio->cycleEndQuarters = m_cycleEndQuarters;
-		m_audio->offline = m_offline ? 1 : 0;
-		const int midiCount = std::min(static_cast<int>(m_pendingMidi.size()),
-			vst3::maxMidiEvents);
-		m_audio->midiCount = midiCount;
-		for (int index = 0; index < midiCount; ++index)
-		{
-			const auto& source = m_pendingMidi[static_cast<size_t>(index)];
-			auto& target = m_audio->midi[index];
-			target.type = static_cast<int32_t>(source.type);
-			target.channel = source.channel;
-			target.data1 = source.data1;
-			target.data2 = source.data2;
-			target.sampleOffset = source.sampleOffset;
-			target.value = source.value;
-			target.sysexSize = std::min<int32_t>(
-				static_cast<int32_t>(source.sysex.size()),
-				static_cast<int32_t>(sizeof(target.sysex)));
-			if (target.sysexSize > 0)
-			{
-				std::memcpy(target.sysex, source.sysex.constData(),
-					static_cast<size_t>(target.sysexSize));
-			}
-		}
-		const int parameterCount = std::min(
-			static_cast<int>(m_pendingParameters.size()),
-			vst3::maxParameterEvents);
-		m_audio->parameterCount = parameterCount;
-		for (int index = 0; index < parameterCount; ++index)
-		{
-			const auto& source = m_pendingParameters[static_cast<size_t>(index)];
-			auto& target = m_audio->parameters[index];
-			target.id = source.id;
-			target.value = source.value;
-			target.sampleOffset = source.sampleOffset;
-		}
-		m_pendingMidi.clear();
-		m_pendingParameters.clear();
 	}
-
-	m_pendingFrames = frames;
-	m_pendingOutputBusCount = std::min(
-		std::max(1, m_audio->outputBusCount), vst3::maxBuses);
-	for (int bus = 0; bus < m_pendingOutputBusCount; ++bus)
+	const int parameterCount = std::min(
+		static_cast<int>(m_pendingParameters.size()),
+		vst3::maxParameterEvents);
+	audio.parameterCount = parameterCount;
+	for (int index = 0; index < parameterCount; ++index)
 	{
-		m_pendingOutputChannels[static_cast<size_t>(bus)] = std::min(
-			std::max(0, m_audio->outputBusInfo[bus].channels),
-			vst3::maxBusChannels);
+		const auto& source = m_pendingParameters[static_cast<size_t>(index)];
+		auto& target = audio.parameters[index];
+		target.id = source.id;
+		target.value = source.value;
+		target.sampleOffset = source.sampleOffset;
 	}
-	m_blockDelay.store(frames, std::memory_order_relaxed);
-	m_blockPending = true;
-	sem_post(static_cast<sem_t*>(m_request));
-	return true;
-}
-
-
-bool Vst3RemoteHostClient::collectBlock()
-{
-	if (!m_blockPending || m_done == nullptr)
-	{
-		return false;
-	}
-
-	int result;
-	do
-	{
-		result = sem_trywait(static_cast<sem_t*>(m_done));
-	}
-	while (result != 0 && errno == EINTR);
-
-	if (result != 0)
-	{
-		if (errno != EAGAIN)
-		{
-			m_running = false;
-		}
-		return false;
-	}
-	m_blockPending = false;
+	m_pendingMidi.clear();
+	m_pendingParameters.clear();
 	return true;
 }
 
 
 
 
-void Vst3RemoteHostClient::process(const float* leftIn,
-	const float* rightIn,
-	float* leftOut,
-	float* rightOut,
-	int frames)
+void Vst3RemoteHostClient::process(const float* leftIn, const float* rightIn,
+	float* leftOut, float* rightOut, int frames)
 {
-	if (frames <= 0)
-	{
-		return;
-	}
-	if (leftOut != nullptr)
-	{
-		std::memset(leftOut, 0, sizeof(float) * static_cast<size_t>(frames));
-	}
-	if (rightOut != nullptr)
-	{
-		std::memset(rightOut, 0, sizeof(float) * static_cast<size_t>(frames));
-	}
-	// The GUI may hold this mutex while it waits for a state or parameter
-	// reply. The audio thread must never wait for that transaction: skip this
-	// block and keep the rest of the graph running.
-	std::unique_lock<std::mutex> transportLock(m_transportMutex, std::try_to_lock);
-	if (!transportLock.owns_lock() || !m_running || m_audio == nullptr)
-	{
-		return;
-	}
-
-	frames = std::min(frames, vst3::maxBlockSize);
-	if (m_blockPending)
-	{
-		if (!collectBlock())
-		{
-			return;
-		}
-		const int copyFrames = std::min(frames, m_pendingFrames);
-		if (leftOut != nullptr)
-		{
-			std::memcpy(leftOut, m_audio->outputBusData[0][0],
-				sizeof(float) * static_cast<size_t>(copyFrames));
-		}
-		if (rightOut != nullptr)
-		{
-			std::memcpy(rightOut, m_audio->outputBusData[0][1],
-				sizeof(float) * static_cast<size_t>(copyFrames));
-		}
-	}
-
-	for (int bus = 0; bus < vst3::maxBuses; ++bus)
-	{
-		for (int channel = 0; channel < vst3::maxBusChannels; ++channel)
-		{
-			std::memset(m_audio->inputBusData[bus][channel], 0,
-				sizeof(float) * static_cast<size_t>(frames));
-			std::memset(m_audio->outputBusData[bus][channel], 0,
-				sizeof(float) * static_cast<size_t>(frames));
-		}
-	}
-	for (int frame = 0; frame < frames; ++frame)
-	{
-		m_audio->inputBusData[0][0][frame] = leftIn != nullptr
-			? leftIn[frame] : 0.0f;
-		m_audio->inputBusData[0][1][frame] = rightIn != nullptr
-			? rightIn[frame] : m_audio->inputBusData[0][0][frame];
-	}
-	transferBlock(frames);
+	const float* inputs[] = {leftIn, rightIn != nullptr ? rightIn : leftIn};
+	float* outputs[] = {leftOut, rightOut};
+	const ProcessInputBus input{inputs, 2};
+	const ProcessOutputBus output{outputs, 2};
+	processBusSpans({&input, 1}, {&output, 1}, frames);
 }
 
 
@@ -804,79 +688,88 @@ void Vst3RemoteHostClient::processBuses(
 	const std::vector<ProcessInputBus>& inputs,
 	const std::vector<ProcessOutputBus>& outputs, int frames)
 {
-	if (frames <= 0)
-	{
-		return;
-	}
-	frames = std::min(frames, vst3::maxBlockSize);
+	processBusSpans(inputs, outputs, frames);
+}
+
+
+
+
+void Vst3RemoteHostClient::processBusSpans(std::span<const ProcessInputBus> inputs,
+	std::span<const ProcessOutputBus> outputs, int frames)
+{
+	if (frames <= 0) { return; }
+	const auto period = m_pipeline.nextPeriod();
 	for (const auto& output : outputs)
 	{
+		if (output.channels == nullptr) { continue; }
 		for (int channel = 0; channel < output.channelCount; ++channel)
 		{
-			if (output.channels[channel] != nullptr)
-			{
-				std::memset(output.channels[channel], 0,
-					sizeof(float) * static_cast<size_t>(frames));
-			}
+			if (auto* samples = output.channels[channel]) { std::fill_n(samples, frames, 0.0f); }
 		}
 	}
-	std::unique_lock<std::mutex> transportLock(m_transportMutex, std::try_to_lock);
-	if (!transportLock.owns_lock() || !m_running || m_audio == nullptr)
+	frames = std::min(frames, vst3::maxBlockSize);
+
+	const bool offline = m_offline.load(std::memory_order_relaxed);
+	std::unique_lock<std::mutex> transportLock(m_transportMutex, std::defer_lock);
+	if (offline) { transportLock.lock(); }
+	else if (!transportLock.try_lock()) { return; }
+	if (!m_running || m_audio == nullptr) { return; }
+	if (!m_pipeline.collect(static_cast<sem_t*>(m_done), period, offline))
 	{
+		m_running = false;
 		return;
 	}
 
-	if (m_blockPending)
+	for (auto result = m_pipeline.take(period); result.slot >= 0; result = m_pipeline.take(period))
 	{
-		if (!collectBlock())
+		if (!result.onTime) { continue; }
+		const auto& audio = m_audio->block(result.slot);
+		const int copyFrames = std::min(frames, audio.nframes);
+		const auto outputBusCount = std::min(outputs.size(), static_cast<std::size_t>(m_audio->outputBusCount));
+		for (std::size_t bus = 0; bus < outputBusCount; ++bus)
 		{
-			return;
-		}
-		const int copyFrames = std::min(frames, m_pendingFrames);
-		for (size_t bus = 0; bus < outputs.size()
-			&& bus < static_cast<size_t>(m_pendingOutputBusCount); ++bus)
-		{
-			const int pendingChannels = m_pendingOutputChannels[bus];
-			for (int channel = 0; channel < outputs[bus].channelCount
-				&& channel < pendingChannels; ++channel)
+			const auto& output = outputs[bus];
+			if (output.channels == nullptr) { continue; }
+			const int channels = std::min(output.channelCount, m_audio->outputBusInfo[bus].channels);
+			for (int channel = 0; channel < channels; ++channel)
 			{
-				if (outputs[bus].channels != nullptr
-					&& outputs[bus].channels[channel] != nullptr)
+				if (auto* samples = output.channels[channel])
 				{
-					std::memcpy(outputs[bus].channels[channel],
-						m_audio->outputBusData[bus][channel],
-						sizeof(float) * static_cast<size_t>(copyFrames));
+					std::copy_n(audio.outputBusData[bus][channel], copyFrames, samples);
 				}
 			}
 		}
 	}
 
-	for (int bus = 0; bus < vst3::maxBuses; ++bus)
+	const int slot = m_pipeline.inputSlot();
+	if (slot < 0) { return; }
+	auto& audio = m_audio->block(slot);
+	if (!fillBlock(audio, frames, offline)) { return; }
+	for (int bus = 0; bus < m_audio->inputBusCount; ++bus)
 	{
-		for (int channel = 0; channel < vst3::maxBusChannels; ++channel)
+		for (int channel = 0; channel < m_audio->inputBusInfo[bus].channels; ++channel)
 		{
-			std::memset(m_audio->inputBusData[bus][channel], 0,
-				sizeof(float) * static_cast<size_t>(frames));
-			std::memset(m_audio->outputBusData[bus][channel], 0,
-				sizeof(float) * static_cast<size_t>(frames));
-		}
-	}
-	for (size_t bus = 0; bus < inputs.size()
-		&& bus < static_cast<size_t>(vst3::maxBuses); ++bus)
-	{
-		for (int channel = 0; channel < inputs[bus].channelCount
-			&& channel < vst3::maxBusChannels; ++channel)
-		{
-			if (inputs[bus].channels != nullptr
-				&& inputs[bus].channels[channel] != nullptr)
+			const float* samples = nullptr;
+			if (static_cast<std::size_t>(bus) < inputs.size() && inputs[bus].channels != nullptr
+				&& channel < inputs[bus].channelCount)
 			{
-				std::memcpy(m_audio->inputBusData[bus][channel],
-					inputs[bus].channels[channel],
-					sizeof(float) * static_cast<size_t>(frames));
+				samples = inputs[bus].channels[channel];
 			}
+			auto* destination = audio.inputBusData[bus][channel];
+			if (samples != nullptr) { std::copy_n(samples, frames, destination); }
+			else { std::fill_n(destination, frames, 0.0f); }
 		}
 	}
-	transferBlock(frames);
+	for (int bus = 0; bus < m_audio->outputBusCount; ++bus)
+	{
+		for (int channel = 0; channel < m_audio->outputBusInfo[bus].channels; ++channel)
+		{
+			std::fill_n(audio.outputBusData[bus][channel], frames, 0.0f);
+		}
+	}
+	m_blockDelay.store(frames * m_pipeline.latencyPeriods(), std::memory_order_relaxed);
+	m_pipeline.submitted(period);
+	sem_post(static_cast<sem_t*>(m_request));
 }
 
 
@@ -1005,8 +898,9 @@ void Vst3RemoteHostClient::processIncoming()
 		const auto type = message.value(QStringLiteral("type")).toString();
 		if (type == QLatin1String("ready") || type == QLatin1String("state")
 			|| type == QLatin1String("error") || type == QLatin1String("editor")
-			|| type == QLatin1String("parameter-string")
-			|| type == QLatin1String("parameter-strings"))
+			|| (type == QLatin1String("parameter-strings")
+				&& !m_displayRequestId.isEmpty()
+				&& message.value(QStringLiteral("requestId")).toString() == m_displayRequestId))
 		{
 			if (m_inbox.size() < 64)
 			{
@@ -1299,7 +1193,9 @@ void Vst3RemoteHostClient::requestDisplayStrings(
 		items.append(item);
 	}
 	QJsonObject request;
+	m_displayRequestId = QUuid::createUuid().toString(QUuid::WithoutBraces);
 	request.insert(QStringLiteral("type"), QStringLiteral("parameter-strings"));
+	request.insert(QStringLiteral("requestId"), m_displayRequestId);
 	request.insert(QStringLiteral("items"), items);
 	sendMessage(request);
 
@@ -1337,6 +1233,7 @@ void Vst3RemoteHostClient::requestDisplayStrings(
 		if (pending.isEmpty()) { break; }
 		if (!m_socket->waitForReadyRead(100)) { continue; }
 	}
+	m_displayRequestId.clear();
 }
 
 void Vst3RemoteHostClient::sendMessage(const QJsonObject& message)

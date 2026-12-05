@@ -19,7 +19,7 @@
 #include <QObject>
 
 #include "PluginHost.h"
-#include "Vst3SharedAudio.h"
+#include "RemoteAudioPipeline.h"
 
 class QJsonObject;
 class QLocalServer;
@@ -31,12 +31,12 @@ class QTimer;
 namespace lmms
 {
 
-std::unique_ptr<PluginHost> makeClapPluginHost();
+std::unique_ptr<PluginHost> makeClapPluginHost(int bufferedPeriods);
 
 class ClapRemoteHostClient : public QObject, public PluginHost
 {
 public:
-	ClapRemoteHostClient();
+	explicit ClapRemoteHostClient(int bufferedPeriods = 1);
 	~ClapRemoteHostClient() override;
 
 	PluginFormat format() const override;
@@ -94,7 +94,8 @@ public:
 private:
 	bool start(const PluginLoadRequest& request, QString* error);
 	void stop();
-	bool collectBlock();
+	void collectFeedback(const vst3::SharedAudioBlock& block);
+	void publishFeedback();
 	void onWatchdog();
 	void sendMessage(const QJsonObject& message);
 	bool appendSocketData();
@@ -122,13 +123,17 @@ private:
 	std::function<void()> m_paramsRescanCallback;
 	bool m_pendingDirty = false;
 	bool m_pendingParamsRescan = false;
+	std::vector<Feedback> m_deferredFeedback;
+	bool m_deferredDirty = false;
+	bool m_deferredParamsRescan = false;
 
 	QTimer* m_watchdog = nullptr;
 	QProcess* m_process = nullptr;
 	QLocalServer* m_server = nullptr;
 	QLocalSocket* m_socket = nullptr;
 	QSharedMemory* m_shared = nullptr;
-	void* m_audio = nullptr;
+	vst3::SharedAudio* m_audio = nullptr;
+	RemoteAudioPipeline m_pipeline;
 	void* m_request = nullptr;
 	void* m_done = nullptr;
 	QString m_socketName;
@@ -144,6 +149,7 @@ private:
 	double m_tempo = 120.0;
 	bool m_playing = false;
 	PluginTransportInfo m_transport;
+	std::atomic<bool> m_offline{false};
 	PluginLoadRequest m_loadRequest;
 	QByteArray m_cachedStatePrimary;
 	QByteArray m_cachedStateSecondary;
@@ -153,10 +159,6 @@ private:
 	bool m_autoRestart = true;
 	std::atomic<int> m_latency{0};
 	std::atomic<int> m_blockDelay{0};
-	bool m_blockPending = false;
-	int m_pendingFrames = 0;
-	int m_pendingOutputBusCount = 1;
-	std::array<int, vst3::maxBuses> m_pendingOutputChannels{};
 	bool m_editorOpen = false;
 	int m_blockSize = 512;
 };

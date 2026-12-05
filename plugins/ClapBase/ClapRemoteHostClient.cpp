@@ -24,6 +24,7 @@
 #include <QUuid>
 
 #include <semaphore.h>
+#include <time.h>
 
 #include "ClapPluginHost.h"
 #include "Vst3SharedAudio.h"
@@ -42,18 +43,18 @@ QString runtimePath()
 
 } // namespace
 
-std::unique_ptr<PluginHost> makeClapPluginHost()
+std::unique_ptr<PluginHost> makeClapPluginHost(int bufferedPeriods)
 {
 	if (qEnvironmentVariableIsSet("LMMS_CLAP_INPROCESS")
 		|| ClapRemoteHostClient::hostExecutable().isEmpty())
 	{
 		return std::make_unique<ClapPluginHost>();
 	}
-	return std::make_unique<ClapRemoteHostClient>();
+	return std::make_unique<ClapRemoteHostClient>(bufferedPeriods);
 }
 
-ClapRemoteHostClient::ClapRemoteHostClient() :
-	QObject(nullptr)
+ClapRemoteHostClient::ClapRemoteHostClient(int bufferedPeriods) :
+	QObject(nullptr), m_pipeline(bufferedPeriods)
 {
 	m_watchdog = new QTimer(this);
 	m_watchdog->setInterval(2000);
@@ -125,11 +126,15 @@ void ClapRemoteHostClient::stop()
 	std::lock_guard<std::mutex> lifecycleLock(m_lifecycleMutex);
 	m_stopping = true;
 	m_running = false;
-	m_blockPending = false;
+	m_pipeline.reset();
 	m_blockDelay.store(0, std::memory_order_relaxed);
 	m_started = false;
 	m_editorOpen = false;
 	m_readBuffer.clear();
+	m_deferredFeedback.clear();
+	m_deferredDirty = false;
+	m_deferredParamsRescan = false;
+	if (m_audio != nullptr) { m_audio->stop.store(true, std::memory_order_relaxed); }
 	if (m_watchdog != nullptr) { m_watchdog->stop(); }
 	if (m_request != nullptr) { sem_post(static_cast<sem_t*>(m_request)); }
 	if (m_process != nullptr)
@@ -206,13 +211,13 @@ bool ClapRemoteHostClient::start(const PluginLoadRequest& request,
 		return false;
 	}
 	m_shared = new QSharedMemory(m_sharedKey);
-	if (!m_shared->create(sizeof(vst3::SharedAudio)))
+	if (!m_shared->create(vst3::SharedAudio::sizeFor(m_pipeline.slotCount())))
 	{
 		if (error) { *error = m_shared->errorString(); }
 		return false;
 	}
-	m_audio = m_shared->data();
-	std::memset(m_audio, 0, sizeof(vst3::SharedAudio));
+	m_audio = vst3::SharedAudio::create(m_shared->data(), m_pipeline.slotCount());
+	m_deferredFeedback.reserve(vst3::maxFeedbackEvents * 2);
 
 	m_request = sem_open(m_requestName.toUtf8().constData(), O_CREAT, 0600, 0);
 	m_done = sem_open(m_doneName.toUtf8().constData(), O_CREAT, 0600, 0);
@@ -465,6 +470,7 @@ void ClapRemoteHostClient::setTransport(const PluginTransportInfo& info)
 {
 	std::lock_guard<std::mutex> lock(m_queueMutex);
 	m_transport = info;
+	m_offline.store(info.offline, std::memory_order_relaxed);
 	m_tempo = info.tempo;
 	m_playing = info.playing;
 }
@@ -472,79 +478,63 @@ void ClapRemoteHostClient::setTransport(const PluginTransportInfo& info)
 bool ClapRemoteHostClient::process(const PluginProcessBlock& block)
 {
 	if (block.frames <= 0) { return false; }
-
-	// The GUI may be saving state or tearing the host down. Never wait for
-	// it: a skipped block is rendered as silence by the caller.
-	std::unique_lock<std::mutex> lifecycleLock(m_lifecycleMutex, std::try_to_lock);
-	if (!lifecycleLock.owns_lock() || !m_running || m_audio == nullptr)
+	const auto period = m_pipeline.nextPeriod();
+	const bool hasOutputBuses = block.outputBusCount > 0 && block.outputBuses != nullptr;
+	const int outputBuses = hasOutputBuses ? block.outputBusCount : 1;
+	const auto outputBus = [&](int bus) {
+		return hasOutputBuses ? block.outputBuses[bus] : PluginBusBlock{block.outputs, block.outputChannels};
+	};
+	for (int bus = 0; bus < outputBuses; ++bus)
 	{
+		const auto [channels, count] = outputBus(bus);
+		if (channels == nullptr) { continue; }
+		for (int channel = 0; channel < count; ++channel)
+		{
+			if (auto* samples = channels[channel]) { std::fill_n(samples, block.frames, 0.0f); }
+		}
+	}
+
+	const bool offline = m_offline.load(std::memory_order_relaxed);
+	std::unique_lock<std::mutex> lifecycleLock(m_lifecycleMutex, std::defer_lock);
+	if (offline) { lifecycleLock.lock(); }
+	else if (!lifecycleLock.try_lock()) { return false; }
+	if (!m_running || m_audio == nullptr) { return false; }
+	if (!m_pipeline.collect(static_cast<sem_t*>(m_done), period, offline))
+	{
+		m_running = false;
 		return false;
 	}
 
-	auto* audio = static_cast<vst3::SharedAudio*>(m_audio);
-	const auto zeroOutputs = [&] {
-		const int outputBuses = block.outputBusCount > 0 ? block.outputBusCount : 1;
-		for (int bus = 0; bus < outputBuses; ++bus)
-		{
-			const auto* channels = block.outputBuses != nullptr
-				? block.outputBuses[bus].channels : block.outputs;
-			const int count = block.outputBuses != nullptr
-				? block.outputBuses[bus].channelCount : block.outputChannels;
-			if (channels == nullptr) { continue; }
-			for (int channel = 0; channel < count; ++channel)
-			{
-				if (channels[channel] != nullptr)
-				{
-					std::memset(channels[channel], 0,
-						sizeof(float) * static_cast<size_t>(block.frames));
-				}
-			}
-		}
-	};
-	zeroOutputs();
-
 	bool hadResult = false;
-	if (m_blockPending)
+	for (auto result = m_pipeline.take(period); result.slot >= 0; result = m_pipeline.take(period))
 	{
-		if (!collectBlock())
+		const auto& audio = m_audio->block(result.slot);
+		collectFeedback(audio);
+		if (!result.onTime) { continue; }
+		const int copyFrames = std::min(block.frames, audio.nframes);
+		for (int bus = 0; bus < outputBuses && bus < audio.outputBusCount; ++bus)
 		{
-			return false;
-		}
-		// The previous block is one engine period late; copy it before
-		// overwriting the shared output area with the next request.
-		const int copyFrames = std::min(block.frames, m_pendingFrames);
-		const int outputBuses = block.outputBusCount > 0 ? block.outputBusCount : 1;
-		for (int bus = 0; bus < outputBuses
-			&& bus < m_pendingOutputBusCount; ++bus)
-		{
-			const auto* channels = block.outputBuses != nullptr
-				? block.outputBuses[bus].channels : block.outputs;
-			const int count = std::min(
-				block.outputBuses != nullptr ? block.outputBuses[bus].channelCount
-					: block.outputChannels,
-				m_pendingOutputChannels[static_cast<size_t>(bus)]);
+			const auto [channels, count] = outputBus(bus);
 			if (channels == nullptr) { continue; }
-			for (int channel = 0; channel < count; ++channel)
+			for (int channel = 0; channel < std::min(count, audio.outputChannels[bus]); ++channel)
 			{
-				if (channels[channel] != nullptr)
+				if (auto* samples = channels[channel])
 				{
-					std::memcpy(channels[channel],
-						audio->outputBusData[bus][channel],
-						sizeof(float) * static_cast<size_t>(copyFrames));
+					std::copy_n(audio.outputBusData[bus][channel], copyFrames, samples);
 				}
 			}
 		}
 		hadResult = true;
 	}
+	publishFeedback();
+
+	const int slot = m_pipeline.inputSlot();
+	if (slot < 0) { return hadResult; }
+	auto* audio = &m_audio->block(slot);
 	{
-		// Keep the queue lock only while copying into the shared segment. The
-		// semaphore wait below must not hold it: the GUI may update parameters
-		// or send MIDI during that time.
-		std::unique_lock<std::mutex> queueLock(m_queueMutex, std::try_to_lock);
-		if (!queueLock.owns_lock())
-		{
-			return hadResult;
-		}
+		std::unique_lock<std::mutex> queueLock(m_queueMutex, std::defer_lock);
+		if (offline) { queueLock.lock(); }
+		else if (!queueLock.try_lock()) { return hadResult; }
 
 		audio->nframes = std::min(block.frames, vst3::maxBlockSize);
 		audio->tempo = m_tempo;
@@ -566,23 +556,24 @@ bool ClapRemoteHostClient::process(const PluginProcessBlock& block)
 				? block.inputBuses[bus].channels : block.inputs;
 			const int count = block.inputBusCount > 0 && block.inputBuses != nullptr
 				? block.inputBuses[bus].channelCount : block.inputChannels;
-			audio->inputBusInfo[bus].channels = std::min(count, vst3::maxBusChannels);
-			for (int channel = 0; channel < audio->inputBusInfo[bus].channels; ++channel)
+			audio->inputChannels[bus] = std::clamp(count, 0, vst3::maxBusChannels);
+			for (int channel = 0; channel < audio->inputChannels[bus]; ++channel)
 			{
+				auto* destination = audio->inputBusData[bus][channel];
 				if (channels != nullptr && channels[channel] != nullptr)
 				{
-					std::memcpy(audio->inputBusData[bus][channel], channels[channel],
-						sizeof(float) * static_cast<size_t>(audio->nframes));
+					std::copy_n(channels[channel], audio->nframes, destination);
 				}
+				else { std::fill_n(destination, audio->nframes, 0.0f); }
 			}
 		}
-		const int outputBusCount = block.outputBusCount > 0 ? block.outputBusCount : 1;
+		const int outputBusCount = outputBuses;
 		audio->outputBusCount = std::min(outputBusCount, vst3::maxBuses);
 		for (int bus = 0; bus < audio->outputBusCount; ++bus)
 		{
 			const int count = block.outputBusCount > 0 && block.outputBuses != nullptr
 				? block.outputBuses[bus].channelCount : block.outputChannels;
-			audio->outputBusInfo[bus].channels = std::min(count, vst3::maxBusChannels);
+			audio->outputChannels[bus] = std::clamp(count, 0, vst3::maxBusChannels);
 		}
 
 		audio->parameterCount = std::min<int>(m_pendingParameters.size(),
@@ -615,47 +606,8 @@ bool ClapRemoteHostClient::process(const PluginProcessBlock& block)
 		m_pendingParameters.clear();
 		m_pendingMidi.clear();
 	}
-	// Feedback belongs to the block whose result was collected above. Read it
-	// before submitting the next request, while the child is not writing.
-	const int feedbackCount = std::min(audio->feedbackCount,
-		vst3::maxFeedbackEvents);
-	if (feedbackCount > 0)
-	{
-		std::vector<Feedback> incoming;
-		incoming.reserve(static_cast<size_t>(feedbackCount));
-		for (int index = 0; index < feedbackCount; ++index)
-		{
-			const auto& event = audio->feedback[index];
-			incoming.push_back({event.id, event.value,
-				event.isGesture != 0, event.begin != 0});
-		}
-		audio->feedbackCount = 0;
-		std::lock_guard<std::mutex> lock(m_feedbackMutex);
-		m_pendingFeedback.insert(m_pendingFeedback.end(),
-			incoming.begin(), incoming.end());
-	}
-	if (audio->dirtyFlag != 0)
-	{
-		audio->dirtyFlag = 0;
-		std::lock_guard<std::mutex> lock(m_feedbackMutex);
-		m_pendingDirty = true;
-	}
-	if (audio->paramsChanged != 0)
-	{
-		audio->paramsChanged = 0;
-		std::lock_guard<std::mutex> lock(m_feedbackMutex);
-		m_pendingParamsRescan = true;
-	}
-
-	m_pendingOutputBusCount = audio->outputBusCount;
-	for (int bus = 0; bus < m_pendingOutputBusCount; ++bus)
-	{
-		m_pendingOutputChannels[static_cast<size_t>(bus)] =
-			audio->outputBusInfo[bus].channels;
-	}
-	m_pendingFrames = audio->nframes;
-	m_blockDelay.store(audio->nframes, std::memory_order_relaxed);
-	m_blockPending = true;
+	m_blockDelay.store(audio->nframes * m_pipeline.latencyPeriods(), std::memory_order_relaxed);
+	m_pipeline.submitted(period);
 	sem_post(static_cast<sem_t*>(m_request));
 	return hadResult;
 }
@@ -663,28 +615,30 @@ bool ClapRemoteHostClient::process(const PluginProcessBlock& block)
 
 
 
-bool ClapRemoteHostClient::collectBlock()
+void ClapRemoteHostClient::collectFeedback(const vst3::SharedAudioBlock& audio)
 {
-	if (!m_blockPending || m_done == nullptr)
+	for (int i = 0; i < std::min(audio.feedbackCount, vst3::maxFeedbackEvents)
+		&& m_deferredFeedback.size() < m_deferredFeedback.capacity(); ++i)
 	{
-		return false;
+		const auto& event = audio.feedback[i];
+		m_deferredFeedback.push_back({event.id, event.value, event.isGesture != 0, event.begin != 0});
 	}
-	int result;
-	do
-	{
-		result = sem_trywait(static_cast<sem_t*>(m_done));
-	}
-	while (result != 0 && errno == EINTR);
-	if (result != 0)
-	{
-		if (errno != EAGAIN)
-		{
-			m_running = false;
-		}
-		return false;
-	}
-	m_blockPending = false;
-	return true;
+	m_deferredDirty |= audio.dirtyFlag != 0;
+	m_deferredParamsRescan |= audio.paramsChanged != 0;
+}
+
+
+
+
+void ClapRemoteHostClient::publishFeedback()
+{
+	if (m_deferredFeedback.empty() && !m_deferredDirty && !m_deferredParamsRescan) { return; }
+	std::unique_lock<std::mutex> lock(m_feedbackMutex, std::try_to_lock);
+	if (!lock.owns_lock()) { return; }
+	m_pendingFeedback.insert(m_pendingFeedback.end(), m_deferredFeedback.begin(), m_deferredFeedback.end());
+	m_deferredFeedback.clear();
+	m_pendingDirty |= std::exchange(m_deferredDirty, false);
+	m_pendingParamsRescan |= std::exchange(m_deferredParamsRescan, false);
 }
 
 

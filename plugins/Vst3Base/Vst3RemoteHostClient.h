@@ -39,7 +39,9 @@
 #include <QString>
 
 #include "Vst3Host.h"
-#include "Vst3SharedAudio.h"
+#include <span>
+
+#include "RemoteAudioPipeline.h"
 #include "vst3base_export.h"
 
 class QLocalServer;
@@ -64,7 +66,7 @@ struct SharedAudio;
 class VST3BASE_EXPORT Vst3RemoteHostClient : public QObject, public Vst3HostBase
 {
 public:
-	Vst3RemoteHostClient();
+	explicit Vst3RemoteHostClient(int bufferedPeriods = 1);
 	~Vst3RemoteHostClient() override;
 
 	bool start(const QString& bundlePath,
@@ -159,8 +161,9 @@ public:
 	std::function<void()> hostRestarted;
 
 private:
-	bool transferBlock(int frames);
-	bool collectBlock();
+	bool fillBlock(vst3::SharedAudioBlock& audio, int frames, bool offline);
+	void processBusSpans(std::span<const ProcessInputBus> inputs,
+		std::span<const ProcessOutputBus> outputs, int frames);
 	std::vector<BusInfo> m_inputBuses;
 	std::vector<BusInfo> m_outputBuses;
 
@@ -178,6 +181,7 @@ private:
 
 	QSharedMemory* m_shared = nullptr;
 	vst3::SharedAudio* m_audio = nullptr;
+	RemoteAudioPipeline m_pipeline;
 	QLocalServer* m_server = nullptr;
 	QLocalSocket* m_socket = nullptr;
 	QProcess* m_process = nullptr;
@@ -185,6 +189,7 @@ private:
 	void* m_done = nullptr;
 	QTimer* m_watchdog = nullptr;
 	std::deque<QJsonObject> m_inbox;
+	QString m_displayRequestId;
 	std::mutex m_transportMutex;
 	QString m_key;
 	QString m_requestName;
@@ -201,10 +206,6 @@ private:
 	int m_currentUnit = -1;
 	int m_latency = 0;
 	std::atomic<int> m_blockDelay{0};
-	bool m_blockPending = false;
-	int m_pendingFrames = 0;
-	int m_pendingOutputBusCount = 1;
-	std::array<int, vst3::maxBuses> m_pendingOutputChannels{};
 	QString m_name;
 	QString m_vendor;
 	QString m_version;
@@ -245,7 +246,7 @@ private:
 	bool m_cycleActive = false;
 	double m_cycleStartQuarters = 0.0;
 	double m_cycleEndQuarters = 0.0;
-	bool m_offline = false;
+	std::atomic<bool> m_offline{false};
 };
 
 } // namespace lmms

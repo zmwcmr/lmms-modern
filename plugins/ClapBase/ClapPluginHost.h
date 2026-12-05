@@ -182,6 +182,7 @@ public:
 private:
 	clap_host* ensureHost();
 	void refreshParameters();
+	void scanNoteInputs();
 	void destroyPlugin();
 	void runPosixFds();
 	void applyRenderMode(bool offline);
@@ -209,9 +210,14 @@ private:
 	std::unique_ptr<clap_host> m_host;
 	std::vector<PluginParameterInfo> m_parameters;
 	std::map<uint32_t, double> m_values;
-	struct PendingParam { uint32_t id = 0; double value = 0.0; };
+	struct PendingParam { uint32_t id; double value; int sampleOffset; };
 	std::vector<PendingParam> m_pendingParams;
 	std::vector<PluginMidiEvent> m_pendingMidi;
+	std::vector<PluginBusInfo> m_audioInputs;
+	std::vector<PluginBusInfo> m_audioOutputs;
+	int m_noteInput = -1;
+	int m_midiInput = -1;
+	bool m_notesUseMidi = false;
 	double m_sampleRate = 44100.0;
 	int m_maxBlockSize = 512;
 	bool m_active = false;

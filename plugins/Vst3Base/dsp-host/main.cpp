@@ -173,8 +173,7 @@ int main(int argc, char* argv[])
 		return 1;
 	}
 	auto* const audio = static_cast<lmms::vst3::SharedAudio*>(shared.data());
-	if (audio->magic != lmms::vst3::sharedMagic
-		|| audio->version != lmms::vst3::sharedVersion)
+	if (!audio->valid(shared.size()))
 	{
 		QTextStream(stderr) << "Shared audio segment has an incompatible layout\n";
 		return 1;
@@ -314,55 +313,62 @@ int main(int argc, char* argv[])
 	signal(SIGTERM, stopHandler);
 	signal(SIGINT, stopHandler);
 
-	std::thread audioThread([&host, audio, blockSize] {
+	std::thread audioThread([&host, audio] {
 		std::array<std::array<float*, lmms::vst3::maxBusChannels>,
 			lmms::vst3::maxBuses> inputPointers{};
 		std::array<std::array<float*, lmms::vst3::maxBusChannels>,
 			lmms::vst3::maxBuses> outputPointers{};
-		for (int bus = 0; bus < lmms::vst3::maxBuses; ++bus)
-		{
-			for (int channel = 0; channel < lmms::vst3::maxBusChannels;
-				++channel)
-			{
-				inputPointers[bus][channel] = audio->inputBusData[bus][channel];
-				outputPointers[bus][channel] = audio->outputBusData[bus][channel];
-			}
-		}
+		std::vector<lmms::Vst3HostBase::ProcessInputBus> inputs;
+		std::vector<lmms::Vst3HostBase::ProcessOutputBus> outputs;
+		inputs.reserve(audio->inputBusCount);
+		outputs.reserve(audio->outputBusCount);
+		int nextSlot = 0;
 		while (!g_stop)
 		{
 			if (sem_wait(g_request) != 0)
 			{
 				break;
 			}
-			if (g_stop || audio->stop != 0)
+			if (g_stop || audio->stop.load(std::memory_order_relaxed))
 			{
 				break;
 			}
-			int frames = audio->nframes;
+			auto& block = audio->block(nextSlot);
+			nextSlot = (nextSlot + 1) % audio->slotCount;
+			for (int bus = 0; bus < lmms::vst3::maxBuses; ++bus)
+			{
+				for (int channel = 0; channel < lmms::vst3::maxBusChannels;
+					++channel)
+				{
+					inputPointers[bus][channel] = block.inputBusData[bus][channel];
+					outputPointers[bus][channel] = block.outputBusData[bus][channel];
+				}
+			}
+			int frames = block.nframes;
 			frames = std::clamp(frames, 1, lmms::vst3::maxBlockSize);
 			lmms::PluginTransportInfo transport;
-			transport.tempo = audio->tempo > 0.0 ? audio->tempo : 120.0;
-			transport.playing = audio->playing != 0;
-			transport.projectTimeQuarters = audio->projectTimeQuarters;
-			transport.barPositionQuarters = audio->barPositionQuarters;
-			transport.timeSigNumerator = audio->timeSigNumerator;
-			transport.timeSigDenominator = audio->timeSigDenominator;
-			transport.cycleActive = audio->cycleActive != 0;
-			transport.cycleStartQuarters = audio->cycleStartQuarters;
-			transport.cycleEndQuarters = audio->cycleEndQuarters;
-			transport.offline = audio->offline != 0;
+			transport.tempo = block.tempo > 0.0 ? block.tempo : 120.0;
+			transport.playing = block.playing != 0;
+			transport.projectTimeQuarters = block.projectTimeQuarters;
+			transport.barPositionQuarters = block.barPositionQuarters;
+			transport.timeSigNumerator = block.timeSigNumerator;
+			transport.timeSigDenominator = block.timeSigDenominator;
+			transport.cycleActive = block.cycleActive != 0;
+			transport.cycleStartQuarters = block.cycleStartQuarters;
+			transport.cycleEndQuarters = block.cycleEndQuarters;
+			transport.offline = block.offline != 0;
 			host.setTransport(transport);
-			for (int i = 0; i < std::min(audio->parameterCount,
+			for (int i = 0; i < std::min(block.parameterCount,
 					lmms::vst3::maxParameterEvents); ++i)
 			{
-				const auto& parameter = audio->parameters[i];
+				const auto& parameter = block.parameters[i];
 				host.queueParameter(parameter.id, parameter.value,
 					parameter.sampleOffset);
 			}
-			for (int i = 0; i < std::min(audio->midiCount,
+			for (int i = 0; i < std::min(block.midiCount,
 					lmms::vst3::maxMidiEvents); ++i)
 			{
-				const auto& source = audio->midi[i];
+				const auto& source = block.midi[i];
 				lmms::Vst3Host::MidiEvent event;
 				event.type = static_cast<lmms::Vst3Host::MidiType>(
 					std::clamp(source.type, 0, 7));
@@ -380,8 +386,8 @@ int main(int argc, char* argv[])
 				}
 				host.queueMidi(event);
 			}
-			std::vector<lmms::Vst3HostBase::ProcessInputBus> inputs;
-			std::vector<lmms::Vst3HostBase::ProcessOutputBus> outputs;
+			inputs.clear();
+			outputs.clear();
 			for (int bus = 0; bus < audio->inputBusCount; ++bus)
 			{
 				inputs.push_back({ inputPointers[bus].data(),
@@ -417,7 +423,7 @@ int main(int argc, char* argv[])
 			if (type == QLatin1String("close"))
 			{
 				g_stop = true;
-				audio->stop = 1;
+				audio->stop.store(true, std::memory_order_relaxed);
 				sem_post(g_request);
 				application.quit();
 			}
@@ -464,6 +470,7 @@ int main(int argc, char* argv[])
 				QJsonObject reply;
 				reply.insert(QStringLiteral("type"),
 					QStringLiteral("parameter-strings"));
+				reply.insert(QStringLiteral("requestId"), message.value(QStringLiteral("requestId")));
 				reply.insert(QStringLiteral("items"), items);
 				sendMessage(socket, reply);
 			}
@@ -551,14 +558,14 @@ int main(int argc, char* argv[])
 	});
 	QObject::connect(&socket, &QLocalSocket::disconnected, &application, [&] {
 		g_stop = true;
-		audio->stop = 1;
+		audio->stop.store(true, std::memory_order_relaxed);
 		sem_post(g_request);
 		application.quit();
 	});
 
 	const int result = application.exec();
 	g_stop = true;
-	audio->stop = 1;
+	audio->stop.store(true, std::memory_order_relaxed);
 	sem_post(g_request);
 	if (audioThread.joinable())
 	{

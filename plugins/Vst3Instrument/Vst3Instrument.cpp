@@ -113,10 +113,12 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 
 	double sampleRate = 44100.0;
 	int blockSize = 4096;
+	int bufferedPeriods = 1;
 	if (auto* engine = Engine::audioEngine())
 	{
 		sampleRate = engine->outputSampleRate();
 		blockSize = std::max<int>(engine->framesPerPeriod(), 4096);
+		bufferedPeriods = remoteAudioBufferPeriods(engine->framesPerAudioBuffer(), engine->framesPerPeriod());
 	}
 
 	const bool remoteRequested = qEnvironmentVariableIsEmpty("LMMS_VST3_REMOTE_DSP")
@@ -127,7 +129,7 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 
 	if (remoteDsp)
 	{
-		auto remote = std::make_unique<Vst3RemoteHostClient>();
+		auto remote = std::make_unique<Vst3RemoteHostClient>(bufferedPeriods);
 		// The loader thread moves the instrument and its children to the GUI thread.
 		remote->setParent(this);
 		QString remoteError;
