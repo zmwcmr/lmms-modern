@@ -54,6 +54,7 @@ private:
 	const TimeLineWidget& m_timeline;
 
 	bool m_hasTailGradient;
+
 	QColor m_lineColor;
 	QColor m_recordingColor;
 };
