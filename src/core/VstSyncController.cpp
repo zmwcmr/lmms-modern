@@ -25,6 +25,8 @@
 
 #include "VstSyncController.h"
 
+#include <atomic>
+
 #include <stdexcept>
 
 #include <QDebug>
@@ -133,7 +135,11 @@ void VstSyncController::setPlaybackJumped(bool jumped)
 {
 	if (!m_syncData) { return; }
 
-	m_syncData->playbackJumped = jumped;
+	// The GUI sets this on a seek while the audio thread clears it after a
+	// block. Keep the shared-memory layout unchanged for the VST host but use
+	// an atomic operation for the two parent-process writers.
+	std::atomic_ref<bool>(m_syncData->playbackJumped)
+		.store(jumped, std::memory_order_relaxed);
 }
 
 
