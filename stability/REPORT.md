@@ -1260,3 +1260,43 @@ GUI 线程在保存/恢复状态时音频线程直接输出静音，不再等待
 5. 首次欠载事件未定位：需要 `PIPEWIRE_DEBUG`、`pw-top` 的 xrun 计数、
    `/proc/asound/card*/pcm*p/sub0/status` 与 LMMS 加载阶段对齐后再抓一次。
 6. 建议向上游 SDL 报告“pulseaudio 后端在欠载后无超时等待且不重连”。
+
+## 2026-12-05 09:10 动态回归重启与真实插件矩阵
+
+- 分支：`develop` @ `b06ce20cf`；构建：`build-release` / `build-asan`（均重新构建到最新提交）。
+- 先补齐了 stress 二进制：`GuiStress`、`StressConcurrency`、`SingleProcessSoak`。
+- 重启 8 条 lane（`units`、`render`、`gui`、`soak`、`plugins`、`asan`、`x11`、`deep`），
+  `stability/DEADLINE` 设为 2026-12-06 09:01，未设置 `STOP`。
+- 修复测试基础设施：
+  - `790540d53`：`vst3-editor-test` 把 `Vst3EditorWindow` 放在栈上，而该窗口设置
+    `WA_DeleteOnClose`；关闭/退出时对栈对象执行 delete，ASan 报 `bad-free`，
+    release 直接 SIGSEGV。改为 heap + `QPointer`。
+  - `b06ce20cf`：stress inventory 支持 `/usr/lib` 下的系统插件（Surge XT、
+    Surge XT Effects、ZynAddSubFX），此前 x11 lane 报 “plugin not in inventory”。
+
+### 真实插件矩阵（首轮）
+
+| 插件 | 路径 | 结果 |
+|---|---|---|
+| Surge XT LV2 | probe + render | pass，peak ≈ 1.0 |
+| Surge XT VST3 | probe + render | pass，peak ≈ 1.0 |
+| OB-Xf VST3 | probe + render | pass，peak ≈ 1.0 |
+| sfizz VST3 | probe + render | pass，peak ≈ 1.0 |
+| ZynAddSubFX VST2 | probe + render | pass，peak ≈ 1.0 |
+| Surge XT Effects VST3/LV2 | effect probe | pass |
+| Surge XT VST3 / Zyn VST2 | 1/4 instances | pass（4 实例 RSS ≈ 0.75–0.79 GB） |
+| Surge XT VST3 / Zyn / Surge LV2 | host SIGKILL | LMMS 均正常退出，无 hang |
+| Surge XT / OB-Xf CLAP | `lmms render` | 非零 WAV（peak 0.0015–0.0022） |
+| Surge XT / Surge XT Effects VST3 | 编辑器开/关（Xvfb） | exit 0，无崩溃 |
+
+x11 lane 首轮：`gui_scenarios` 12/12 通过；4 个编辑器探针中 VST3 两个 exit 0，
+LV2/VST2 以 project-load 模式 exit 3（无编辑器探针，属于预期）；import runner 尚在运行。
+
+### 已知噪声
+
+- `deep` lane 的 release ctest 在 8 lane 并发下 `AccessibilityTest` 偶发失败；
+  单跑 12/12 通过，判断为负载下的 GUI 时序噪声。
+- `asan` lane 的 LSan 报告集中在 Qt 6、测试自建 widget/model 和未知插件模块；
+  已补 `tests/stress/lsan.supp` 的 Qt6/测试类条目，但未知模块仍无法归属。
+  这些不是本轮产品修复引入的泄漏；后续需要单独做 LSan 归因，或让 ctest 阶段
+  使用 `detect_leaks=0`、把 leak 检查留给定向 fuzz/plugin probe。
