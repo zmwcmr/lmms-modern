@@ -76,6 +76,13 @@ QString ClapRemoteHostClient::hostExecutable()
 	}
 	const auto candidate = runtimePath();
 	if (QFileInfo::exists(candidate)) { return candidate; }
+	if (const QByteArray pluginDir = qgetenv("LMMS_PLUGIN_DIR");
+		!pluginDir.isEmpty())
+	{
+		const auto fromEnv = QDir(QString::fromLocal8Bit(pluginDir)).filePath(
+			QStringLiteral("lmms-clap-host"));
+		if (QFileInfo::exists(fromEnv)) { return fromEnv; }
+	}
 	const auto plugins = QDir(QCoreApplication::applicationDirPath()).filePath(
 		QStringLiteral("plugins/lmms-clap-host"));
 	return QFileInfo::exists(plugins) ? plugins : QString();

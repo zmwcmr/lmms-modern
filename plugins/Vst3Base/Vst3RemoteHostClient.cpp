@@ -925,12 +925,16 @@ QString Vst3RemoteHostClient::hostExecutable()
 	{
 		return QString::fromLocal8Bit(env);
 	}
-	const QStringList candidates = {
-		QFileInfo(QDir(QStringLiteral("plugins:")), name).absoluteFilePath(),
-		QDir(QCoreApplication::applicationDirPath()).filePath(name),
-		QDir(QCoreApplication::applicationDirPath()).filePath(
-			QStringLiteral("plugins/") + name),
-	};
+	QStringList candidates;
+	if (const QByteArray pluginDir = qgetenv("LMMS_PLUGIN_DIR");
+		!pluginDir.isEmpty())
+	{
+		candidates.append(QDir(QString::fromLocal8Bit(pluginDir)).filePath(name));
+	}
+	candidates << QFileInfo(QDir(QStringLiteral("plugins:")), name).absoluteFilePath()
+		<< QDir(QCoreApplication::applicationDirPath()).filePath(name)
+		<< QDir(QCoreApplication::applicationDirPath()).filePath(
+			QStringLiteral("plugins/") + name);
 	for (const auto& candidate : candidates)
 	{
 		if (!candidate.isEmpty() && QFileInfo::exists(candidate))

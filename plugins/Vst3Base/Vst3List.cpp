@@ -95,14 +95,23 @@ QString scannerExecutable()
 	name += QStringLiteral(".exe");
 #endif
 
-	const QStringList candidates = {
-		QFileInfo(QDir(QStringLiteral("plugins:")), name).absoluteFilePath(),
-		QDir(QCoreApplication::applicationDirPath()).filePath(name),
-		QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("plugins/") + name),
+	QStringList candidates;
+	// LMMS_PLUGIN_DIR is the documented relocation mechanism used by the
+	// plugin loader. Check it before the compiled-in locations so tests and
+	// relocatable builds find the scanner next to the other helpers.
+	if (const QByteArray pluginDir = qgetenv("LMMS_PLUGIN_DIR");
+		!pluginDir.isEmpty())
+	{
+		candidates.append(QDir(QString::fromLocal8Bit(pluginDir)).filePath(name));
+	}
+	candidates << QFileInfo(QDir(QStringLiteral("plugins:")), name).absoluteFilePath()
+		<< QDir(QCoreApplication::applicationDirPath()).filePath(name)
+		<< QDir(QCoreApplication::applicationDirPath()).filePath(
+			QStringLiteral("plugins/") + name)
 #ifdef LMMS_VST3_SCANNER_PATH
-		QString::fromUtf8(LMMS_VST3_SCANNER_PATH),
+		<< QString::fromUtf8(LMMS_VST3_SCANNER_PATH)
 #endif
-	};
+		;
 
 	for (const auto& candidate : candidates)
 	{
