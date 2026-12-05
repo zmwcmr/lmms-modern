@@ -1414,6 +1414,24 @@ void Lv2Proc::run(f_cnt_t frames)
 		return;
 	}
 
+	// The instance can be gone while a reload, sample-rate change, or a
+	// failed isolated-host start leaves the proc temporarily uninitialized.
+	// Never pass a null instance to lilv from the audio thread.
+	if (m_instance == nullptr)
+	{
+		const auto zeroPort = [frames](auto* port)
+		{
+			if (port == nullptr) { return; }
+			const auto count = std::min<f_cnt_t>(frames,
+				static_cast<f_cnt_t>(port->bufferSize()));
+			std::fill_n(port->data(), count, 0.0f);
+		};
+		zeroPort(outPorts().m_left);
+		zeroPort(outPorts().m_right);
+		m_midiOutEvents.clear();
+		return;
+	}
+
 	if (m_worker)
 	{
 		// Process any worker replies
