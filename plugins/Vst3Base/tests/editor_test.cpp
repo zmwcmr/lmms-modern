@@ -25,6 +25,7 @@
 #include <memory>
 
 #include <QApplication>
+#include <QPointer>
 #include <QTextStream>
 #include <QTimer>
 
@@ -71,10 +72,12 @@ int main(int argc, char* argv[])
 		return 3;
 	}
 
-	lmms::Vst3EditorWindow window(host.get(), QStringLiteral("VST3 editor test"));
-	if (!window.isX11Forwarded())
+	// Vst3EditorWindow uses WA_DeleteOnClose, so it must live on the heap.
+	QPointer<lmms::Vst3EditorWindow> window =
+		new lmms::Vst3EditorWindow(host.get(), QStringLiteral("VST3 editor test"));
+	if (!window->isX11Forwarded())
 	{
-		window.show();
+		window->show();
 	}
 
 	int seconds = qEnvironmentVariableIntValue("VST3_EDITOR_TEST_SECONDS");
@@ -87,7 +90,12 @@ int main(int argc, char* argv[])
 
 	QTextStream(stdout) << "gui-supported="
 		<< lmms::Vst3EditorWindow::isSupported(host.get()) << ' '
-		<< "editor-open=" << host->isEditorOpen()
-		<< " size=" << window.width() << 'x' << window.height() << '\n';
+		<< "editor-open=" << host->isEditorOpen();
+	if (window)
+	{
+		QTextStream(stdout) << " size=" << window->width()
+			<< 'x' << window->height();
+	}
+	QTextStream(stdout) << '\n';
 	return 0;
 }
