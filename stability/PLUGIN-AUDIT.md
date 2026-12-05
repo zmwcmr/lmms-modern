@@ -255,3 +255,20 @@ SFZ 采样器的确定性检查另见第 8 节。
   特定 GL 特性，Xvfb 只有 GLX/llvmpipe），而不是“桌面黑屏”的直接证据。
 - 因此“Numa/MT 黑屏”仍未确认：需要真实 GNOME 合成器截图（或允许短暂把窗口
   显示在桌面上抓屏），Xvfb 无法替代。
+
+## 2026-12-05 真实插件矩阵复核
+
+- inventory 现在会从 `~/.vst3`、`~/.vst`、`~/.lv2` 回退到
+  `/usr/lib/vst3`、`/usr/lib/vst`、`/usr/lib/lv2`，系统安装的插件不再被漏掉。
+- probe + render 通过：Surge XT LV2、Surge XT VST3、OB-Xf VST3、sfizz VST3、
+  ZynAddSubFX VST2；Surge XT Effects VST3/LV2 效果探针通过。
+- 1/4 实例：Surge XT VST3、ZynAddSubFX VST2 均通过（4 实例 RSS 约
+  0.75–0.79 GB）。
+- host-kill：Surge XT LV2/VST3、ZynAddSubFX VST2 在宿主被 SIGKILL 后
+  LMMS 正常退出；期间定位并修复 `Lv2Proc::run()` 空实例崩溃（`e8721560d`），
+  4 路并行 kill 连续 3 轮 12/12 通过。
+- CLAP：Surge XT、OB-Xf 工程均渲染出非零 WAV；Surge XT / Surge XT Effects
+  VST3 编辑器在 Xvfb 下开/关 exit 0（修复 `vst3-editor-test` 栈对象
+  `WA_DeleteOnClose` bad-free 后）。
+- 已知未变：Numa/MT-PowerDrumKit 在 Xvfb 下仍回退为 640×480 黑窗口，
+  需要真实合成器/GL 环境才能判断；不作为产品回归。
