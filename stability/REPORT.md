@@ -1300,3 +1300,12 @@ LV2/VST2 以 project-load 模式 exit 3（无编辑器探针，属于预期）�
   已补 `tests/stress/lsan.supp` 的 Qt6/测试类条目，但未知模块仍无法归属。
   这些不是本轮产品修复引入的泄漏；后续需要单独做 LSan 归因，或让 ctest 阶段
   使用 `detect_leaks=0`、把 leak 检查留给定向 fuzz/plugin probe。
+
+### 首轮 x11 import 观察
+
+12 个 MIDI 导入用例中 11 个在 20 s 后被杀，watchdog 均记录到
+“Couldn't import file” 对话框且 `dismissed=true`，进程仍未退出（`signal=9` 来自
+runner 的超时 kill）。这与 2026-11-30 记录的无窗口管理器对话框问题相似，但本次
+对话框已被标记为关闭，仍可能是模态循环未返回或第二个不可见对话框。
+先作为动态回归的待归因项，不修改产品代码；下一次 x11 round 若继续出现，按
+import watchdog / Qt modal loop 单独复现。
