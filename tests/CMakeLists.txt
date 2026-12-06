@@ -10,6 +10,7 @@ set(LMMS_TESTS
 	src/core/DelayLineTest.cpp
 	src/core/AudioBufferTest.cpp
 	src/core/AudioBusHandleTest.cpp
+	src/core/AudioDeviceConvertTest.cpp
 	src/core/AudioEngineTest.cpp
 	src/core/AutomatableModelTest.cpp
 	src/core/Base64Test.cpp
