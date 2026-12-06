@@ -1,6 +1,6 @@
 # 插件托管现状与差距
 
-- 快照：2026-12-05，`feature/vst-improvements`
+- 快照：2026-12-05，`feature/plugin-improvements`
 - 阅读方式：这张表只描述**当前代码**；要做的事在 [`ROADMAP.md`](ROADMAP.md)。
 - 证据：括号内为代码位置；行号会随代码变化，优先按符号名查找。
 - CLAP 状态（2026-12-05）：H1–H6 功能完成，H7 验收待补；详见

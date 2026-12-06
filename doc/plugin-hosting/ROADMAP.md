@@ -1,6 +1,6 @@
 # 插件托管路线图（对标 Carla / Ardour 并超越）
 
-- 快照：2026-12-05，`feature/vst-improvements`
+- 快照：2026-12-05，`feature/plugin-improvements`
 - 状态：计划文档。2026-12-05 的 CLAP 编辑器缩放/定尺寸修复已并入 H4，
   当前完成度见 §15。已完成项见 [`COMPATIBILITY.md`](COMPATIBILITY.md)。
 - 目标：与 Carla、Ardour 在插件托管上功能对等，并在若干方面超过；
