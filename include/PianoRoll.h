@@ -304,7 +304,7 @@ private:
 
 	void autoScroll(const TimePos & t );
 
-	TimePos newNoteLen() const;
+	TimePos newNoteLen() const; //!< Will return -1 for drawing note lengths
 
 	void shiftPos(int amount);
 	void shiftPos(const NoteVector& notes, int amount);
@@ -552,6 +552,8 @@ private:
 	QBrush m_blackKeyActiveBackground;
 	QBrush m_blackKeyInactiveBackground;
 	QBrush m_blackKeyDisabledBackground;
+
+	Note *m_drawingNewNote = nullptr;
 } ;
 
 
