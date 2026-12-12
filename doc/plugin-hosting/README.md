@@ -16,7 +16,7 @@ LMMS lives under this directory.
 
 ## Scope of this branch
 
-This branch (`feature/vst-improvements`) only carries plugin hosting work and
+This branch (`feature/plugin-improvements`) only carries plugin hosting work and
 its documentation. UI/theme documents belong to `feature/ui-ux-improvements`,
 and test/audit infrastructure lives with the testing effort.
 

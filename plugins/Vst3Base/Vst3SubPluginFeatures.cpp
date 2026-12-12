@@ -29,6 +29,7 @@
 #include <QString>
 
 #include <filesystem>
+#include <optional>
 
 #include "Vst3List.h"
 
@@ -54,16 +55,16 @@ QString classIdForKey(const lmms::Plugin::Descriptor::SubPluginFeatures::Key& ke
 	return key.attributes.value(QStringLiteral("class"));
 }
 
-const lmms::Vst3List::Metadata* metadataForKey(
+const std::optional<lmms::Vst3List::Metadata> metadataForKey(
 	const lmms::Plugin::Descriptor::SubPluginFeatures::Key& key)
 {
 	const auto bundlePath = bundlePathForKey(key);
 	const auto classId = classIdForKey(key);
 	if (bundlePath.isEmpty() || classId.isEmpty())
 	{
-		return nullptr;
+		return std::nullopt;
 	}
-	return lmms::Vst3List::inst()->metadataForClass(bundlePath, classId);
+	return lmms::Vst3List::inst()->metadataForClassCached(bundlePath, classId);
 }
 
 } // namespace
@@ -84,12 +85,12 @@ bool Vst3SubPluginFeatures::canRescan() const
 
 void Vst3SubPluginFeatures::rescan()
 {
-	Vst3List::inst()->rescan();
+	Vst3List::inst()->rescanAsync();
 }
 
 void Vst3SubPluginFeatures::fillDescriptionWidget(QWidget* parent, const Key* key) const
 {
-	const auto* metadata = metadataForKey(*key);
+	const auto metadata = metadataForKey(*key);
 	const auto name = metadata && !metadata->classInfo.name.isEmpty()
 		? metadata->classInfo.name
 		: key->name;
@@ -120,8 +121,8 @@ void Vst3SubPluginFeatures::listSubPluginKeys(
 	const Plugin::Descriptor* desc, KeyList& keyList) const
 {
 	const auto plugins = m_pluginType == Plugin::Type::Instrument
-		? Vst3List::inst()->instrumentPlugins()
-		: Vst3List::inst()->effectPlugins();
+		? Vst3List::inst()->cachedInstrumentPlugins()
+		: Vst3List::inst()->cachedEffectPlugins();
 
 	for (const auto& metadata : plugins)
 	{
@@ -134,7 +135,7 @@ void Vst3SubPluginFeatures::listSubPluginKeys(
 
 QString Vst3SubPluginFeatures::displayName(const Key& key) const
 {
-	if (const auto* metadata = metadataForKey(key);
+	if (const auto metadata = metadataForKey(key);
 		metadata && !metadata->classInfo.name.isEmpty())
 	{
 		return metadata->classInfo.name;
@@ -154,7 +155,7 @@ QString Vst3SubPluginFeatures::displayName(const Key& key) const
 QString Vst3SubPluginFeatures::description(const Key& key) const
 {
 	const auto bundlePath = bundlePathForKey(key);
-	if (const auto* metadata = metadataForKey(key))
+	if (const auto metadata = metadataForKey(key))
 	{
 		QString description;
 		if (!metadata->classInfo.subCategories.isEmpty())

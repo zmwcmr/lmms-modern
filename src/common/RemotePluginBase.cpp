@@ -33,6 +33,8 @@
 #endif
 
 #if !defined(SYNC_WITH_SHM_FIFO) && !defined(_WIN32)
+#include <cerrno>
+#include <sys/socket.h>
 #include <poll.h>
 #endif
 
@@ -110,9 +112,100 @@ int RemotePluginBase::sendMessage(const message & _m)
 
 
 
+bool RemotePluginBase::trySendMessage(const message & _m)
+{
+	if (isInvalid())
+	{
+		return false;
+	}
+
+#ifdef SYNC_WITH_SHM_FIFO
+	constexpr std::size_t maxMessageBytes = SHM_FIFO_SIZE;
+#else
+	constexpr std::size_t maxMessageBytes = 64u * 1024u * 1024u;
+#endif
+	std::string payload;
+	payload.reserve(16);
+	const auto appendInt = [&payload](int32_t value) {
+		payload.append(reinterpret_cast<const char*>(&value), sizeof(value));
+	};
+	appendInt(_m.id);
+	if (_m.data.size() > 0x7fffffffu)
+	{
+		return false;
+	}
+	appendInt(static_cast<int32_t>(_m.data.size()));
+	for (const auto& part : _m.data)
+	{
+		if (part.size() > maxMessageBytes)
+		{
+			return false;
+		}
+		appendInt(static_cast<int32_t>(part.size()));
+		payload.append(part);
+		if (payload.size() > maxMessageBytes)
+		{
+			return false;
+		}
+	}
+
+#ifdef SYNC_WITH_SHM_FIFO
+	return m_out->tryWrite(payload.data(), static_cast<int>(payload.size()));
+#elif defined(_WIN32)
+	// Windows builds use the shared-memory transport above.
+	return false;
+#else
+	if (m_socket < 0 || pthread_mutex_trylock(&m_sendMutex) != 0)
+	{
+		return false;
+	}
+	struct SendGuard
+	{
+		pthread_mutex_t* mutex;
+		~SendGuard() { pthread_mutex_unlock(mutex); }
+	} guard{&m_sendMutex};
+
+	std::size_t sent = 0;
+	int sendFlags = MSG_DONTWAIT;
+#ifdef MSG_NOSIGNAL
+	sendFlags |= MSG_NOSIGNAL;
+#endif
+	while (sent < payload.size())
+	{
+		const ssize_t written = ::send(m_socket, payload.data() + sent,
+			payload.size() - sent, sendFlags);
+		if (written > 0)
+		{
+			sent += static_cast<std::size_t>(written);
+			continue;
+		}
+		if (written < 0 && errno == EINTR)
+		{
+			continue;
+		}
+		if (written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+		{
+			// Nothing was written: the complete message can be retried.
+			// A partial frame would desynchronise the stream, so drop the
+			// transport rather than writing the rest later.
+			if (sent == 0) { return false; }
+			invalidate();
+			return false;
+		}
+		invalidate();
+		return false;
+	}
+	return true;
+#endif
+}
+
+
+
+
 RemotePluginBase::message RemotePluginBase::receiveMessage()
 {
 	constexpr int maxMessageParts = 1024 * 1024;
+	constexpr std::size_t maxMessageBytes = 64u * 1024u * 1024u;
 #ifdef SYNC_WITH_SHM_FIFO
 	m_in->waitForMessage();
 	m_in->lock();
@@ -125,9 +218,18 @@ RemotePluginBase::message RemotePluginBase::receiveMessage()
 		invalidate();
 		return message();
 	}
+	std::size_t totalBytes = 0;
 	for (int i = 0; i < s; ++i)
 	{
-		m.data.push_back(m_in->readString());
+		auto part = m_in->readString();
+		totalBytes += part.size();
+		if (totalBytes > maxMessageBytes)
+		{
+			m_in->unlock();
+			invalidate();
+			return message();
+		}
+		m.data.push_back(std::move(part));
 	}
 	m_in->unlock();
 #else
@@ -141,9 +243,18 @@ RemotePluginBase::message RemotePluginBase::receiveMessage()
 		invalidate();
 		return message();
 	}
+	std::size_t totalBytes = 0;
 	for (int i = 0; i < s; ++i)
 	{
-		m.data.push_back(readString());
+		auto part = readString();
+		totalBytes += part.size();
+		if (totalBytes > maxMessageBytes)
+		{
+			pthread_mutex_unlock(&m_receiveMutex);
+			invalidate();
+			return message();
+		}
+		m.data.push_back(std::move(part));
 	}
 	pthread_mutex_unlock(&m_receiveMutex);
 #endif

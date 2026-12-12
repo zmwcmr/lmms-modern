@@ -664,14 +664,11 @@ void SfizzInstrument::applyLoadResult(
 	m_keyswitchLabels = result->keyswitchLabels;
 	m_defaultKeyswitch = result->defaultKeyswitch;
 
+	sfizz_synth_t * previous = nullptr;
 	{
 		QMutexLocker lock( &m_synthMutex );
-		sfizz_synth_t * previous = m_synth;
+		previous = m_synth;
 		m_synth = result->synth.release();
-		if( previous != nullptr )
-		{
-			sfizz_free( previous );
-		}
 		// The audio thread reads both values under the same mutex.
 		m_synthBlockSize = result->blockSize > 0
 				&& result->blockSize <= MaxSfizzBlockSize
@@ -680,6 +677,13 @@ void SfizzInstrument::applyLoadResult(
 		// A fresh synth has no switch state; apply the selected articulation
 		m_articulationDirty.store( true, std::memory_order_release );
 		applyArticulation();
+	}
+	// Free the superseded synth outside the audio mutex. The old object is
+	// no longer referenced after the swap, so the audio thread does not need
+	// to wait for a potentially slow sample-cache teardown.
+	if( previous != nullptr )
+	{
+		sfizz_free( previous );
 	}
 
 	m_unknownOpcodes = result->unknownOpcodes;
@@ -1478,7 +1482,25 @@ void SfizzInstrument::play( SampleFrame * _working_buffer )
 	const bool sustain = instrumentTrack()->isSustainPedalPressed();
 
 	{
-		QMutexLocker lock( &m_synthMutex );
+		if( !m_synthMutex.tryLock() )
+		{
+			for( f_cnt_t frame = 0; frame < frames; ++frame )
+			{
+				_working_buffer[frame][0] = 0.0f;
+				_working_buffer[frame][1] = 0.0f;
+			}
+			return;
+		}
+		if( m_synth == nullptr )
+		{
+			m_synthMutex.unlock();
+			for( f_cnt_t frame = 0; frame < frames; ++frame )
+			{
+				_working_buffer[frame][0] = 0.0f;
+				_working_buffer[frame][1] = 0.0f;
+			}
+			return;
+		}
 
 		if( m_synthBlockSize != static_cast<int>( frames )
 				&& !m_engineParametersDirty.exchange( true ) )
@@ -1527,6 +1549,7 @@ void SfizzInstrument::play( SampleFrame * _working_buffer )
 			sfizz_render_block( m_synth, channels, 2, current );
 			rendered += current;
 		}
+		m_synthMutex.unlock();
 	}
 
 	for( f_cnt_t frame = 0; frame < frames; ++frame )

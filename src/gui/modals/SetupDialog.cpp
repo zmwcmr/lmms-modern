@@ -35,6 +35,7 @@
 #include <QGroupBox>
 #include <QGridLayout>
 #include <QGuiApplication>
+#include <QHoverEvent>
 #include <QImageReader>
 #include <QLabel>
 #include <QLayout>
@@ -132,7 +133,32 @@ protected:
 		option.buttonSymbols = spin->buttonSymbols();
 		const auto up = spin->style()->subControlRect(QStyle::CC_SpinBox, &option, QStyle::SC_SpinBoxUp, spin);
 		const auto down = spin->style()->subControlRect(QStyle::CC_SpinBox, &option, QStyle::SC_SpinBoxDown, spin);
-		const QPoint pos = spin->mapFromGlobal(QCursor::pos());
+		// Prefer the position carried by the event. QCursor::pos() is not
+		// updated by synthetic mouse events, which makes the hover state
+		// impossible to exercise in headless GUI tests.
+		QPoint pos;
+		if (event->type() == QEvent::HoverMove || event->type() == QEvent::HoverEnter)
+		{
+			auto* hover = static_cast<QHoverEvent*>(event);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+			pos = spin->mapFromGlobal(hover->globalPosition().toPoint());
+#else
+			pos = spin->mapFromGlobal(widget->mapToGlobal(hover->pos()));
+#endif
+		}
+		else if (event->type() == QEvent::MouseMove)
+		{
+			auto* mouse = static_cast<QMouseEvent*>(event);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+			pos = spin->mapFromGlobal(mouse->globalPosition().toPoint());
+#else
+			pos = spin->mapFromGlobal(widget->mapToGlobal(mouse->pos()));
+#endif
+		}
+		else
+		{
+			pos = spin->mapFromGlobal(QCursor::pos());
+		}
 		const bool overValue = spin->isEnabled() && spin->rect().contains(pos)
 			&& !up.contains(pos) && !down.contains(pos);
 		if (spin->property("lmmsSpinEditHover").toBool() != overValue)
@@ -340,6 +366,8 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 			"ui", "oneinstrumenttrackwindow").toInt()),
 	m_sideBarOnRight(ConfigManager::inst()->value(
 			"ui", "sidebaronright").toInt()),
+	m_ownWindowFrame(ConfigManager::inst()->value(
+			"ui", "ownwindowframe", "1").toInt()),
 	m_uiAnimations(ConfigManager::inst()->uiAnimationsEnabled()),
 	m_letPreviewsFinish(ConfigManager::inst()->value(
 			"ui", "letpreviewsfinish").toInt()),
@@ -497,6 +525,10 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 		m_oneInstrumentTrackWindow, SLOT(toggleOneInstrumentTrackWindow(bool)), true);
 	addCheckBox(tr("Show sidebar on the right-hand side"), guiGroupBox, guiGroupLayout,
 		m_sideBarOnRight, SLOT(toggleSideBarOnRight(bool)), true);
+	auto* ownFrameCheckBox = addCheckBox(tr("Use the LMMS window frame"), guiGroupBox, guiGroupLayout,
+		m_ownWindowFrame, SLOT(toggleOwnWindowFrame(bool)), true);
+	ownFrameCheckBox->setToolTip(tr("Draw the main window title bar in LMMS instead of using "
+		"the window manager decoration. Restart LMMS to apply."));
 	addCheckBox(tr("Let sample previews continue when mouse is released"), guiGroupBox, guiGroupLayout,
 		m_letPreviewsFinish, SLOT(toggleLetPreviewsFinish(bool)), false);
 	addCheckBox(tr("Mute automation tracks during solo"), guiGroupBox, guiGroupLayout,
@@ -1387,6 +1419,8 @@ void SetupDialog::accept()
 					QString::number(m_oneInstrumentTrackWindow));
 	ConfigManager::inst()->setValue("ui", "sidebaronright",
 					QString::number(m_sideBarOnRight));
+	ConfigManager::inst()->setValue("ui", "ownwindowframe",
+					QString::number(m_ownWindowFrame));
 	ConfigManager::inst()->setValue("ui", "animations", QString::number(m_uiAnimations));
 	ConfigManager::inst()->setValue("ui", "uiscale", QString::number(
 		m_uiScaleSpinBox->value() == m_uiScaleSpinBox->minimum() ? 0 : m_uiScaleSpinBox->value()));
@@ -1509,6 +1543,11 @@ void SetupDialog::toggleOneInstrumentTrackWindow(bool enabled)
 void SetupDialog::toggleSideBarOnRight(bool enabled)
 {
 	m_sideBarOnRight = enabled;
+}
+
+void SetupDialog::toggleOwnWindowFrame(bool enabled)
+{
+	m_ownWindowFrame = enabled;
 }
 
 void SetupDialog::toggleUiAnimations(bool enabled)

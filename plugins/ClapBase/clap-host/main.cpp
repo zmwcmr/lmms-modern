@@ -5,6 +5,8 @@
  */
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <cmath>
 #include <csignal>
 #include <cstdio>
@@ -157,6 +159,8 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 			{
 				QString error;
 				bool ok = false;
+				const double editorScale =
+					message.value(QStringLiteral("scale")).toDouble(1.0);
 				if (!host->hasEditor())
 				{
 					error = QStringLiteral("The CLAP plugin has no GUI.");
@@ -184,6 +188,16 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 								host->resizeEditor(width, height);
 							}
 						};
+						// Size the host window before the plugin is shown.
+						host->setEditorPrepareCallback(
+							[host](int width, int height) {
+								if (!g_editor) { return; }
+								g_editor->resize(width, height);
+								if (!host->canResizeEditor())
+								{
+									g_editor->setFixedSize(width, height);
+								}
+							});
 						host->setEditorResizeCallback([](int width, int height) {
 							if (!g_editor) { return false; }
 							g_editor->resize(width, height);
@@ -206,21 +220,9 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 								[editor] { editor->close(); },
 								Qt::QueuedConnection);
 						});
+						host->setEditorScale(editorScale);
 						ok = host->openEditor(g_editor->window(), &error);
-						if (ok)
-						{
-							int width = 0;
-							int height = 0;
-							if (host->editorSize(width, height))
-							{
-								g_editor->resize(width, height);
-								if (!host->canResizeEditor())
-								{
-									g_editor->setFixedSize(width, height);
-								}
-							}
-							g_editor->show();
-						}
+						if (ok) { g_editor->show(); }
 						else { g_editor->close(); }
 					}
 					else { error = QStringLiteral("Could not create the X11 window."); }
@@ -276,26 +278,24 @@ int main(int argc, char** argv)
 	if (g_request == SEM_FAILED || g_done == SEM_FAILED) { return 3; }
 
 	QSharedMemory shared(arguments.at(2));
-	if (!shared.attach()) { return 4; }
-	auto* const audio = static_cast<lmms::vst3::SharedAudio*>(shared.data());
+	if (!shared.attach() || shared.size() < static_cast<int>(sizeof(lmms::vst3::SharedAudio))) { return 4; }
+	auto* const sharedAudio = static_cast<lmms::vst3::SharedAudio*>(shared.data());
+	if (!sharedAudio->valid(shared.size())) { return 4; }
 	auto* const host = new lmms::ClapPluginHost;
-	host->setParameterChangeCallback([audio](uint32_t id, double value) {
-		if (audio->feedbackCount >= lmms::vst3::maxFeedbackEvents) { return; }
-		auto& event = audio->feedback[audio->feedbackCount++];
-		event = {};
-		event.id = id;
-		event.value = value;
+	std::array<lmms::vst3::SharedFeedbackEvent, lmms::vst3::maxFeedbackEvents> feedback{};
+	int feedbackCount = 0;
+	bool dirty = false;
+	bool paramsChanged = false;
+	host->setParameterChangeCallback([&](uint32_t id, double value) {
+		if (feedbackCount >= lmms::vst3::maxFeedbackEvents) { return; }
+		feedback[feedbackCount++] = {id, 0, 0, 0, value};
 	});
-	host->setParameterGestureCallback([audio](uint32_t id, bool begin) {
-		if (audio->feedbackCount >= lmms::vst3::maxFeedbackEvents) { return; }
-		auto& event = audio->feedback[audio->feedbackCount++];
-		event = {};
-		event.id = id;
-		event.isGesture = 1;
-		event.begin = begin ? 1 : 0;
+	host->setParameterGestureCallback([&](uint32_t id, bool begin) {
+		if (feedbackCount >= lmms::vst3::maxFeedbackEvents) { return; }
+		feedback[feedbackCount++] = {id, 1, begin ? 1 : 0, 0, 0.0};
 	});
-	host->setDirtyCallback([audio] { audio->dirtyFlag = 1; });
-	host->setParamsRescanCallback([audio] { audio->paramsChanged = 1; });
+	host->setDirtyCallback([&] { dirty = true; });
+	host->setParamsRescanCallback([&] { paramsChanged = true; });
 
 	QByteArray readBuffer;
 	QJsonObject load;
@@ -333,6 +333,7 @@ int main(int argc, char** argv)
 	signal(SIGTERM, stopHandler);
 	signal(SIGINT, stopHandler);
 
+	int nextSlot = 0;
 	while (!g_stop)
 	{
 		handleMessages(socket, host);
@@ -357,7 +358,9 @@ int main(int argc, char** argv)
 			if (errno == EINTR || errno == ETIMEDOUT) { continue; }
 			break;
 		}
-		if (g_stop) { break; }
+		if (g_stop || sharedAudio->stop.load(std::memory_order_relaxed)) { break; }
+		auto* audio = &sharedAudio->block(nextSlot);
+		nextSlot = (nextSlot + 1) % sharedAudio->slotCount;
 
 		lmms::PluginTransportInfo transport;
 		transport.tempo = audio->tempo > 0.0 ? audio->tempo : 120.0;
@@ -390,43 +393,56 @@ int main(int argc, char** argv)
 			event.data1 = source.data1;
 			event.data2 = source.data2;
 			event.value = source.value;
+			if (source.sysexSize > 0)
+			{
+				event.sysex = QByteArray(reinterpret_cast<const char*>(source.sysex),
+					std::min<int32_t>(source.sysexSize, sizeof(source.sysex)));
+			}
 			host->sendMidi(event);
 		}
 
-		std::vector<float*> inputs;
-		std::vector<float*> outputs;
-		std::vector<lmms::PluginBusBlock> inputBuses;
-		std::vector<lmms::PluginBusBlock> outputBuses;
-		for (int bus = 0; bus < audio->inputBusCount; ++bus)
+		using AudioPointers = std::array<float*, lmms::vst3::maxBusChannels>;
+		std::array<AudioPointers, lmms::vst3::maxBuses> inputs{}, outputs{};
+		std::array<lmms::PluginBusBlock, lmms::vst3::maxBuses> inputBuses{}, outputBuses{};
+		const int inputCount = std::clamp(audio->inputBusCount, 0, lmms::vst3::maxBuses);
+		const int outputCount = std::clamp(audio->outputBusCount, 0, lmms::vst3::maxBuses);
+		for (int bus = 0; bus < inputCount; ++bus)
 		{
-			inputs.push_back(audio->inputBusData[bus][0]);
-			inputs.push_back(audio->inputBusData[bus][1]);
-			inputBuses.push_back({&inputs[inputs.size() - 2],
-				audio->inputBusInfo[bus].channels});
+			inputs[bus] = {audio->inputBusData[bus][0], audio->inputBusData[bus][1]};
+			inputBuses[bus] = {inputs[bus].data(), audio->inputChannels[bus]};
 		}
-		for (int bus = 0; bus < audio->outputBusCount; ++bus)
+		const int frames = std::clamp(audio->nframes, 1, lmms::vst3::maxBlockSize);
+		for (int bus = 0; bus < outputCount; ++bus)
 		{
-			outputs.push_back(audio->outputBusData[bus][0]);
-			outputs.push_back(audio->outputBusData[bus][1]);
-			outputBuses.push_back({&outputs[outputs.size() - 2],
-				audio->outputBusInfo[bus].channels});
+			outputs[bus] = {audio->outputBusData[bus][0], audio->outputBusData[bus][1]};
+			outputBuses[bus] = {outputs[bus].data(), audio->outputChannels[bus]};
+			for (auto* samples : outputs[bus]) { std::fill_n(samples, frames, 0.0f); }
 		}
 		lmms::PluginProcessBlock block;
-		block.frames = audio->nframes;
-		block.outputs = outputs.data();
-		block.outputChannels = 2;
-		if (!inputBuses.empty())
+		block.frames = frames;
+		block.inputs = inputs.front().data();
+		block.inputChannels = inputBuses.front().channelCount;
+		block.outputs = outputs.front().data();
+		block.outputChannels = outputBuses.front().channelCount;
+		block.inputBuses = inputBuses.data();
+		block.inputBusCount = inputCount;
+		block.outputBuses = outputBuses.data();
+		block.outputBusCount = outputCount;
+		if (!host->process(block))
 		{
-			block.inputBuses = inputBuses.data();
-			block.inputBusCount = static_cast<int>(inputBuses.size());
+			for (int bus = 0; bus < outputCount; ++bus)
+			{
+				for (auto* samples : outputs[bus]) { std::fill_n(samples, frames, 0.0f); }
+			}
 		}
-		if (!outputBuses.empty())
-		{
-			block.outputBuses = outputBuses.data();
-			block.outputBusCount = static_cast<int>(outputBuses.size());
-		}
-		host->process(block);
 		host->onMainThread();
+
+		std::copy_n(feedback.begin(), feedbackCount, audio->feedback);
+		audio->feedbackCount = feedbackCount;
+		audio->dirtyFlag = dirty;
+		audio->paramsChanged = paramsChanged;
+		feedbackCount = 0;
+		dirty = paramsChanged = false;
 		sem_post(g_done);
 	}
 

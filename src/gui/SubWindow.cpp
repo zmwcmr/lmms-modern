@@ -41,6 +41,7 @@
 #include <QMoveEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QStyleOption>
@@ -52,10 +53,47 @@
 #include "ConfigManager.h"
 #include "DeprecationHelper.h"
 #include "LmmsStyle.h"
+#include "NeonGlow.h"
+#include "RoundedCorners.h"
 #include "embed.h"
 
 namespace lmms::gui
 {
+
+namespace
+{
+//! Window frame and workspace corner radius (ui-spec's 8 px panel scale).
+constexpr int WindowCornerRadius = 8;
+constexpr auto ActiveTitleMarkerColor = "_lmms_activeTitleMarkerColor";
+
+//! Plugin logos are artwork, not theme ink: they must not be tinted with the
+//! state colour. A tile with opaque corners or any saturated pixel is a logo;
+//! the monochrome editor glyphs keep their transparent corners and ink colour.
+bool isArtworkIcon(const QPixmap& pixmap)
+{
+	const QImage image = pixmap.toImage().convertToFormat(QImage::Format_ARGB32);
+	if (image.isNull()) { return false; }
+	const int w = image.width();
+	const int h = image.height();
+	if (w < 4 || h < 4) { return false; }
+
+	const auto opaque = [&](int x, int y) { return qAlpha(image.pixel(x, y)) > 160; };
+	if (opaque(0, 0) || opaque(w - 1, 0) || opaque(0, h - 1) || opaque(w - 1, h - 1))
+	{
+		return true;
+	}
+
+	for (int y = 0; y < h; ++y)
+	{
+		for (int x = 0; x < w; ++x)
+		{
+			if (qAlpha(image.pixel(x, y)) <= 160) { continue; }
+			if (QColor::fromRgba(image.pixel(x, y)).hsvSaturation() > 40) { return true; }
+		}
+	}
+	return false;
+}
+}
 
 
 SubWindow::SubWindow(QWidget* parent, Qt::WindowFlags windowFlags)
@@ -149,12 +187,6 @@ void SubWindow::paintEvent( QPaintEvent * )
 		p.save();
 		p.setOpacity(m_activation);
 		p.fillRect(rect, activeColor());
-		const auto markerColor = qGuiApp->property("_lmms_activeTitleMarkerColor").value<QColor>();
-		if (markerColor.isValid())
-		{
-			const int markerHeight = rect.height() / 2;
-			p.fillRect(1, (rect.height() - markerHeight) / 2, 2, markerHeight, markerColor);
-		}
 		p.restore();
 	}
 
@@ -165,20 +197,64 @@ void SubWindow::paintEvent( QPaintEvent * )
 		p.drawLine(0, m_titleBarHeight - 1, width() - 1, m_titleBarHeight - 1);
 	}
 
-	// window border
-	p.setPen( borderColor() );
+	// Window border. Follow the rounded shape so the mask edge and the drawn
+	// frame agree; the side lines still start under the title bar.
+	p.setRenderHint(QPainter::Antialiasing, true);
+	p.setPen(borderColor());
+	p.setBrush(Qt::NoBrush);
+	p.drawRoundedRect(QRectF(0, 0, width(), height()).adjusted(0.5, 0.5, -0.5, -0.5),
+		WindowCornerRadius, WindowCornerRadius);
 
-	// bottom, left, and right lines
-	p.drawLine( 0, height() - 1, width(), height() - 1 );
-	p.drawLine( 0, m_titleBarHeight, 0, height() - 1 );
-	p.drawLine( width() - 1, m_titleBarHeight, width() - 1, height() - 1 );
+	if (!widget()) { return; }
 
-	// window icon
-	if( widget() )
+	const QRect iconRect = windowIconRect();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+	const auto icon = widget()->windowIcon().pixmap(m_buttonSize, devicePixelRatioF());
+#else
+	const auto icon = widget()->windowIcon().pixmap(m_buttonSize);
+#endif
+	if (icon.isNull()) { return; }
+
+	const auto glowColor = qGuiApp->property(ActiveTitleMarkerColor).value<QColor>();
+
+	// Artwork must keep its own colours; mark the active window with a lit bar
+	// beside the icon instead of tinting the logo.
+	if (isArtworkIcon(icon))
 	{
-		QPixmap winicon( widget()->windowIcon().pixmap( m_buttonSize ) );
-		p.drawPixmap(3, (m_titleBarHeight - m_buttonSize.height()) / 2, m_buttonSize.width(), m_buttonSize.height(), winicon);
+		p.drawPixmap(iconRect, icon);
+		if (m_activation > 0.0 && glowColor.isValid())
+		{
+			p.save();
+			p.setRenderHint(QPainter::Antialiasing, true);
+			p.setPen(Qt::NoPen);
+			const qreal barHeight = m_titleBarHeight / 2.0;
+			const QRectF bar(1.0, (m_titleBarHeight - barHeight) / 2.0, 2.0, barHeight);
+			QColor halo = glowColor;
+			halo.setAlphaF(m_activation * 0.18);
+			p.setBrush(halo);
+			p.drawRoundedRect(bar.adjusted(-2.0, -3.0, 2.0, 3.0), 3.0, 3.0);
+			QColor lit = glowColor;
+			lit.setAlphaF(m_activation * 0.95);
+			p.setBrush(lit);
+			p.drawRoundedRect(bar, 1.0, 1.0);
+			p.restore();
+		}
+		return;
 	}
+
+	if (m_activation <= 0.0 || !glowColor.isValid())
+	{
+		p.drawPixmap(iconRect, icon);
+		return;
+	}
+
+	// Match the icon's resting size and centre the added light around it.
+	const auto source = icon.scaled(m_buttonSize * icon.devicePixelRatioF(), Qt::IgnoreAspectRatio,
+		Qt::SmoothTransformation);
+	const auto lit = neon::buttonIcon(source, neon::CompactRadius - 1, glowColor, m_activation);
+	const QSizeF litSize = QSizeF(lit.size()) / lit.devicePixelRatioF();
+	p.setClipRect(rect);
+	p.drawPixmap(QRectF(iconRect).center() - QPointF(litSize.width() / 2, litSize.height() / 2), lit);
 }
 
 
@@ -187,6 +263,17 @@ void SubWindow::paintEvent( QPaintEvent * )
 void SubWindow::animateActivation(bool active)
 {
 	const qreal target = active ? 1.0 : 0.0;
+	const bool neonTitle = qGuiApp->property(ActiveTitleMarkerColor).value<QColor>().isValid();
+	const bool animateNeon = neonTitle && LmmsStyle::uiAnimationDuration(this, 1) > 0;
+
+	if (animateNeon && m_activationAnimation)
+	{
+		// Brief activation still reaches full brightness before starting to fade.
+		const bool lighting = m_activationAnimation->endValue().toReal() > 0.0;
+		m_fadeAfterActivation = lighting && !active;
+		if (lighting || !active) { return; }
+	}
+	m_fadeAfterActivation = false;
 
 	if (m_activationAnimation)
 	{
@@ -196,7 +283,11 @@ void SubWindow::animateActivation(bool active)
 		m_activationAnimation = nullptr;
 	}
 
-	const int duration = LmmsStyle::uiAnimationDuration(this, 160);
+	int duration = LmmsStyle::uiAnimationDuration(this, 160);
+	if (neonTitle)
+	{
+		duration = animateNeon ? (active ? neon::AttackMs : qRound(neon::FadeMs * m_activation)) : 0;
+	}
 	if (duration <= 0 || qFuzzyCompare(m_activation, target))
 	{
 		m_activation = target;
@@ -209,6 +300,11 @@ void SubWindow::animateActivation(bool active)
 	animation->setStartValue(m_activation);
 	animation->setEndValue(target);
 	animation->setEasingCurve(QEasingCurve::OutCubic);
+	if (neonTitle && !active && m_activation >= 0.999)
+	{
+		// Qt places keyframes on the eased timeline. Keep the hold at 8% of elapsed time.
+		animation->setKeyValueAt(animation->easingCurve().valueForProgress(neon::FadeHoldFraction), 1.0);
+	}
 	m_activationAnimation = animation;
 
 	connect(animation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
@@ -220,8 +316,20 @@ void SubWindow::animateActivation(bool active)
 		if (m_activationAnimation == animation) { m_activationAnimation = nullptr; }
 		animation->deleteLater();
 		update(0, 0, width(), m_titleBarHeight);
+		if (m_fadeAfterActivation) { animateActivation(false); }
 	});
 	animation->start();
+}
+
+
+
+
+void SubWindow::updateRoundedCorners()
+{
+	// A detached window is drawn by the window manager, and a maximized one
+	// fills the workspace; both keep square corners.
+	const bool rounded = !isDetached() && !isMaximized() && !isFullScreen() && !m_workspaceMaximized;
+	setRoundedCorners(*this, rounded ? WindowCornerRadius : 0);
 }
 
 
@@ -235,6 +343,7 @@ void SubWindow::changeEvent( QEvent *event )
 	{
 		adjustTitleBar();
 		if ((isMaximized() || isFullScreen()) && widget()) { widget()->setGeometry(rect()); }
+		updateRoundedCorners();
 	}
 
 	// Nothing may leave this window in Qt's own MDI maximize state: that puts
@@ -283,12 +392,22 @@ void SubWindow::showEvent(QShowEvent* e)
 			Qt::UniqueConnection);
 		animateActivation(area->activeSubWindow() == this);
 	}
+	updateRoundedCorners();
 	hideStockTitleButtons();
 }
 
 
 void SubWindow::mousePressEvent(QMouseEvent* event)
 {
+	// The title icon opens LMMS' window menu. Handle it here so Qt does not
+	// fall back to its stock MDI system menu for the same click.
+	m_iconPressed = event->button() == Qt::LeftButton && windowIconRect().contains(event->pos());
+	if (m_iconPressed)
+	{
+		event->accept();
+		return;
+	}
+
 	// A maximized window is a fixed part of the workspace: without this the
 	// user could drag its title bar and reveal the windows behind it.
 	if (m_workspaceMaximized || isMaximized())
@@ -301,12 +420,35 @@ void SubWindow::mousePressEvent(QMouseEvent* event)
 }
 
 
+
+
+void SubWindow::mouseReleaseEvent(QMouseEvent* event)
+{
+	if (m_iconPressed)
+	{
+		m_iconPressed = false;
+		if (windowIconRect().contains(event->pos())) { showWindowMenu(globalPosition(event)); }
+		event->accept();
+		return;
+	}
+
+	QMdiSubWindow::mouseReleaseEvent(event);
+}
+
+
 void SubWindow::mouseDoubleClickEvent(QMouseEvent* event)
 {
 	// Double clicking the title bar toggles between filling the workspace and
 	// the window's normal geometry, like Qt's own MDI maximize toggle. Qt only
 	// handles this after a move operation started on the press, and a maximized
 	// window doesn't start one, so both directions are handled here.
+	if (event->button() == Qt::LeftButton && windowIconRect().contains(event->pos()))
+	{
+		// The first press already opened the window menu.
+		event->accept();
+		return;
+	}
+
 	const bool onTitleBar = lmms::position(event).y() < m_titleBarHeight;
 	if (onTitleBar && event->button() == Qt::LeftButton)
 	{
@@ -328,16 +470,16 @@ void SubWindow::mouseDoubleClickEvent(QMouseEvent* event)
 }
 
 
-void SubWindow::contextMenuEvent(QContextMenuEvent* event)
+QRect SubWindow::windowIconRect() const
 {
-	// Only the title bar belongs to the window chrome; right clicks inside the
-	// content area are for the editor, not for us.
-	if (event->pos().y() >= m_titleBarHeight)
-	{
-		event->ignore();
-		return;
-	}
+	return QRect(QPoint(3, (m_titleBarHeight - m_buttonSize.height()) / 2), m_buttonSize);
+}
 
+
+
+
+void SubWindow::showWindowMenu(const QPoint& globalPos)
+{
 	// LMMS' own window menu, replacing Qt's stock MDI system menu whose icons
 	// came from QStyle::standardIcon() and never matched the theme.
 	QMenu menu{this};
@@ -359,10 +501,25 @@ void SubWindow::contextMenuEvent(QContextMenuEvent* event)
 	QAction* closeAction = menu.addAction(embed::getIconPixmap("close"), tr("Close"), this, &SubWindow::close);
 	closeAction->setShortcuts(QKeySequence::Close);
 
-	QAction* selected = menu.exec(event->globalPos());
+	QAction* selected = menu.exec(globalPos);
 	if (selected == expandAction) { setWorkspaceMaximized(!m_workspaceMaximized); }
 	else if (selected == stayOnTopAction) { setStaysOnTop(stayOnTopAction->isChecked()); }
+}
 
+
+
+
+void SubWindow::contextMenuEvent(QContextMenuEvent* event)
+{
+	// Only the title bar belongs to the window chrome; right clicks inside the
+	// content area are for the editor, not for us.
+	if (event->pos().y() >= m_titleBarHeight)
+	{
+		event->ignore();
+		return;
+	}
+
+	showWindowMenu(event->globalPos());
 	event->accept();
 }
 
@@ -581,6 +738,8 @@ void SubWindow::attach()
 		setGeometry(mdiArea()->viewport()->rect());
 		updateWorkspaceScrolling();
 	}
+
+	updateRoundedCorners();
 }
 
 
@@ -697,6 +856,7 @@ void SubWindow::setWorkspaceMaximized(bool on)
 
 	updateWorkspaceScrolling();
 	adjustTitleBar();
+	updateRoundedCorners();
 	update();
 }
 
@@ -900,6 +1060,8 @@ void SubWindow::resizeEvent( QResizeEvent * event )
 	{
 		m_trackedNormalGeom.setSize( event->size() );
 	}
+
+	updateRoundedCorners();
 }
 
 

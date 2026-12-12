@@ -158,6 +158,11 @@ public:
 		return m_timeline;
 	}
 
+	//! Position the playhead marker is painted at. Pinned by the editor so
+	//! the marker and the position line use the same sample.
+	const TimePos& playheadPosition() const { return m_position; }
+	void setPlayheadPosition(const TimePos& position);
+
 	bool isRecording() const { return m_isRecording; }
 	void setRecording(bool recording);
 
@@ -227,6 +232,7 @@ private:
 	Timeline* m_timeline;
 	// Leftmost position visible in parent editor
 	const TimePos & m_begin;
+	TimePos m_position;
 
 	AutoScrollState m_autoScroll = defaultAutoScrollState();
 

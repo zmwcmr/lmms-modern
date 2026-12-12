@@ -30,6 +30,9 @@
 #include <QDomDocument>
 #include <QDomElement>
 
+#include "DataFile.h"
+#include "AudioEngine.h"
+#include "Engine.h"
 #include "LocaleHelper.h"
 #include "ParameterCurve.h"
 #include "MidiEvent.h"
@@ -152,6 +155,7 @@ void Vst2PluginHost::unload()
 	m_programNames.clear();
 	m_inputFrames.clear();
 	m_outputPointers.clear();
+	m_lastTempo = -1.0;
 }
 
 
@@ -225,6 +229,7 @@ void Vst2PluginHost::rebuildParameters()
 	const auto& labels = m_plugin->allParameterLabels();
 	const auto& names = m_plugin->allParameterNames();
 	const int count = dump.size();
+	m_values = std::vector<std::atomic<double>>(static_cast<std::size_t>(count));
 	for (int index = 0; index < count; ++index)
 	{
 		PluginParameterInfo info;
@@ -240,7 +245,7 @@ void Vst2PluginHost::rebuildParameters()
 		info.defaultValue = dumpValue(dump, index);
 		info.automatable = true;
 		m_parameters.push_back(info);
-		m_values.push_back(info.defaultValue);
+		m_values[index].store(info.defaultValue, std::memory_order_relaxed);
 	}
 }
 
@@ -256,7 +261,7 @@ void Vst2PluginHost::refreshValues()
 	const auto& dump = m_plugin->parameterDump();
 	for (std::size_t index = 0; index < m_values.size(); ++index)
 	{
-		m_values[index] = dumpValue(dump, static_cast<int>(index));
+		m_values[index].store(dumpValue(dump, static_cast<int>(index)), std::memory_order_relaxed);
 	}
 }
 
@@ -272,17 +277,13 @@ bool Vst2PluginHost::setParameter(uint32_t id, double value, int sampleOffset)
 
 	if (sampleOffset > 0)
 	{
-		const ParameterEvent event{
-			sampleOffset,
-			static_cast<float>(value)
-		};
-		m_plugin->setParamEvents(static_cast<int>(id), { event });
+		m_plugin->setParamEvents(static_cast<int>(id), {{sampleOffset, static_cast<float>(value)}});
 	}
 	else
 	{
 		m_plugin->setParam(static_cast<int>(id), static_cast<float>(value));
 	}
-	m_values[id] = value;
+	noteParameterValue(id, value);
 	return true;
 }
 
@@ -291,7 +292,7 @@ bool Vst2PluginHost::setParameter(uint32_t id, double value, int sampleOffset)
 
 double Vst2PluginHost::parameterValue(uint32_t id) const
 {
-	return id < m_values.size() ? m_values[id] : 0.0;
+	return id < m_values.size() ? m_values[id].load(std::memory_order_relaxed) : 0.0;
 }
 
 
@@ -420,7 +421,15 @@ bool Vst2PluginHost::process(const PluginProcessBlock& block)
 
 int Vst2PluginHost::latencySamples() const
 {
-	return isLoaded() ? static_cast<int>(m_plugin->latency()) : 0;
+	if (!isLoaded())
+	{
+		return 0;
+	}
+	// processChannels() now consumes the previous block, so the plugin output
+	// is one engine period late even if the plugin reports zero latency.
+	const auto* engine = Engine::audioEngine();
+	return static_cast<int>(m_plugin->latency())
+		+ (engine != nullptr ? static_cast<int>(engine->framesPerPeriod()) : 0);
 }
 
 
@@ -430,7 +439,25 @@ void Vst2PluginHost::setTempo(double bpm)
 {
 	if (isLoaded())
 	{
+		m_lastTempo = bpm;
 		m_plugin->setTempo(static_cast<bpm_t>(bpm));
+	}
+}
+
+
+
+void Vst2PluginHost::setTransport(const PluginTransportInfo& info)
+{
+	// HostedInstrument/HostedEffect call setTransport whenever the song
+	// position changes, i.e. on every block. Only queue tempo on a change.
+	if (!isLoaded())
+	{
+		return;
+	}
+	if (info.tempo != m_lastTempo)
+	{
+		m_lastTempo = info.tempo;
+		setTempo(info.tempo);
 	}
 }
 
@@ -463,7 +490,7 @@ void Vst2PluginHost::noteParameterValue(uint32_t id, double value)
 {
 	if (id < m_values.size())
 	{
-		m_values[id] = value;
+		m_values[id].store(value, std::memory_order_relaxed);
 	}
 }
 
@@ -542,6 +569,16 @@ bool Vst2PluginHost::loadState(const PluginStateBlob& state, QString* error)
 	if (state.primary.isEmpty())
 	{
 		setError(error, QStringLiteral("The VST2 state blob is empty"));
+		return false;
+	}
+
+	constexpr int maxXmlDepth = 1000;
+	constexpr qsizetype maxStateBytes = 64 * 1024 * 1024;
+	if (state.primary.size() > maxStateBytes
+		|| xmlNestingExceeds(state.primary, maxXmlDepth))
+	{
+		setError(error, QStringLiteral(
+			"The VST2 state is too large or too deeply nested"));
 		return false;
 	}
 

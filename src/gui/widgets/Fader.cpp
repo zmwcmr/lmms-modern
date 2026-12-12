@@ -703,29 +703,31 @@ void Fader::paintLevels(QPaintEvent* ev, QPainter& painter, bool linear)
 	QRect leftMeterRect = leftMeterOutlineRect.marginsRemoved(removedMargins);
 	QRect rightMeterRect = rightMeterOutlineRect.marginsRemoved(removedMargins);
 
-	QPainterPath path;
-	qreal radius = 2;
-	path.addRoundedRect(leftMeterOutlineRect, radius, radius);
-	path.addRoundedRect(rightMeterOutlineRect, radius, radius);
 	const bool defaultTheme = ConfigManager::inst()->themeDir() == ConfigManager::inst()->defaultThemeDir();
+	const qreal radius = defaultTheme ? 3 : 2;
+	QPainterPath path;
 	if (defaultTheme)
 	{
-		// A narrow crosswise gradient gives each meter the same recessed
-		// surface as the toolbar grooves without changing the meter scale.
+		painter.setRenderHint(QPainter::Antialiasing);
 		for (const auto& meter : {leftMeterOutlineRect, rightMeterOutlineRect})
 		{
-			QLinearGradient well(meter.left(), 0, meter.right(), 0);
-			well.setColorAt(0, QColor("#080c0d"));
-			well.setColorAt(0.55, QColor("#111719"));
-			well.setColorAt(1, QColor("#1a2224"));
+			// One step below the mixer channel surface: a flat, darker well with
+			// the neutral border used by the other recessed areas.
+			const QRectF outline = QRectF(meter).adjusted(0.5, 0.5, -0.5, -0.5);
 			QPainterPath slot;
-			slot.addRoundedRect(meter, radius, radius);
-			painter.fillPath(slot, well);
-			painter.setPen(QPen(QColor("#080c0e"), 1));
+			slot.addRoundedRect(outline, radius, radius);
+			painter.setBrush(QColor("#1b2025"));
+			painter.setPen(QPen(QColor("#373c42"), 1));
 			painter.drawPath(slot);
+			path.addRoundedRect(outline.adjusted(0.5, 0.5, -0.5, -0.5), radius - 1, radius - 1);
 		}
 	}
-	else { painter.fillPath(path, Qt::black); }
+	else
+	{
+		path.addRoundedRect(leftMeterOutlineRect, radius, radius);
+		path.addRoundedRect(rightMeterOutlineRect, radius, radius);
+		painter.fillPath(path, Qt::black);
+	}
 
 	// Now clip everything to the paths of the meters
 	painter.setClipPath(path);

@@ -849,6 +849,10 @@ static inline void animateScroll( QScrollBar *scrollBar, int newVal, bool smooth
 void SongEditor::updatePosition()
 {
 	const TimePos& t = m_timeLine->timeline()->pos();
+	// Pin the ruler marker to the same sample used for the position line;
+	// otherwise the two read the position at different times and drift apart
+	// while playing.
+	m_timeLine->setPlayheadPosition(t);
 
 	if ((m_song->isPlaying() && m_song->m_playMode == Song::PlayMode::Song)
 							|| m_scrollBack)
@@ -888,7 +892,8 @@ void SongEditor::updatePosition()
 
 void SongEditor::updatePositionLine()
 {
-	const int x = m_timeLine->markerX(m_timeLine->timeline()->pos());
+	const QRect oldGeometry = m_positionLine->geometry();
+	const int x = m_timeLine->markerX(m_timeLine->playheadPosition());
 	if (x >= trackHeadWidth() - 1)
 	{
 		m_positionLine->show();
@@ -900,6 +905,19 @@ void SongEditor::updatePositionLine()
 	}
 
 	m_positionLine->setFixedHeight(totalHeightOfTracks());
+
+	// The playhead is an overlay above the scroll area. When it moves (or the
+	// view auto-scrolls under it), repaint the strip it uncovered explicitly;
+	// otherwise the previous frame can stay behind as a white afterimage.
+	const QRect newGeometry = m_positionLine->geometry();
+	if (oldGeometry != newGeometry && contentWidget() != nullptr)
+	{
+		QWidget* viewport = contentWidget()->viewport();
+		QRect dirty = oldGeometry.united(newGeometry);
+		dirty.translate(viewport->mapFrom(this, QPoint(0, 0)));
+		dirty &= QRect(QPoint(0, 0), viewport->size());
+		if (!dirty.isEmpty()) { viewport->update(dirty); }
+	}
 }
 
 
@@ -1036,7 +1054,15 @@ SongEditorWindow::SongEditorWindow(Song* song) :
 	auto addTransportButton = [songToolBar](QAction* action, const char* name) {
 		songToolBar->addAction(action);
 		if (QWidget* const w = songToolBar->widgetForAction(action))
+		{
 			w->setObjectName(name);
+			// Same transport group as the shared editor toolbar (ui-spec §2.4):
+			// the keys share one plate, and only the outer ends round.
+			w->setProperty("lmmsRole", "transport");
+			w->setProperty("lmmsSize", "regular");
+			if (qstrcmp(name, "playButton") == 0) { w->setProperty("lmmsTransportEdge", "start"); }
+			else if (qstrcmp(name, "stopButton") == 0) { w->setProperty("lmmsTransportEdge", "end"); }
+		}
 	};
 	addTransportButton(m_playAction, "playButton");
 	if (Engine::audioEngine()->audioDev()->supportsCapture())

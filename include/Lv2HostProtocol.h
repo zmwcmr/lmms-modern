@@ -166,6 +166,11 @@ inline std::vector<MidiEventData> decodeMidiEvents(const std::string& blob)
 	{
 		return events;
 	}
+	// `count` comes from the peer. Do not let a malformed value reserve
+	// gigabytes before the first truncated event is noticed.
+	const uint32_t maxBySize = static_cast<uint32_t>(
+		(blob.size() - sizeof(uint32_t)) / (2 * sizeof(uint32_t)));
+	count = std::min(count, maxBySize);
 	events.reserve(count);
 	for (uint32_t i = 0; i < count; ++i)
 	{
@@ -186,13 +191,19 @@ inline std::vector<MidiEventData> decodeMidiEvents(const std::string& blob)
 
 /*! Layout of the stereo planar audio segment.
  *
- *  The host creates a float array with floatCount(frames) elements. The first
+ *  Each shared slot is a float array with floatCount(frames) elements. The first
  *  two planes hold the input, the next two planes hold the output. LV2 audio
  *  ports are planar as well, so no interleaving happens on either side.
  */
 struct AudioSegment
 {
 	static constexpr int channels = 2;
+	static constexpr int maxSlots = 17;
+
+	static constexpr std::size_t slotOffset(std::size_t frames, int slot)
+	{
+		return floatCount(frames) * static_cast<std::size_t>(slot);
+	}
 
 	static constexpr std::size_t floatCount(std::size_t frames)
 	{

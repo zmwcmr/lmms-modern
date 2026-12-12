@@ -40,12 +40,6 @@
 namespace lmms::gui
 {
 
-namespace
-{
-constexpr int AttackMs = 140;
-constexpr int FadeMs = 500;
-}
-
 NeonIconLight::NeonIconLight(QAbstractButton* button, int iconSize, const QColor& litColor) :
 	QObject(button), m_button(button), m_iconSize(iconSize), m_litColor(litColor)
 {
@@ -128,7 +122,7 @@ void NeonIconLight::animateTo(bool lit)
 			rebuild();
 			return;
 		}
-		m_animation.setDuration(AttackMs);
+		m_animation.setDuration(neon::AttackMs);
 		m_animation.setStartValue(m_level);
 		m_animation.setEndValue(1.0);
 		m_animation.start();
@@ -144,7 +138,7 @@ void NeonIconLight::animateTo(bool lit)
 void NeonIconLight::fadeOut()
 {
 	const qreal current = m_level;
-	const int duration = animationsEnabled() ? qRound(FadeMs * current) : 0;
+	const int duration = animationsEnabled() ? qRound(neon::FadeMs * current) : 0;
 	m_animation.stop();
 	if (duration <= 0)
 	{
@@ -154,7 +148,7 @@ void NeonIconLight::fadeOut()
 	}
 	m_animation.setDuration(duration);
 	m_animation.setStartValue(current);
-	if (current >= 0.999) { m_animation.setKeyValueAt(0.08, 1.0); }
+	if (current >= 0.999) { m_animation.setKeyValueAt(neon::FadeHoldFraction, 1.0); }
 	m_animation.setEndValue(0.0);
 	m_animation.start();
 }
@@ -235,10 +229,26 @@ bool NeonIconLight::eventFilter(QObject* object, QEvent* event)
 	if (button->isDown()) { option.state |= QStyle::State_Sunken; }
 	if (button->isChecked()) { option.state |= QStyle::State_On; }
 	if (!button->isFlat() && !button->isDown()) { option.state |= QStyle::State_Raised; }
-	applyTo(option.icon, option.iconSize);
+
+	// Large icon-only buttons (the settings page tabs) must not inflate their
+	// icon box to the padded glow size: the style then centres a pixmap taller
+	// than the contents rect and clips the top of the glyph. Draw the style
+	// background without an icon and centre the lit pixmap ourselves.
+	const bool centredIcon = option.text.isEmpty() && button->iconSize().height() >= 32;
+	if (centredIcon) { option.icon = QIcon(); }
+	else { applyTo(option.icon, option.iconSize); }
 
 	QPainter painter(m_button);
 	button->style()->drawControl(QStyle::CE_PushButton, &option, &painter, button);
+
+	if (centredIcon && !m_paintedIcon.isNull())
+	{
+		QRect target(QPoint(), m_paintedSize);
+		target.moveCenter(button->rect().center());
+		m_paintedIcon.paint(&painter, target, Qt::AlignCenter,
+			button->isEnabled() ? QIcon::Normal : QIcon::Disabled,
+			button->isChecked() ? QIcon::On : QIcon::Off);
+	}
 	return true;
 }
 

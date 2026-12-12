@@ -25,18 +25,23 @@
 #ifndef LMMS_VST3_SHARED_AUDIO_H
 #define LMMS_VST3_SHARED_AUDIO_H
 
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
+#include <new>
 
 namespace lmms::vst3
 {
 
 inline constexpr uint32_t sharedMagic = 0x56334453; // "V3DS"
-inline constexpr uint32_t sharedVersion = 2;
+inline constexpr uint32_t sharedVersion = 3;
 inline constexpr int maxBlockSize = 4096;
 inline constexpr int maxMidiEvents = 128;
 inline constexpr int maxParameterEvents = 64;
 inline constexpr int maxBuses = 4;
 inline constexpr int maxBusChannels = 2;
+// One slot per engine period in the largest device buffer, plus one spare.
+inline constexpr int maxAudioSlots = 17;
 
 struct SharedMidiEvent
 {
@@ -76,12 +81,9 @@ struct SharedFeedbackEvent
 
 inline constexpr int maxFeedbackEvents = maxParameterEvents * 2;
 
-struct SharedAudio
+struct SharedAudioBlock
 {
-	uint32_t magic = sharedMagic;
-	uint32_t version = sharedVersion;
 	int32_t nframes = 0;
-	int32_t stop = 0;
 	double tempo = 120.0;
 	int32_t playing = 0;
 	double projectTimeQuarters = 0.0;
@@ -110,16 +112,55 @@ struct SharedAudio
 
 	int32_t inputBusCount = 0;
 	int32_t outputBusCount = 0;
-	SharedBusInfo inputBusInfo[maxBuses] = {};
-	SharedBusInfo outputBusInfo[maxBuses] = {};
+	int32_t inputChannels[maxBuses] = {};
+	int32_t outputChannels[maxBuses] = {};
 	float inputBusData[maxBuses][maxBusChannels][maxBlockSize] = {};
 	float outputBusData[maxBuses][maxBusChannels][maxBlockSize] = {};
+};
 
-	// Kept for older transport users; new code uses the bus arrays.
-	float inputLeft[maxBlockSize] = {};
-	float inputRight[maxBlockSize] = {};
-	float outputLeft[maxBlockSize] = {};
-	float outputRight[maxBlockSize] = {};
+struct alignas(SharedAudioBlock) SharedAudio
+{
+	uint32_t magic = sharedMagic;
+	uint32_t version = sharedVersion;
+	int32_t slotCount = 1;
+	std::atomic<bool> stop{false};
+	int32_t inputBusCount = 0;
+	int32_t outputBusCount = 0;
+	SharedBusInfo inputBusInfo[maxBuses] = {};
+	SharedBusInfo outputBusInfo[maxBuses] = {};
+
+	static constexpr std::size_t sizeFor(int count)
+	{
+		return sizeof(SharedAudio) + sizeof(SharedAudioBlock) * count;
+	}
+
+	static SharedAudio* create(void* storage, int count)
+	{
+		auto* shared = new (storage) SharedAudio;
+		shared->slotCount = count;
+		for (int i = 0; i < count; ++i)
+		{
+			new (shared->blockStorage(i)) SharedAudioBlock;
+		}
+		return shared;
+	}
+
+	bool valid(std::size_t bytes) const
+	{
+		return magic == sharedMagic && version == sharedVersion && slotCount > 0
+			&& slotCount <= maxAudioSlots && bytes >= sizeFor(slotCount);
+	}
+
+	SharedAudioBlock& block(int index)
+	{
+		return *std::launder(reinterpret_cast<SharedAudioBlock*>(blockStorage(index)));
+	}
+
+private:
+	void* blockStorage(int index)
+	{
+		return reinterpret_cast<std::byte*>(this) + sizeFor(index);
+	}
 };
 
 } // namespace lmms::vst3

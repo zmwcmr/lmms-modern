@@ -44,7 +44,9 @@ struct LV2_Evbuf_Impl {
 	uint32_t capacity;
 	uint32_t atom_Chunk;
 	uint32_t atom_Sequence;
-	LV2_Atom_Sequence buf;
+	// LV2 atom events are 64-bit aligned; without this the event body starts
+	// at offset 20 from malloc(), which UBSan flags as misaligned.
+	alignas(8) LV2_Atom_Sequence buf;
 };
 
 static inline uint32_t
@@ -56,8 +58,13 @@ lv2_evbuf_pad_size(uint32_t size)
 LV2_Evbuf*
 lv2_evbuf_new(uint32_t capacity, uint32_t atom_Chunk, uint32_t atom_Sequence)
 {
-	// FIXME: memory must be 64-bit aligned
+	// The struct is over-aligned for 64-bit atom events; malloc() returns
+	// suitably aligned storage on the supported platforms.
 	auto evbuf = (LV2_Evbuf*)malloc(sizeof(LV2_Evbuf) + sizeof(LV2_Atom_Sequence) + capacity);
+	if (evbuf == nullptr)
+	{
+		return nullptr;
+	}
 	evbuf->capacity = capacity;
 	evbuf->atom_Chunk = atom_Chunk;
 	evbuf->atom_Sequence = atom_Sequence;

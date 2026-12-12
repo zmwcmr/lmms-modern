@@ -63,7 +63,8 @@ TimeLineWidget::TimeLineWidget(const int xoff, const int yoff, const float ppb, 
 	m_xOffset{xoff},
 	m_ppb{ppb},
 	m_timeline{&timeline},
-	m_begin{begin}
+	m_begin{begin},
+	m_position{timeline.pos()}
 {
 	move( 0, yoff );
 
@@ -71,7 +72,16 @@ TimeLineWidget::TimeLineWidget(const int xoff, const int yoff, const float ppb, 
 
 	connect( Engine::getSong(), SIGNAL(timeSignatureChanged(int,int)),
 					this, SLOT(update()));
-	connect(m_timeline, &Timeline::positionChanged, this, qOverload<>(&QWidget::update));
+	connect(m_timeline, &Timeline::positionChanged, this,
+		[this] { setPlayheadPosition(m_timeline->pos()); });
+}
+
+
+void TimeLineWidget::setPlayheadPosition(const TimePos& position)
+{
+	if (position == m_position) { return; }
+	m_position = position;
+	update();
 }
 
 
@@ -248,13 +258,18 @@ void TimeLineWidget::paintEvent( QPaintEvent * )
 	const QSize markerSize = embed::logicalSize(marker);
 
 	// Only draw the position marker if the position line is in view
-	if (m_isPlayheadVisible && markerX(m_timeline->pos()) >= m_xOffset && markerX(m_timeline->pos()) < width() - markerSize.width() / 2)
+	if (m_isPlayheadVisible && markerX(m_position) >= m_xOffset && markerX(m_position) < width() - markerSize.width() / 2)
 	{
-		// Let the position marker extrude to the left
-		p.setClipping(false);
+		// Let the position marker extrude to the left, but clip it to the
+		// ruler. Without the vertical clip a DPI-scaled marker can paint a
+		// ghost triangle over the track area below the ruler.
+		p.save();
+		p.setClipRect(rect());
 		p.setOpacity(0.6);
-		p.drawPixmap(markerX(m_timeline->pos()) - (markerSize.width() / 2),
-			height() - markerSize.height(), marker);
+		p.drawPixmap(QRectF(markerX(m_position) - markerSize.width() / 2.0,
+			height() - markerSize.height(), markerSize.width(), markerSize.height()),
+			marker, QRectF(marker.rect()));
+		p.restore();
 	}
 }
 

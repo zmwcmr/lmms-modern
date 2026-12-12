@@ -113,10 +113,12 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 
 	double sampleRate = 44100.0;
 	int blockSize = 4096;
+	int bufferedPeriods = 1;
 	if (auto* engine = Engine::audioEngine())
 	{
 		sampleRate = engine->outputSampleRate();
 		blockSize = std::max<int>(engine->framesPerPeriod(), 4096);
+		bufferedPeriods = remoteAudioBufferPeriods(engine->framesPerAudioBuffer(), engine->framesPerPeriod());
 	}
 
 	const bool remoteRequested = qEnvironmentVariableIsEmpty("LMMS_VST3_REMOTE_DSP")
@@ -127,7 +129,7 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 
 	if (remoteDsp)
 	{
-		auto remote = std::make_unique<Vst3RemoteHostClient>();
+		auto remote = std::make_unique<Vst3RemoteHostClient>(bufferedPeriods);
 		// The loader thread moves the instrument and its children to the GUI thread.
 		remote->setParent(this);
 		QString remoteError;
@@ -174,7 +176,14 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 
 void Vst3Instrument::closePlugin()
 {
-	hideEditor();
+	// The editor window calls back into the host from its destructor, and it
+	// is created with WA_DeleteOnClose, so close() only schedules the delete.
+	// Destroy it now while the host is still valid instead of letting the
+	// deferred deletion run after m_host has been freed.
+	if (!m_editorWindow.isNull())
+	{
+		delete m_editorWindow.data();
+	}
 	m_parameterModels.setQueueCallback({});
 	static_cast<Vst3PluginHost*>(HostedInstrument::host())->adopt(nullptr);
 	m_host.reset();
@@ -405,6 +414,18 @@ QString Vst3Instrument::parameterDisplayString(uint32_t id, double normalised)
 {
 	return m_host != nullptr
 		? m_host->parameterDisplayValue(id, normalised) : QString();
+}
+
+
+
+
+void Vst3Instrument::parameterDisplayStrings(
+	const std::vector<std::pair<uint32_t, double>>& values)
+{
+	if (m_host != nullptr && !values.empty())
+	{
+		m_host->parameterDisplayValues(values);
+	}
 }
 
 

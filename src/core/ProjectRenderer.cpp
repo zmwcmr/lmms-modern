@@ -212,6 +212,7 @@ void ProjectRenderer::run()
 		while (tailFrames > 0 && !m_abort.load(std::memory_order_relaxed))
 		{
 			const auto buffer = Engine::audioEngine()->renderNextPeriod();
+			if (buffer.empty()) { break; }
 			float peak = 0.0f;
 			for (const auto& frame : buffer)
 			{

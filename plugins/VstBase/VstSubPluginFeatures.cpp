@@ -31,6 +31,7 @@
 #include <QString>
 
 #include <filesystem>
+#include <optional>
 
 #include "VstList.h"
 #include "lmmsconfig.h"
@@ -52,15 +53,15 @@ QString filePathForKey(const lmms::Plugin::Descriptor::SubPluginFeatures::Key& k
 	return key.attributes.value(QStringLiteral("file"));
 }
 
-const lmms::VstList::Metadata* metadataForKey(
+std::optional<lmms::VstList::Metadata> metadataForKey(
 	const lmms::Plugin::Descriptor::SubPluginFeatures::Key& key)
 {
 	const auto path = filePathForKey(key);
 	if (path.isEmpty())
 	{
-		return nullptr;
+		return std::nullopt;
 	}
-	return lmms::VstList::inst()->metadataForFile(path);
+	return lmms::VstList::inst()->metadataForFileCached(path);
 }
 
 } // namespace
@@ -81,12 +82,12 @@ bool VstSubPluginFeatures::canRescan() const
 
 void VstSubPluginFeatures::rescan()
 {
-	VstList::inst()->rescan();
+	VstList::inst()->rescanAsync();
 }
 
 void VstSubPluginFeatures::fillDescriptionWidget(QWidget* parent, const Key* key) const
 {
-	const auto* metadata = metadataForKey(*key);
+	const auto metadata = metadataForKey(*key);
 	const auto name = metadata && !metadata->name.empty()
 		? QString::fromStdString(metadata->name)
 		: key->name;
@@ -108,8 +109,8 @@ void VstSubPluginFeatures::listSubPluginKeys(
 	const Plugin::Descriptor* desc, KeyList& keyList) const
 {
 	const auto plugins = m_pluginType == Plugin::Type::Instrument
-		? VstList::inst()->instrumentPlugins()
-		: VstList::inst()->effectPlugins();
+		? VstList::inst()->cachedInstrumentPlugins()
+		: VstList::inst()->cachedEffectPlugins();
 
 	if (m_pluginType == Plugin::Type::Instrument)
 	{
@@ -130,7 +131,7 @@ void VstSubPluginFeatures::listSubPluginKeys(
 
 QString VstSubPluginFeatures::displayName(const Key& key) const
 {
-	if (const auto* metadata = metadataForKey(key);
+	if (const auto metadata = metadataForKey(key);
 		metadata && !metadata->name.empty())
 	{
 		return QString::fromStdString(metadata->name);
@@ -152,7 +153,7 @@ QString VstSubPluginFeatures::displayName(const Key& key) const
 QString VstSubPluginFeatures::description(const Key& key) const
 {
 	const auto path = filePathForKey(key);
-	if (const auto* metadata = metadataForKey(key))
+	if (const auto metadata = metadataForKey(key))
 	{
 		QString description;
 		if (!metadata->product.empty())

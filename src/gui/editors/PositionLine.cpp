@@ -47,48 +47,39 @@ PositionLine::PositionLine(QWidget* parent, Song::PlayMode playMode, const TimeL
 	connect(&m_timeline, &TimeLineWidget::recordingChanged, this, qOverload<>(&QWidget::update));
 }
 
-void PositionLine::paintEvent(QPaintEvent* pe)
+void PositionLine::paintEvent(QPaintEvent*)
 {
 	QPainter p(this);
 	auto c = m_timeline.isRecording() ? m_recordingColor : m_lineColor;
 
-	// If width is 1, we don't need a gradient
-	if (width() == 1)
+	const bool tail = m_hasTailGradient
+		&& Engine::getSong()->isPlaying()
+		&& (Engine::getSong()->playMode() == m_playMode);
+	if (width() == 1 || !tail)
 	{
+		// No motion trail: draw only the playhead line, not the whole wide
+		// widget as a grey band.
 		c.setAlpha(153);
-		p.fillRect(rect(), c);
+		p.fillRect(QRect(width() - 1, 0, 1, height()), c);
 	}
-	// If width > 1, we need the gradient
 	else
 	{
-		// Create the gradient trail behind the line
+		// Motion trail behind the playhead.
 		QLinearGradient gradient(rect().bottomLeft(), rect().bottomRight());
 		qreal w = (width() - 1.0) / width();
 
-		// If gradient is enabled, we're in focus and we're playing, enable gradient
-		if (m_hasTailGradient &&
-			Engine::getSong()->isPlaying() &&
-			(Engine::getSong()->playMode() == m_playMode))
-		{
-			c.setAlpha(60);
-			gradient.setColorAt(w, c);
-		}
-		else
-		{
-			c.setAlpha(0);
-			gradient.setColorAt(w, c);
-		}
+		c.setAlpha(60);
+		gradient.setColorAt(w, c);
 
-		// Fill in the remaining parts
 		c.setAlpha(0);
 		gradient.setColorAt(0, c);
 		c.setAlpha(153);
 		gradient.setColorAt(1, c);
 
-		// Fill line
 		p.fillRect(rect(), gradient);
 	}
 }
+
 
 // NOTE: the move() implementation fixes a bug where the position line would appear
 // in an unexpected location when positioned at the start of the track

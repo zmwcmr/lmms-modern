@@ -38,6 +38,7 @@
 #include <exception>
 #include <string>
 
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <chrono>
@@ -444,7 +445,7 @@ private:
 	void startAudioThread();
 	void stopAudioThread();
 	void audioThreadMain();
-	void queueAudioBlock();
+	void queueAudioBlock(int slot);
 	void sendToHost(const message& m);
 	std::string ensureStateDir();
 	static char* makePathCb(LV2_State_Make_Path_Handle handle, const char* path);
@@ -471,6 +472,8 @@ private:
 #endif
 
 	SharedMemory<float[]> m_audio;
+	std::vector<float> m_audioPlanes;
+	int m_slotCount = 1;
 	f_cnt_t m_frames = 0;
 	sample_rate_t m_sampleRate = 0;
 	std::string m_pluginUri;
@@ -483,7 +486,14 @@ private:
 	std::mutex m_instanceMutex;
 	std::mutex m_sendMutex;
 	std::condition_variable m_audioCv;
-	bool m_audioRequested = false;
+	struct AudioRequest
+	{
+		std::vector<lv2host::MidiEventData> midi;
+		std::vector<float> controls;
+		bool occupied = false;
+	};
+	std::array<AudioRequest, lv2host::AudioSegment::maxSlots> m_audioRequests;
+	std::deque<int> m_audioQueue;
 	bool m_audioStop = false;
 	std::vector<lv2host::MidiEventData> m_audioMidi;
 	std::vector<float> m_audioControlValues;
@@ -680,12 +690,23 @@ bool Lv2HostProcess::processMessage(const message& m)
 				sendFailed(error.what());
 				return false;
 			}
+			m_slotCount = std::clamp(m.getInt(1), 1, lv2host::AudioSegment::maxSlots);
+			if (m_frames == 0 || m_frames > m_audio.size() / m_slotCount / (2 * lv2host::AudioSegment::channels))
+			{
+				sendFailed("Invalid LV2 audio segment");
+				return false;
+			}
+			m_audioPlanes.resize(lv2host::AudioSegment::floatCount(static_cast<std::size_t>(m_frames)));
 			if (m_pluginUri != "--echo" && !instantiate())
 			{
 				return false;
 			}
+			for (int slot = 0; slot < m_slotCount; ++slot)
+			{
+				m_audioRequests[slot].controls.resize(m_controlValues.size());
+			}
 			startAudioThread();
-			sendToHost(message(lv2host::IdReady));
+			sendToHost(message(lv2host::IdReady).addInt(m_slotCount));
 			return true;
 
 		case lv2host::IdControlValue:
@@ -747,7 +768,7 @@ bool Lv2HostProcess::processMessage(const message& m)
 			return true;
 
 		case IdStartProcessing:
-			queueAudioBlock();
+			queueAudioBlock(m.getInt(0));
 			return true;
 
 		default:
@@ -796,13 +817,18 @@ void Lv2HostProcess::stopAudioThread()
 
 
 
-void Lv2HostProcess::queueAudioBlock()
+void Lv2HostProcess::queueAudioBlock(int slot)
 {
+	if (slot < 0 || slot >= m_slotCount) { return; }
 	{
 		std::lock_guard<std::mutex> lock(m_stateMutex);
-		m_audioMidi.swap(m_pendingMidi);
-		m_audioControlValues = m_controlValues;
-		m_audioRequested = true;
+		auto& request = m_audioRequests[slot];
+		if (request.occupied) { return; }
+		request.midi.swap(m_pendingMidi);
+		m_pendingMidi.clear();
+		std::copy(m_controlValues.begin(), m_controlValues.end(), request.controls.begin());
+		request.occupied = true;
+		m_audioQueue.push_back(slot);
 	}
 	m_audioCv.notify_one();
 }
@@ -819,25 +845,38 @@ void Lv2HostProcess::audioThreadMain()
 	pthread_setschedparam(pthread_self(), SCHED_FIFO, &param);
 #endif
 
+	const auto frames = static_cast<std::size_t>(m_frames);
+	const auto outputOffset = lv2host::AudioSegment::outputOffset(frames);
 	for (;;)
 	{
+		int slot;
 		{
 			std::unique_lock<std::mutex> lock(m_stateMutex);
 			m_audioCv.wait(lock, [this] {
-				return m_audioStop || m_audioRequested;
+				return m_audioStop || !m_audioQueue.empty();
 			});
 			if (m_audioStop)
 			{
 				return;
 			}
-			m_audioRequested = false;
+			slot = m_audioQueue.front();
+			m_audioQueue.pop_front();
 		}
-
+		auto& request = m_audioRequests[slot];
+		float* shared = m_audio.get() + lv2host::AudioSegment::slotOffset(frames, slot);
 		{
 			std::lock_guard<std::mutex> lock(m_instanceMutex);
+			std::copy(request.controls.begin(), request.controls.end(), m_audioControlValues.begin());
+			m_audioMidi.swap(request.midi);
+			std::copy_n(shared, outputOffset, m_audioPlanes.begin());
 			processBlock();
+			std::copy(m_audioPlanes.begin() + outputOffset, m_audioPlanes.end(), shared + outputOffset);
 		}
-		sendToHost(message(IdProcessingDone));
+		{
+			std::lock_guard<std::mutex> lock(m_stateMutex);
+			request.occupied = false;
+		}
+		sendToHost(message(IdProcessingDone).addInt(slot));
 	}
 }
 
@@ -861,7 +900,8 @@ void Lv2HostProcess::publishOutputControlValues()
 	std::lock_guard<std::mutex> lock(m_stateMutex);
 	for (std::size_t i = 0; i < m_controlPortIsOutput.size(); ++i)
 	{
-		if (m_controlPortIsOutput[i] && i < m_controlValues.size())
+		if (i < m_controlValues.size() && i < m_audioControlValues.size()
+			&& m_controlPortIsOutput[i])
 		{
 			m_controlValues[i] = m_audioControlValues[i];
 		}
@@ -887,9 +927,7 @@ void Lv2HostProcess::processBlock()
 #ifdef LMMS_HAVE_LV2
 	if (m_instance == nullptr)
 	{
-		std::memset(m_audio.get(),
-			0, lv2host::AudioSegment::floatCount(static_cast<std::size_t>(m_frames))
-				* sizeof(float));
+		std::fill(m_audioPlanes.begin(), m_audioPlanes.end(), 0.0f);
 		return;
 	}
 
@@ -900,8 +938,7 @@ void Lv2HostProcess::processBlock()
 	// untouched; start from silence so stale samples are never played.
 	const auto frames = static_cast<std::size_t>(m_frames);
 	const auto outputOffset = lv2host::AudioSegment::outputOffset(frames);
-	std::memset(m_audio.get() + outputOffset, 0,
-		(lv2host::AudioSegment::floatCount(frames) - outputOffset) * sizeof(float));
+	std::fill(m_audioPlanes.begin() + outputOffset, m_audioPlanes.end(), 0.0f);
 
 	lilv_instance_run(m_instance, static_cast<uint32_t>(m_frames));
 	sendMidiOutput();
@@ -926,8 +963,8 @@ void Lv2HostProcess::processBlock()
 void Lv2HostProcess::echoBlock()
 {
 	const auto frames = static_cast<std::size_t>(m_frames);
-	const float* input = m_audio.get() + lv2host::AudioSegment::inputOffset();
-	float* output = m_audio.get() + lv2host::AudioSegment::outputOffset(frames);
+	const float* input = m_audioPlanes.data() + lv2host::AudioSegment::inputOffset();
+	float* output = m_audioPlanes.data() + lv2host::AudioSegment::outputOffset(frames);
 	std::memcpy(output, input,
 		lv2host::AudioSegment::channels * frames * sizeof(float));
 }
@@ -990,18 +1027,31 @@ void Lv2HostProcess::sendMidiOutput()
 	auto& buffer = m_atomBuffers[m_midiOutPort];
 	auto* sequence = reinterpret_cast<LV2_Atom_Sequence*>(buffer.data());
 	const LV2_URID sequenceType = m_urids.map(LV2_ATOM__Sequence);
+	constexpr std::size_t headerSize = sizeof(LV2_Atom)
+		+ sizeof(LV2_Atom_Sequence_Body);
+	if (buffer.size() < headerSize)
+	{
+		return;
+	}
 
 	std::vector<lv2host::MidiEventData> events;
 	if (sequence->atom.type == sequenceType
 		&& sequence->atom.size > sizeof(LV2_Atom_Sequence_Body))
 	{
-		const uint8_t* cursor =
-			buffer.data() + sizeof(LV2_Atom) + sizeof(LV2_Atom_Sequence_Body);
-		const uint8_t* const end = cursor
-			+ (sequence->atom.size - sizeof(LV2_Atom_Sequence_Body));
+		const std::size_t payload = std::min<std::size_t>(
+			sequence->atom.size - sizeof(LV2_Atom_Sequence_Body),
+			buffer.size() - headerSize);
+		const uint8_t* cursor = buffer.data() + headerSize;
+		const uint8_t* const end = cursor + payload;
 		while (cursor + sizeof(LV2_Atom_Event) <= end)
 		{
 			const auto* atomEvent = reinterpret_cast<const LV2_Atom_Event*>(cursor);
+			const std::size_t remaining = static_cast<std::size_t>(end - cursor)
+				- sizeof(LV2_Atom_Event);
+			if (atomEvent->body.size > remaining)
+			{
+				break;
+			}
 			const std::size_t total = sizeof(LV2_Atom_Event) + atomEvent->body.size;
 			// Events are 64-bit aligned in the sequence; step by the padded
 			// size or the second event is parsed at the wrong offset.
@@ -1048,20 +1098,40 @@ void Lv2HostProcess::collectUiAtomEvents()
 
 		auto& buffer = m_atomBuffers[port];
 		auto* sequence = reinterpret_cast<LV2_Atom_Sequence*>( buffer.data() );
+		constexpr std::size_t headerSize = sizeof( LV2_Atom )
+			+ sizeof( LV2_Atom_Sequence_Body );
+		if( buffer.size() < headerSize )
+		{
+			continue;
+		}
 		if( sequence->atom.type != sequenceType
 			|| sequence->atom.size <= sizeof( LV2_Atom_Sequence_Body ) )
 		{
 			continue;
 		}
+		const std::size_t payload = sequence->atom.size
+				> sizeof( LV2_Atom_Sequence_Body )
+			? std::min<std::size_t>(
+				sequence->atom.size - sizeof( LV2_Atom_Sequence_Body ),
+				buffer.size() - headerSize )
+			: 0;
+		if( payload == 0 )
+		{
+			continue;
+		}
 
-		const uint8_t* cursor = buffer.data() + sizeof( LV2_Atom )
-			+ sizeof( LV2_Atom_Sequence_Body );
-		const uint8_t* const end = cursor
-			+ ( sequence->atom.size - sizeof( LV2_Atom_Sequence_Body ) );
+		const uint8_t* cursor = buffer.data() + headerSize;
+		const uint8_t* const end = cursor + payload;
 
 		while( cursor + sizeof( LV2_Atom_Event ) <= end )
 		{
 			const auto* atomEvent = reinterpret_cast<const LV2_Atom_Event*>( cursor );
+			const std::size_t remaining = static_cast<std::size_t>( end - cursor )
+				- sizeof( LV2_Atom_Event );
+			if( atomEvent->body.size > remaining )
+			{
+				break;
+			}
 			const std::size_t total = sizeof( LV2_Atom_Event ) + atomEvent->body.size;
 			// Events are 64-bit aligned in the sequence; step by the padded
 			// size or the next event is parsed at the wrong offset.
@@ -2020,8 +2090,8 @@ void Lv2HostProcess::connectPorts()
 	m_portScratch.assign(portCount, 0.0f);
 	m_atomBuffers.resize(portCount);
 
-	float* const inputPlanes = m_audio.get() + lv2host::AudioSegment::inputOffset();
-	float* const outputPlanes = m_audio.get() + lv2host::AudioSegment::outputOffset(frames);
+	float* const inputPlanes = m_audioPlanes.data() + lv2host::AudioSegment::inputOffset();
+	float* const outputPlanes = m_audioPlanes.data() + lv2host::AudioSegment::outputOffset(frames);
 	int inputPlane = 0;
 	int outputPlane = 0;
 	std::size_t scratchPlane = 0;

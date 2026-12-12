@@ -130,10 +130,15 @@ Song::Song() :
 		};
 
 		connect(&m_timelines[i], &Timeline::positionJumped, this, onPositionJumped);
+		// Loop wraps originate on the audio thread. Record the seek before the
+		// block's transport snapshot without waiting for a queued GUI signal.
+		connect(&m_timelines[i], &Timeline::positionJumped, this, [this, i] {
+			if (m_playing && static_cast<std::size_t>(m_playMode) == i)
+			{
+				m_vstSyncController.notifyPlaybackJump();
+			}
+		}, Qt::DirectConnection);
 	}
-
-	// Inform VST plugins if the user moved the play head
-	connect(this, &Song::playbackPositionJumped, this, [this](){ m_vstSyncController.setPlaybackJumped(true); }, Qt::DirectConnection);
 
 	// Release notes on external MIDI outputs after a seek.
 	connect(this, &Song::playbackPositionJumped, this,
@@ -354,9 +359,6 @@ void Song::processNextBuffer()
 		frameOffsetInTick += framesToPlay;
 		timeline.setFrameOffset(frameOffsetInTick);
 	}
-
-	// Reset the jumped state after processing this buffer, since presumably it has now been handled.
-	m_vstSyncController.setPlaybackJumped(false);
 
 	m_currentFrameOffsetInPeriod.store(0, std::memory_order_relaxed);
 }

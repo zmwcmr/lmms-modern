@@ -37,6 +37,11 @@ namespace lmms::gui
 class FadeButton : public QAbstractButton
 {
 	Q_OBJECT
+	Q_PROPERTY(bool flatStyle MEMBER m_flatStyle)
+	Q_PROPERTY(QColor inactiveColor MEMBER m_inactiveColor)
+	Q_PROPERTY(QColor normalColor MEMBER m_normalColor)
+	Q_PROPERTY(QColor borderColor MEMBER m_borderColor)
+
 public:
 	enum class State
 	{
@@ -97,9 +102,11 @@ private:
 	QColor m_corruptedColor;
 	QColor m_mutedColor;
 	QColor m_holdColor;
+	QColor m_borderColor;
 
 	int activeNotes;
 	bool m_muted = false;
+	bool m_flatStyle = false;
 
 	QColor fadeToColor(QColor, QColor, QElapsedTimer, float);
 	QColor activeColor() const;

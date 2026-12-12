@@ -583,8 +583,17 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 						tr("Rename preset"), tr("File name:"),
 						QLineEdit::Normal, QFileInfo(path).fileName(), &ok);
 					if (!ok || name.isEmpty()) { return; }
+					// Treat the input as a file name, not a path: otherwise
+					// ".." or "dir/name" can escape the preset directory.
+					if (QFileInfo(name).fileName() != name
+						|| name == QLatin1String(".")
+						|| name == QLatin1String(".."))
+					{
+						return;
+					}
 					const auto target = QFileInfo(path).absolutePath()
 						+ QLatin1Char('/') + name;
+					if (QFileInfo::exists(target)) { return; }
 					if (QFile::rename(path, target))
 					{
 						item->setText(name);

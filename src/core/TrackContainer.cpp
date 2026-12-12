@@ -25,7 +25,7 @@
 
 
 #include <QCoreApplication>
-#include <QProgressDialog>
+
 #include <QDomElement>
 #include <QReadLocker>
 #include <QWriteLocker>
@@ -36,6 +36,7 @@
 #include "embed.h"
 #include "TrackContainer.h"
 #include "PatternClip.h"
+#include "ProgressDialog.h"
 #include "PatternStore.h"
 #include "PatternTrack.h"
 #include "Song.h"
@@ -92,13 +93,13 @@ void TrackContainer::loadSettings( const QDomElement & _this )
 		clearAllTracks();
 	}
 
-	static QProgressDialog * pd = nullptr;
+	static gui::ProgressDialog * pd = nullptr;
 	bool was_null = ( pd == nullptr );
 	if (!journalRestore && gui::getGUI() != nullptr)
 	{
 		if( pd == nullptr )
 		{
-			pd = new QProgressDialog( tr( "Loading project..." ),
+			pd = new gui::ProgressDialog( tr( "Loading project..." ),
 						tr( "Cancel" ), 0,
 						Engine::getSong()->getLoadingTrackCount(),
 						gui::getGUI()->mainWindow());

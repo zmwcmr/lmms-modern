@@ -26,16 +26,22 @@
 #define LMMS_VST3_REMOTE_HOST_CLIENT_H
 
 #include <atomic>
+#include <array>
 #include <deque>
 #include <map>
 #include <mutex>
 #include <vector>
+
+#include <QHash>
 
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
 
 #include "Vst3Host.h"
+#include <span>
+
+#include "RemoteAudioPipeline.h"
 #include "vst3base_export.h"
 
 class QLocalServer;
@@ -60,7 +66,7 @@ struct SharedAudio;
 class VST3BASE_EXPORT Vst3RemoteHostClient : public QObject, public Vst3HostBase
 {
 public:
-	Vst3RemoteHostClient();
+	explicit Vst3RemoteHostClient(int bufferedPeriods = 1);
 	~Vst3RemoteHostClient() override;
 
 	bool start(const QString& bundlePath,
@@ -117,8 +123,13 @@ public:
 	void processBuses(const std::vector<ProcessInputBus>& inputs,
 		const std::vector<ProcessOutputBus>& outputs, int frames) override;
 
-	int latencySamples() const override { return m_latency; }
+	int latencySamples() const override
+	{
+		return m_latency + m_blockDelay.load(std::memory_order_relaxed);
+	}
 	QString parameterDisplayValue(uint32_t id, double normalised) override;
+	QHash<uint32_t, QString> parameterDisplayValues(
+		const std::vector<std::pair<uint32_t, double>>& values) override;
 
 	bool hasEditor() const override { return m_hasEditor; }
 	bool openEditor(void* parentWindow, QString* error = nullptr) override;
@@ -150,13 +161,19 @@ public:
 	std::function<void()> hostRestarted;
 
 private:
-	bool transferBlock(int frames);
+	bool fillBlock(vst3::SharedAudioBlock& audio, int frames, bool offline);
+	void processBusSpans(std::span<const ProcessInputBus> inputs,
+		std::span<const ProcessOutputBus> outputs, int frames);
 	std::vector<BusInfo> m_inputBuses;
 	std::vector<BusInfo> m_outputBuses;
 
 	void sendMessage(const QJsonObject& message);
-	void handleMessage(const QJsonObject& message);
 	void processIncoming();
+	//! Fill @p texts for the ids in @p values with one request. The transport
+	//! mutex must be held by the caller; unanswered ids are left out.
+	void requestDisplayStrings(const QHash<uint32_t, double>& values,
+		QHash<uint32_t, QString>& texts);
+	bool appendSocketData();
 	bool waitForMessage(const QString& type, QJsonObject& out, int timeoutMs);
 	bool requestState();
 	void onWatchdog();
@@ -164,6 +181,7 @@ private:
 
 	QSharedMemory* m_shared = nullptr;
 	vst3::SharedAudio* m_audio = nullptr;
+	RemoteAudioPipeline m_pipeline;
 	QLocalServer* m_server = nullptr;
 	QLocalSocket* m_socket = nullptr;
 	QProcess* m_process = nullptr;
@@ -171,6 +189,7 @@ private:
 	void* m_done = nullptr;
 	QTimer* m_watchdog = nullptr;
 	std::deque<QJsonObject> m_inbox;
+	QString m_displayRequestId;
 	std::mutex m_transportMutex;
 	QString m_key;
 	QString m_requestName;
@@ -180,13 +199,13 @@ private:
 	QByteArray m_readBuffer;
 	std::vector<Parameter> m_parameters;
 	std::map<uint32_t, double> m_parameterValues;
-	std::map<std::pair<uint32_t, double>, QString> m_displayCache;
-	bool m_displayBatchAttempted = false;
+	std::map<uint32_t, std::pair<double, QString>> m_displayCache;
 	std::vector<QString> m_programNames;
 	std::vector<Unit> m_units;
 	int m_currentProgram = -1;
 	int m_currentUnit = -1;
 	int m_latency = 0;
+	std::atomic<int> m_blockDelay{0};
 	QString m_name;
 	QString m_vendor;
 	QString m_version;
@@ -227,7 +246,7 @@ private:
 	bool m_cycleActive = false;
 	double m_cycleStartQuarters = 0.0;
 	double m_cycleEndQuarters = 0.0;
-	bool m_offline = false;
+	std::atomic<bool> m_offline{false};
 };
 
 } // namespace lmms

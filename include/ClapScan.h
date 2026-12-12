@@ -25,16 +25,47 @@
 #ifndef LMMS_CLAP_SCAN_H
 #define LMMS_CLAP_SCAN_H
 
+#include <atomic>
 #include <vector>
 
+#include <QObject>
 #include <QString>
 #include <QStringList>
 
 #include "PluginScanResult.h"
 #include "lmms_export.h"
 
+class QThread;
+
 namespace lmms
 {
+
+/*! Runs CLAP discovery off the GUI thread.
+ *
+ *  A scan can dlopen arbitrary third-party code; it is performed in a
+ *  short-lived scanner process and this object only schedules the work and
+ *  reports completion.
+ */
+class LMMS_EXPORT ClapScanner : public QObject
+{
+	Q_OBJECT
+public:
+	static ClapScanner& instance();
+
+	void requestScan();
+	bool isScanning() const { return m_scanning.load(std::memory_order_acquire); }
+	//! Cancel and join the current scan thread during engine shutdown.
+	void shutdown();
+
+signals:
+	void scanFinished(int entries);
+
+private:
+	explicit ClapScanner(QObject* parent = nullptr);
+	std::atomic<bool> m_scanning{false};
+	bool m_stopping = false;
+	QThread* m_thread = nullptr;
+};
 
 //! Default directories searched for `.clap` bundles.
 LMMS_EXPORT QStringList clapSearchPaths();
@@ -42,7 +73,7 @@ LMMS_EXPORT QStringList clapSearchPaths();
 //! Scan one `.clap` bundle and return one entry per plugin class.
 LMMS_EXPORT std::vector<PluginScanEntry> scanClapBundle(const QString& path);
 
-//! Scan all default directories (non-recursive).
+//! Scan all default directories recursively using the scanner executable.
 LMMS_EXPORT std::vector<PluginScanEntry> scanClapBundles();
 
 //! Scan, update the CLAP scan cache and return the number of classes found.

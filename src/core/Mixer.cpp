@@ -25,6 +25,7 @@
 #include "Mixer.h"
 
 #include <algorithm>
+#include <set>
 
 #include <QDebug>
 #include <QDomElement>
@@ -149,7 +150,11 @@ void MixerChannel::setMultiOutputTarget(int bus, MixerChannel* target)
 		sources.erase(std::remove(sources.begin(), sources.end(),
 			std::make_pair(this, bus)), sources.end());
 		auto& receivers = m_multiOutputReceivers;
-		receivers.erase(std::find(receivers.begin(), receivers.end(), current));
+		if (auto it = std::find(receivers.begin(), receivers.end(), current);
+			it != receivers.end())
+		{
+			receivers.erase(it);
+		}
 	}
 	current = target;
 	if (target != nullptr)
@@ -353,6 +358,25 @@ void MixerChannel::doProcessing()
 		}
 
 
+		// Extra outputs from the instrument/sample bus feeding this channel.
+		// They arrive through mixToChannel() as secondary buffers; fold them
+		// into the channel input after incoming sends have been mixed. A bus which is
+		// routed to another channel is consumed there instead, otherwise it
+		// would be heard twice.
+		for (std::size_t bus = 0; bus < m_inputSecondaryBuffers.size(); ++bus)
+		{
+			if (bus < m_multiOutputTargets.size()
+				&& m_multiOutputTargets[bus] != nullptr)
+			{
+				continue;
+			}
+			const auto& secondary = m_inputSecondaryBuffers[bus];
+			if (secondary == nullptr) { continue; }
+			MixHelpers::add(m_buffer.groupBuffers(0),
+				secondary->groupBuffers(0));
+			m_buffer.mixSilenceFlags(*secondary);
+		}
+
 		m_secondaryOutputBuffer.silenceAllChannels();
 		if (!m_multiOutputSources.empty())
 		{
@@ -387,12 +411,18 @@ void MixerChannel::doProcessing()
 			m_buffer.updateAllSilenceFlags();
 		}
 
+		// Effects and outgoing sends use the interleaved view.
+		toInterleaved(m_buffer.groupBuffers(0), m_buffer.interleavedBuffer());
+
 		const float v = m_volumeModel.value();
 
 		m_fxChain.setSidechainBuffer(
 			m_sidechainSource != nullptr ? &m_sidechainSource->m_buffer : nullptr);
 		m_fxChain.setSecondaryOutputBuffer(&m_secondaryOutputBuffer);
 		m_stillRunning = m_fxChain.processAudioBuffer(m_buffer);
+		// Sends read the interleaved view. Without effects the folding above
+		// only touched the planar view, so resynchronize it here.
+		toInterleaved(m_buffer.groupBuffers(0), m_buffer.interleavedBuffer());
 		const auto peakSamples = SampleFrame{m_buffer.absPeakValue(0), m_buffer.absPeakValue(1)};
 		m_peakLeft = std::max(m_peakLeft, peakSamples[0] * v);
 		m_peakRight = std::max(m_peakRight, peakSamples[1] * v);
@@ -476,6 +506,47 @@ void Mixer::deactivateSolo()
 	}
 }
 
+bool Mixer::routeReaches(MixerChannel* start, MixerChannel* goal) const
+{
+	if (start == nullptr || goal == nullptr)
+	{
+		return false;
+	}
+
+	std::vector<MixerChannel*> stack{start};
+	std::set<MixerChannel*> visited;
+	while (!stack.empty())
+	{
+		auto* current = stack.back();
+		stack.pop_back();
+		if (current == nullptr || !visited.insert(current).second)
+		{
+			continue;
+		}
+		if (current == goal)
+		{
+			return true;
+		}
+
+		for (const MixerRoute* route : current->m_sends)
+		{
+			stack.push_back(route->receiver());
+		}
+		for (MixerChannel* receiver : current->m_sidechainReceivers)
+		{
+			stack.push_back(receiver);
+		}
+		for (int bus = 1; bus <= current->multiOutputTargetCount(); ++bus)
+		{
+			stack.push_back(current->multiOutputTarget(bus));
+		}
+	}
+	return false;
+}
+
+
+
+
 bool Mixer::setChannelSidechain(int channel, int source)
 {
 	if (channel < 0 || static_cast<std::size_t>(channel) >= m_mixerChannels.size())
@@ -496,14 +567,12 @@ bool Mixer::setChannelSidechain(int channel, int source)
 	MixerChannel* target = m_mixerChannels[channel];
 	MixerChannel* sourceChannel = source >= 0 ? m_mixerChannels[source] : nullptr;
 
-	// Reject cycles through the sidechain graph.
-	for (MixerChannel* current = sourceChannel; current != nullptr;
-		current = current->sidechainSource())
+	// Reject cycles through every existing routing edge, not only sidechain
+	// edges: send and multi-output edges contribute to the same dependency
+	// graph and can close a loop together with a sidechain edge.
+	if (routeReaches(target, sourceChannel))
 	{
-		if (current == target)
-		{
-			return false;
-		}
+		return false;
 	}
 
 	Engine::audioEngine()->requestChangeInModel();
@@ -548,18 +617,11 @@ bool Mixer::setChannelMultiOutput(int channel, int bus, int target)
 	MixerChannel* source = m_mixerChannels[channel];
 	MixerChannel* targetChannel = target >= 0 ? m_mixerChannels[target] : nullptr;
 
-	// Reject cycles through every multi-output route of the graph.
-	std::vector<MixerChannel*> stack{targetChannel};
-	while (!stack.empty())
+	// Adding source -> target creates a cycle when the target already reaches
+	// the source through any send, sidechain or multi-output edge.
+	if (routeReaches(targetChannel, source))
 	{
-		auto* current = stack.back();
-		stack.pop_back();
-		if (current == nullptr) { continue; }
-		if (current == source) { return false; }
-		for (int route = 1; route <= current->multiOutputTargetCount(); ++route)
-		{
-			stack.push_back(current->multiOutputTarget(route));
-		}
+		return false;
 	}
 
 	Engine::audioEngine()->requestChangeInModel();
@@ -1175,7 +1237,7 @@ void Mixer::masterMix( SampleFrame* _buf )
 			ch->processed();
 			ch->done();
 		}
-		else if( ch->m_receives.size() == 0 )
+		else if( !ch->hasDependencies() )
 		{
 			ch->m_queued = true;
 			AudioEngineWorkerThread::addJob( ch );

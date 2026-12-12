@@ -108,6 +108,10 @@ protected:
 	// TODO: @param event
 	void resizeEvent(QResizeEvent* event) override;
 
+	//! @brief Clip the window to the 8 px rounded window shape.
+	//! Detached and system-maximized windows keep square corners.
+	void updateRoundedCorners();
+
 	//! @brief SubWindow::paintEvent
 	//!
 	//! This draws our new title bar with custom colors and draws a window icon on the left upper corner.
@@ -120,6 +124,7 @@ protected:
 	void showEvent(QShowEvent* e) override;
 
 	void mousePressEvent(QMouseEvent* event) override;
+	void mouseReleaseEvent(QMouseEvent* event) override;
 	void mouseDoubleClickEvent(QMouseEvent* event) override;
 	void contextMenuEvent(QContextMenuEvent* event) override;
 
@@ -134,6 +139,11 @@ signals:
 	void focusLost();
 
 private:
+	//! Rect of the window icon painted at the left of the title bar.
+	QRect windowIconRect() const;
+	//! LMMS' own window menu; also used when the title icon is clicked.
+	void showWindowMenu(const QPoint& globalPos);
+
 	//! Animates the title bar's active appearance.
 	void animateActivation(bool active);
 
@@ -173,8 +183,10 @@ private:
 	bool m_snappingToWorkspace = false;
 	bool m_hasFocus;
 	bool m_isDetachable;
+	bool m_iconPressed = false;
 	qreal m_activation;
 	QVariantAnimation* m_activationAnimation;
+	bool m_fadeAfterActivation = false;
 
 	//! @brief Stores the given text into the given label.
 	//!

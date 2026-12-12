@@ -141,18 +141,44 @@ public:
 
 	inline bool isInvalid() const
 	{
-		return m_invalid;
+		return m_invalid.load(std::memory_order_acquire);
 	}
 
 	void invalidate()
 	{
-		m_invalid = true;
+		m_invalid.store(true, std::memory_order_release);
 	}
 
 	// do we act as master (i.e. not as remote-process?)
 	inline bool isMaster() const
 	{
 		return m_master;
+	}
+
+	//! Publish a complete message without waiting for the reader or space.
+	bool tryWrite(const void* data, int length)
+	{
+		if (isInvalid() || length > SHM_FIFO_SIZE || !m_dataSem.tryAcquire())
+		{
+			return false;
+		}
+		const int used = m_data->endPtr - m_data->startPtr;
+		if (length > SHM_FIFO_SIZE - used)
+		{
+			m_dataSem.release();
+			return false;
+		}
+		if (length > SHM_FIFO_SIZE - m_data->endPtr)
+		{
+			std::memmove(m_data->data, m_data->data + m_data->startPtr, used);
+			m_data->startPtr = 0;
+			m_data->endPtr = used;
+		}
+		std::memcpy(m_data->data + m_data->endPtr, data, length);
+		m_data->endPtr += length;
+		messageSent();
+		m_dataSem.release();
+		return true;
 	}
 
 	// recursive lock
@@ -306,7 +332,7 @@ private:
 		unlock();
 	}
 
-	volatile bool m_invalid;
+	std::atomic<bool> m_invalid{false};
 	bool m_master;
 	SharedMemory<shmData> m_data;
 	SystemSemaphore m_dataSem;
@@ -396,7 +422,11 @@ public:
 
 		inline std::string getString( int _p = 0 ) const
 		{
-			return data[_p];
+			if (_p < 0 || static_cast<std::size_t>(_p) >= data.size())
+			{
+				return {};
+			}
+			return data[static_cast<std::size_t>(_p)];
 		}
 
 #ifndef BUILD_REMOTE_PLUGIN_CLIENT
@@ -408,12 +438,20 @@ public:
 
 		inline int getInt( int _p = 0 ) const
 		{
-			return atoi( data[_p].c_str() );
+			if (_p < 0 || static_cast<std::size_t>(_p) >= data.size())
+			{
+				return 0;
+			}
+			return atoi( data[static_cast<std::size_t>(_p)].c_str() );
 		}
 
 		inline float getFloat( int _p ) const
 		{
-			return (float) atof( data[_p].c_str() );
+			if (_p < 0 || static_cast<std::size_t>(_p) >= data.size())
+			{
+				return 0.0f;
+			}
+			return (float) atof( data[static_cast<std::size_t>(_p)].c_str() );
 		}
 
 		inline bool operator==( const message & _m ) const
@@ -448,6 +486,9 @@ public:
 #endif
 
 	int sendMessage( const message & _m );
+	//! Send without waiting for FIFO space. Returns false when the transport
+	//! is invalid or the message does not fit; used by audio-thread paths.
+	bool trySendMessage( const message & _m );
 	message receiveMessage();
 
 	inline bool isInvalid() const
@@ -455,7 +496,7 @@ public:
 #ifdef SYNC_WITH_SHM_FIFO
 		return m_in->isInvalid() || m_out->isInvalid();
 #else
-		return m_invalid;
+		return m_invalid.load(std::memory_order_acquire);
 #endif
 	}
 
@@ -572,7 +613,7 @@ protected:
 		m_out->invalidate();
 		m_in->messageSent();
 #else
-		m_invalid = true;
+		m_invalid.store(true, std::memory_order_release);
 #endif
 	}
 
@@ -581,13 +622,13 @@ protected:
 	inline void clearInvalid()
 	{
 #ifndef SYNC_WITH_SHM_FIFO
-		m_invalid = false;
+		m_invalid.store(false, std::memory_order_release);
 #endif
 	}
 
 
 #ifndef SYNC_WITH_SHM_FIFO
-	int m_socket;
+	std::atomic<int> m_socket{-1};
 #endif
 
 
@@ -657,7 +698,7 @@ private:
 	}
 
 
-	bool m_invalid;
+	std::atomic<bool> m_invalid{false};
 
 	pthread_mutex_t m_receiveMutex;
 	pthread_mutex_t m_sendMutex;

@@ -38,6 +38,8 @@
 class QAction;
 class QDomElement;
 class QHBoxLayout;
+class QLabel;
+class QPushButton;
 
 namespace lmms
 {
@@ -203,6 +205,18 @@ private:
 
 	void toggleWindow( QWidget *window, bool forceShow = false );
 
+	//! Replace the window manager title bar with an LMMS-drawn one when the
+	//! ui/ownwindowframe setting is enabled (default).
+	void applyOwnWindowFrame();
+	void updateWindowFrameLayout();
+	void updateWindowFrameMask();
+	void updateWindowTitleLabel();
+	void updateWindowMaximizeButton();
+	void toggleWindowMaximized();
+	//! Paint the title bar / status bar chrome with transparent corners when
+	//! the platform supports composited window transparency.
+	void paintTransparentFrame(QWidget* widget);
+
 	//! Dims the blocked main window while an application-modal dialog is open.
 	void showModalShield();
 	void hideModalShield();
@@ -221,6 +235,7 @@ private:
 		void mousePressEvent(QMouseEvent* event) override;
 		void mouseMoveEvent(QMouseEvent* event) override;
 		void mouseReleaseEvent(QMouseEvent* event) override;
+		void resizeEvent(QResizeEvent* event) override;
 	private:
 		bool m_isBeingMoved;
 		int m_lastX;
@@ -230,6 +245,19 @@ private:
 	MovableQMdiArea * m_workspace;
 
 	QWidget * m_modalShield = nullptr;
+
+	// LMMS-drawn main window title bar (ui/ownwindowframe).
+	bool m_ownWindowFrame = false;
+	// Composited desktops can blend the painted frame into the desktop.
+	bool m_translucentFrame = false;
+	QWidget* m_windowHeader = nullptr;
+	QWidget* m_windowTitleBar = nullptr;
+	QLabel* m_windowTitleLabel = nullptr;
+	QLabel* m_windowIconLabel = nullptr;
+	QPushButton* m_windowMinimizeButton = nullptr;
+	QPushButton* m_windowMaximizeButton = nullptr;
+	QPushButton* m_windowCloseButton = nullptr;
+	QList<QWidget*> m_windowResizeHandles;
 
 	QWidget * m_toolBar;
 	QHBoxLayout* m_toolBarLayout;

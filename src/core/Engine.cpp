@@ -32,6 +32,7 @@
 #include "PatternStore.h"
 #include "Plugin.h"
 #include "PresetPreviewPlayHandle.h"
+#include "PluginScanNotifier.h"
 #include "ProjectJournal.h"
 #include "Song.h"
 #include "BandLimitedWave.h"
@@ -94,6 +95,10 @@ void Engine::init( bool renderOnly )
 
 void Engine::destroy()
 {
+	// Scanner workers probe plugins through the audio engine and the song;
+	// they have to finish before either is torn down.
+	PluginScanNotifier::shutdownScans();
+
 	s_projectJournal->stopAllJournalling();
 	s_audioEngine->stopProcessing();
 

@@ -130,6 +130,7 @@ InstrumentTrack::InstrumentTrack(TrackContainer* tc) :
 	connect(this, &InstrumentTrack::instrumentChanged, this, [this] {
 		m_audioBusHandle.setSourceLatency(
 			m_instrument != nullptr ? m_instrument->latency() : 0);
+		syncInstrumentOutputBuses(true);
 		m_piano.setKeyLabels(m_instrument != nullptr
 				? m_instrument->keyLabels() : QHash<int, QString>());
 	});
@@ -147,6 +148,7 @@ InstrumentTrack::InstrumentTrack(TrackContainer* tc) :
 	connect(latencyTimer, &QTimer::timeout, this, [this] {
 		m_audioBusHandle.setSourceLatency(
 			m_instrument != nullptr ? m_instrument->latency() : 0);
+		syncInstrumentOutputBuses();
 	});
 	latencyTimer->start();
 
@@ -712,6 +714,37 @@ void InstrumentTrack::updatePitchRange()
 void InstrumentTrack::updateMixerChannel()
 {
 	m_audioBusHandle.setNextMixerChannel(m_mixerChannelModel.value());
+}
+
+
+
+
+void InstrumentTrack::syncInstrumentOutputBuses(bool force)
+{
+	const int buses = m_instrument != nullptr
+		? std::max(1, m_instrument->outputBusCount()) : 1;
+	// This is also called from the latency timer. Taking the model lock on
+	// every tick makes the audio thread skip its next period, which is
+	// audible as a click. The bus count only changes when the instrument or
+	// its layout changes.
+	if (!force && buses == m_syncedOutputBusCount)
+	{
+		return;
+	}
+	m_syncedOutputBusCount = buses;
+	const int secondaryCount = std::max(0, buses - 1);
+
+	Engine::audioEngine()->requestChangeInModel();
+	m_audioBusHandle.setSecondaryOutputCount(secondaryCount);
+	if (m_instrument != nullptr)
+	{
+		for (int bus = 1; bus <= secondaryCount; ++bus)
+		{
+			m_instrument->setOutputBusBuffer(bus,
+				m_audioBusHandle.secondaryOutputBuffer(bus));
+		}
+	}
+	Engine::audioEngine()->doneChangeInModel();
 }
 
 

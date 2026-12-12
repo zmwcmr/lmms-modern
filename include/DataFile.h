@@ -27,6 +27,7 @@
 #define LMMS_DATA_FILE_H
 
 #include <map>
+#include <QByteArray>
 #include <QDomDocument>
 #include <vector>
 
@@ -38,6 +39,13 @@ namespace lmms
 {
 
 class ProjectVersion;
+
+//! True when @a data contains more than @a maxDepth nested XML elements.
+//!
+//! Exposed separately because plugin state blobs are embedded as base64 in
+//! project files and parsed a second time; the outer project scan cannot see
+//! their nesting.
+LMMS_EXPORT bool xmlNestingExceeds(const QByteArray& data, int maxDepth);
 
 
 class LMMS_EXPORT DataFile : public QDomDocument

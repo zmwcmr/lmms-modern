@@ -118,6 +118,12 @@ public:
 		m_commMutex.lock();
 	}
 
+	//! Non-blocking variant for the audio thread.
+	inline bool tryLock()
+	{
+		return m_commMutex.tryLock();
+	}
+
 	inline void unlock()
 	{
 		m_commMutex.unlock();
@@ -128,15 +134,20 @@ public slots:
 	virtual void hideUI();
 
 protected:
+	//! Called with the communication lock held, before submitting a block.
+	virtual bool sendPendingControls() { return true; }
+
 	inline void setSplittedChannels( bool _on )
 	{
 		m_splitChannels = _on;
 	}
 
 
-	bool m_failed;
+	std::atomic<bool> m_failed;
 private:
 	void resizeSharedProcessingMemory();
+	bool collectProcessingResult(bool offline);
+	void submitProcessingBlock(f_cnt_t frames, bool offline);
 
 
 	PluginProcessSupervisor m_supervisor;
@@ -146,6 +157,12 @@ private:
 
 	SharedMemory<float[]> m_audioBuffer;
 	std::size_t m_audioBufferSize;
+	//! A block has been submitted and its result may still be in flight.
+	std::atomic<bool> m_processPending{false};
+	//! Set by the common message dispatcher, including during GUI requests.
+	bool m_processDone = false;
+	//! Frames of the in-flight block; output layout uses this stride.
+	f_cnt_t m_pendingFrames = 0;
 
 	int m_inputCount;
 	int m_outputCount;

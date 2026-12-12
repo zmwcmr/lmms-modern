@@ -7,10 +7,14 @@
 #include "InlineValueEditor.h"
 #include "LcdFloatSpinBox.h"
 #include "LcdSpinBox.h"
+#include "LmmsPalette.h"
+#include "LmmsStyle.h"
 
 using lmms::FloatModel;
 using lmms::gui::InlineValueEditor;
 using lmms::gui::LcdFloatSpinBox;
+using lmms::gui::LmmsPalette;
+using lmms::gui::LmmsStyle;
 
 class LcdFloatSpinBoxTest : public QObject
 {
@@ -23,6 +27,10 @@ private slots:
 		QDir::setSearchPaths("resources", {theme});
 		QDir::setSearchPaths("artwork", {theme});
 		lmms::Engine::init(true);
+		m_style = new LmmsStyle;
+		QApplication::setStyle(m_style);
+		m_palette = new LmmsPalette(nullptr, m_style);
+		QApplication::setPalette(m_palette->palette());
 	}
 	void cleanupTestCase() { lmms::Engine::destroy(); }
 
@@ -59,6 +67,7 @@ private slots:
 		integer.setLabel("VALUE");
 		integer.show();
 		QCoreApplication::processEvents();
+		sendLeave(integer);
 		const auto normal = integer.grab().toImage();
 		sendHover(integer, QPoint(integer.width() / 2, integer.cellHeight() / 2));
 		QCOMPARE(integer.cursor().shape(), Qt::SizeVerCursor);
@@ -79,6 +88,7 @@ private slots:
 		floating.setLabel("VALUE");
 		floating.show();
 		QCoreApplication::processEvents();
+		sendLeave(floating);
 		const auto floatNormal = floating.grab().toImage();
 		sendHover(floating, QPoint(floating.width() / 2, 3));
 		QCOMPARE(floating.cursor().shape(), Qt::SizeVerCursor);
@@ -91,6 +101,10 @@ private slots:
 private:
 	static void sendHover(QWidget& widget, const QPoint& pos)
 	{
+		// QWidget::event(Enter) marks the widget as under the mouse; the
+		// :hover style depends on that state, not on a synthetic HoverMove.
+		QEvent enter(QEvent::Enter);
+		QApplication::sendEvent(&widget, &enter);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 		QHoverEvent event(QEvent::HoverMove, pos, pos, QPointF(-1, -1));
 #else
@@ -98,6 +112,20 @@ private:
 #endif
 		QApplication::sendEvent(&widget, &event);
 	}
+
+	static void sendLeave(QWidget& widget)
+	{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+		QHoverEvent event(QEvent::HoverLeave, QPointF(-1, -1), QPointF(-1, -1),
+			QPointF(-1, -1));
+#else
+		QHoverEvent event(QEvent::HoverLeave, QPointF(-1, -1), QPointF(-1, -1));
+#endif
+		QApplication::sendEvent(&widget, &event);
+	}
+
+	LmmsStyle* m_style = nullptr;
+	LmmsPalette* m_palette = nullptr;
 };
 
 QTEST_MAIN(LcdFloatSpinBoxTest)

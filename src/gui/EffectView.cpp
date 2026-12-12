@@ -23,7 +23,6 @@
  *
  */
 
-#include <QGraphicsOpacityEffect>
 #include <QLayout>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -105,10 +104,6 @@ EffectView::EffectView( Effect * _model, QWidget * _parent ) :
 			m_subWindow->hide();
 		}
 	}
-
-	m_opacityEffect = new QGraphicsOpacityEffect(this);
-	m_opacityEffect->setOpacity(1);
-	setGraphicsEffect(m_opacityEffect);
 
 	//move above vst effect view creation
 	//setModel( _model );
@@ -194,7 +189,6 @@ void EffectView::mousePressEvent(QMouseEvent* event)
 	if (event->button() == Qt::LeftButton)
 	{
 		m_dragging = true;
-		m_opacityEffect->setOpacity(0.3);
 		QCursor c(Qt::SizeVerCursor);
 		QApplication::setOverrideCursor(c);
 		update();
@@ -206,7 +200,6 @@ void EffectView::mouseReleaseEvent(QMouseEvent* event)
 	if (event->button() == Qt::LeftButton)
 	{
 		m_dragging = false;
-		m_opacityEffect->setOpacity(1);
 		QApplication::restoreOverrideCursor();
 		update();
 	}
@@ -230,6 +223,9 @@ void EffectView::mouseMoveEvent(QMouseEvent* event)
 void EffectView::paintEvent( QPaintEvent * )
 {
 	QPainter p( this );
+	// QGraphicsOpacityEffect misplaces the row inside scroll areas and MDI
+	// windows, so the drag feedback is painted here instead.
+	if (m_dragging) { p.setOpacity(0.3); }
 	p.drawPixmap(rect(), m_bg);
 
 	QFont f = adjustedToPixelSize(font(), DEFAULT_FONT_SIZE);

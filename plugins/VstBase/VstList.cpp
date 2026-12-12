@@ -24,6 +24,8 @@
 
 #include "VstList.h"
 
+#include "PluginScanNotifier.h"
+
 #include <algorithm>
 #include <cctype>
 #include <set>
@@ -206,6 +208,12 @@ namespace lmms
 VstList* VstList::inst()
 {
 	static VstList list;
+	static const bool registered = [] {
+		PluginScanNotifier::registerShutdownHandler(
+			[] { list.stopBackgroundScan(); });
+		return true;
+	}();
+	Q_UNUSED(registered)
 	return &list;
 }
 
@@ -289,6 +297,10 @@ void VstList::scanDefaultDirs()
 
 void VstList::scanDirRecursive(const fs::path& dirPath)
 {
+	if (m_scanStopped.load(std::memory_order_acquire))
+	{
+		return;
+	}
 	std::error_code ec;
 	if (!fs::is_directory(dirPath, ec))
 	{
@@ -331,6 +343,10 @@ void VstList::scanDirRecursive(const fs::path& dirPath)
 
 void VstList::scanFile(const fs::path& filePath)
 {
+	if (m_scanStopped.load(std::memory_order_acquire))
+	{
+		return;
+	}
 	const auto canonical = canonicalPath(filePath);
 	const auto key = canonical.string();
 	if (!m_seenPaths.insert(key).second)
@@ -348,13 +364,6 @@ void VstList::scanFile(const fs::path& filePath)
 		&& cached->second.size == size)
 	{
 		return;
-	}
-
-	if (gui::getGUI() != nullptr)
-	{
-		gui::getGUI()->displayInitProgress(
-			QCoreApplication::translate("VstList", "Scanning VSTs: %1")
-				.arg(fromPath(canonical)));
 	}
 
 	Metadata metadata;
@@ -461,6 +470,188 @@ const VstList::Metadata* VstList::metadataForFile(const QString& filePath)
 	// Saved projects may contain non-canonical (e.g. relative) paths.
 	it = m_plugins.find(toPath(filePath).lexically_normal().string());
 	return it != m_plugins.end() ? &it->second : nullptr;
+}
+
+
+std::vector<VstList::Metadata> VstList::cachedInstrumentPlugins()
+{
+	const auto current = snapshot();
+	if (!m_scanned.load(std::memory_order_acquire))
+	{
+		startBackgroundScan();
+	}
+	std::vector<Metadata> result;
+	for (const auto& [_, metadata] : current->plugins)
+	{
+		if (metadata.type == PluginType::Instrument)
+		{
+			result.push_back(metadata);
+		}
+	}
+	std::sort(result.begin(), result.end(), [](const auto& lhs, const auto& rhs)
+	{
+		const auto cmp = QString::fromStdString(lhs.name)
+			.compare(QString::fromStdString(rhs.name), Qt::CaseInsensitive);
+		return cmp != 0 ? cmp < 0 : lhs.path < rhs.path;
+	});
+	return result;
+}
+
+std::vector<VstList::Metadata> VstList::cachedEffectPlugins()
+{
+	const auto current = snapshot();
+	if (!m_scanned.load(std::memory_order_acquire))
+	{
+		startBackgroundScan();
+	}
+	std::vector<Metadata> result;
+	for (const auto& [_, metadata] : current->plugins)
+	{
+		if (metadata.type == PluginType::Effect)
+		{
+			result.push_back(metadata);
+		}
+	}
+	std::sort(result.begin(), result.end(), [](const auto& lhs, const auto& rhs)
+	{
+		const auto cmp = QString::fromStdString(lhs.name)
+			.compare(QString::fromStdString(rhs.name), Qt::CaseInsensitive);
+		return cmp != 0 ? cmp < 0 : lhs.path < rhs.path;
+	});
+	return result;
+}
+
+std::optional<VstList::Metadata> VstList::metadataForFileCached(
+	const QString& filePath)
+{
+	const auto current = snapshot();
+	const auto canonical = canonicalPath(toPath(filePath));
+	auto it = current->plugins.find(canonical.string());
+	if (it != current->plugins.end())
+	{
+		return it->second;
+	}
+	it = current->plugins.find(toPath(filePath).lexically_normal().string());
+	return it != current->plugins.end()
+		? std::optional<Metadata>(it->second) : std::nullopt;
+}
+
+std::shared_ptr<const VstList::Snapshot> VstList::snapshot()
+{
+	std::lock_guard<std::mutex> lock(m_snapshotMutex);
+	if (m_snapshot == nullptr)
+	{
+		m_snapshot = buildCacheSnapshot();
+	}
+	return m_snapshot;
+}
+
+std::shared_ptr<const VstList::Snapshot> VstList::buildCacheSnapshot()
+{
+	loadCache();
+	auto result = std::make_shared<Snapshot>();
+	std::map<std::string, std::string> hashToPath;
+	for (const auto& [key, metadata] : m_cache)
+	{
+		if (metadata.type == PluginType::Invalid)
+		{
+			continue;
+		}
+		// The cache can contain files from directories which have since been
+		// removed; do not surface those before the next scan prunes them.
+		if (!QFileInfo::exists(fromPath(fs::path(key))))
+		{
+			continue;
+		}
+		if (!metadata.hash.empty())
+		{
+			const auto [it, inserted] = hashToPath.emplace(metadata.hash, key);
+			if (!inserted && it->second != key)
+			{
+				continue;
+			}
+		}
+		result->plugins.insert_or_assign(key, metadata);
+	}
+	return result;
+}
+
+void VstList::publishSnapshot()
+{
+	auto next = std::make_shared<Snapshot>();
+	next->plugins = m_plugins;
+	std::lock_guard<std::mutex> lock(m_snapshotMutex);
+	m_snapshot = std::move(next);
+}
+
+void VstList::joinScanThread()
+{
+	if (m_scanThread.joinable())
+	{
+		m_scanThread.join();
+	}
+}
+
+void VstList::stopBackgroundScan()
+{
+	{
+		std::lock_guard<std::mutex> lock(m_scanMutex);
+		m_scanStopped.store(true, std::memory_order_release);
+		m_scanPending = false;
+	}
+	// The worker uses Engine's audio engine and song while probing; it must
+	// finish before Engine::destroy() tears them down.
+	joinScanThread();
+}
+
+void VstList::startBackgroundScan()
+{
+	std::lock_guard<std::mutex> lock(m_scanMutex);
+	if (m_scanStopped)
+	{
+		return;
+	}
+	if (m_scanning)
+	{
+		// A scan is already running; run it once more afterwards instead of
+		// dropping the request.
+		m_scanPending = true;
+		return;
+	}
+	if (m_scanThread.joinable())
+	{
+		m_scanThread.join();
+	}
+	m_scanning = true;
+	m_scanPending = true;
+	m_scanThread = std::thread([this] {
+		for (;;)
+		{
+			{
+				std::lock_guard<std::mutex> guard(m_scanMutex);
+				if (!m_scanPending)
+				{
+					m_scanning = false;
+					break;
+				}
+				m_scanPending = false;
+			}
+			rescan();
+			publishSnapshot();
+			PluginScanNotifier::instance().notify(PluginScanFormat::Vst2);
+		}
+	});
+}
+
+void VstList::rescanAsync()
+{
+	snapshot();
+	startBackgroundScan();
+}
+
+VstList::~VstList()
+{
+	joinScanThread();
 }
 
 void VstList::loadCache()

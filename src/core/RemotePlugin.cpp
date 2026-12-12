@@ -24,6 +24,8 @@
 
 #include "RemotePlugin.h"
 
+#include <mutex>
+
 //#define DEBUG_REMOTE_PLUGIN
 #ifdef DEBUG_REMOTE_PLUGIN
 #include <QDebug>
@@ -39,8 +41,10 @@
 #include "Song.h"
 
 #include <QCoreApplication>
+#include <QDeadlineTimer>
 #include <QDebug>
 #include <QDir>
+#include <QThread>
 #include <QUuid>
 
 #ifndef SYNC_WITH_SHM_FIFO
@@ -167,6 +171,9 @@ bool RemotePlugin::init(const QString &pluginExecutable,
 							bool waitForInitDoneMsg , QStringList extraArgs)
 {
 	lock();
+	m_processPending = false;
+	m_processDone = false;
+	m_pendingFrames = 0;
 	if( m_failed )
 	{
 #ifdef SYNC_WITH_SHM_FIFO
@@ -268,12 +275,27 @@ bool RemotePlugin::process( const SampleFrame* _in_buf, SampleFrame* _out_buf )
 {
 	const f_cnt_t frames = Engine::audioEngine()->framesPerPeriod();
 
-	if( m_failed || !isRunning() )
-	{
+	const auto zeroOutput = [&] {
 		if( _out_buf != nullptr )
 		{
-			zeroSampleFrames(_out_buf, frames);
+			zeroSampleFrames( _out_buf, frames );
 		}
+	};
+
+	const auto* song = Engine::getSong();
+	const bool offline = song != nullptr && song->isExporting();
+	std::unique_lock transportLock(m_commMutex, std::defer_lock);
+	if (offline) { transportLock.lock(); }
+	else if (!transportLock.try_lock())
+	{
+		zeroOutput();
+		return false;
+	}
+
+	if( m_failed )
+	{
+		m_processPending = false;
+		zeroOutput();
 		return false;
 	}
 
@@ -285,21 +307,69 @@ bool RemotePlugin::process( const SampleFrame* _in_buf, SampleFrame* _out_buf )
 		// in a later stage of this procedure
 		if( m_audioBufferSize == 0 )
 		{
-			lock();
 			fetchAndProcessAllMessages();
-			unlock();
 		}
-		if( _out_buf != nullptr )
-		{
-			zeroSampleFrames(_out_buf, frames);
-		}
+		zeroOutput();
 		return false;
 	}
 
+	bool hadResult = false;
+	if( m_processPending )
+	{
+		if (!collectProcessingResult(offline))
+		{
+			zeroOutput();
+			return false;
+		}
+
+		zeroOutput();
+		const f_cnt_t copyFrames = std::min(frames, m_pendingFrames);
+		const ch_cnt_t outputs = std::min<ch_cnt_t>(m_outputCount,
+			DEFAULT_CHANNELS);
+		if( _out_buf != nullptr && outputs > 0 )
+		{
+			if( m_splitChannels )
+			{
+				for( ch_cnt_t ch = 0; ch < outputs; ++ch )
+				{
+					for( f_cnt_t frame = 0; frame < copyFrames; ++frame )
+					{
+						_out_buf[frame][ch] = m_audioBuffer[
+							( m_inputCount + ch ) * m_pendingFrames + frame];
+					}
+				}
+			}
+			else if( outputs == DEFAULT_CHANNELS )
+			{
+				const float* source = m_audioBuffer.get()
+					+ m_inputCount * m_pendingFrames;
+				copyToSampleFrames( _out_buf, source, copyFrames );
+			}
+			else
+			{
+				const auto* source = reinterpret_cast<const SampleFrame*>(
+					m_audioBuffer.get() + m_inputCount * m_pendingFrames);
+				for( ch_cnt_t ch = 0; ch < outputs; ++ch )
+				{
+					for( f_cnt_t frame = 0; frame < copyFrames; ++frame )
+					{
+						_out_buf[frame][ch] = source[frame][ch];
+					}
+				}
+			}
+		}
+		m_processPending = false;
+		hadResult = true;
+	}
+	else
+	{
+		zeroOutput();
+	}
+
+	// Prepare the next block only after the previous output was copied.
 	memset( m_audioBuffer.get(), 0, m_audioBufferSize );
 
 	ch_cnt_t inputs = std::min<ch_cnt_t>(m_inputCount, DEFAULT_CHANNELS);
-
 	if( _in_buf != nullptr && inputs > 0 )
 	{
 		if( m_splitChannels )
@@ -331,53 +401,9 @@ bool RemotePlugin::process( const SampleFrame* _in_buf, SampleFrame* _out_buf )
 		}
 	}
 
-	lock();
-	sendMessage( IdStartProcessing );
+	submitProcessingBlock(frames, offline);
 
-	if( m_failed || _out_buf == nullptr || m_outputCount == 0 )
-	{
-		unlock();
-		return false;
-	}
-
-	waitForMessage( IdProcessingDone, false, 5000 );
-	unlock();
-
-	const ch_cnt_t outputs = std::min<ch_cnt_t>(m_outputCount,
-							DEFAULT_CHANNELS);
-	if( m_splitChannels )
-	{
-		for( ch_cnt_t ch = 0; ch < outputs; ++ch )
-		{
-			for( f_cnt_t frame = 0; frame < frames; ++frame )
-			{
-				_out_buf[frame][ch] = m_audioBuffer[( m_inputCount+ch )*
-								frames + frame];
-			}
-		}
-	}
-	else if( outputs == DEFAULT_CHANNELS )
-	{
-		auto source = m_audioBuffer.get() + m_inputCount * frames;
-		copyToSampleFrames(_out_buf, source, frames);
-	}
-	else
-	{
-		auto o = (SampleFrame*)(m_audioBuffer.get() + m_inputCount * frames);
-		// clear buffer, if plugin didn't fill up both channels
-		zeroSampleFrames(_out_buf, frames);
-
-		for (ch_cnt_t ch = 0; ch <
-				std::min<int>(DEFAULT_CHANNELS, outputs); ++ch)
-		{
-			for( f_cnt_t frame = 0; frame < frames; ++frame )
-			{
-				_out_buf[frame][ch] = o[frame][ch];
-			}
-		}
-	}
-
-	return true;
+	return hadResult;
 }
 
 
@@ -386,8 +412,31 @@ bool RemotePlugin::process( const SampleFrame* _in_buf, SampleFrame* _out_buf )
 bool RemotePlugin::processChannels( const SampleFrame* _in_buf,
 	float* const* _out_channels, int _out_channel_count, f_cnt_t frames )
 {
-	if( m_failed || !isRunning() )
+	const auto silenceOutputs = [&] {
+		if (_out_channels == nullptr) { return; }
+		for( int ch = 0; ch < _out_channel_count; ++ch )
+		{
+			if( _out_channels[ch] != nullptr )
+			{
+				std::fill_n( _out_channels[ch], frames, 0.0f );
+			}
+		}
+	};
+
+	const auto* song = Engine::getSong();
+	const bool offline = song != nullptr && song->isExporting();
+	std::unique_lock transportLock(m_commMutex, std::defer_lock);
+	if (offline) { transportLock.lock(); }
+	else if (!transportLock.try_lock())
 	{
+		silenceOutputs();
+		return false;
+	}
+
+	if( m_failed )
+	{
+		m_processPending = false;
+		silenceOutputs();
 		return false;
 	}
 
@@ -395,13 +444,55 @@ bool RemotePlugin::processChannels( const SampleFrame* _in_buf,
 	{
 		if( m_audioBufferSize == 0 )
 		{
-			lock();
 			fetchAndProcessAllMessages();
-			unlock();
 		}
+		silenceOutputs();
 		return false;
 	}
 
+	if( _out_channels == nullptr || _out_channel_count <= 0 )
+	{
+		silenceOutputs();
+		return false;
+	}
+
+	// In live playback, consume the previous result only if it is ready.
+	// The result is one block late, matching the host-side latency reported by
+	// Vst2PluginHost; the audio graph keeps running while the child is busy.
+	bool hadResult = false;
+	if( m_processPending )
+	{
+		if (!collectProcessingResult(offline))
+		{
+			silenceOutputs();
+			return false;
+		}
+
+		silenceOutputs();
+		const int outputs = std::min<int>(m_outputCount, _out_channel_count);
+		for( int ch = 0; ch < outputs; ++ch )
+		{
+			if( _out_channels[ch] == nullptr )
+			{
+				continue;
+			}
+			const float* source = m_audioBuffer.get()
+				+ ( m_inputCount + ch ) * m_pendingFrames;
+			std::copy_n( source, std::min(frames, m_pendingFrames),
+				_out_channels[ch] );
+		}
+		m_processPending = false;
+		hadResult = true;
+	}
+
+	if( m_outputCount <= 0 )
+	{
+		silenceOutputs();
+		return hadResult;
+	}
+
+	// Prepare the next block. The child is not running yet, so the buffer can
+	// be overwritten after the previous output has been copied above.
 	memset( m_audioBuffer.get(), 0, m_audioBufferSize );
 
 	ch_cnt_t inputs = std::min<ch_cnt_t>(m_inputCount, DEFAULT_CHANNELS);
@@ -417,39 +508,71 @@ bool RemotePlugin::processChannels( const SampleFrame* _in_buf,
 		}
 	}
 
-	lock();
-	sendMessage( IdStartProcessing );
+	submitProcessingBlock(frames, offline);
 
-	if( m_failed || _out_channels == nullptr || m_outputCount == 0 )
+	return hadResult;
+}
+
+
+
+
+bool RemotePlugin::collectProcessingResult(bool offline)
+{
+	QDeadlineTimer deadline;
+	if (offline) { deadline.setRemainingTime(5000); }
+	while (!m_failed && !isInvalid())
 	{
-		unlock();
-		return false;
-	}
-
-	waitForMessage( IdProcessingDone, false, 5000 );
-	unlock();
-
-	for( int ch = 0; ch < _out_channel_count; ++ch )
-	{
-		if( _out_channels[ch] != nullptr )
+		while (!m_processDone && !m_failed && messagesLeft())
 		{
-			std::fill_n( _out_channels[ch], frames, 0.0f );
+			if (fetchAndProcessNextMessage().id == IdUndefined) { break; }
 		}
-	}
-
-	const int outputs = std::min<int>(m_outputCount, _out_channel_count);
-	for( int ch = 0; ch < outputs; ++ch )
-	{
-		if( _out_channels[ch] == nullptr )
+		if (m_processDone && !m_failed)
 		{
-			continue;
+			m_processDone = false;
+			return true;
 		}
-		const float* source = m_audioBuffer.get()
-			+ ( m_inputCount + ch ) * frames;
-		std::copy_n( source, frames, _out_channels[ch] );
+		if (!offline) { return false; }
+		if (deadline.hasExpired())
+		{
+			qWarning("Timed out waiting for the remote plugin to process audio");
+			m_failed = true;
+			m_processPending = false;
+			invalidate();
+			return false;
+		}
+		QThread::usleep(100);
 	}
+	return false;
+}
 
-	return true;
+
+
+
+void RemotePlugin::submitProcessingBlock(f_cnt_t frames, bool offline)
+{
+	const auto* song = Engine::getSong();
+	message request(IdStartProcessing);
+	request.addInt(song != nullptr ? song->vstPlaybackJumpGeneration() : 0);
+	QDeadlineTimer deadline;
+	if (offline) { deadline.setRemainingTime(5000); }
+	while (!m_failed && !isInvalid())
+	{
+		if (sendPendingControls() && trySendMessage(request))
+		{
+			m_pendingFrames = frames;
+			m_processPending = true;
+			return;
+		}
+		if (!offline) { return; }
+		if (deadline.hasExpired())
+		{
+			qWarning("Timed out submitting audio to the remote plugin");
+			m_failed = true;
+			invalidate();
+			return;
+		}
+		QThread::usleep(100);
+	}
 }
 
 
@@ -465,9 +588,7 @@ void RemotePlugin::processMidiEvent( const MidiEvent & _e,
 		message m( IdMidiSysEx );
 		m.addString( std::string( _e.sysExData(), _e.sysExDataLen() ) );
 		m.addInt( _offset );
-		lock();
-		sendMessage( m );
-		unlock();
+		trySendMessage( m );
 		return;
 	}
 
@@ -477,9 +598,7 @@ void RemotePlugin::processMidiEvent( const MidiEvent & _e,
 	m.addInt( _e.param( 0 ) );
 	m.addInt( _e.param( 1 ) );
 	m.addInt( _offset );
-	lock();
-	sendMessage( m );
-	unlock();
+	trySendMessage( m );
 }
 
 void RemotePlugin::showUI()
@@ -533,11 +652,15 @@ void RemotePlugin::processFinished( int exitCode,
 #ifndef SYNC_WITH_SHM_FIFO
 	invalidate();
 #endif
+	m_failed = true;
+	m_processPending = false;
 }
 
 void RemotePlugin::processErrored( QProcess::ProcessError err )
 {
 	qCritical() << "Process error: " << err;
+	m_failed = true;
+	m_processPending = false;
 }
 
 
@@ -590,6 +713,9 @@ bool RemotePlugin::processMessage( const message & _m )
 			break;
 
 		case IdProcessingDone:
+			m_processDone = m_processPending;
+			break;
+
 		case IdQuit:
 		default:
 			break;

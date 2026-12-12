@@ -13,6 +13,10 @@
 
 #include <QtTest>
 
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 
 #include "PluginScanCache.h"
@@ -113,6 +117,47 @@ private slots:
 		QVERIFY(cache.remove(entry.path, entry.classId));
 		QVERIFY(cache.entries().empty());
 		QVERIFY(!cache.remove(entry.path, entry.classId));
+	}
+
+	void rejectsOversizedCacheFile()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		const auto path = dir.filePath(QStringLiteral("huge.json"));
+		QFile file(path);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		QVERIFY(file.resize(64 * 1024 * 1024 + 1));
+		file.close();
+
+		PluginScanCache cache(PluginScanFormat::Vst3);
+		QVERIFY(!cache.load(path));
+		QVERIFY(cache.entries().empty());
+	}
+
+	void capsEntryArrays()
+	{
+		QJsonObject object;
+		object.insert(QStringLiteral("format"), QStringLiteral("vst3"));
+		QJsonArray classes;
+		for (int i = 0; i < 5000; ++i)
+		{
+			QJsonObject item;
+			item.insert(QStringLiteral("id"), QString::number(i));
+			classes.append(item);
+		}
+		object.insert(QStringLiteral("classes"), classes);
+		QJsonArray parameters;
+		for (int i = 0; i < 70000; ++i)
+		{
+			QJsonObject item;
+			item.insert(QStringLiteral("id"), i);
+			parameters.append(item);
+		}
+		object.insert(QStringLiteral("parameters"), parameters);
+
+		const auto entry = PluginScanEntry::fromJson(object);
+		QCOMPARE(static_cast<int>(entry.classes.size()), 4096);
+		QCOMPARE(static_cast<int>(entry.parameters.size()), 65536);
 	}
 };
 

@@ -46,6 +46,9 @@
 
 #include "Vst3Module.h"
 #include "Vst3Protocol.h"
+#ifndef VST3BASE_STATIC_DEFINE
+#include "PluginScanNotifier.h"
+#endif
 
 namespace fs = std::filesystem;
 
@@ -92,14 +95,23 @@ QString scannerExecutable()
 	name += QStringLiteral(".exe");
 #endif
 
-	const QStringList candidates = {
-		QFileInfo(QDir(QStringLiteral("plugins:")), name).absoluteFilePath(),
-		QDir(QCoreApplication::applicationDirPath()).filePath(name),
-		QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("plugins/") + name),
+	QStringList candidates;
+	// LMMS_PLUGIN_DIR is the documented relocation mechanism used by the
+	// plugin loader. Check it before the compiled-in locations so tests and
+	// relocatable builds find the scanner next to the other helpers.
+	if (const QByteArray pluginDir = qgetenv("LMMS_PLUGIN_DIR");
+		!pluginDir.isEmpty())
+	{
+		candidates.append(QDir(QString::fromLocal8Bit(pluginDir)).filePath(name));
+	}
+	candidates << QFileInfo(QDir(QStringLiteral("plugins:")), name).absoluteFilePath()
+		<< QDir(QCoreApplication::applicationDirPath()).filePath(name)
+		<< QDir(QCoreApplication::applicationDirPath()).filePath(
+			QStringLiteral("plugins/") + name)
 #ifdef LMMS_VST3_SCANNER_PATH
-		QString::fromUtf8(LMMS_VST3_SCANNER_PATH),
+		<< QString::fromUtf8(LMMS_VST3_SCANNER_PATH)
 #endif
-	};
+		;
 
 	for (const auto& candidate : candidates)
 	{
@@ -488,6 +500,14 @@ namespace lmms
 Vst3List* Vst3List::inst()
 {
 	static Vst3List list;
+#ifndef VST3BASE_STATIC_DEFINE
+	static const bool registered = [] {
+		PluginScanNotifier::registerShutdownHandler(
+			[] { list.stopBackgroundScan(); });
+		return true;
+	}();
+	Q_UNUSED(registered)
+#endif
 	return &list;
 }
 
@@ -604,6 +624,10 @@ void Vst3List::scanDefaultDirs()
 
 void Vst3List::scanDirRecursive(const std::filesystem::path& dirPath)
 {
+	if (m_scanStopped.load(std::memory_order_acquire))
+	{
+		return;
+	}
 	std::error_code ec;
 	if (!fs::is_directory(dirPath, ec))
 	{
@@ -669,6 +693,10 @@ Vst3List::BundleStamp Vst3List::bundleStamp(
 
 void Vst3List::scanBundle(const std::filesystem::path& bundlePath)
 {
+	if (m_scanStopped.load(std::memory_order_acquire))
+	{
+		return;
+	}
 	const auto canonical = canonicalPath(bundlePath);
 	const auto key = canonical.string();
 	if (!m_seenBundles.insert(key).second)
@@ -792,14 +820,194 @@ std::vector<lmms::Vst3List::Metadata> sortedPlugins(
 
 std::vector<Vst3List::Metadata> Vst3List::instrumentPlugins()
 {
+#ifdef VST3BASE_STATIC_DEFINE
 	ensureScanned();
 	return sortedPlugins(m_plugins, true);
+#else
+	return cachedInstrumentPlugins();
+#endif
 }
 
 std::vector<Vst3List::Metadata> Vst3List::effectPlugins()
 {
+#ifdef VST3BASE_STATIC_DEFINE
 	ensureScanned();
 	return sortedPlugins(m_plugins, false);
+#else
+	return cachedEffectPlugins();
+#endif
+}
+
+std::vector<Vst3List::Metadata> Vst3List::cachedInstrumentPlugins()
+{
+	const auto current = snapshot();
+	if (!m_scanned.load(std::memory_order_acquire))
+	{
+		startBackgroundScan();
+	}
+	return sortedPlugins(current->plugins, true);
+}
+
+std::vector<Vst3List::Metadata> Vst3List::cachedEffectPlugins()
+{
+	const auto current = snapshot();
+	if (!m_scanned.load(std::memory_order_acquire))
+	{
+		startBackgroundScan();
+	}
+	return sortedPlugins(current->plugins, false);
+}
+
+std::optional<Vst3List::Metadata> Vst3List::metadataForClassCached(
+	const QString& bundlePath, const QString& classId)
+{
+	const auto current = snapshot();
+	const auto canonical = canonicalPath(toPath(bundlePath));
+	auto it = current->plugins.find(
+		canonical.string() + "|" + classId.toStdString());
+	if (it != current->plugins.end())
+	{
+		return it->second;
+	}
+	it = current->plugins.find(toPath(bundlePath).lexically_normal().string()
+		+ "|" + classId.toStdString());
+	return it != current->plugins.end()
+		? std::optional<Metadata>(it->second) : std::nullopt;
+}
+
+std::shared_ptr<const Vst3List::Snapshot> Vst3List::snapshot()
+{
+	std::lock_guard<std::mutex> lock(m_snapshotMutex);
+	if (m_snapshot == nullptr)
+	{
+		m_snapshot = buildCacheSnapshot();
+	}
+	return m_snapshot;
+}
+
+std::shared_ptr<const Vst3List::Snapshot> Vst3List::buildCacheSnapshot()
+{
+	loadCache();
+	auto result = std::make_shared<Snapshot>();
+	std::map<QString, std::string> hashToPath;
+	for (const auto& [key, bundle] : m_cache)
+	{
+		if (!bundle.error.isEmpty())
+		{
+			continue;
+		}
+		// The cache can contain bundles which have since been removed; do not
+		// surface those before the next scan prunes them.
+		if (!QFileInfo::exists(fromPath(bundle.path)))
+		{
+			continue;
+		}
+		if (!bundle.hash.isEmpty())
+		{
+			const auto [it, inserted] = hashToPath.emplace(bundle.hash, key);
+			if (!inserted && it->second != key)
+			{
+				continue;
+			}
+		}
+		for (const auto& classInfo : bundle.classes)
+		{
+			if (!classInfo.supported || classInfo.classId.isEmpty())
+			{
+				continue;
+			}
+			Metadata metadata;
+			metadata.bundlePath = bundle.path;
+			metadata.hash = bundle.hash;
+			metadata.classInfo = classInfo;
+			result->plugins.insert_or_assign(
+				key + "|" + classInfo.classId.toStdString(),
+				std::move(metadata));
+		}
+	}
+	return result;
+}
+
+void Vst3List::publishSnapshot()
+{
+	auto next = std::make_shared<Snapshot>();
+	next->plugins = m_plugins;
+	std::lock_guard<std::mutex> lock(m_snapshotMutex);
+	m_snapshot = std::move(next);
+}
+
+void Vst3List::joinScanThread()
+{
+	if (m_scanThread.joinable())
+	{
+		m_scanThread.join();
+	}
+}
+
+void Vst3List::stopBackgroundScan()
+{
+	{
+		std::lock_guard<std::mutex> lock(m_scanMutex);
+		m_scanStopped.store(true, std::memory_order_release);
+		m_scanPending = false;
+	}
+	// The worker uses Engine's audio engine and song while probing; it must
+	// finish before Engine::destroy() tears them down.
+	joinScanThread();
+}
+
+void Vst3List::startBackgroundScan()
+{
+	std::lock_guard<std::mutex> lock(m_scanMutex);
+	if (m_scanStopped)
+	{
+		return;
+	}
+	if (m_scanning)
+	{
+		// A scan is already running; run it once more afterwards instead of
+		// dropping the request.
+		m_scanPending = true;
+		return;
+	}
+	if (m_scanThread.joinable())
+	{
+		m_scanThread.join();
+	}
+	m_scanning = true;
+	m_scanPending = true;
+	m_scanThread = std::thread([this] {
+		for (;;)
+		{
+			{
+				std::lock_guard<std::mutex> guard(m_scanMutex);
+				if (!m_scanPending)
+				{
+					m_scanning = false;
+					break;
+				}
+				m_scanPending = false;
+			}
+			rescan();
+			publishSnapshot();
+#ifndef VST3BASE_STATIC_DEFINE
+			PluginScanNotifier::instance().notify(PluginScanFormat::Vst3);
+#endif
+		}
+	});
+}
+
+void Vst3List::rescanAsync()
+{
+	// Publish the cached view first so the GUI has something to show while
+	// the filesystem scan runs.
+	snapshot();
+	startBackgroundScan();
+}
+
+Vst3List::~Vst3List()
+{
+	joinScanThread();
 }
 
 const Vst3List::Metadata* Vst3List::metadataForClass(

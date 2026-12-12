@@ -240,6 +240,14 @@ namespace
 
 
 
+bool xmlNestingExceeds(const QByteArray& data, int maxDepth)
+{
+	return xmlDepthExceeds(data, maxDepth);
+}
+
+
+
+
 DataFile::DataFile( Type type ) :
 	QDomDocument( "lmms-project" ),
 	m_fileName(""),

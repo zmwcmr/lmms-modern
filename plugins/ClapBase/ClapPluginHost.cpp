@@ -38,6 +38,35 @@
 
 #include <QByteArray>
 
+namespace
+{
+
+// Reused across process() calls on the audio thread. The vectors keep their
+// capacity, so a steady stream of parameter/MIDI events does not allocate.
+struct ClapProcessScratch
+{
+	std::vector<clap_audio_buffer> inputs;
+	std::vector<clap_audio_buffer> outputs;
+	std::vector<float*> inputPointers;
+	std::vector<float*> outputPointers;
+	std::vector<float> silence;
+	std::vector<float> discardedOutputs;
+	std::vector<const clap_event_header*> headers;
+	std::vector<clap_event_param_value> paramEvents;
+	std::vector<clap_event_note> noteEvents;
+	std::vector<clap_event_midi> midiEvents;
+	std::vector<clap_event_midi_sysex> sysexEvents;
+	std::vector<QByteArray> sysexDumps;
+};
+
+ClapProcessScratch& processScratch()
+{
+	thread_local ClapProcessScratch scratch;
+	return scratch;
+}
+
+} // namespace
+
 namespace lmms
 {
 
@@ -458,14 +487,18 @@ bool ClapPluginHost::load(const PluginLoadRequest& request,
 		unload();
 		return false;
 	}
-	// CLAP requires the audio-port scan while the plugin is deactivated.
-	refreshAudioPorts();
-	if (m_plugin->activate != nullptr)
+	// Port discovery is a main-thread operation while the plugin is deactivated.
+	scanNoteInputs();
+	m_audioInputs = inputBuses();
+	m_audioOutputs = outputBuses();
+	if (m_plugin->activate == nullptr || !m_plugin->activate(m_plugin, m_sampleRate, 1,
+			static_cast<uint32_t>(m_maxBlockSize)))
 	{
-		m_active = m_plugin->activate(m_plugin, m_sampleRate, 1,
-			static_cast<uint32_t>(m_maxBlockSize));
+		if (error) { *error = QStringLiteral("CLAP plugin activation failed."); }
+		unload();
+		return false;
 	}
-	m_processingStarted = false;
+	m_active = true;
 	if (m_plugin->get_extension != nullptr)
 	{
 		m_paramsExtension =
@@ -524,12 +557,17 @@ void ClapPluginHost::unload()
 		m_library = nullptr;
 	}
 	m_entry = nullptr;
+	m_guiExtension = nullptr;
+	m_editorCreated = false;
+	m_editorOpen = false;
 	m_active = false;
-	m_inputBuses.clear();
-	m_outputBuses.clear();
-	m_inputPortChannels.clear();
-	m_outputPortChannels.clear();
 	m_parameters.clear();
+	m_pendingParams.clear();
+	m_pendingMidi.clear();
+	m_audioInputs.clear();
+	m_audioOutputs.clear();
+	m_noteInput = m_midiInput = -1;
+	m_notesUseMidi = false;
 	m_timers.clear();
 	m_posixFds.clear();
 	m_transportValid = false;
@@ -782,7 +820,7 @@ bool ClapPluginHost::openEditor(quintptr parentWindow, QString* error)
 		if (error) { *error = QStringLiteral("The CLAP plugin has no GUI."); }
 		return false;
 	}
-	if (m_editorOpen) { return true; }
+	if (m_editorCreated) { return true; }
 
 	const bool floating = gui->is_api_supported(m_plugin,
 		CLAP_WINDOW_API_X11, true);
@@ -800,11 +838,29 @@ bool ClapPluginHost::openEditor(quintptr parentWindow, QString* error)
 		if (error) { *error = QStringLiteral("CLAP GUI create failed."); }
 		return false;
 	}
+	m_editorCreated = true;
 	if (!useFloating)
 	{
+		// clap.gui sequence: set_scale, get_size, set_parent, show. The host
+		// window is sized before the plugin is shown, so the first frame does
+		// not use the placeholder size.
+		if (gui->set_scale != nullptr && m_editorScale > 0.0)
+		{
+			gui->set_scale(m_plugin, m_editorScale);
+		}
+		uint32_t width = 0;
+		uint32_t height = 0;
+		if (gui->get_size != nullptr
+			&& gui->get_size(m_plugin, &width, &height)
+			&& width > 0 && height > 0 && m_editorPrepareCallback)
+		{
+			m_editorPrepareCallback(static_cast<int>(width),
+				static_cast<int>(height));
+		}
 		if (gui->set_parent == nullptr)
 		{
 			gui->destroy(m_plugin);
+			m_editorCreated = false;
 			if (error) { *error = QStringLiteral("CLAP GUI cannot embed."); }
 			return false;
 		}
@@ -814,6 +870,7 @@ bool ClapPluginHost::openEditor(quintptr parentWindow, QString* error)
 		if (!gui->set_parent(m_plugin, &window))
 		{
 			gui->destroy(m_plugin);
+			m_editorCreated = false;
 			if (error) { *error = QStringLiteral("CLAP GUI set_parent failed."); }
 			return false;
 		}
@@ -826,7 +883,7 @@ bool ClapPluginHost::openEditor(quintptr parentWindow, QString* error)
 bool ClapPluginHost::editorSize(int& width, int& height) const
 {
 	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
-	if (gui == nullptr || gui->get_size == nullptr || !m_editorOpen)
+	if (gui == nullptr || gui->get_size == nullptr || !m_editorCreated)
 	{
 		return false;
 	}
@@ -842,28 +899,18 @@ bool ClapPluginHost::canResizeEditor() const
 {
 	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
 	return gui != nullptr && gui->can_resize != nullptr
-		&& m_editorOpen && gui->can_resize(m_plugin);
+		&& m_editorCreated && gui->can_resize(m_plugin);
 }
 
 void ClapPluginHost::resizeEditor(int width, int height)
 {
 	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
-	if (gui != nullptr && gui->set_size != nullptr && m_editorOpen)
+	if (gui != nullptr && gui->set_size != nullptr && m_editorCreated)
 	{
 		gui->set_size(m_plugin, static_cast<uint32_t>(std::max(1, width)),
 			static_cast<uint32_t>(std::max(1, height)));
 	}
 }
-
-void ClapPluginHost::setEditorScale(double scale)
-{
-	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
-	if (gui != nullptr && gui->set_scale != nullptr && m_editorOpen)
-	{
-		gui->set_scale(m_plugin, std::max(0.5, scale));
-	}
-}
-
 
 
 
@@ -871,9 +918,10 @@ void ClapPluginHost::closeEditor()
 {
 	std::lock_guard<std::recursive_mutex> lock(m_mutex);
 	const auto* gui = static_cast<const clap_plugin_gui*>(m_guiExtension);
-	if (gui == nullptr || !m_editorOpen) { return; }
-	if (gui->hide != nullptr) { gui->hide(m_plugin); }
+	if (gui == nullptr || (!m_editorCreated && !m_editorOpen)) { return; }
+	if (m_editorOpen && gui->hide != nullptr) { gui->hide(m_plugin); }
 	if (gui->destroy != nullptr) { gui->destroy(m_plugin); }
+	m_editorCreated = false;
 	m_editorOpen = false;
 }
 
@@ -885,18 +933,15 @@ bool ClapPluginHost::isLoaded() const
 
 
 
-void ClapPluginHost::refreshAudioPorts()
+std::vector<PluginBusInfo> ClapPluginHost::inputBuses() const
 {
-	m_inputBuses.clear();
-	m_outputBuses.clear();
-	m_inputPortChannels.clear();
-	m_outputPortChannels.clear();
+	std::vector<PluginBusInfo> buses;
 	const auto* ports = static_cast<const clap_plugin_audio_ports*>(
 		m_plugin != nullptr && m_plugin->get_extension != nullptr
 			? m_plugin->get_extension(m_plugin, CLAP_EXT_AUDIO_PORTS) : nullptr);
 	if (ports == nullptr || ports->count == nullptr || ports->get == nullptr)
 	{
-		return;
+		return buses;
 	}
 	for (uint32_t index = 0; index < ports->count(m_plugin, true); ++index)
 	{
@@ -910,8 +955,23 @@ void ClapPluginHost::refreshAudioPorts()
 			: (bus.name.contains(QStringLiteral("side"), Qt::CaseInsensitive)
 				? PluginBusRole::Sidechain : PluginBusRole::Auxiliary);
 		bus.optional = index != 0;
-		m_inputBuses.push_back(bus);
-		m_inputPortChannels.push_back(info.channel_count);
+		buses.push_back(bus);
+	}
+	return buses;
+}
+
+
+
+
+std::vector<PluginBusInfo> ClapPluginHost::outputBuses() const
+{
+	std::vector<PluginBusInfo> buses;
+	const auto* ports = static_cast<const clap_plugin_audio_ports*>(
+		m_plugin != nullptr && m_plugin->get_extension != nullptr
+			? m_plugin->get_extension(m_plugin, CLAP_EXT_AUDIO_PORTS) : nullptr);
+	if (ports == nullptr || ports->count == nullptr || ports->get == nullptr)
+	{
+		return buses;
 	}
 	for (uint32_t index = 0; index < ports->count(m_plugin, false); ++index)
 	{
@@ -923,25 +983,35 @@ void ClapPluginHost::refreshAudioPorts()
 		bus.isInput = false;
 		bus.role = index == 0 ? PluginBusRole::Main
 			: PluginBusRole::Auxiliary;
-		m_outputBuses.push_back(bus);
-		m_outputPortChannels.push_back(info.channel_count);
+		buses.push_back(bus);
 	}
+	return buses;
 }
 
 
 
 
-std::vector<PluginBusInfo> ClapPluginHost::inputBuses() const
+void ClapPluginHost::scanNoteInputs()
 {
-	return m_inputBuses;
-}
+	constexpr uint32_t midiDialects = CLAP_NOTE_DIALECT_MIDI | CLAP_NOTE_DIALECT_MIDI_MPE;
+	const auto* ports = static_cast<const clap_plugin_note_ports*>(
+		m_plugin->get_extension != nullptr ? m_plugin->get_extension(m_plugin, CLAP_EXT_NOTE_PORTS) : nullptr);
+	if (ports == nullptr || ports->count == nullptr || ports->get == nullptr) { return; }
 
-
-
-
-std::vector<PluginBusInfo> ClapPluginHost::outputBuses() const
-{
-	return m_outputBuses;
+	const auto count = ports->count(m_plugin, true);
+	for (uint32_t index = 0; index < count; ++index)
+	{
+		clap_note_port_info info{};
+		if (!ports->get(m_plugin, index, true, &info)) { continue; }
+		const bool native = info.supported_dialects & CLAP_NOTE_DIALECT_CLAP;
+		const bool midi = info.supported_dialects & midiDialects;
+		if (m_noteInput < 0 && (native || midi))
+		{
+			m_noteInput = static_cast<int>(index);
+			m_notesUseMidi = midi && (!native || (info.preferred_dialect & midiDialects));
+		}
+		if (midi && m_midiInput < 0) { m_midiInput = static_cast<int>(index); }
+	}
 }
 
 
@@ -990,11 +1060,11 @@ void ClapPluginHost::refreshParameters()
 
 
 
-bool ClapPluginHost::setParameter(uint32_t id, double value, int)
+bool ClapPluginHost::setParameter(uint32_t id, double value, int sampleOffset)
 {
 	if (m_values.find(id) == m_values.end()) { return false; }
 	m_values[id] = value;
-	m_pendingParams.push_back({id, value});
+	m_pendingParams.push_back({id, value, sampleOffset});
 	return true;
 }
 
@@ -1133,61 +1203,59 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 		}
 		m_processingStarted = true;
 	}
-	// The port layout is fixed while active; process() must not call the
-	// main-thread-only clap_plugin_audio_ports extension. Use the cache
-	// filled in load().
-	const uint32_t inputPortCount = static_cast<uint32_t>(
-		m_inputPortChannels.size());
-	const uint32_t outputPortCount = static_cast<uint32_t>(
-		m_outputPortChannels.size());
-	if (outputPortCount == 0) { return false; }
-	std::vector<clap_audio_buffer> inputs(inputPortCount);
-	std::vector<clap_audio_buffer> outputs(outputPortCount);
-	for (uint32_t port = 0; port < inputPortCount; ++port)
-	{
-		const uint32_t channels = m_inputPortChannels[port];
-		if (block.inputBusCount > 0 && block.inputBuses != nullptr
-			&& port < static_cast<uint32_t>(block.inputBusCount))
-		{
-			const auto& bus = block.inputBuses[port];
-			inputs[port].data32 = const_cast<float**>(bus.channels);
-			inputs[port].channel_count = static_cast<uint32_t>(
-				std::min(bus.channelCount, static_cast<int>(channels)));
-		}
-		else if (port == 0 && block.inputs != nullptr)
-		{
-			inputs[port].data32 = const_cast<float**>(block.inputs);
-			inputs[port].channel_count = static_cast<uint32_t>(
-				std::min(block.inputChannels, static_cast<int>(channels)));
-		}
-	}
-	for (uint32_t port = 0; port < outputPortCount; ++port)
-	{
-		const uint32_t channels = m_outputPortChannels[port];
-		if (block.outputBusCount > 0 && block.outputBuses != nullptr
-			&& port < static_cast<uint32_t>(block.outputBusCount))
-		{
-			const auto& bus = block.outputBuses[port];
-			outputs[port].data32 = const_cast<float**>(bus.channels);
-			outputs[port].channel_count = static_cast<uint32_t>(
-				std::min(bus.channelCount, static_cast<int>(channels)));
-		}
-		else if (port == 0 && block.outputs != nullptr)
-		{
-			outputs[port].data32 = const_cast<float**>(block.outputs);
-			outputs[port].channel_count = static_cast<uint32_t>(
-				std::min(block.outputChannels, static_cast<int>(channels)));
-		}
-	}
+	auto& scratch = processScratch();
+	const int frames = block.frames;
+	scratch.silence.assign(frames, 0.0f);
 
-	std::vector<clap_event_param_value> paramEvents;
+	// CLAP plugins see every declared channel, even when LMMS only routes
+	// the main stereo bus. Provide silence for missing inputs and private
+	// storage for disconnected outputs.
+	const auto prepareBuses = [&](bool isInput, const std::vector<PluginBusInfo>& layout,
+		std::vector<float*>& pointers, std::vector<clap_audio_buffer>& buses) {
+		std::size_t totalChannels = 0;
+		for (const auto& bus : layout) { totalChannels += bus.channels; }
+		pointers.resize(totalChannels);
+		buses.assign(layout.size(), clap_audio_buffer{});
+		if (!isInput) { scratch.discardedOutputs.resize(totalChannels * frames); }
+		const auto* routed = isInput ? block.inputBuses : block.outputBuses;
+		const auto routedCount = isInput ? block.inputBusCount : block.outputBusCount;
+		std::size_t offset = 0;
+		for (std::size_t index = 0; index < layout.size(); ++index)
+		{
+			PluginBusBlock route;
+			if (routed != nullptr && index < static_cast<std::size_t>(routedCount)) { route = routed[index]; }
+			else if (index == 0)
+			{
+				route = isInput ? PluginBusBlock{block.inputs, block.inputChannels}
+					: PluginBusBlock{block.outputs, block.outputChannels};
+			}
+			const int channels = layout[index].channels;
+			buses[index].data32 = channels > 0 ? pointers.data() + offset : nullptr;
+			buses[index].channel_count = static_cast<uint32_t>(channels);
+			for (int channel = 0; channel < channels; ++channel)
+			{
+				auto* samples = route.channels != nullptr && channel < route.channelCount
+					? route.channels[channel] : nullptr;
+				if (samples == nullptr)
+				{
+					samples = isInput ? scratch.silence.data() : scratch.discardedOutputs.data() + offset * frames;
+				}
+				pointers[offset++] = samples;
+			}
+		}
+	};
+	prepareBuses(true, m_audioInputs, scratch.inputPointers, scratch.inputs);
+	prepareBuses(false, m_audioOutputs, scratch.outputPointers, scratch.outputs);
+
+	auto& paramEvents = scratch.paramEvents;
+	paramEvents.clear();
 	paramEvents.reserve(m_pendingParams.size());
 	for (const auto& pending : m_pendingParams)
 	{
 		clap_event_param_value event = {};
 		event.header.size = sizeof(event);
 		event.header.type = CLAP_EVENT_PARAM_VALUE;
-		event.header.time = 0;
+		event.header.time = std::clamp(pending.sampleOffset, 0, frames - 1);
 		event.param_id = pending.id;
 		event.note_id = -1;
 		event.port_index = -1;
@@ -1196,29 +1264,35 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 		event.value = pending.value;
 		paramEvents.push_back(event);
 	}
-	std::vector<clap_event_note> noteEvents;
-	std::vector<clap_event_midi> midiEvents;
-	std::vector<clap_event_midi_sysex> sysexEvents;
-	std::vector<QByteArray> sysexDumps;
+	auto& noteEvents = scratch.noteEvents;
+	auto& midiEvents = scratch.midiEvents;
+	auto& sysexEvents = scratch.sysexEvents;
+	auto& sysexDumps = scratch.sysexDumps;
+	noteEvents.clear();
+	midiEvents.clear();
+	sysexEvents.clear();
+	sysexDumps.clear();
 	noteEvents.reserve(m_pendingMidi.size());
 	midiEvents.reserve(m_pendingMidi.size());
+	sysexDumps.reserve(m_pendingMidi.size());
 	for (const auto& event : m_pendingMidi)
 	{
-		if (event.type == PluginMidiEvent::Type::NoteOn
-			|| event.type == PluginMidiEvent::Type::NoteOff)
+		const bool isNote = event.type == PluginMidiEvent::Type::NoteOn || event.type == PluginMidiEvent::Type::NoteOff;
+		const int notePort = isNote ? m_noteInput : m_midiInput;
+		if (notePort < 0) { continue; }
+		const auto time = static_cast<uint32_t>(std::clamp(event.sampleOffset, 0, frames - 1));
+		if (isNote && !m_notesUseMidi)
 		{
 			clap_event_note note = {};
 			note.header.size = sizeof(note);
 			note.header.type = event.type == PluginMidiEvent::Type::NoteOn
 				? CLAP_EVENT_NOTE_ON : CLAP_EVENT_NOTE_OFF;
-			note.header.time = static_cast<uint32_t>(
-				std::max(0, event.sampleOffset));
+			note.header.time = time;
 			note.note_id = -1;
-			note.port_index = -1;
-			note.channel = static_cast<int16_t>(event.channel);
-			note.key = static_cast<int16_t>(event.data1);
-			note.velocity = event.type == PluginMidiEvent::Type::NoteOn
-				? event.value : 0.0;
+			note.port_index = static_cast<int16_t>(notePort);
+			note.channel = std::clamp(event.channel, 0, 15);
+			note.key = std::clamp(event.data1, 0, 127);
+			note.velocity = std::clamp(event.value, 0.0f, 1.0f);
 			noteEvents.push_back(note);
 		}
 		else if (event.type == PluginMidiEvent::Type::SysEx)
@@ -1227,9 +1301,8 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 			clap_event_midi_sysex sysex = {};
 			sysex.header.size = sizeof(sysex);
 			sysex.header.type = CLAP_EVENT_MIDI_SYSEX;
-			sysex.header.time = static_cast<uint32_t>(
-				std::max(0, event.sampleOffset));
-			sysex.port_index = 0;
+			sysex.header.time = time;
+			sysex.port_index = static_cast<uint16_t>(notePort);
 			sysex.buffer = reinterpret_cast<const uint8_t*>(
 				sysexDumps.back().constData());
 			sysex.size = static_cast<uint32_t>(sysexDumps.back().size());
@@ -1240,11 +1313,16 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 			clap_event_midi midi = {};
 			midi.header.size = sizeof(midi);
 			midi.header.type = CLAP_EVENT_MIDI;
-			midi.header.time = static_cast<uint32_t>(
-				std::max(0, event.sampleOffset));
-			midi.port_index = 0;
+			midi.header.time = time;
+			midi.port_index = static_cast<uint16_t>(notePort);
 			switch (event.type)
 			{
+			case PluginMidiEvent::Type::NoteOn:
+			case PluginMidiEvent::Type::NoteOff:
+				midi.data[0] = (event.type == PluginMidiEvent::Type::NoteOn ? 0x90 : 0x80) | (event.channel & 0x0F);
+				midi.data[1] = std::clamp(event.data1, 0, 127);
+				midi.data[2] = static_cast<uint8_t>(std::lround(std::clamp(event.value, 0.0f, 1.0f) * 127.0f));
+				break;
 			case PluginMidiEvent::Type::ControlChange:
 				midi.data[0] = static_cast<uint8_t>(0xB0 | (event.channel & 0x0F));
 				midi.data[1] = static_cast<uint8_t>(event.data1);
@@ -1344,7 +1422,8 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 		}
 	}
 
-	std::vector<const clap_event_header*> headers;
+	auto& headers = scratch.headers;
+	headers.clear();
 	headers.reserve(paramEvents.size() + noteEvents.size()
 		+ midiEvents.size() + sysexEvents.size() + (hasTransport ? 1 : 0));
 	if (hasTransport)
@@ -1367,6 +1446,9 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 	{
 		headers.push_back(&event.header);
 	}
+	std::stable_sort(headers.begin(), headers.end(), [](const auto* left, const auto* right) {
+		return left->time < right->time;
+	});
 	OutputEventList outputEventList;
 	clap_output_events outEvents = {};
 	outEvents.ctx = &outputEventList;
@@ -1382,12 +1464,21 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 	process.in_events = &inEvents;
 	process.out_events = &outEvents;
 	process.steady_time = -1;
-	process.audio_inputs = inputs.data();
-	process.audio_inputs_count = static_cast<uint32_t>(inputs.size());
-	process.audio_outputs = outputs.data();
-	process.audio_outputs_count = static_cast<uint32_t>(outputs.size());
-	const bool ok = m_plugin->process(m_plugin, &process)
-		== CLAP_PROCESS_CONTINUE;
+	process.audio_inputs = scratch.inputs.data();
+	process.audio_inputs_count = static_cast<uint32_t>(scratch.inputs.size());
+	process.audio_outputs = scratch.outputs.data();
+	process.audio_outputs_count = static_cast<uint32_t>(scratch.outputs.size());
+	const auto status = m_plugin->process(m_plugin, &process);
+	const bool ok = status >= CLAP_PROCESS_CONTINUE && status <= CLAP_PROCESS_SLEEP;
+	if (ok && !m_audioOutputs.empty() && m_audioOutputs.front().channels == 1)
+	{
+		const auto main = block.outputBuses != nullptr && block.outputBusCount > 0
+			? block.outputBuses[0] : PluginBusBlock{block.outputs, block.outputChannels};
+		if (main.channels != nullptr && main.channelCount >= 2 && main.channels[1] != nullptr)
+		{
+			std::copy_n(scratch.outputs.front().data32[0], frames, main.channels[1]);
+		}
+	}
 	std::vector<ParameterFeedback> feedback;
 	feedback.reserve(outputEventList.events.size());
 	for (const auto& storage : outputEventList.events)

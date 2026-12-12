@@ -25,6 +25,8 @@
 
 #include "VstEffect.h"
 
+#include "AudioEngine.h"
+#include "Engine.h"
 #include "GuiApplication.h"
 #include "Song.h"
 #include "TextFloat.h"
@@ -84,10 +86,19 @@ Effect::ProcessStatus VstEffect::processImpl(SampleFrame* buf, const f_cnt_t fra
 	static thread_local auto tempBuf = std::array<SampleFrame, MAXIMUM_BUFFER_SIZE>();
 
 	std::memcpy(tempBuf.data(), buf, sizeof(SampleFrame) * frames);
+	bool processed = false;
 	if (m_pluginMutex.tryLock(Engine::getSong()->isExporting() ? -1 : 0))
 	{
-		m_plugin->process(tempBuf.data(), tempBuf.data());
+		processed = m_plugin->process(tempBuf.data(), tempBuf.data());
 		m_pluginMutex.unlock();
+	}
+
+	// The remote plugin is asynchronous: on the first block (or when the
+	// host is late) there is no previous result yet. Leave the dry signal
+	// untouched instead of treating the input copy as plugin output.
+	if (!processed)
+	{
+		return ProcessStatus::ContinueIfNotQuiet;
 	}
 
 	const float w = wetLevel();
@@ -112,8 +123,11 @@ f_cnt_t VstEffect::latency() const
 		return 0;
 	}
 	const f_cnt_t value = m_plugin != nullptr ? m_plugin->latency() : 0;
+	const auto* engine = Engine::audioEngine();
+	const f_cnt_t block = m_plugin != nullptr && engine != nullptr
+		? engine->framesPerPeriod() : 0;
 	m_pluginMutex.unlock();
-	return value;
+	return value + block;
 }
 
 

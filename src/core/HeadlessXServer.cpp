@@ -25,13 +25,16 @@
 #include "HeadlessXServer.h"
 
 #include <cstdio>
+#include <memory>
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QThread>
+#include <QUuid>
 
 #if defined(Q_OS_LINUX)
 #	include <X11/Xlib.h>
@@ -96,6 +99,9 @@ class HeadlessXServer::Private
 public:
 	QProcess process;
 	int displayNumber = -1;
+	std::unique_ptr<QTemporaryDir> authDir;
+	QByteArray previousXAuthority;
+	bool hadXAuthority = false;
 #if defined(Q_OS_LINUX)
 	Display* display = nullptr;
 
@@ -123,6 +129,17 @@ public:
 				process.waitForFinished(3000);
 			}
 		}
+		if (hadXAuthority)
+		{
+			qputenv("XAUTHORITY", previousXAuthority);
+		}
+		else
+		{
+			qunsetenv("XAUTHORITY");
+		}
+		hadXAuthority = false;
+		previousXAuthority.clear();
+		authDir.reset();
 	}
 };
 
@@ -209,19 +226,61 @@ bool HeadlessXServer::ensureForProject(const QString& projectFile,
 			break;
 		}
 		const QString display = displayName(number);
-		d->process.setProgram(xvfb);
-		d->process.setArguments({
+		QStringList arguments{
 			display,
 			QStringLiteral("-screen"), QStringLiteral("0"),
 			QStringLiteral("1280x800x24"),
 			QStringLiteral("-nolisten"), QStringLiteral("tcp"),
-			QStringLiteral("-ac"),
-			QStringLiteral("-terminate"),
-		});
+		};
+
+		// Prefer a private Xauthority cookie over -ac: a wildcard server on a
+		// shared machine would otherwise be reachable by other local users.
+		bool authenticated = false;
+		const QString xauth = QStandardPaths::findExecutable(
+			QStringLiteral("xauth"));
+		if (!xauth.isEmpty())
+		{
+			d->authDir = std::make_unique<QTemporaryDir>();
+			if (d->authDir->isValid())
+			{
+				const QString authFile = d->authDir->filePath(
+					QStringLiteral("Xauthority"));
+				QString cookie = QUuid::createUuid().toString(
+					QUuid::WithoutBraces);
+				cookie.remove(QLatin1Char('-'));
+				QProcess authProcess;
+				authProcess.start(xauth, {
+					QStringLiteral("-f"), authFile,
+					QStringLiteral("add"), display,
+					QStringLiteral("."), cookie,
+				});
+				if (authProcess.waitForFinished(3000)
+					&& authProcess.exitStatus() == QProcess::NormalExit
+					&& authProcess.exitCode() == 0)
+				{
+					arguments << QStringLiteral("-auth") << authFile;
+					d->previousXAuthority = qgetenv("XAUTHORITY");
+					d->hadXAuthority = true;
+					qputenv("XAUTHORITY", authFile.toLocal8Bit());
+					authenticated = true;
+				}
+			}
+		}
+		if (!authenticated)
+		{
+			qWarning("xauth is unavailable; starting a private Xvfb without "
+				"authentication");
+			arguments << QStringLiteral("-ac");
+			d->authDir.reset();
+		}
+		arguments << QStringLiteral("-terminate");
+		d->process.setProgram(xvfb);
+		d->process.setArguments(arguments);
 		d->process.setProcessChannelMode(QProcess::MergedChannels);
 		d->process.start();
 		if (!d->process.waitForStarted(5000))
 		{
+			d->stop();
 			continue;
 		}
 
@@ -259,7 +318,7 @@ bool HeadlessXServer::ensureForProject(const QString& projectFile,
 		d->display = xdisplay;
 
 		qputenv("DISPLAY", display.toLatin1());
-		qunsetenv("XAUTHORITY"); // -ac: no cookie needed
+		if (!authenticated) { qunsetenv("XAUTHORITY"); }
 		d->displayNumber = number;
 		std::fprintf(stderr,
 			"Starting Xvfb on %s for this project's VST2 plugins\n",

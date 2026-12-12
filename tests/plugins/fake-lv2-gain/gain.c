@@ -25,6 +25,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <time.h>
+#endif
+
 #include <lv2/atom/atom.h>
 #include <lv2/core/lv2.h>
 #include <lv2/state/state.h>
@@ -49,6 +55,7 @@ typedef struct
 	const LV2_URID_Map* map;
 	LV2_URID gainKey;
 	LV2_URID floatType;
+	unsigned delayMs;
 } Gain;
 
 #define GAIN_KEY "http://lmms.io/lv2/fake-gain#gain"
@@ -114,6 +121,11 @@ static LV2_Handle instantiate(const LV2_Descriptor* descriptor, double rate,
 	}
 	gain->gainKey = gain->map->map(gain->map->handle, GAIN_KEY);
 	gain->floatType = gain->map->map(gain->map->handle, LV2_ATOM__Float);
+	const char* delay = getenv("FAKE_LV2_GAIN_DELAY_MS");
+	if (delay != NULL)
+	{
+		gain->delayMs = (unsigned)strtoul(delay, NULL, 10);
+	}
 	return gain;
 }
 
@@ -139,6 +151,18 @@ static void activate(LV2_Handle instance)
 static void run(LV2_Handle instance, uint32_t frames)
 {
 	Gain* gain = (Gain*)instance;
+	if (gain->delayMs != 0)
+	{
+#if defined(_WIN32)
+		Sleep(gain->delayMs);
+#else
+		struct timespec delay = {
+			(time_t)(gain->delayMs / 1000),
+			(long)(gain->delayMs % 1000) * 1000000L
+		};
+		nanosleep(&delay, NULL);
+#endif
+	}
 	const float value = gain->gain != NULL ? *gain->gain : 0.0f;
 	for (int channel = 0; channel < 2; ++channel)
 	{

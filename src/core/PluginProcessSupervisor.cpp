@@ -46,13 +46,13 @@ public:
 
 	void stop()
 	{
-		m_quit = true;
+		m_quit.store(true, std::memory_order_relaxed);
 		quit();
 	}
 
 	void reset()
 	{
-		m_quit = false;
+		m_quit.store(false, std::memory_order_relaxed);
 	}
 
 protected:
@@ -66,13 +66,13 @@ protected:
 		// Give queued protocol messages a chance to drain before the client
 		// declares the transport dead; bounded so a half-closed socket cannot
 		// keep the watcher alive forever.
-		for (int waited = 0; !m_quit && waited < 5000
+		for (int waited = 0; !m_quit.load(std::memory_order_relaxed) && waited < 5000
 			&& m_owner->m_hasPendingMessages && m_owner->m_hasPendingMessages();
 			waited += 200)
 		{
 			msleep(200);
 		}
-		if (!m_quit)
+		if (!m_quit.load(std::memory_order_relaxed))
 		{
 			qWarning() << "Plugin host process died";
 			emit m_owner->crashed();
@@ -83,7 +83,7 @@ private:
 	PluginProcessSupervisor* const m_owner;
 	QString m_exec;
 	QStringList m_args;
-	bool m_quit = false;
+	std::atomic<bool> m_quit{false};
 };
 
 
@@ -101,10 +101,29 @@ PluginProcessSupervisor::PluginProcessSupervisor(Mode mode, QObject* parent) :
 			QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
 			this,
 			[this](int, QProcess::ExitStatus) {
+				m_running.store(false, std::memory_order_release);
 				if (!m_stopping) { emit crashed(); }
 			},
 			Qt::DirectConnection);
 	}
+	else
+	{
+		connect(&m_process,
+			QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+			this,
+			[this](int, QProcess::ExitStatus) {
+				m_running.store(false, std::memory_order_release);
+			},
+			Qt::DirectConnection);
+	}
+	connect(&m_process, &QProcess::errorOccurred, this,
+		[this](QProcess::ProcessError error) {
+			if (error == QProcess::FailedToStart)
+			{
+				m_running.store(false, std::memory_order_release);
+			}
+		},
+		Qt::DirectConnection);
 }
 
 
@@ -147,8 +166,10 @@ bool PluginProcessSupervisor::startDirect(const QString& executable,
 	m_process.start(executable, arguments);
 	if (!m_process.waitForStarted(timeoutMs))
 	{
+		m_running.store(false, std::memory_order_release);
 		return false;
 	}
+	m_running.store(true, std::memory_order_release);
 	return true;
 }
 
@@ -177,6 +198,7 @@ bool PluginProcessSupervisor::startOnWatcher(const QString& executable,
 	// The process object must live on the watcher thread while it runs.
 	m_process.moveToThread(m_watcher);
 	m_watcher->start(QThread::LowestPriority);
+	m_running.store(true, std::memory_order_release);
 	return true;
 }
 
@@ -186,6 +208,7 @@ bool PluginProcessSupervisor::startOnWatcher(const QString& executable,
 void PluginProcessSupervisor::stop(const std::function<void()>& sendQuit)
 {
 	m_stopping = true;
+	m_running.store(false, std::memory_order_release);
 
 	// In watcher mode the QProcess lives on the watcher thread. Stop that
 	// thread first: its run() moves the process back to the owner's thread
@@ -226,7 +249,7 @@ void PluginProcessSupervisor::stop(const std::function<void()>& sendQuit)
 
 bool PluginProcessSupervisor::isRunning() const
 {
-	return m_process.state() != QProcess::NotRunning;
+	return m_running.load(std::memory_order_acquire);
 }
 
 

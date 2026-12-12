@@ -48,18 +48,15 @@ namespace lmms::gui
 namespace
 {
 
-// The toolbar light always attacks to full brightness; a tap shorter than the
-// attack only delays the fade instead of shortening the glow.
-constexpr int LightAttackMs = 140;
-constexpr int LightFadeMs = 500;
-
 // Tint just the icon, leaving the toolbar's button and menu handling to Qt.
 class NeonToolButtonFilter : public QObject
 {
 public:
 	explicit NeonToolButtonFilter(QToolButton* button)
 		: QObject(button), m_button(button), m_record(isRecordButton(button)), m_lit(isLit()),
-			m_lightLevel(m_lit ? 1.0 : 0.0)
+			m_lightLevel(m_lit ? 1.0 : 0.0),
+			m_hovered(button->underMouse()),
+			m_hoverLevel(m_hovered ? 1.0 : 0.0)
 	{
 		m_lightAnimation.setEasingCurve(QEasingCurve::OutCubic);
 		connect(&m_lightAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
@@ -67,6 +64,13 @@ public:
 			m_button->update();
 		});
 		connect(&m_lightAnimation, &QVariantAnimation::finished, this, [this] { finishPendingFade(); });
+		// Transport keys animate their hover fill with the same timing as the
+		// icon light (ui-spec §2.4.4).
+		m_hoverAnimation.setEasingCurve(QEasingCurve::OutCubic);
+		connect(&m_hoverAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+			m_hoverLevel = value.toReal();
+			m_button->update();
+		});
 		// A tap can be shorter than a frame, so the press must start the light
 		// even when no paint happens while the button is down.
 		connect(m_button, &QAbstractButton::pressed, this, [this] { updateLight(); });
@@ -91,6 +95,12 @@ public:
 protected:
 	bool eventFilter(QObject* object, QEvent* event) override
 	{
+		if (object == m_button
+			&& (event->type() == QEvent::Enter || event->type() == QEvent::Leave))
+		{
+			updateHover(event->type() == QEvent::Enter);
+			return false;
+		}
 		if (object != m_button || event->type() != QEvent::Paint) return false;
 		if (!m_button->isEnabled()
 			|| ConfigManager::inst()->themeDir() != ConfigManager::inst()->defaultThemeDir())
@@ -102,7 +112,8 @@ protected:
 		}
 
 		updateLight();
-		if (!m_record && m_lightLevel == 0.0) return false;
+		const bool transport = m_button->property("lmmsRole") == QLatin1String("transport");
+		if (!m_record && m_lightLevel == 0.0 && !transport) return false;
 
 		// Reuse the button's own style option. Building one by hand resolves the
 		// icon size differently from QToolButton::paintEvent, which made the icon
@@ -165,7 +176,7 @@ protected:
 		// Recording icons are already custom-painted in standby to replace their
 		// baked-in red. Keep the padded raster and its placement in every state:
 		// Qt can round padded and unpadded icons differently at fractional DPR.
-		const bool paddedIcon = m_record || m_lightLevel > 0.0;
+		const bool paddedIcon = m_record || m_lightLevel > 0.0 || transport;
 		const bool sourceChanged = m_sourceKey != source.cacheKey();
 		if (sourceChanged)
 		{
@@ -199,6 +210,25 @@ protected:
 			option.icon = m_emptyIcon;
 			style->drawComplexControl(QStyle::CC_ToolButton, &option, &painter, m_button);
 
+			// The transport strip shares one base; the hovered key is a rounded
+			// fill flush with the inside of the border (ui-spec §2.4.3).
+			if (transport)
+			{
+				const bool down = option.state & QStyle::State_Sunken;
+				const qreal level = down ? 1.0 : m_hoverLevel;
+				if (level > 0.0)
+				{
+					QColor key(down ? "#2b2f34" : "#51555a");
+					key.setAlphaF(key.alphaF() * level);
+					painter.save();
+					painter.setRenderHint(QPainter::Antialiasing, true);
+					painter.setPen(Qt::NoPen);
+					painter.setBrush(key);
+					painter.drawRoundedRect(QRectF(plate).adjusted(1, 1, -1, -1), 5, 5);
+					painter.restore();
+				}
+			}
+
 			QRect iconRect = contents;
 			const QSize glyphSize = embed::logicalSize(source);
 			if (option.toolButtonStyle == Qt::ToolButtonTextUnderIcon)
@@ -211,8 +241,9 @@ protected:
 				iconRect = QStyle::visualRect(option.direction, contents, iconRect);
 			}
 			auto label = option;
-			// Press feedback belongs to the plate for recording controls.
-			if (m_record) { label.state &= ~QStyle::State_Sunken; }
+			// Press feedback belongs to the plate for recording controls and the
+			// transport strip; the glyph must not move.
+			if (m_record || transport) { label.state &= ~QStyle::State_Sunken; }
 			label.toolButtonStyle = Qt::ToolButtonIconOnly;
 			label.rect = iconRect.adjusted(-radius, -radius, radius, radius);
 			label.icon = m_renderedIcon;
@@ -281,6 +312,30 @@ private:
 			|| m_menuOpen;
 	}
 
+	//! Hover fill for the shared transport strip. Same 140/500 ms curve as the
+	//! icon light; the pressed state is drawn at full strength instead.
+	void updateHover(bool hovered)
+	{
+		if (m_button->property("lmmsRole") != QLatin1String("transport")) return;
+		if (hovered == m_hovered) return;
+		m_hovered = hovered;
+		m_hoverAnimation.stop();
+		const qreal current = m_hoverLevel;
+		const int duration = hovered ? neon::AttackMs : qRound(neon::FadeMs * current);
+		if (!animationsEnabled() || duration <= 0)
+		{
+			m_hoverLevel = hovered ? 1.0 : 0.0;
+			m_button->update();
+			return;
+		}
+		m_hoverAnimation.setDuration(duration);
+		m_hoverAnimation.setStartValue(current);
+		// Hold the peak briefly so a frame at full hover is always painted.
+		if (!hovered && current >= 0.999) { m_hoverAnimation.setKeyValueAt(neon::FadeHoldFraction, 1.0); }
+		m_hoverAnimation.setEndValue(hovered ? 1.0 : 0.0);
+		m_hoverAnimation.start();
+	}
+
 	void updateLight()
 	{
 		const bool lit = isLit();
@@ -325,7 +380,7 @@ private:
 			m_button->update();
 			return;
 		}
-		m_lightAnimation.setDuration(LightAttackMs);
+		m_lightAnimation.setDuration(neon::AttackMs);
 		m_lightAnimation.setStartValue(m_lightLevel);
 		m_lightAnimation.setEndValue(1.0);
 		m_lightAnimation.start();
@@ -334,7 +389,7 @@ private:
 	void fadeOut()
 	{
 		const qreal current = m_lightLevel;
-		const int duration = animationsEnabled() ? qRound(LightFadeMs * current) : 0;
+		const int duration = animationsEnabled() ? qRound(neon::FadeMs * current) : 0;
 		m_lightAnimation.stop();
 		if (duration <= 0)
 		{
@@ -345,7 +400,7 @@ private:
 		m_lightAnimation.setDuration(duration);
 		m_lightAnimation.setStartValue(current);
 		// Hold the peak briefly so a frame at full brightness is always painted.
-		if (current >= 0.999) { m_lightAnimation.setKeyValueAt(0.08, 1.0); }
+		if (current >= 0.999) { m_lightAnimation.setKeyValueAt(neon::FadeHoldFraction, 1.0); }
 		m_lightAnimation.setEndValue(0.0);
 		m_lightAnimation.start();
 	}
@@ -362,6 +417,9 @@ private:
 	qreal m_renderedLevel = -1.0;
 	bool m_fadePending = false;
 	QVariantAnimation m_lightAnimation;
+	bool m_hovered = false;
+	qreal m_hoverLevel = 0.0;
+	QVariantAnimation m_hoverAnimation;
 };
 
 // QToolBar's built-in overflow button paints a style arrow that is nearly

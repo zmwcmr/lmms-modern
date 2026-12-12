@@ -48,7 +48,8 @@ Plugin::Descriptor PLUGIN_EXPORT clapinstrument_plugin_descriptor =
 ClapInstrument::ClapInstrument(InstrumentTrack* instrumentTrack,
 	const Plugin::Descriptor::SubPluginFeatures::Key* key) :
 	HostedInstrument(instrumentTrack, &clapinstrument_plugin_descriptor, key,
-		makeClapPluginHost(),
+		makeClapPluginHost(remoteAudioBufferPeriods(
+			Engine::audioEngine()->framesPerAudioBuffer(), Engine::audioEngine()->framesPerPeriod())),
 		Flag::IsSingleStreamed | Flag::IsMidiBased)
 {
 	if (key != nullptr)

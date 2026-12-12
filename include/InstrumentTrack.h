@@ -295,6 +295,7 @@ protected slots:
 
 private:
 	void processCCEvent(int controller);
+	void syncInstrumentOutputBuses(bool force = false);
 
 	MidiPort m_midiPort;
 
@@ -324,6 +325,8 @@ private:
 	FloatModel m_panningModel;
 
 	AudioBusHandle m_audioBusHandle;
+	//! Output bus count already published to the audio bus, -1 when unknown.
+	int m_syncedOutputBusCount = -1;
 
 	FloatModel m_pitchModel;
 	IntModel m_pitchRangeModel;

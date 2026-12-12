@@ -26,6 +26,8 @@
 #define LMMS_HOSTED_EFFECT_H
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <utility>
@@ -106,29 +108,49 @@ public:
 		return m_host != nullptr && m_host->inputBuses().size() > 1;
 	}
 	//! Plugin input bus (1-based) that receives the mixer sidechain.
-	int sidechainBus() const { return m_sidechainBus; }
-	void setSidechainBus(int bus) { m_sidechainBus = bus; }
+	int sidechainBus() const
+	{
+		return m_sidechainBus.load(std::memory_order_relaxed);
+	}
+	void setSidechainBus(int bus)
+	{
+		m_sidechainBus.store(bus, std::memory_order_relaxed);
+	}
 	bool supportsMultiOutput() const override
 	{
 		return m_host != nullptr && m_host->outputBuses().size() > 1;
 	}
 	//! Plugin output bus (1-based) routed to the mixer's extra output.
-	int secondaryOutputBus() const { return m_secondaryOutputBus; }
+	int secondaryOutputBus() const
+	{
+		return m_secondaryOutputBus.load(std::memory_order_relaxed);
+	}
 	void setSecondaryOutputBus(int bus)
 	{
-		m_secondaryOutputBus = std::max(1, bus);
+		m_secondaryOutputBus.store(std::max(1, bus),
+			std::memory_order_relaxed);
 	}
-	double secondaryOutputGain() const { return m_secondaryGain; }
+	double secondaryOutputGain() const
+	{
+		return m_secondaryGain.load(std::memory_order_relaxed);
+	}
 	void setSecondaryOutputGain(double gain)
 	{
-		m_secondaryGain = std::clamp(gain, 0.0, 4.0);
+		m_secondaryGain.store(std::clamp(gain, 0.0, 4.0),
+			std::memory_order_relaxed);
 	}
 
 	void initializeModels();
 
 	//! Skip DSP while keeping the plugin and its state loaded.
-	bool isBypassed() const { return m_bypassed; }
-	void setBypassed(bool bypassed) { m_bypassed = bypassed; }
+	bool isBypassed() const
+	{
+		return m_bypassed.load(std::memory_order_relaxed);
+	}
+	void setBypassed(bool bypassed)
+	{
+		m_bypassed.store(bypassed, std::memory_order_relaxed);
+	}
 
 	PluginHost* host() const { return m_host.get(); }
 	HostedEffectControls& hostedControls() { return m_controls; }
@@ -142,14 +164,19 @@ private:
 	std::vector<float> m_sidechainRight;
 	std::vector<float> m_silenceLeft;
 	std::vector<float> m_silenceRight;
-	int m_sidechainBus = 1;
+	std::vector<PluginBusInfo> m_inputBusInfo;
+	std::vector<PluginBusInfo> m_outputBusInfo;
+	std::vector<std::array<float*, 2>> m_outputChannels;
+	std::vector<PluginBusBlock> m_outputBusBlocks;
+	std::vector<PluginBusBlock> m_inputBusBlocks;
+	std::atomic<int> m_sidechainBus{1};
 	std::vector<std::vector<float>> m_outputBusLeft;
 	std::vector<std::vector<float>> m_outputBusRight;
-	int m_secondaryOutputBus = 1;
-	double m_secondaryGain = 1.0;
+	std::atomic<int> m_secondaryOutputBus{1};
+	std::atomic<double> m_secondaryGain{1.0};
 	PluginTransportInfo m_lastTransport;
 	bool m_transportKnown = false;
-	bool m_bypassed = false;
+	std::atomic<bool> m_bypassed{false};
 };
 
 } // namespace lmms

@@ -25,11 +25,16 @@
 #ifndef LMMS_VST_LIST_H
 #define LMMS_VST_LIST_H
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <QString>
@@ -90,10 +95,32 @@ public:
 	//! cache still avoids reloading files that did not change.
 	void rescan();
 
+	//! Scan on a worker thread and publish a new snapshot when finished.
+	void rescanAsync();
+
+	//! Cached readers that never trigger a filesystem scan.
+	std::vector<Metadata> cachedInstrumentPlugins();
+	std::vector<Metadata> cachedEffectPlugins();
+	std::optional<Metadata> metadataForFileCached(const QString& filePath);
+
+	bool isScanned() const { return m_scanned.load(std::memory_order_acquire); }
+
 private:
 	VstList() = default;
+	~VstList();
+
+	struct Snapshot
+	{
+		std::map<std::string, Metadata> plugins;
+	};
 
 	void ensureScanned();
+	std::shared_ptr<const Snapshot> snapshot();
+	std::shared_ptr<const Snapshot> buildCacheSnapshot();
+	void publishSnapshot();
+	void startBackgroundScan();
+	void joinScanThread();
+	void stopBackgroundScan();
 	void loadCache();
 	void saveCache();
 	void scanDefaultDirs();
@@ -104,10 +131,18 @@ private:
 	void scanFile(const std::filesystem::path& filePath);
 	void addToVisible(const Metadata& metadata);
 
-	bool m_scanned = false;
+	std::atomic<bool> m_scanned{false};
 	bool m_cacheChanged = false;
 	bool m_cacheLoaded = false;
 	bool m_cacheValid = false;
+
+	mutable std::mutex m_snapshotMutex;
+	mutable std::mutex m_scanMutex;
+	bool m_scanning = false;
+	bool m_scanPending = false;
+	std::atomic<bool> m_scanStopped{false};
+	std::shared_ptr<const Snapshot> m_snapshot;
+	std::thread m_scanThread;
 
 	//! Metadata for every file we ever looked at, keyed by canonical path.
 	std::map<std::string, Metadata> m_cache;

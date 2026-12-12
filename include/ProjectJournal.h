@@ -27,6 +27,7 @@
 
 #include <QHash>
 #include <QStack>
+#include <mutex>
 #include <set>
 
 #include "LmmsTypes.h"
@@ -103,6 +104,7 @@ public:
 	void stopAllJournalling();
 	JournallingObject * journallingObject( const jo_id_t _id )
 	{
+		std::lock_guard<std::recursive_mutex> lock(m_idMutex);
 		if( m_joIDs.contains( _id ) )
 		{
 			return m_joIDs[_id];
@@ -112,6 +114,8 @@ public:
 
 
 private:
+	jo_id_t generateIdLocked();
+
 	using JoIdMap = QHash<jo_id_t, JournallingObject*>;
 
 	struct CheckPoint
@@ -126,6 +130,10 @@ private:
 	} ;
 	using CheckPointStack = QStack<CheckPoint>;
 
+	// Scanner threads create JournallingObjects, so ID allocation has to be
+	// safe off the GUI thread. Recursive: undo/redo may restore objects which
+	// allocate IDs while the journal is locked.
+	mutable std::recursive_mutex m_idMutex;
 	JoIdMap m_joIDs;
 	std::set<jo_id_t> m_unregisteredIds;
 

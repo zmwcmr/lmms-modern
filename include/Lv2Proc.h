@@ -48,6 +48,7 @@
 #include "ModelGroup.h"
 #include "LmmsSemaphore.h"
 #include "Lv2Basics.h"
+#include "Lv2HostProtocol.h"
 #include "Lv2Features.h"
 #include "Lv2Options.h"
 #include "Lv2Worker.h"
@@ -336,6 +337,8 @@ private:
 	std::unique_ptr<Lv2HostClient> m_remote;
 	//! Last control values sent to the child; NaN forces the first send
 	std::vector<float> m_lastRemoteControl;
+	//! MIDI waiting for a free control transport (audio thread only)
+	std::vector<lv2host::MidiEventData> m_pendingRemoteMidi;
 
 	bool startRemote();
 	void runRemote(f_cnt_t frames);

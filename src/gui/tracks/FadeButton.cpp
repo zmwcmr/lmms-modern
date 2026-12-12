@@ -74,12 +74,16 @@ auto FadeButton::muted() const -> bool
 
 void FadeButton::setState(State state)
 {
+	if (m_state == state) { return; }
 	m_state = state;
+	update();
 }
 
 void FadeButton::setMuted(bool mute)
 {
+	if (m_muted == mute) { return; }
 	m_muted = mute;
+	update();
 }
 
 void FadeButton::activate()
@@ -126,6 +130,7 @@ void FadeButton::noteEnd()
 void FadeButton::paintEvent(QPaintEvent * _pe)
 {
 	QColor col = m_inactiveColor;
+	const QColor holdColor = m_flatStyle ? activeColor().darker() : m_holdColor;
 
 	// With animations disabled the button jumps straight to the target colour
 	// instead of running its own 20 ms fade loop.
@@ -133,12 +138,12 @@ void FadeButton::paintEvent(QPaintEvent * _pe)
 
 	if(!animate)
 	{
-		col = activeNotes > 0 ? m_holdColor : m_inactiveColor;
+		if (activeNotes > 0) { col = m_flatStyle ? activeColor() : holdColor; }
 	}
 	else if(m_stateTimer.isValid() && m_stateTimer.elapsed() < FadeDuration)
 	{
 		// The first part of the fade, when a note is triggered.
-		col = fadeToColor(activeColor(), m_holdColor, m_stateTimer, FadeDuration);
+		col = fadeToColor(activeColor(), holdColor, m_stateTimer, FadeDuration);
 		QTimer::singleShot(20, this, SLOT(update()));
 	}
 	else if (m_stateTimer.isValid()
@@ -146,12 +151,12 @@ void FadeButton::paintEvent(QPaintEvent * _pe)
 		&& activeNotes > 0)
 	{
 		// The fade is done, but at least one note is still held.
-		col = m_holdColor;
+		col = holdColor;
 	}
 	else if (m_releaseTimer.isValid() && m_releaseTimer.elapsed() < FadeDuration)
 	{
 		// Last note just ended. Fade to default color.
-		col = fadeToColor(m_holdColor, m_inactiveColor, m_releaseTimer, FadeDuration);
+		col = fadeToColor(holdColor, m_inactiveColor, m_releaseTimer, FadeDuration);
 		QTimer::singleShot(20, this, SLOT(update()));
 	}
 	else
@@ -161,6 +166,15 @@ void FadeButton::paintEvent(QPaintEvent * _pe)
 	}
 
 	QPainter p(this);
+	if (m_flatStyle)
+	{
+		p.setRenderHint(QPainter::Antialiasing);
+		p.setPen(m_borderColor);
+		p.setBrush(col);
+		p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 2, 2);
+		return;
+	}
+
 	p.fillRect(rect(), col);
 
 	int w = rect().right();

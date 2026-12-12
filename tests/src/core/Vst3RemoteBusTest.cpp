@@ -14,6 +14,7 @@
 #include <QtTest>
 
 #include <cmath>
+#include <utility>
 #include <vector>
 
 #include "PluginHost.h"
@@ -74,11 +75,54 @@ private slots:
 		block.inputBusCount = 2;
 
 		QVERIFY(adapter.process(block));
+		// The remote host consumes the previous block asynchronously; the
+		// first call primes the pipeline. Pump a few blocks until the result
+		// arrives instead of expecting synchronous output.
+		for (int attempt = 0; attempt < 100 && outL[2] == 0.0f; ++attempt)
+		{
+			QTest::qWait(10);
+			adapter.process(block);
+		}
 		for (int frame = 2; frame < frames; ++frame)
 		{
 			QCOMPARE(outL[frame], 0.75f);
 			QCOMPARE(outR[frame], 0.75f);
 		}
+		adapter.unload();
+	}
+
+	void fetchesDisplayValuesInOneBatch()
+	{
+		Vst3RemoteHostClient host;
+		Vst3PluginHost adapter(host);
+
+		PluginLoadRequest request;
+		request.path = QStringLiteral(VST3_FAKE_BUNDLE);
+		request.classId = QStringLiteral(VST3_FAKE_EFFECT_CLASS);
+		request.sampleRate = 48000.0;
+		request.maxBlockSize = 512;
+
+		QString error;
+		QVERIFY2(adapter.load(request, &error), qPrintable(error));
+		const auto& parameters = adapter.parameters();
+		QCOMPARE(parameters.size(), 1u);
+		const auto id = parameters[0].id;
+
+		const std::vector<std::pair<uint32_t, double>> values = {
+			{ id, 0.25 },
+			// Unknown ids fall back to the generic numeric formatting, which
+			// also proves that every requested id is answered.
+			{ 99, 0.75 },
+		};
+		const auto texts = host.parameterDisplayValues(values);
+		QCOMPARE(texts.size(), 2);
+		QCOMPARE(texts.value(id), QStringLiteral("25"));
+		QCOMPARE(texts.value(99), QStringLiteral("0.750"));
+
+		// A second call is served from the value-keyed cache.
+		QCOMPARE(host.parameterDisplayValues(values), texts);
+		QCOMPARE(host.parameterDisplayValue(id, 0.25), QStringLiteral("25"));
+
 		adapter.unload();
 	}
 };

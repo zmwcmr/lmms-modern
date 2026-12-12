@@ -29,17 +29,24 @@
 #include <QDesktopServices>
 #include <QDomElement>
 #include <QFileInfo>
+#include <QFontMetrics>
+#include <QHBoxLayout>
+#include <QLabel>
 #include <QMdiArea>
 #include <QDebug>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
+#include <QPushButton>
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QTimer>
+#include <QVBoxLayout>
+#include <QWindow>
 
 #include "AboutDialog.h"
 #include "AutomationEditor.h"
@@ -72,6 +79,7 @@
 #include "ProjectRenderer.h"
 #include "RecentProjectsMenu.h"
 #include "RemotePluginBase.h"
+#include "RoundedCorners.h"
 #include "SetupDialog.h"
 #include "SideBar.h"
 #include "SongEditor.h"
@@ -90,6 +98,37 @@ namespace lmms::gui
 
 namespace
 {
+//! Resize grip for the frameless main window: asks the window manager to run
+//! its own resize loop, so edge dragging behaves like a native frame.
+class WindowResizeHandle : public QWidget
+{
+public:
+	WindowResizeHandle(QWidget* parent, Qt::Edges edges, Qt::CursorShape cursor) :
+		QWidget(parent),
+		m_edges(edges)
+	{
+		setCursor(cursor);
+		setAttribute(Qt::WA_NoSystemBackground);
+	}
+
+protected:
+	void mousePressEvent(QMouseEvent* event) override
+	{
+		if (event->button() == Qt::LeftButton)
+		{
+			if (auto* handle = window()->windowHandle())
+			{
+				handle->startSystemResize(m_edges);
+				return;
+			}
+		}
+		QWidget::mousePressEvent(event);
+	}
+
+private:
+	Qt::Edges m_edges;
+};
+
 QString withShortcutHint(const QString& text, const QKeySequence& shortcut, bool forMenu)
 {
 	if (shortcut.isEmpty()) { return text; }
@@ -166,6 +205,7 @@ MainWindow::MainWindow() :
 	auto sideBar = new SideBar(Qt::Vertical, w);
 
 	auto splitter = new SideBarSplitter(Qt::Horizontal, w);
+	splitter->setObjectName(QStringLiteral("sideBarSplitter"));
 	splitter->setChildrenCollapsible( false );
 
 	ConfigManager* confMgr = ConfigManager::inst();
@@ -319,8 +359,13 @@ MainWindow::MainWindow() :
 		connect(dumpTimer, &QTimer::timeout, this, [this] {
 			qWarning("[ui-dump] main window geometry %d,%d %dx%d maximized=%d",
 				x(), y(), width(), height(), isMaximized());
-			qWarning("[ui-dump] menu bar %d,%d %dx%d", menuBar()->mapToGlobal(QPoint(0,0)).x(),
-				menuBar()->mapToGlobal(QPoint(0,0)).y(), menuBar()->width(), menuBar()->height());
+			// menuBar() would create a new bar when the frame owns the header,
+			// so find the real one in the widget tree instead.
+			if (auto* menu = findChild<QMenuBar*>())
+			{
+				qWarning("[ui-dump] menu bar %d,%d %dx%d", menu->mapToGlobal(QPoint(0,0)).x(),
+					menu->mapToGlobal(QPoint(0,0)).y(), menu->width(), menu->height());
+			}
 			if (m_workspace)
 			{
 				const QPoint workspaceOrigin = m_workspace->mapToGlobal(QPoint(0,0));
@@ -692,7 +737,276 @@ void MainWindow::finalize()
 	{
 		connect( subWindow, SIGNAL(windowStateChanged(Qt::WindowStates,Qt::WindowStates)), this, SLOT(resetWindowTitle()));
 	}
+
+	applyOwnWindowFrame();
 }
+
+
+void MainWindow::applyOwnWindowFrame()
+{
+	m_ownWindowFrame = ConfigManager::inst()->value("ui", "ownwindowframe", "1").toInt();
+	if (!m_ownWindowFrame) { return; }
+
+	// The title bar and frame are drawn by LMMS; the window manager only keeps
+	// the move/resize loops.
+	setWindowFlag(Qt::FramelessWindowHint, true);
+
+	m_translucentFrame = supportsTranslucentCorners();
+	if (m_translucentFrame)
+	{
+		setAttribute(Qt::WA_TranslucentBackground, true);
+		setAutoFillBackground(false);
+	}
+
+	m_windowHeader = new QWidget(this);
+	m_windowTitleBar = new QWidget(m_windowHeader);
+	m_windowTitleBar->setProperty("lmmsWindowTitle", true);
+	m_windowTitleBar->setFixedHeight(30);
+	m_windowTitleBar->installEventFilter(this);
+
+	auto* titleLayout = new QHBoxLayout(m_windowTitleBar);
+	titleLayout->setContentsMargins(8, 0, 6, 0);
+	titleLayout->setSpacing(6);
+
+	m_windowIconLabel = new QLabel(m_windowTitleBar);
+	m_windowIconLabel->setPixmap(embed::getIconPixmap("icon_small", 16, 16));
+	m_windowIconLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
+	titleLayout->addWidget(m_windowIconLabel);
+
+	// The title is not in the layout: it is centred across the whole title bar
+	// by updateWindowTitleLabel(), with the icon on the left and the window
+	// buttons on the right.
+	m_windowTitleLabel = new QLabel(m_windowTitleBar);
+	m_windowTitleLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
+	m_windowTitleLabel->setAlignment(Qt::AlignCenter);
+	titleLayout->addStretch(1);
+
+	const auto addTitleButton = [&](const char* iconName, const QString& tip, const char* objectName) {
+		auto* button = new QPushButton(m_windowTitleBar);
+		button->setFixedSize(26, 26);
+		button->setFocusPolicy(Qt::NoFocus);
+		button->setToolTip(tip);
+		if (objectName) { button->setObjectName(objectName); }
+		// Keep the pixmap in a label so HiDPI images are not downscaled.
+		const auto pixmap = embed::getIconPixmap(iconName, 14, 14);
+		const auto iconSize = embed::logicalSize(pixmap);
+		auto* icon = new QLabel(button);
+		icon->setPixmap(pixmap);
+		icon->setAttribute(Qt::WA_TransparentForMouseEvents);
+		icon->setGeometry((button->width() - iconSize.width()) / 2,
+			(button->height() - iconSize.height()) / 2, iconSize.width(), iconSize.height());
+		titleLayout->addWidget(button, 0, Qt::AlignVCenter);
+		return button;
+	};
+	m_windowMinimizeButton = addTitleButton("minimize", tr("Minimize"), nullptr);
+	m_windowMaximizeButton = addTitleButton("maximize", tr("Maximize"), nullptr);
+	m_windowCloseButton = addTitleButton("close", tr("Close"), "mainWindowCloseButton");
+	connect(m_windowMinimizeButton, &QPushButton::clicked, this, &QWidget::showMinimized);
+	connect(m_windowMaximizeButton, &QPushButton::clicked, this, &MainWindow::toggleWindowMaximized);
+	connect(m_windowCloseButton, &QPushButton::clicked, this, &QWidget::close);
+
+	// Put the title bar above the existing menu bar.
+	auto* headerLayout = new QVBoxLayout(m_windowHeader);
+	headerLayout->setContentsMargins(0, 0, 0, 0);
+	headerLayout->setSpacing(0);
+	headerLayout->addWidget(m_windowTitleBar);
+	auto* menu = menuBar();
+	menu->setParent(m_windowHeader);
+	headerLayout->addWidget(menu);
+	setMenuWidget(m_windowHeader);
+	menu->show();
+
+	if (m_translucentFrame)
+	{
+		if (auto* bar = statusBar()) { bar->installEventFilter(this); }
+	}
+
+	// Edge grips: without the system frame there is nothing to resize the
+	// window with.
+	const auto addHandle = [&](Qt::Edges edges, Qt::CursorShape cursor) {
+		auto* handle = new WindowResizeHandle(this, edges, cursor);
+		handle->show();
+		handle->raise();
+		m_windowResizeHandles.append(handle);
+	};
+	addHandle(Qt::TopEdge, Qt::SizeVerCursor);
+	addHandle(Qt::BottomEdge, Qt::SizeVerCursor);
+	addHandle(Qt::LeftEdge, Qt::SizeHorCursor);
+	addHandle(Qt::RightEdge, Qt::SizeHorCursor);
+	addHandle(Qt::TopEdge | Qt::LeftEdge, Qt::SizeFDiagCursor);
+	addHandle(Qt::TopEdge | Qt::RightEdge, Qt::SizeBDiagCursor);
+	addHandle(Qt::BottomEdge | Qt::LeftEdge, Qt::SizeBDiagCursor);
+	addHandle(Qt::BottomEdge | Qt::RightEdge, Qt::SizeFDiagCursor);
+
+	updateWindowFrameLayout();
+	updateWindowFrameMask();
+	updateWindowTitleLabel();
+	updateWindowMaximizeButton();
+}
+
+
+
+
+void MainWindow::updateWindowFrameLayout()
+{
+	if (m_windowResizeHandles.size() != 8) { return; }
+
+	const int edge = 4;
+	const int corner = 8;
+	const int w = width();
+	const int h = height();
+	const QRect rects[8] = {
+		{corner, 0, w - 2 * corner, edge},
+		{corner, h - edge, w - 2 * corner, edge},
+		{0, corner, edge, h - 2 * corner},
+		{w - edge, corner, edge, h - 2 * corner},
+		{0, 0, corner, corner},
+		{w - corner, 0, corner, corner},
+		{0, h - corner, corner, corner},
+		{w - corner, h - corner, corner, corner},
+	};
+	for (int i = 0; i < 8; ++i)
+	{
+		m_windowResizeHandles[i]->setGeometry(rects[i]);
+		m_windowResizeHandles[i]->raise();
+	}
+}
+
+
+
+
+void MainWindow::paintTransparentFrame(QWidget* widget)
+{
+	const bool rounded = !isMaximized() && !isFullScreen();
+	const qreal radius = rounded ? 8.0 : 0.0;
+	const QRectF r = QRectF(widget->rect());
+	const bool titleBar = widget == m_windowTitleBar;
+
+	QPainter painter(widget);
+	// Clear the styled background left underneath the rounded corners.
+	painter.setCompositionMode(QPainter::CompositionMode_Source);
+	painter.fillRect(r, Qt::transparent);
+	painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+	painter.setRenderHint(QPainter::Antialiasing, true);
+	painter.setPen(Qt::NoPen);
+	painter.setBrush(titleBar ? QColor("#2b3035") : QColor("#262b30"));
+
+	// Round only the outer corners: the title bar's bottom edge meets the menu
+	// bar, the status bar's top edge meets the window body.
+	QPainterPath path;
+	if (titleBar)
+	{
+		path.moveTo(r.left(), r.bottom());
+		path.lineTo(r.left(), r.top() + radius);
+		path.quadTo(r.left(), r.top(), r.left() + radius, r.top());
+		path.lineTo(r.right() - radius, r.top());
+		path.quadTo(r.right(), r.top(), r.right(), r.top() + radius);
+		path.lineTo(r.right(), r.bottom());
+	}
+	else
+	{
+		path.moveTo(r.left(), r.top());
+		path.lineTo(r.left(), r.bottom() - radius);
+		path.quadTo(r.left(), r.bottom(), r.left() + radius, r.bottom());
+		path.lineTo(r.right() - radius, r.bottom());
+		path.quadTo(r.right(), r.bottom(), r.right(), r.bottom() - radius);
+		path.lineTo(r.right(), r.top());
+	}
+	path.closeSubpath();
+	painter.fillPath(path, painter.brush());
+
+	if (!titleBar)
+	{
+		painter.setPen(QColor("#2b3035"));
+		painter.drawLine(QPointF(r.left(), 0.5), QPointF(r.right(), 0.5));
+	}
+}
+
+
+
+
+void MainWindow::updateWindowFrameMask()
+{
+	if (!m_ownWindowFrame)
+	{
+		if (!mask().isEmpty()) { clearMask(); }
+		return;
+	}
+
+	const bool rounded = !isMaximized() && !isFullScreen();
+
+	// A composited window can blend the title bar and status bar into its surroundings.
+	if (m_translucentFrame)
+	{
+		// The title bar and status bar paint their own rounded chrome (see
+		// paintTransparentFrame) so the corners stay transparent.
+		if (!mask().isEmpty()) { clearMask(); }
+		if (m_windowTitleBar) { m_windowTitleBar->update(); }
+		if (auto* bar = statusBar()) { bar->update(); }
+		return;
+	}
+
+	if (!rounded)
+	{
+		if (!mask().isEmpty()) { clearMask(); }
+		return;
+	}
+
+	QPainterPath shape;
+	shape.addRoundedRect(QRectF(rect()), 8.0, 8.0);
+	setMask(QRegion(shape.toFillPolygon().toPolygon()));
+}
+
+
+
+
+void MainWindow::updateWindowTitleLabel()
+{
+	if (!m_windowTitleLabel || !m_windowTitleBar) { return; }
+
+	const int barWidth = m_windowTitleBar->width();
+	const int left = m_windowIconLabel ? m_windowIconLabel->geometry().right() + 8 : 8;
+	const int right = m_windowMinimizeButton
+		? m_windowMinimizeButton->geometry().left() - 8 : barWidth - 8;
+	const int centre = barWidth / 2;
+	// Elide symmetrically so the text stays centred even when the icon and the
+	// window buttons take different amounts of room.
+	const int half = qMax(0, qMin(centre - left, right - centre));
+	const QRect area(centre - half, 0, 2 * half, m_windowTitleBar->height());
+	m_windowTitleLabel->setGeometry(area);
+
+	const QFontMetrics metrics = m_windowTitleLabel->fontMetrics();
+	m_windowTitleLabel->setText(metrics.elidedText(windowTitle(), Qt::ElideRight,
+		qMax(0, area.width() - 8)));
+}
+
+
+
+
+void MainWindow::updateWindowMaximizeButton()
+{
+	if (!m_windowMaximizeButton) { return; }
+	auto* icon = m_windowMaximizeButton->findChild<QLabel*>();
+	if (!icon) { return; }
+	const auto pixmap = embed::getIconPixmap(isMaximized() ? "restore" : "maximize", 14, 14);
+	const auto iconSize = embed::logicalSize(pixmap);
+	icon->setPixmap(pixmap);
+	icon->setGeometry((m_windowMaximizeButton->width() - iconSize.width()) / 2,
+		(m_windowMaximizeButton->height() - iconSize.height()) / 2,
+		iconSize.width(), iconSize.height());
+	m_windowMaximizeButton->setToolTip(isMaximized() ? tr("Restore") : tr("Maximize"));
+}
+
+
+
+
+void MainWindow::toggleWindowMaximized()
+{
+	if (isMaximized()) { showNormal(); }
+	else { showMaximized(); }
+}
+
+
 
 
 void MainWindow::addWidgetToToolBar(QWidget* widget)
@@ -765,6 +1079,7 @@ void MainWindow::resetWindowTitle()
 	}
 
 	setWindowTitle( title + " - " + tr( "LMMS %1" ).arg( LMMS_VERSION ) );
+	updateWindowTitleLabel();
 }
 
 
@@ -1151,9 +1466,7 @@ void MainWindow::toggleWindow( QWidget *window, bool forceShow )
 	auto parent = dynamic_cast<QMdiSubWindow*>(window->parentWidget());
 	if (parent == nullptr) { return; }
 
-	if( forceShow ||
-		m_workspace->activeSubWindow() != parent ||
-		parent->isHidden() )
+	if( forceShow || parent->isHidden() )
 	{
 		parent->show();
 		window->show();
@@ -1162,6 +1475,9 @@ void MainWindow::toggleWindow( QWidget *window, bool forceShow )
 	}
 	else
 	{
+		// The view commands and toolbar buttons are visibility toggles: a
+		// visible window closes in one click even when another sub-window is
+		// active, instead of first stealing focus back.
 		parent->hide();
 		refocus();
 	}
@@ -1260,7 +1576,9 @@ void MainWindow::toggleMixerWin()
 
 void MainWindow::toggleMicrotunerWin()
 {
-	toggleWindow( getGUI()->getMicrotunerConfig() );
+	// The menu entry and the instrument's edit glyph both mean "open or bring
+	// the editor forward", never "hide it".
+	toggleWindow( getGUI()->getMicrotunerConfig(), true );
 }
 
 
@@ -1514,6 +1832,51 @@ void MainWindow::sessionCleanup()
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
+	// On platforms without window masks the frame paints its own corners.
+	if (m_translucentFrame && event->type() == QEvent::Paint
+		&& (watched == m_windowTitleBar || watched == statusBar()))
+	{
+		paintTransparentFrame(static_cast<QWidget*>(watched));
+		return true;
+	}
+
+	// A translucent window no longer gets Qt's automatic background fill, so
+	// transparent gaps (for example the sidebar panel margins) would show the
+	// window behind it. Paint the panel surface behind the children, leaving
+	// only the four rounded corners transparent.
+	if (m_translucentFrame && watched == this && event->type() == QEvent::Paint)
+	{
+		const bool rounded = !isMaximized() && !isFullScreen();
+		QPainter painter(this);
+		painter.setRenderHint(QPainter::Antialiasing, true);
+		QPainterPath shape;
+		shape.addRoundedRect(QRectF(rect()), rounded ? 8.0 : 0.0, rounded ? 8.0 : 0.0);
+		painter.fillPath(shape, palette().color(QPalette::Window));
+		return true;
+	}
+
+	// The LMMS title bar asks the window manager for its move loop; a double
+	// click toggles maximize like a native title bar.
+	if (watched == m_windowTitleBar && m_ownWindowFrame)
+	{
+		if (event->type() == QEvent::MouseButtonPress)
+		{
+			if (static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton)
+			{
+				if (auto* handle = windowHandle()) { handle->startSystemMove(); }
+				return true;
+			}
+		}
+		else if (event->type() == QEvent::MouseButtonDblClick)
+		{
+			if (static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton)
+			{
+				toggleWindowMaximized();
+				return true;
+			}
+		}
+	}
+
 	// Dim the window while an application-modal dialog blocks it, and keep the
 	// shield sized with the window. Qt sends these events to every top-level
 	// window that a modal dialog blocks.
@@ -1526,6 +1889,14 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 			break;
 		case QEvent::WindowUnblocked:
 			hideModalShield();
+			break;
+		case QEvent::WindowStateChange:
+			if (m_ownWindowFrame)
+			{
+				updateWindowMaximizeButton();
+				updateWindowFrameMask();
+				if (m_windowTitleBar) { m_windowTitleBar->setVisible(!isFullScreen()); }
+			}
 			break;
 		case QEvent::WindowActivate:
 			// Some window managers (the Wayland ones in particular) raise a
@@ -1540,6 +1911,12 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 			break;
 		case QEvent::Resize:
 			if (m_modalShield && m_modalShield->isVisible()) { m_modalShield->setGeometry(rect()); }
+			if (m_ownWindowFrame)
+			{
+				updateWindowFrameLayout();
+				updateWindowFrameMask();
+				updateWindowTitleLabel();
+			}
 			break;
 		default:
 			break;
@@ -1919,6 +2296,16 @@ MainWindow::MovableQMdiArea::MovableQMdiArea(QWidget* parent) :
 	m_lastX(0),
 	m_lastY(0)
 {}
+
+void MainWindow::MovableQMdiArea::resizeEvent(QResizeEvent* event)
+{
+	QMdiArea::resizeEvent(event);
+
+	setRoundedCorners(*this, 8, viewport()->geometry());
+}
+
+
+
 
 void MainWindow::MovableQMdiArea::mousePressEvent(QMouseEvent* event)
 {

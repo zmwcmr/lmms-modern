@@ -69,8 +69,20 @@ private slots:
 
 		QVERIFY(client.setParameter(1, 0.5));
 		QVERIFY(client.setParameter(2, 0.5));
+
+		// The out-of-process DSP host is pipelined: process() submits a block
+		// and returns the previous one. Render twice per measurement, with the
+		// transport in offline mode so the completion is awaited.
+		PluginTransportInfo transport;
+		transport.offline = true;
+		client.setTransport(transport);
+		const auto render = [&client](test::StereoAudioBlock& audio) {
+			client.process(audio.block());
+			return client.process(audio.block());
+		};
+
 		test::StereoAudioBlock audio;
-		QVERIFY(client.process(audio.block()));
+		QVERIFY(render(audio));
 		QCOMPARE(audio.outputLeft[0], 0.25f);
 		QCOMPARE(audio.outputRight[0], 0.125f);
 		QCOMPARE(audio.outputLeft[test::StereoAudioBlock::frames - 1], 0.25f);
@@ -79,14 +91,14 @@ private slots:
 		QVERIFY2(!state.primary.isEmpty(), qPrintable(error));
 		QVERIFY(client.setParameter(1, 1.0));
 		test::StereoAudioBlock changed;
-		QVERIFY(client.process(changed.block()));
+		QVERIFY(render(changed));
 		QCOMPARE(changed.outputLeft[0], 0.5f);
 
 		QVERIFY2(client.loadState(state, &error), qPrintable(error));
 		QCOMPARE(client.parameterValue(1), 0.5);
 		QCOMPARE(client.parameterValue(2), 0.5);
 		test::StereoAudioBlock restored;
-		QVERIFY(client.process(restored.block()));
+		QVERIFY(render(restored));
 		QCOMPARE(restored.outputLeft[0], 0.25f);
 
 		client.unload();

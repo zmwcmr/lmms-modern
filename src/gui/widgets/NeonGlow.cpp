@@ -97,6 +97,7 @@ void addLcdGlow(QImage& image, int columns)
 {
 	const QColor light(11, 213, 86);
 	const int rowHeight = image.height() / 2;
+	const bool transparentBackground = qAlpha(image.pixel(0, 0)) == 0;
 	for (int column = 0; column < columns; ++column)
 	{
 		const int left = image.width() * column / columns;
@@ -111,10 +112,20 @@ void addLcdGlow(QImage& image, int columns)
 			{
 				// Ignore the dark unlit segments when deriving the light mask.
 				// Only the bright segments should illuminate their surroundings.
-				constexpr int unlitGreen = 32;
-				alpha[x] = std::clamp((qGreen(pixels[x]) - unlitGreen) * 255
+				constexpr int unlitGreen = 44;
+				alpha[x] = std::clamp((qGreen(pixels[x]) - unlitGreen) * qAlpha(pixels[x])
 					/ (light.green() - unlitGreen), 0, 255);
 			}
+		}
+		if (transparentBackground)
+		{
+			// The glass belongs to the widget. Preserve the transparent space
+			// around the glyphs while adding the light under each cell.
+			QPainter painter(&image);
+			painter.setCompositionMode(QPainter::CompositionMode_DestinationOver);
+			painter.drawImage(QPointF(left / image.devicePixelRatio(), 0),
+				halo(mask, CompactRadius, light, 0.72));
+			continue;
 		}
 		// Thin LCD strokes contribute less energy to the blur than an icon.
 		// Amplify the blurred light after filtering so it remains visible at

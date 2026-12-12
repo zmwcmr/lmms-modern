@@ -129,7 +129,9 @@ SET(LMMS_SRCS
 	gui/widgets/NStateButton.cpp
 	gui/widgets/Oscilloscope.cpp
 	gui/widgets/PeakIndicator.cpp
+	gui/widgets/ProgressDialog.cpp
 	gui/widgets/PixmapButton.cpp
+	gui/widgets/RoundedCorners.cpp
 	gui/widgets/SimpleTextFloat.cpp
 	gui/widgets/TabBar.cpp
 	gui/widgets/TabWidget.cpp
@@ -139,6 +141,7 @@ SET(LMMS_SRCS
 	gui/widgets/TimeDisplayWidget.cpp
 	gui/widgets/ToolButton.cpp
 	gui/widgets/UiFeedback.cpp
+	gui/widgets/WindowChrome.cpp
 
 	PARENT_SCOPE
 )

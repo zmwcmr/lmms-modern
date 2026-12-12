@@ -206,10 +206,11 @@ void Oscilloscope::paintEvent( QPaintEvent * )
 		float masterOutput = audioEngine->masterGain();
 
 		const f_cnt_t frames = audioEngine->framesPerPeriod();
-		SampleFrame peakValues = getAbsPeakValues(m_buffer, frames);
+		const SampleFrame peakValues = getAbsPeakValues(m_buffer, frames);
 
 		auto const leftChannelClips = clips(peakValues.left() * masterOutput);
 		auto const rightChannelClips = clips(peakValues.right() * masterOutput);
+		const bool hasSignal = peakValues.left() > 0.0f || peakValues.right() > 0.0f;
 
 		p.setRenderHint( QPainter::Antialiasing );
 
@@ -221,11 +222,8 @@ void Oscilloscope::paintEvent( QPaintEvent * )
 		const qreal y_base = height() / 2 - 0.5;
 
 		qreal const width = 0.7;
-		for( ch_cnt_t ch = 0; ch < DEFAULT_CHANNELS; ++ch )
+		const auto drawChannel = [&](ch_cnt_t ch, const QColor& color)
 		{
-			QColor color = ch == 0 ? (leftChannelClips ? clippingColor() : leftChannelColor()) : // Check left channel
-				ch == 1 ? (rightChannelClips ? clippingColor() : rightChannelColor()) : // Check right channel
-				otherChannelsColor(); // Any other channel
 			for (auto frame = std::size_t{0}; frame < frames; ++frame)
 			{
 				sample_t const clippedSample = AudioEngine::clip(m_buffer[frame][ch]);
@@ -242,6 +240,21 @@ void Oscilloscope::paintEvent( QPaintEvent * )
 			}
 			p.setPen(QPen(color, width));
 			p.drawPolyline( m_points, frames );
+		};
+
+		for (ch_cnt_t ch = 2; ch < DEFAULT_CHANNELS; ++ch)
+		{
+			drawChannel(ch, otherChannelsColor());
+		}
+		// At rest the two traces coincide. Drawing only the left trace also avoids a blue halo.
+		if (hasSignal && !rightChannelClips)
+		{
+			drawChannel(1, rightChannelColor());
+		}
+		drawChannel(0, leftChannelClips ? clippingColor() : leftChannelColor());
+		if (rightChannelClips)
+		{
+			drawChannel(1, clippingColor());
 		}
 	}
 	else

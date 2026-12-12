@@ -25,12 +25,19 @@
 #ifndef LMMS_GUI_COMPACT_ITEM_DELEGATE_H
 #define LMMS_GUI_COMPACT_ITEM_DELEGATE_H
 
+#include <QAbstractItemView>
 #include <QColor>
 #include <QFontMetrics>
+#include <QHelpEvent>
 #include <QIcon>
 #include <QPainter>
+#include <QPainterPath>
 #include <QStyledItemDelegate>
 #include <QStyleOptionViewItem>
+#include <QTextDocument>
+#include <QToolTip>
+
+#include "KeyboardFocusTracker.h"
 
 namespace lmms::gui
 {
@@ -42,6 +49,36 @@ class CompactItemDelegate : public QStyledItemDelegate
 {
 public:
 	explicit CompactItemDelegate(QObject* parent = nullptr) : QStyledItemDelegate(parent) {}
+
+	static void paintBranch(QPainter& painter, const QRect& rect, int indent, qreal angle,
+		const QWidget& view, const QPoint& mousePos)
+	{
+		const bool rtl = view.isRightToLeft();
+		const QPointF center(rtl ? rect.left() + indent / 2.0 : rect.right() + 1 - indent / 2.0,
+			rect.y() + rect.height() / 2.0);
+		const QRectF hoverRect(center.x() - 8, center.y() - 8, 16, 16);
+		const bool hovered = view.isEnabled() && hoverRect.contains(mousePos);
+		auto ink = view.palette().color(view.isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::Text);
+		painter.save();
+		painter.setRenderHint(QPainter::Antialiasing);
+		painter.setPen(Qt::NoPen);
+		if (hovered)
+		{
+			painter.setBrush(QColor(255, 255, 255, 38));
+			painter.drawRoundedRect(hoverRect, 4, 4);
+		}
+		if (!hovered) { ink.setAlphaF(ink.alphaF() * 0.7); }
+		painter.setBrush(ink);
+		painter.translate(center);
+		painter.rotate(rtl ? 180.0 - angle : angle);
+		QPainterPath arrow;
+		arrow.moveTo(-2, -3.5);
+		arrow.lineTo(2.5, 0);
+		arrow.lineTo(-2, 3.5);
+		arrow.closeSubpath();
+		painter.drawPath(arrow);
+		painter.restore();
+	}
 
 	QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override
 	{
@@ -96,6 +133,32 @@ public:
 		return {pillRect, iconRect, textRect, text};
 	}
 
+	bool helpEvent(QHelpEvent* event, QAbstractItemView* view, const QStyleOptionViewItem& option,
+		const QModelIndex& index) override
+	{
+		if (!event || !view || !index.isValid()) { return false; }
+		if (event->type() != QEvent::ToolTip)
+		{
+			return QStyledItemDelegate::helpEvent(event, view, option, index);
+		}
+		const auto layout = layoutFor(option, index);
+		const auto name = index.data(Qt::DisplayRole).toString();
+		auto tip = index.data(Qt::ToolTipRole).toString().trimmed();
+		if (layout.text != name && tip != name)
+		{
+			tip = tip.isEmpty() ? name : name + QStringLiteral("\n\n") + tip;
+		}
+		if (!layout.pillRect.contains(event->pos()) || tip.isEmpty() || (tip == name && layout.text == name))
+		{
+			return false;
+		}
+
+		auto* viewport = view->viewport();
+		QToolTip::showText(viewport->mapToGlobal(layout.pillRect.bottomLeft()),
+			Qt::convertFromPlainText(tip, Qt::WhiteSpaceNormal), viewport, layout.pillRect);
+		return true;
+	}
+
 	void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
 	{
 		QStyleOptionViewItem opt = option;
@@ -111,19 +174,20 @@ public:
 		{
 			painter->setPen(Qt::NoPen);
 			painter->setBrush(QColor(15, 92, 44));
-			painter->drawRoundedRect(layout.pillRect, 3, 3);
+			painter->drawRoundedRect(layout.pillRect, 4, 4);
 		}
 		if (hovered && (opt.state & QStyle::State_Enabled))
 		{
 			painter->setPen(Qt::NoPen);
 			painter->setBrush(QColor(255, 255, 255, 38));
-			painter->drawRoundedRect(layout.pillRect, 3, 3);
+			painter->drawRoundedRect(layout.pillRect, 4, 4);
 		}
-		if (selected && opt.widget && opt.widget->hasFocus())
+		if (selected && opt.widget && opt.widget->hasFocus()
+			&& opt.widget->property(KeyboardFocusTracker::propertyName).toBool())
 		{
 			painter->setBrush(Qt::NoBrush);
 			painter->setPen(QPen(QColor(11, 213, 86), 1));
-			painter->drawRoundedRect(layout.pillRect.adjusted(0, 0, -1, -1), 3, 3);
+			painter->drawRoundedRect(layout.pillRect.adjusted(0, 0, -1, -1), 4, 4);
 		}
 
 		if (!opt.icon.isNull())

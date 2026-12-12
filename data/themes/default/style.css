@@ -38,21 +38,34 @@ QTreeWidget::branch:selected:hover {
 	background-color: #33744b;
 }
 
-/* Branch arrows are painted by LmmsStyle (PE_IndicatorBranch) for the same
-   reason: a QSS image cannot follow the theme ink. */
-
-lmms--gui--FileBrowserTreeWidget::branch:has-children:open,
-lmms--gui--FileBrowserTreeWidget::branch:has-children:closed,
-QTreeWidget#pluginBrowserTree::branch:has-children:open,
-QTreeWidget#pluginBrowserTree::branch:has-children:closed {
-	image: none;
+QTableView {
+	background-color: #1f2329;
+	selection-background-color: #0f5c2c;
+	selection-color: #d1d8e4;
+	gridline-color: #2b3035;
 }
 
-lmms--gui--FileBrowserTreeWidget::branch:selected,
-lmms--gui--FileBrowserTreeWidget::branch:hover,
-QTreeWidget#pluginBrowserTree::branch:selected,
-QTreeWidget#pluginBrowserTree::branch:hover {
+QHeaderView::section {
+	background-color: #2b3035;
+	color: #d1d8e4;
+	border: none;
+	border-right: 1px solid #373c42;
+	border-bottom: 1px solid #373c42;
+	padding: 3px 6px;
+}
+
+/* The browser trees paint their own branches and content pills. Suppress
+   the standard item background in every state to avoid a second highlight. */
+lmms--gui--FileBrowserTreeWidget::item,
+lmms--gui--FileBrowserTreeWidget::item:hover,
+lmms--gui--FileBrowserTreeWidget::item:selected,
+lmms--gui--FileBrowserTreeWidget::item:selected:hover,
+QTreeWidget#pluginBrowserTree::item,
+QTreeWidget#pluginBrowserTree::item:hover,
+QTreeWidget#pluginBrowserTree::item:selected,
+QTreeWidget#pluginBrowserTree::item:selected:hover {
 	background: transparent;
+	padding: 0;
 }
 
 lmms--gui--FileBrowserTreeWidget:focus,
@@ -74,6 +87,22 @@ QSplitter::handle:horizontal:hover {
 	background: #4b4f53;
 }
 
+/* Keep the browser handle at its normal width and draw one visible rule. */
+QSplitter#sideBarSplitter::handle:horizontal {
+	background: #262b30;
+	border: none;
+	border-right: 1px solid #373c42;
+}
+
+QSplitter#sideBarSplitter::handle:horizontal:hover {
+	border-right-color: #68747c;
+}
+
+lmms--gui--SideBarWidget QTreeWidget {
+	background-color: #262b30;
+	border: none;
+}
+
 /* Group boxes use the body size at the title weight, like custom GroupBox titles. */
 QGroupBox::title {
 	font-weight: 600;
@@ -91,6 +120,13 @@ lmms--gui--Knob {
 	qproperty-arcActiveColor: rgba(29, 226, 118, 70);
 	qproperty-lineInactiveColor: rgb(120, 120, 120);
 	qproperty-arcInactiveColor: rgba(120, 120, 120, 70);
+}
+
+lmms--gui--FadeButton {
+	qproperty-flatStyle: true;
+	qproperty-inactiveColor: #1f2329;
+	qproperty-normalColor: #1de276;
+	qproperty-borderColor: #373c42;
 }
 
 lmms--gui--Graph {
@@ -112,6 +148,7 @@ lmms--gui--AutomationEditor {
 	color: #ffffff;
 	background-color: #1f2329;
 	qproperty-backgroundShade: rgba(255, 255, 255, 3);
+	qproperty-outOfBoundsShade: rgba(0, 0, 0, 51);
 	qproperty-nodeInValueColor: rgba(103, 73, 194, 150);
 	qproperty-nodeOutValueColor: rgba(125, 40, 40, 150);
 	qproperty-nodeTangentLineColor: rgba(200, 200, 200, 255);
@@ -170,58 +207,60 @@ QDoubleSpinBox[lmmsKeyboardFocus="true"]:focus {
 /* Set color and selection background color for various inputs.
    SpinBoxes are used in QInputDialogs */
 
-QTextEdit, QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {
+QTextEdit, QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {
 	color: #d1d8e4;
 	selection-background-color: #0f5c2c;
 }
 
-/* A darker well with a shaded top edge and a lit lower edge makes paths
-   read as editable fields recessed into the settings surface. */
+/* Path fields are plain text inputs: the recessed canvas surface with the
+   neutral border, no shaded top or bottom edge (ui-spec §2.5). */
 lmms--gui--SetupDialog QLineEdit[lmmsPathField="true"] {
 	color: #d1d8e4;
-	background: #1b2024;
-	border: 1px solid #171c1f;
-	border-top-color: #101416;
-	border-bottom-color: #485157;
+	background: #1f2329;
+	border: 1px solid #373c42;
 	border-radius: 6px;
 	padding: 3px 7px;
 	selection-background-color: #0f5c2c;
 }
 lmms--gui--SetupDialog QLineEdit[lmmsPathField="true"]:hover:enabled {
-	background: #3d4145;
+	/* 15% white over the canvas surface. */
+	background: #404449;
 }
 lmms--gui--SetupDialog QLineEdit[lmmsPathField="true"][lmmsKeyboardFocus="true"]:focus {
 	border: 1px solid #0bd556;
 }
 lmms--gui--SetupDialog QLineEdit[lmmsPathField="true"]:disabled {
 	color: #7b858c;
-	background: #202629;
-	border: 1px solid #1b2023;
-	border-bottom-color: #343c40;
+	background: #1b2025;
+	border: 1px solid #2f353a;
 }
 
-/* Standard dropdowns and settings number fields use the same recessed surface. */
+/* Closed dropdowns and number fields share one field material (ui-spec §2.5):
+   the controls surface, a 1 px neutral border and a 6 px corner. */
 QComboBox,
 lmms--gui--SetupDialog QSpinBox,
 lmms--gui--SetupDialog QDoubleSpinBox {
 	color: #d1d8e4;
-	background: #292f34;
-	border: 1px solid #171c1f;
-	border-top-color: #394147;
-	border-bottom-color: #15191c;
+	background: #2b3035;
+	border: 1px solid #373c42;
 	border-radius: 6px;
 	padding: 3px 27px 3px 7px;
 	selection-background-color: #0f5c2c;
 }
 
-QComboBox:hover {
-	/* 15% white over the opaque #292f34 field surface. */
-	background-color: #494e52;
+QComboBox {
+	selection-background-color: #464b4f;
+	combobox-popup: 0;
+	combobox-list-mousetracking: 1;
+}
+
+QComboBox:hover:enabled {
+	background-color: #4b4f53;
 }
 
 lmms--gui--SetupDialog QSpinBox[lmmsSpinEditHover="true"]:hover:enabled,
 lmms--gui--SetupDialog QDoubleSpinBox[lmmsSpinEditHover="true"]:hover:enabled {
-	background-color: #494e52;
+	background-color: #4b4f53;
 }
 
 /* Keep the vertical groove continuous beneath both arrow hit areas. */
@@ -243,7 +282,7 @@ lmms--gui--SetupDialog QSpinBox:disabled,
 lmms--gui--SetupDialog QDoubleSpinBox:disabled {
 	color: #7b858c;
 	background-color: #252b2f;
-	border: 1px solid #1b2023;
+	border: 1px solid #2f353a;
 }
 
 lmms--gui--SetupDialog QSpinBox QLineEdit,
@@ -290,6 +329,9 @@ lmms--gui--SetupDialog QDoubleSpinBox::up-arrow:disabled {
 	image: url("resources:settings_arrow_up_disabled.svg");
 }
 
+/* The stepper is part of the field, not a pair of plates: it draws no surface
+   of its own, and only hover or press fills the arrow hit area. One hairline
+   separates the two halves (ui-spec §2.4.3). */
 lmms--gui--SetupDialog QSpinBox::up-button,
 lmms--gui--SetupDialog QDoubleSpinBox::up-button,
 lmms--gui--SetupDialog QSpinBox::down-button,
@@ -297,52 +339,68 @@ lmms--gui--SetupDialog QDoubleSpinBox::down-button {
 	subcontrol-origin: border;
 	width: 22px;
 	border: none;
-	background-color: #292f34;
+	background: transparent;
 }
 lmms--gui--SetupDialog QSpinBox::up-button,
 lmms--gui--SetupDialog QDoubleSpinBox::up-button {
 	subcontrol-position: top right;
 	margin: 1px 1px 0 0;
-	border-bottom: 1px solid #171d20;
+	border-bottom: 1px solid #373c42;
 	border-top-right-radius: 5px;
 }
 lmms--gui--SetupDialog QSpinBox::down-button,
 lmms--gui--SetupDialog QDoubleSpinBox::down-button {
 	subcontrol-position: bottom right;
 	margin: 0 1px 1px 0;
-	border-top: 1px solid #505a60;
 	border-bottom-right-radius: 5px;
+}
+/* When only the value is hovered, the stepper keeps the normal field
+   surface; hovering a button applies the arrow overlay below. */
+lmms--gui--SetupDialog QSpinBox[lmmsSpinEditHover="true"]::up-button:enabled,
+lmms--gui--SetupDialog QDoubleSpinBox[lmmsSpinEditHover="true"]::up-button:enabled,
+lmms--gui--SetupDialog QSpinBox[lmmsSpinEditHover="true"]::down-button:enabled,
+lmms--gui--SetupDialog QDoubleSpinBox[lmmsSpinEditHover="true"]::down-button:enabled {
+	background-color: #2b3035;
 }
 lmms--gui--SetupDialog QSpinBox::up-button:hover,
 lmms--gui--SetupDialog QDoubleSpinBox::up-button:hover,
 lmms--gui--SetupDialog QSpinBox::down-button:hover,
 lmms--gui--SetupDialog QDoubleSpinBox::down-button:hover {
-	background-color: #494e52;
+	background: rgba(255, 255, 255, 38);
 }
 lmms--gui--SetupDialog QSpinBox::up-button:pressed,
 lmms--gui--SetupDialog QDoubleSpinBox::up-button:pressed,
 lmms--gui--SetupDialog QSpinBox::down-button:pressed,
 lmms--gui--SetupDialog QDoubleSpinBox::down-button:pressed {
-	background-color: #252d31;
+	background: rgba(0, 0, 0, 36);
 }
-lmms--gui--SetupDialog QSpinBox::up-button:disabled,
-lmms--gui--SetupDialog QDoubleSpinBox::up-button:disabled,
-lmms--gui--SetupDialog QSpinBox::down-button:disabled,
-lmms--gui--SetupDialog QDoubleSpinBox::down-button:disabled {
-	background-color: #252b2f;
+/* Progress bars are a recessed well with a rounded chunk, so they match the
+   field and control surfaces instead of the platform's square bar. */
+QProgressBar {
+	border: 1px solid #373c42;
+	border-radius: 5px;
+	background: #1f2329;
+	color: #d1d8e4;
+	text-align: center;
 }
-lmms--gui--SetupDialog QSpinBox::up-button:disabled,
-lmms--gui--SetupDialog QDoubleSpinBox::up-button:disabled { border-bottom-color: #202629; }
-lmms--gui--SetupDialog QSpinBox::down-button:disabled,
-lmms--gui--SetupDialog QDoubleSpinBox::down-button:disabled { border-top-color: #384044; }
-QComboBox:on { background: #20272a; }
+
+QProgressBar::chunk {
+	background: #32373d;
+	border-radius: 4px;
+	/* Keep the fill inside the groove border so both ends stay round. */
+	margin: 1px;
+}
+
+QComboBox:on:enabled { background: #32373d; }
 
 QComboBox QAbstractItemView {
 	color: #d1d8e4;
 	background: #262b30;
 	border: 1px solid #373c42;
-	selection-color: #e4ebe8;
-	selection-background-color: #454a4e;
+	border-radius: 8px;
+	padding: 4px;
+	selection-color: #d1d8e4;
+	selection-background-color: #464b4f;
 	outline: none;
 }
 
@@ -382,9 +440,11 @@ QTableView[lmmsKeyboardFocus="true"]:focus {
 }
 
 QToolTip {
-	border-radius: 4px;
-	background: #040506;
+	border: 1px solid #373c42;
+	border-radius: 6px;
+	background: #2b3035;
 	color: #d1d8e4;
+	padding: 3px 5px;
 }
 
 lmms--gui--TextFloat, lmms--gui--SimpleTextFloat, QLabel#inlineValueEditorHint {
@@ -399,22 +459,39 @@ QSplashScreen QLabel {
 }
 
 
+QMenuBar::item {
+	background: transparent;
+	border-radius: 4px;
+	padding: 2px 7px;
+	margin: 1px;
+}
+
+QMenuBar::item:hover:enabled,
+QMenuBar::item:selected,
+QMenuBar::item:pressed {
+	background-color: rgba(255, 255, 255, 38);
+}
+
 QMenu {
-	border-top: 2px solid #08993E;
 	background-color: #262b30;
+	border: 1px solid #373c42;
+	border-radius: 8px;
+	padding: 4px;
+	menu-scrollable: 1;
 }
 
 QMenu::separator {
 	height: 1.0px;
 	background: #2b3035;
-	margin-left: 0x;
-	margin-right: 0px;
+	margin: 2px 4px;
 }
 
 QMenu::item {
 	color: #d1d8e4;
-	padding: 2px 35px 2px 23px;
-	margin: 3px 0px 3px 0px;
+	background: transparent;
+	border-radius: 4px;
+	min-height: 16px;
+	padding: 4px 32px 4px 23px;
 }
 
 QMenu::item:selected {
@@ -424,8 +501,7 @@ QMenu::item:selected {
 
 QMenu::item:disabled {
 	color: #707880;
-	background-color: #262b30;
-	padding: 4px 32px 4px 20px;
+	background-color: transparent;
 }
 
 QMenu::icon {
@@ -446,6 +522,27 @@ QMenu::indicator:checked {
 	image: url("resources:menu_check_on.svg");
 }
 
+QMenu#valueOptions::item {
+	padding-left: 8px;
+	padding-right: 24px;
+}
+
+/* Qt's menu indicator shares the icon slot. Paint the value marker at the
+   end of the row so it can appear alongside an option's own icon. */
+QMenu#valueOptions::item:checked {
+	background-image: url("resources:menu_value_check.svg");
+	background-position: right center;
+	background-repeat: no-repeat;
+}
+
+QMenu#valueOptions::indicator,
+QMenu#valueOptions::indicator:checked {
+	width: 0;
+	height: 0;
+	margin: 0;
+	image: none;
+}
+
 lmms--gui--PositionLine {
 	qproperty-tailGradient: true;
 	qproperty-lineColor: rgb(255, 255, 255);
@@ -455,6 +552,7 @@ lmms--gui--PositionLine {
 lmms--gui--PianoRoll {
 	background-color: #1f2329;
 	qproperty-backgroundShade: rgba(255, 255, 255, 3);
+	qproperty-outOfBoundsShade: rgba(0, 0, 0, 51);
 	qproperty-noteModeColor: #0bd556;
 	qproperty-noteColor: #0bd556;
 	qproperty-stepNoteColor: #9b1313;
@@ -514,10 +612,10 @@ lmms--gui--GroupBox {
 lmms--gui--Oscilloscope {
 	background: none;
 	border: none;
-	qproperty-leftChannelColor: rgb(71, 253, 133);
-	qproperty-rightChannelColor: rgb(238, 253, 71);
+	qproperty-leftChannelColor: #72f6a3;
+	qproperty-rightChannelColor: #65d9ff;
 	qproperty-otherChannelsColor: rgb(71, 235, 253);
-	qproperty-clippingColor: rgb(255, 64, 64);
+	qproperty-clippingColor: #ff6574;
 	qproperty-hintTextColor: #c0c0c0;
 	qproperty-neonGlow: true;
 }
@@ -611,10 +709,9 @@ lmms--gui--Sf2InstrumentView > QLabel {
 /* main toolbar sliders (master vol, master pitch) */
 
 lmms--gui--AutomatableSlider::groove:vertical {
-	background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-		stop:0 #080c0d, stop:0.45 #111719, stop:1 #1a2224);
-	border: 1px solid #080c0e;
-	border-right-color: #414a4e;
+	/* Recessed areas use the canvas surface and one neutral border, flat. */
+	background: #1f2329;
+	border: 1px solid #373c42;
 	border-radius: 2px;
 	width: 5px;
 	margin: 2px 2px;
@@ -637,10 +734,9 @@ lmms--gui--SetupDialog QSlider:horizontal {
 
 lmms--gui--AutomatableSlider::groove:horizontal,
 lmms--gui--SetupDialog QSlider::groove:horizontal {
-	background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-		stop:0 #080c0d, stop:0.55 #111719, stop:1 #1a2224);
-	border: 1px solid #080c0e;
-	border-bottom-color: #414a4e;
+	/* Same flat well as the vertical toolbar sliders. */
+	background: #1f2329;
+	border: 1px solid #373c42;
 	border-radius: 2px;
 	height: 5px;
 	margin: 2px;
@@ -698,16 +794,18 @@ lmms--gui--EffectControlDialog QGroupBox::title {
 	padding: 2px 1px;
 }
 
-/* main toolbar */
+/* Match the sidebar rail behind the work area's rounded corners. */
 
-QWidget#mainToolbar {
+QMenuBar,
+QWidget#mainToolbar,
+QToolBar,
+lmms--gui--SideBarWorkspace {
 	background: #2b3035;
 }
 
 /* smaller toolbars */
 
 QToolBar {
-	background: #2b3035;
 	border: none;
 	padding: 2px;
 	spacing: 0;
@@ -718,18 +816,17 @@ QToolBar::separator {
 	width: 5px;
 }
 
-/* Tool buttons without a role (Qt-created ones such as the QLineEdit clear
-   icon and a few dialog menus) use the same plate as everything else, so the
-   app has one button material instead of a gradient leftover. */
+/* Toolbar icon rows have no plate of their own at rest (ui-spec §2.4.3): the
+   glyph sits directly on the toolbar surface, and only hover, press or a lit
+   state draws a rounded fill. The transparent border is always reserved so
+   those states never move the icon. */
 
 QToolButton, QToolButton::menu-button {
 	margin: 1px;
 	padding: 2px 2px 2px 2px;
-	border: 1px solid rgba(0, 0, 0, 64);
-	border-top-color: rgba(255, 255, 255, 31);
-	border-bottom-color: rgba(0, 0, 0, 115);
+	border: 1px solid transparent;
 	border-radius: 6px;
-	background: rgba(255, 255, 255, 13);
+	background: transparent;
 	font-size: 12px;
 	color: #d1d8e4;
 }
@@ -741,8 +838,6 @@ QToolButton:hover {
 QToolButton:pressed {
 	/* No padding change: pressing must not move the icon. */
 	background: rgba(0, 0, 0, 36);
-	border-top-color: rgba(0, 0, 0, 90);
-	border-bottom-color: rgba(255, 255, 255, 18);
 }
 
 /* Keyboard focus only recolours the border that is always reserved, so the
@@ -770,44 +865,97 @@ QToolButton::menu-button {
 	border-bottom-left-radius: 0;
 }
 
-/* Role-based button surface (ui-spec §2.4). The shared plate handles hover
-   and press. The icon painter adds a local reflection when the icon lights
-   up. Sizes come from lmmsSize. */
+/* Role-based tool buttons follow the toolbar material (ui-spec §2.4.3): flat
+   at rest, 15% white on hover, 14% black on press. The icon painter adds the
+   state colour and its local reflection. Sizes come from lmmsSize. */
 QToolButton[lmmsRole],
-QPushButton[lmmsRole],
 QToolButton[lmmsRole]::menu-button {
-	border: 1px solid rgba(0, 0, 0, 64);
-	border-top-color: rgba(255, 255, 255, 31);
-	border-bottom-color: rgba(0, 0, 0, 115);
+	border: 1px solid transparent;
 	border-radius: 6px;
-	background: rgba(255, 255, 255, 13);
+	background: transparent;
 	/* The legacy checked chrome paints a 32 px shadow frame (rx 4) over the
 	   plate; on a role button the icon carries the state, so drop it. */
 	background-image: none;
 }
 
 QToolButton[lmmsRole]:hover,
-QPushButton[lmmsRole]:hover,
 QToolButton[lmmsRole]::menu-button:hover {
 	background: rgba(255, 255, 255, 38);
 }
 
-QToolButton[lmmsRole]:pressed,
-QPushButton[lmmsRole]:pressed {
+QToolButton[lmmsRole]:pressed {
 	background: rgba(0, 0, 0, 36);
-	border-top-color: rgba(0, 0, 0, 90);
-	border-bottom-color: rgba(255, 255, 255, 18);
+}
+
+/* Transport keys share one low-contrast base so play, record, record while
+   playing and stop read as a single row of hardware keys (ui-spec §2.4.3).
+   The keys touch and only the outer ends round, so the strip stays continuous
+   with no dividers. The outline uses the standard button border -- one neutral
+   1 px #373c42 line, no top-only highlight. Hover and press still fill one
+   6 px rounded key on top of the strip. The side borders stay reserved
+   (transparent inside the group) so keyboard focus can draw a full frame. The
+   state colour still comes from the icon; stop only borrows the material. */
+QToolButton[lmmsRole="transport"] {
+	/* The side borders match the plate so the strip stays continuous; they are
+	   only there to give keyboard focus a frame to colour. */
+	border: 1px solid #32373d;
+	border-top-color: #373c42;
+	border-bottom-color: #373c42;
+	border-radius: 0;
+	background-color: #32373d;
+	margin: 0;
+}
+
+QToolButton[lmmsRole="transport"][lmmsTransportEdge="start"] {
+	border-left-color: #373c42;
+	border-top-left-radius: 6px;
+	border-bottom-left-radius: 6px;
+}
+
+QToolButton[lmmsRole="transport"][lmmsTransportEdge="end"] {
+	border-right-color: #373c42;
+	border-top-right-radius: 6px;
+	border-bottom-right-radius: 6px;
+}
+
+/* The rounded key fill is painted with the plate so it can sit exactly against
+   the border and fade with the standard timing. Keep the strip colour here so
+   the shared 15% hover tint cannot square off the corners. */
+QToolButton[lmmsRole="transport"]:hover,
+QToolButton[lmmsRole="transport"]:pressed {
+	background-color: #32373d;
+}
+
+/* The plate declares a top edge, so the shared focus rule has to be repeated
+   here to keep the whole 1 px frame green for keyboard users. */
+QToolButton[lmmsKeyboardFocus="true"][lmmsRole="transport"]:focus,
+QToolButton[lmmsKeyboardFocus="true"][lmmsRole="transport"]:focus:hover,
+QToolButton[lmmsKeyboardFocus="true"][lmmsRole="transport"]:focus:pressed {
+	border-color: #0bd556;
+}
+
+/* Text buttons carry the action, so they keep a closed-field plate: controls
+   surface with a 1 px neutral border (ui-spec §2.4.3). */
+QPushButton[lmmsRole] {
+	border: 1px solid #373c42;
+	border-radius: 5px;
+	background: #2b3035;
+	background-image: none;
+	color: #d1d8e4;
+}
+
+QPushButton[lmmsRole]:hover {
+	background: #4b4f53;
+}
+
+QPushButton[lmmsRole]:pressed {
+	background: #25292e;
 }
 
 /* A checked text button has no icon to light, so the label carries the state. */
 QPushButton[lmmsRole="toggle"]:checked,
 QPushButton[lmmsRole="menu"]:checked {
 	color: #18ed72;
-}
-
-QToolButton[lmmsSize="compact"],
-QPushButton[lmmsSize="compact"] {
-	border-radius: 5px;
 }
 
 /* A split tool button is one control: the plate and its arrow only round on
@@ -823,13 +971,14 @@ QToolButton[lmmsRole][popupMode="1"] {
    control. */
 QToolButton[lmmsRole][popupMode="1"]::menu-button {
 	border: none;
-	border-left: 1px solid #3c444e;
+	border-left: 1px solid #373c42;
 	border-top-left-radius: 0;
 	border-bottom-left-radius: 0;
 	border-top-right-radius: 6px;
 	border-bottom-right-radius: 6px;
 	background: transparent;
 }
+
 
 QToolButton[lmmsRole][lmmsSize="compact"][popupMode="1"] {
 	border-top-left-radius: 5px;
@@ -838,7 +987,7 @@ QToolButton[lmmsRole][lmmsSize="compact"][popupMode="1"] {
 
 QToolButton[lmmsRole][lmmsSize="compact"][popupMode="1"]::menu-button {
 	border: none;
-	border-left: 1px solid #3c444e;
+	border-left: 1px solid rgba(255, 255, 255, 13);
 	border-top-right-radius: 5px;
 	border-bottom-right-radius: 5px;
 	background: transparent;
@@ -846,38 +995,31 @@ QToolButton[lmmsRole][lmmsSize="compact"][popupMode="1"]::menu-button {
 
 /* Fallback plate for plain buttons that have no role yet (ui-spec §2.4).
    Dialogs and hosted views use Qt-created buttons, so the type selector is the
-   only way to keep them in the same material. */
+   only way to keep them in the same material: the controls surface with a 1 px
+   neutral border stands on the dialog panel without drawing a bright edge. */
 QPushButton {
 	padding: 2px 4px;
-	border: 1px solid rgba(0, 0, 0, 64);
-	border-top-color: rgba(255, 255, 255, 31);
-	border-bottom-color: rgba(0, 0, 0, 115);
+	border: 1px solid #373c42;
 	border-radius: 5px;
-	background: rgba(255, 255, 255, 13);
+	background: #2b3035;
 	color: #d1d8e4;
 }
 
 /* A default action is slightly brighter, without borrowing the focus ring. */
 QDialog QPushButton:default {
-	background: rgba(255, 255, 255, 19);
+	background: #353a3f;
 }
 
 QPushButton:hover {
-	background: rgba(255, 255, 255, 38);
+	background: #4b4f53;
 }
 
 QPushButton:pressed {
-	background: rgba(0, 0, 0, 36);
-	border-top-color: rgba(0, 0, 0, 90);
-	border-bottom-color: rgba(255, 255, 255, 18);
+	background: #25292e;
 }
 
-QDialog QPushButton:default:hover { background: rgba(255, 255, 255, 38); }
-QDialog QPushButton:default:pressed {
-	background: rgba(0, 0, 0, 36);
-	border-top-color: rgba(0, 0, 0, 90);
-	border-bottom-color: rgba(255, 255, 255, 18);
-}
+QDialog QPushButton:default:hover { background: #4b4f53; }
+QDialog QPushButton:default:pressed { background: #25292e; }
 
 QPushButton:disabled {
 	color: rgba(209, 216, 228, 120);
@@ -887,6 +1029,28 @@ QPushButton:disabled {
 QDialog QPushButton {
 	padding: 2px 6px;
 }
+
+/* Compact icon buttons in track heads and mixer channels keep a very light
+   plate and a weak border: the hit area stays countable across many rows
+   without drawing a bright bar next to every label. Mute, solo and record
+   still signal through their icon colour. */
+QToolButton[lmmsSize="compact"],
+QPushButton[lmmsSize="compact"] {
+	border: 1px solid rgba(255, 255, 255, 13);
+	border-radius: 5px;
+	background: rgba(255, 255, 255, 8);
+}
+
+QToolButton[lmmsSize="compact"]:hover,
+QPushButton[lmmsSize="compact"]:hover {
+	background: rgba(255, 255, 255, 38);
+}
+
+QToolButton[lmmsSize="compact"]:pressed,
+QPushButton[lmmsSize="compact"]:pressed {
+	background: rgba(0, 0, 0, 36);
+}
+
 
 /* track label buttons - the part that contains the icon and track title */
 
@@ -931,15 +1095,16 @@ lmms--gui--TrackLabelButton:checked:pressed {
 
 lmms--gui--SideBar {
 	subcontrol-position: center;
-	background: #262b30;
 }
 
-/* The sidebar pages keep the shared plate (§2.4.3) so they read as the same
-   control as the toolbar; the selected page adds a deeper fill and lights its
-   icon, the way a checked toggle does. The 2 px margin doubles as the 4 px
-   rhythm between two pages (SideBarButton::NavMargin matches it). */
+/* Sidebar pages sit directly on the rail at rest, like the toolbar icons; the
+   current page draws one rounded block and lights its icon, so the column
+   reads as a page list rather than a stack of plates. The 2 px margin doubles
+   as the 4 px rhythm between two pages (SideBarButton::NavMargin matches it). */
 lmms--gui--SideBar QToolButton[lmmsRole="nav"] {
+	border: 1px solid transparent;
 	border-radius: 6px;
+	background: transparent;
 	font-size: 12px;
 	margin: 2px;
 }
@@ -969,6 +1134,18 @@ lmms--gui--MixerView QPushButton,
 lmms--gui--EffectRackView QPushButton,
 lmms--gui--ControllerRackView QPushButton {
 	font-size: 12px;
+}
+
+/* The rack's scroll area is a plain region of the window panel. Its default
+   sunken frame drew a near-black edge along the top and left, which read as a
+   stray box inside the window. */
+lmms--gui--ControllerRackView QScrollArea {
+	border: none;
+	background: #262b30;
+}
+
+lmms--gui--ControllerRackView QScrollArea QWidget#qt_scrollarea_viewport {
+	background: #262b30;
 }
 
 lmms--gui--MixerChannelView {
@@ -1091,6 +1268,31 @@ lmms--gui--PatternClipView {
 	qproperty-noteVerticalSpacing: 0.2; /* spacing above and below each note, fraction of the note height */
 	qproperty-noteHorizontalSpacing: 0.2; /* spacing left/right of each note, fraction of the note width */
 	qproperty-noteColor: #ffffff; /* colour of the beat/note rectangles on the clip */
+}
+
+/* LMMS-drawn main window title bar (ui/ownwindowframe). */
+QWidget[lmmsWindowTitle="true"] {
+	background: #2b3035;
+}
+
+QWidget[lmmsWindowTitle="true"] QLabel {
+	color: #d1d8e4;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+QWidget[lmmsWindowTitle="true"] QPushButton {
+	background: transparent;
+	border: 1px solid transparent;
+	border-radius: 4px;
+}
+
+QWidget[lmmsWindowTitle="true"] QPushButton:hover {
+	background: rgba(255, 255, 255, 38);
+}
+
+QWidget[lmmsWindowTitle="true"] QPushButton#mainWindowCloseButton:hover {
+	background: rgba(229, 72, 77, 70);
 }
 
 /* Subwindows in MDI-Area */
@@ -1421,8 +1623,10 @@ lmms--gui--LmmsPalette {
 	qproperty-inactiveTitleText: #c0c0c0;
 	qproperty-titleText: #404040;
 	qproperty-frameInner: #373c42;
-	qproperty-activeTitleMarkerColor: #9da8b5;
+	qproperty-activeTitleMarkerColor: #18ed72;
 	qproperty-groupBoxHeaderColor: #2b3035;
+	qproperty-popupBorderColor: #373c42;
+	qproperty-placeholderText: #9da8b5;
 	qproperty-background: #262b30;
 	qproperty-windowText: #d1d8e4;
 	qproperty-base: #1f2329;

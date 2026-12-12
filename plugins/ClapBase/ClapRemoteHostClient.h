@@ -8,6 +8,7 @@
 #define LMMS_CLAP_REMOTE_HOST_CLIENT_H
 
 #include <atomic>
+#include <array>
 #include <functional>
 #include <map>
 #include <memory>
@@ -18,6 +19,7 @@
 #include <QObject>
 
 #include "PluginHost.h"
+#include "RemoteAudioPipeline.h"
 
 class QJsonObject;
 class QLocalServer;
@@ -29,12 +31,12 @@ class QTimer;
 namespace lmms
 {
 
-std::unique_ptr<PluginHost> makeClapPluginHost();
+std::unique_ptr<PluginHost> makeClapPluginHost(int bufferedPeriods);
 
 class ClapRemoteHostClient : public QObject, public PluginHost
 {
 public:
-	ClapRemoteHostClient();
+	explicit ClapRemoteHostClient(int bufferedPeriods = 1);
 	~ClapRemoteHostClient() override;
 
 	PluginFormat format() const override;
@@ -58,9 +60,13 @@ public:
 	void sendMidi(const PluginMidiEvent& event) override;
 	bool process(const PluginProcessBlock& block) override;
 
-	int latencySamples() const override { return m_latency; }
-	void setTempo(double bpm) override { m_tempo = bpm; }
-	void setPlaying(bool playing) override { m_playing = playing; }
+	int latencySamples() const override
+	{
+		return m_latency.load(std::memory_order_relaxed)
+			+ m_blockDelay.load(std::memory_order_relaxed);
+	}
+	void setTempo(double bpm) override;
+	void setPlaying(bool playing) override;
 	void setTransport(const PluginTransportInfo& info) override;
 	//! Called on the main thread when the plugin changes a parameter value.
 	void setParameterChangeCallback(
@@ -88,8 +94,11 @@ public:
 private:
 	bool start(const PluginLoadRequest& request, QString* error);
 	void stop();
+	void collectFeedback(const vst3::SharedAudioBlock& block);
+	void publishFeedback();
 	void onWatchdog();
 	void sendMessage(const QJsonObject& message);
+	bool appendSocketData();
 	bool waitReady(QString* error);
 
 	struct PendingParameter { uint32_t id; double value; int offset; };
@@ -100,6 +109,12 @@ private:
 		bool isGesture = false;
 		bool gestureBegin = false;
 	};
+	//! Serializes lifecycle/transport state against the audio thread. The
+	//! audio thread only ever uses try_lock on this mutex.
+	std::mutex m_lifecycleMutex;
+	//! Protects the parameter/MIDI/transport queues. Held only for short
+	//! copies, never across the request semaphore wait.
+	mutable std::mutex m_queueMutex;
 	std::mutex m_feedbackMutex;
 	std::vector<Feedback> m_pendingFeedback;
 	std::function<void(uint32_t, double)> m_parameterChangeCallback;
@@ -108,13 +123,17 @@ private:
 	std::function<void()> m_paramsRescanCallback;
 	bool m_pendingDirty = false;
 	bool m_pendingParamsRescan = false;
+	std::vector<Feedback> m_deferredFeedback;
+	bool m_deferredDirty = false;
+	bool m_deferredParamsRescan = false;
 
 	QTimer* m_watchdog = nullptr;
 	QProcess* m_process = nullptr;
 	QLocalServer* m_server = nullptr;
 	QLocalSocket* m_socket = nullptr;
 	QSharedMemory* m_shared = nullptr;
-	void* m_audio = nullptr;
+	vst3::SharedAudio* m_audio = nullptr;
+	RemoteAudioPipeline m_pipeline;
 	void* m_request = nullptr;
 	void* m_done = nullptr;
 	QString m_socketName;
@@ -130,6 +149,7 @@ private:
 	double m_tempo = 120.0;
 	bool m_playing = false;
 	PluginTransportInfo m_transport;
+	std::atomic<bool> m_offline{false};
 	PluginLoadRequest m_loadRequest;
 	QByteArray m_cachedStatePrimary;
 	QByteArray m_cachedStateSecondary;
@@ -137,7 +157,8 @@ private:
 	bool m_started = false;
 	bool m_stopping = false;
 	bool m_autoRestart = true;
-	int m_latency = 0;
+	std::atomic<int> m_latency{0};
+	std::atomic<int> m_blockDelay{0};
 	bool m_editorOpen = false;
 	int m_blockSize = 512;
 };

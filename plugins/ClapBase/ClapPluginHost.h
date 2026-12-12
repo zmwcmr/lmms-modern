@@ -118,6 +118,12 @@ public:
 	{
 		m_paramsRescanCallback = std::move(callback);
 	}
+	//! Invoked after the plugin reported its initial size and before
+	//! clap.gui.show(), so the host window can adopt that size first.
+	void setEditorPrepareCallback(std::function<void(int, int)> callback)
+	{
+		m_editorPrepareCallback = std::move(callback);
+	}
 	void setEditorResizeCallback(std::function<bool(int, int)> callback)
 	{
 		m_editorResizeCallback = std::move(callback);
@@ -159,7 +165,8 @@ public:
 	bool editorSize(int& width, int& height) const;
 	bool canResizeEditor() const;
 	void resizeEditor(int width, int height);
-	void setEditorScale(double scale);
+	//! Interface scale handed to clap.gui.set_scale() right after create().
+	void setEditorScale(double scale) { m_editorScale = scale; }
 	int latencySamples() const override { return m_latency; }
 	int tailSamples() const { return m_tail; }
 
@@ -182,7 +189,7 @@ public:
 private:
 	clap_host* ensureHost();
 	void refreshParameters();
-	void refreshAudioPorts();
+	void scanNoteInputs();
 	void destroyPlugin();
 	void runPosixFds();
 	void applyRenderMode(bool offline);
@@ -208,17 +215,16 @@ private:
 	const void* m_paramsExtension = nullptr;
 	const void* m_stateExtension = nullptr;
 	std::unique_ptr<clap_host> m_host;
-	// Audio-port metadata is queried on the main thread and cached: CLAP
-	// forbids calling clap_plugin_audio_ports from the audio thread.
-	std::vector<PluginBusInfo> m_inputBuses;
-	std::vector<PluginBusInfo> m_outputBuses;
-	std::vector<uint32_t> m_inputPortChannels;
-	std::vector<uint32_t> m_outputPortChannels;
 	std::vector<PluginParameterInfo> m_parameters;
 	std::map<uint32_t, double> m_values;
-	struct PendingParam { uint32_t id = 0; double value = 0.0; };
+	struct PendingParam { uint32_t id; double value; int sampleOffset; };
 	std::vector<PendingParam> m_pendingParams;
 	std::vector<PluginMidiEvent> m_pendingMidi;
+	std::vector<PluginBusInfo> m_audioInputs;
+	std::vector<PluginBusInfo> m_audioOutputs;
+	int m_noteInput = -1;
+	int m_midiInput = -1;
+	bool m_notesUseMidi = false;
 	double m_sampleRate = 44100.0;
 	int m_maxBlockSize = 512;
 	bool m_active = false;
@@ -227,7 +233,9 @@ private:
 	int m_tail = 0;
 	std::function<void(uint32_t, bool)> m_gestureCallback;
 	const void* m_guiExtension = nullptr;
+	bool m_editorCreated = false;
 	bool m_editorOpen = false;
+	double m_editorScale = 1.0;
 	std::vector<HostTimer> m_timers;
 	uint32_t m_nextTimerId = 1;
 	std::map<int, int32_t> m_posixFds;
@@ -237,6 +245,7 @@ private:
 	std::function<void()> m_dirtyCallback;
 	std::function<void()> m_paramsRescanCallback;
 	std::function<bool(int, int)> m_editorResizeCallback;
+	std::function<void(int, int)> m_editorPrepareCallback;
 	std::function<bool()> m_editorShowCallback;
 	std::function<bool()> m_editorHideCallback;
 	std::function<void(bool)> m_editorClosedCallback;

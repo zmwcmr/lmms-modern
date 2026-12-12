@@ -25,11 +25,16 @@
 #ifndef LMMS_VST3_LIST_H
 #define LMMS_VST3_LIST_H
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <QString>
@@ -78,15 +83,38 @@ public:
 	//! cache still avoids rescanning bundles that did not change.
 	void rescan();
 
-	bool isScanned() const { return m_scanned; }
+	//! Scan on a worker thread and publish a new snapshot when finished.
+	//! The GUI must use the cached*() readers and never block on the scan.
+	void rescanAsync();
+
+	//! Cached readers that do not trigger a filesystem scan. They return the
+	//! current immutable snapshot and start a background scan when needed.
+	std::vector<Metadata> cachedInstrumentPlugins();
+	std::vector<Metadata> cachedEffectPlugins();
+	std::optional<Metadata> metadataForClassCached(
+		const QString& bundlePath, const QString& classId);
+
+	bool isScanned() const { return m_scanned.load(std::memory_order_acquire); }
 
 	static QString cacheFilePath();
 	static std::vector<std::filesystem::path> searchPaths();
 
 private:
 	Vst3List() = default;
+	~Vst3List();
+
+	struct Snapshot
+	{
+		std::map<std::string, Metadata> plugins;
+	};
 
 	void ensureScanned();
+	std::shared_ptr<const Snapshot> snapshot();
+	std::shared_ptr<const Snapshot> buildCacheSnapshot();
+	void publishSnapshot();
+	void startBackgroundScan();
+	void joinScanThread();
+	void stopBackgroundScan();
 	void loadCache();
 	void saveCache();
 	void scanDefaultDirs();
@@ -103,10 +131,18 @@ private:
 
 	static BundleStamp bundleStamp(const std::filesystem::path& bundlePath);
 
-	bool m_scanned = false;
+	std::atomic<bool> m_scanned{false};
 	bool m_cacheChanged = false;
 	bool m_cacheLoaded = false;
 	bool m_cacheValid = false;
+
+	mutable std::mutex m_snapshotMutex;
+	mutable std::mutex m_scanMutex;
+	bool m_scanning = false;
+	bool m_scanPending = false;
+	std::atomic<bool> m_scanStopped{false};
+	std::shared_ptr<const Snapshot> m_snapshot;
+	std::thread m_scanThread;
 
 	//! Metadata for every bundle we ever looked at, keyed by canonical path.
 	std::map<std::string, Vst3BundleInfo> m_cache;

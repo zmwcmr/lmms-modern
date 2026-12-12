@@ -72,7 +72,7 @@ void ProjectJournal::undo()
 	while( !m_undoCheckPoints.isEmpty() )
 	{
 		CheckPoint c = m_undoCheckPoints.pop();
-		JournallingObject *jo = m_joIDs[c.joID];
+		JournallingObject *jo = journallingObject(c.joID);
 
 		if( jo )
 		{
@@ -103,7 +103,7 @@ void ProjectJournal::redo()
 	while( !m_redoCheckPoints.isEmpty() )
 	{
 		CheckPoint c = m_redoCheckPoints.pop();
-		JournallingObject *jo = m_joIDs[c.joID];
+		JournallingObject *jo = journallingObject(c.joID);
 
 		if( jo )
 		{
@@ -153,13 +153,20 @@ void ProjectJournal::addJournalCheckPoint( JournallingObject *jo )
 
 jo_id_t ProjectJournal::allocID(JournallingObject* obj)
 {
-	jo_id_t id = generateId();
+	std::lock_guard<std::recursive_mutex> lock(m_idMutex);
+	jo_id_t id = generateIdLocked();
 	m_unregisteredIds.erase(id);
 	m_joIDs[id] = obj;
 	return id;
 }
 
 jo_id_t ProjectJournal::generateId()
+{
+	std::lock_guard<std::recursive_mutex> lock(m_idMutex);
+	return generateIdLocked();
+}
+
+jo_id_t ProjectJournal::generateIdLocked()
 {
 	jo_id_t id;
 	for (jo_id_t tid = fastRand();
@@ -171,6 +178,7 @@ jo_id_t ProjectJournal::generateId()
 
 void ProjectJournal::reallocID( const jo_id_t _id, JournallingObject * _obj )
 {
+	std::lock_guard<std::recursive_mutex> lock(m_idMutex);
 	//printf("realloc %d %d\n", _id, _obj );
 //	if( m_joIDs.contains( _id ) )
 	{
@@ -197,6 +205,7 @@ jo_id_t ProjectJournal::idFromSave( jo_id_t id )
 
 void ProjectJournal::clearJournal()
 {
+	std::lock_guard<std::recursive_mutex> lock(m_idMutex);
 	m_undoCheckPoints.clear();
 	m_redoCheckPoints.clear();
 
@@ -215,6 +224,7 @@ void ProjectJournal::clearJournal()
 
 void ProjectJournal::stopAllJournalling()
 {
+	std::lock_guard<std::recursive_mutex> lock(m_idMutex);
 	for( JoIdMap::Iterator it = m_joIDs.begin(); it != m_joIDs.end(); ++it)
 	{
 		if( it.value() != nullptr )

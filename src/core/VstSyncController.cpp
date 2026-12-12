@@ -52,6 +52,7 @@ VstSyncController::VstSyncController()
 
 	m_syncData->isPlaying = false;
 	m_syncData->isOffline = false;
+	m_syncData->reservedPlaybackJumped = false;
 	m_syncData->bufferSize = Engine::audioEngine()->framesPerPeriod();
 	m_syncData->timeSigNumer = 4;
 	m_syncData->timeSigDenom = 4;
@@ -129,17 +130,11 @@ void VstSyncController::stopCycle()
 
 
 
-void VstSyncController::setPlaybackJumped(bool jumped)
-{
-	if (!m_syncData) { return; }
-
-	m_syncData->playbackJumped = jumped;
-}
-
-
-
 void VstSyncController::update()
 {
+	// Capture one seek generation for all plugins in this engine block.
+	m_blockJumpGeneration = m_jumpGeneration.load(std::memory_order_relaxed);
+
 	if (!m_syncData) { return; }
 
 	m_syncData->bufferSize = Engine::audioEngine()->framesPerPeriod();

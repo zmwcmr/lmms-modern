@@ -108,22 +108,28 @@ void HostedInstrument::initializeModels()
 
 void HostedInstrument::refreshOutputBusLayout()
 {
-	m_outputBusCount = 1;
+	std::lock_guard<std::recursive_mutex> layoutLock(m_layoutMutex);
+	m_outputBusCount.store(1, std::memory_order_relaxed);
 	m_outputBusStorage.clear();
 	m_outputBusBlocks.clear();
-	m_outputBusLayoutKnown = true;
+	m_outputBusLayoutKnown.store(true, std::memory_order_relaxed);
 	if (m_host == nullptr || !m_host->isLoaded())
 	{
-		m_secondaryBusIndex = -1;
+		m_secondaryBusIndex.store(-1, std::memory_order_relaxed);
 		return;
 	}
 
 	const auto buses = m_host->outputBuses();
 	const int count = std::max(1, static_cast<int>(buses.size()));
-	m_outputBusCount = count;
+	m_outputBusCount.store(count, std::memory_order_relaxed);
 	m_outputBusStorage.resize(static_cast<std::size_t>(count - 1));
 	m_outputBusBlocks.resize(static_cast<std::size_t>(count));
-	m_outputBusBuffers.assign(static_cast<std::size_t>(count), nullptr);
+	// Preserve the buffers registered by the track for unchanged buses.
+	m_outputBusBuffers.resize(static_cast<std::size_t>(count));
+	const f_cnt_t frames = Engine::audioEngine() != nullptr
+		? Engine::audioEngine()->framesPerPeriod() : 0;
+	m_outputLeft.resize(static_cast<std::size_t>(frames));
+	m_outputRight.resize(static_cast<std::size_t>(frames));
 	for (int bus = 1; bus < count; ++bus)
 	{
 		auto& storage = m_outputBusStorage[static_cast<std::size_t>(bus - 1)];
@@ -131,11 +137,16 @@ void HostedInstrument::refreshOutputBusLayout()
 			1, 2);
 		storage.channels.resize(static_cast<std::size_t>(storage.channelCount));
 		storage.pointers.resize(static_cast<std::size_t>(storage.channelCount));
+		for (auto& channel : storage.channels)
+		{
+			channel.resize(static_cast<std::size_t>(frames));
+		}
 	}
 
-	if (m_secondaryBusIndex < 0 || m_secondaryBusIndex >= count)
+	const int secondaryBus = m_secondaryBusIndex.load(std::memory_order_relaxed);
+	if (secondaryBus < 0 || secondaryBus >= count)
 	{
-		m_secondaryBusIndex = count > 1 ? 1 : -1;
+		m_secondaryBusIndex.store(count > 1 ? 1 : -1, std::memory_order_relaxed);
 	}
 }
 
@@ -150,7 +161,20 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 	}
 
 	const f_cnt_t frames = Engine::audioEngine()->framesPerPeriod();
-	if (m_bypassed)
+	// GUI-triggered layout refreshes may rebuild the bus vectors. Do not wait
+	// for them on the audio thread: a late block is safer than a data race.
+	std::unique_lock<std::recursive_mutex> layoutLock(m_layoutMutex, std::try_to_lock);
+	if (!layoutLock.owns_lock())
+	{
+		for (f_cnt_t frame = 0; frame < frames; ++frame)
+		{
+			workingBuffer[frame][0] = 0.0f;
+			workingBuffer[frame][1] = 0.0f;
+		}
+		return;
+	}
+
+	if (m_bypassed.load(std::memory_order_relaxed))
 	{
 		for (f_cnt_t frame = 0; frame < frames; ++frame)
 		{
@@ -171,13 +195,26 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 		return;
 	}
 
-	if (!m_outputBusLayoutKnown)
+	if (!m_outputBusLayoutKnown.load(std::memory_order_relaxed)
+		|| m_outputBusBlocks.empty())
 	{
 		refreshOutputBusLayout();
 	}
-	if (m_secondaryBusIndex < 0 || m_secondaryBusIndex >= m_outputBusCount)
+	if (m_outputBusBlocks.empty())
 	{
-		m_secondaryBusIndex = m_outputBusCount > 1 ? 1 : -1;
+		for (f_cnt_t frame = 0; frame < frames; ++frame)
+		{
+			workingBuffer[frame][0] = 0.0f;
+			workingBuffer[frame][1] = 0.0f;
+		}
+		return;
+	}
+	const int outputBusCount = m_outputBusCount.load(std::memory_order_relaxed);
+	const int secondaryBus = m_secondaryBusIndex.load(std::memory_order_relaxed);
+	if (secondaryBus < 0 || secondaryBus >= outputBusCount)
+	{
+		m_secondaryBusIndex.store(outputBusCount > 1 ? 1 : -1,
+			std::memory_order_relaxed);
 	}
 
 	m_outputLeft.resize(static_cast<std::size_t>(frames));
@@ -195,7 +232,7 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 
 	float* outputs[2] = { m_outputLeft.data(), m_outputRight.data() };
 	m_outputBusBlocks[0] = PluginBusBlock{ outputs, 2 };
-	for (int bus = 1; bus < m_outputBusCount; ++bus)
+	for (int bus = 1; bus < outputBusCount; ++bus)
 	{
 		auto& storage = m_outputBusStorage[static_cast<std::size_t>(bus - 1)];
 		for (int channel = 0; channel < storage.channelCount; ++channel)
@@ -212,10 +249,10 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 	block.outputs = outputs;
 	block.outputChannels = 2;
 	block.frames = frames;
-	if (m_outputBusCount > 1)
+	if (outputBusCount > 1)
 	{
 		block.outputBuses = m_outputBusBlocks.data();
-		block.outputBusCount = m_outputBusCount;
+		block.outputBusCount = outputBusCount;
 	}
 
 	if (!m_host->process(block))
@@ -237,7 +274,7 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 		workingBuffer[frame][1] = m_outputRight[static_cast<std::size_t>(frame)];
 	}
 
-	for (int bus = 1; bus < m_outputBusCount
+	for (int bus = 1; bus < outputBusCount
 		&& bus < static_cast<int>(m_outputBusBuffers.size()); ++bus)
 	{
 		auto* buffer = m_outputBusBuffers[static_cast<std::size_t>(bus)];
@@ -247,8 +284,10 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 		}
 		auto& storage = m_outputBusStorage[static_cast<std::size_t>(bus - 1)];
 		auto group = buffer->groupBuffers(0);
-		const float gain = bus == m_secondaryBusIndex
-			? static_cast<float>(m_secondaryGain) : 1.0f;
+		const float gain = bus == m_secondaryBusIndex.load(
+			std::memory_order_relaxed)
+			? static_cast<float>(m_secondaryGain.load(
+				std::memory_order_relaxed)) : 1.0f;
 		for (int channel = 0; channel < group.channels(); ++channel)
 		{
 			if (storage.channelCount <= 0) { continue; }
@@ -278,11 +317,18 @@ void HostedInstrument::play(SampleFrame* workingBuffer)
 
 int HostedInstrument::outputBusCount() const
 {
-	if (!m_outputBusLayoutKnown)
+	// Called from the GUI timer that keeps the extra outputs in sync. Do not
+	// take the layout mutex when the layout is already known: the audio
+	// thread holds it for the whole block and would skip a period.
+	if (!m_outputBusLayoutKnown.load(std::memory_order_acquire))
 	{
-		const_cast<HostedInstrument*>(this)->refreshOutputBusLayout();
+		std::lock_guard<std::recursive_mutex> layoutLock(m_layoutMutex);
+		if (!m_outputBusLayoutKnown.load(std::memory_order_relaxed))
+		{
+			const_cast<HostedInstrument*>(this)->refreshOutputBusLayout();
+		}
 	}
-	return m_outputBusCount;
+	return m_outputBusCount.load(std::memory_order_relaxed);
 }
 
 
@@ -290,11 +336,12 @@ int HostedInstrument::outputBusCount() const
 
 int HostedInstrument::secondaryOutputBus() const
 {
-	if (!m_outputBusLayoutKnown)
+	std::lock_guard<std::recursive_mutex> layoutLock(m_layoutMutex);
+	if (!m_outputBusLayoutKnown.load(std::memory_order_relaxed))
 	{
 		const_cast<HostedInstrument*>(this)->refreshOutputBusLayout();
 	}
-	return m_secondaryBusIndex;
+	return m_secondaryBusIndex.load(std::memory_order_relaxed);
 }
 
 
@@ -302,11 +349,15 @@ int HostedInstrument::secondaryOutputBus() const
 
 void HostedInstrument::setSecondaryOutputBus(int bus)
 {
-	if (!m_outputBusLayoutKnown)
+	std::lock_guard<std::recursive_mutex> layoutLock(m_layoutMutex);
+	if (!m_outputBusLayoutKnown.load(std::memory_order_relaxed))
 	{
 		refreshOutputBusLayout();
 	}
-	m_secondaryBusIndex = (bus > 0 && bus < m_outputBusCount) ? bus : -1;
+	m_secondaryBusIndex.store(
+		(bus > 0 && bus < m_outputBusCount.load(std::memory_order_relaxed))
+			? bus : -1,
+		std::memory_order_relaxed);
 }
 
 
@@ -314,7 +365,8 @@ void HostedInstrument::setSecondaryOutputBus(int bus)
 
 void HostedInstrument::setSecondaryOutputGain(double gain)
 {
-	m_secondaryGain = std::clamp(gain, 0.0, 4.0);
+	m_secondaryGain.store(std::clamp(gain, 0.0, 4.0),
+		std::memory_order_relaxed);
 }
 
 
@@ -322,11 +374,12 @@ void HostedInstrument::setSecondaryOutputGain(double gain)
 
 bool HostedInstrument::supportsMultiOutput() const
 {
-	if (!m_outputBusLayoutKnown)
+	std::lock_guard<std::recursive_mutex> layoutLock(m_layoutMutex);
+	if (!m_outputBusLayoutKnown.load(std::memory_order_relaxed))
 	{
 		const_cast<HostedInstrument*>(this)->refreshOutputBusLayout();
 	}
-	return m_secondaryBusIndex > 0;
+	return m_secondaryBusIndex.load(std::memory_order_relaxed) > 0;
 }
 
 
@@ -338,6 +391,7 @@ void HostedInstrument::setOutputBusBuffer(int bus, AudioBuffer* buffer)
 	{
 		return;
 	}
+	std::lock_guard<std::recursive_mutex> layoutLock(m_layoutMutex);
 	if (m_outputBusBuffers.size() <= static_cast<std::size_t>(bus))
 	{
 		m_outputBusBuffers.resize(static_cast<std::size_t>(bus + 1));
@@ -582,11 +636,12 @@ void HostedInstrument::saveSettings(
 	m_models.saveSettings(doc, parent);
 	saveHostState(doc, parent);
 	parent.setAttribute(QStringLiteral("bypassed"),
-		m_bypassed ? QStringLiteral("1") : QStringLiteral("0"));
+		m_bypassed.load(std::memory_order_relaxed)
+			? QStringLiteral("1") : QStringLiteral("0"));
 	parent.setAttribute(QStringLiteral("outputbus"),
-		QString::number(m_secondaryBusIndex));
+		QString::number(m_secondaryBusIndex.load(std::memory_order_relaxed)));
 	parent.setAttribute(QStringLiteral("outputgain"),
-		QString::number(m_secondaryGain));
+		QString::number(m_secondaryGain.load(std::memory_order_relaxed)));
 }
 
 
@@ -596,8 +651,8 @@ void HostedInstrument::loadSettings(const QDomElement& parent)
 {
 	m_models.loadSettings(parent);
 	loadHostState(parent);
-	m_bypassed = parent.attribute(QStringLiteral("bypassed"))
-		== QLatin1String("1");
+	m_bypassed.store(parent.attribute(QStringLiteral("bypassed"))
+		== QLatin1String("1"), std::memory_order_relaxed);
 	if (parent.hasAttribute(QStringLiteral("outputbus")))
 	{
 		setSecondaryOutputBus(parent.attribute(
@@ -653,8 +708,9 @@ void HostedInstrument::loadHostState(const QDomElement& parent)
 
 f_cnt_t HostedInstrument::latency() const
 {
-	return m_host != nullptr && !m_bypassed ? static_cast<f_cnt_t>(
-		m_host->latencySamples()) : 0;
+	return m_host != nullptr
+		&& !m_bypassed.load(std::memory_order_relaxed)
+		? static_cast<f_cnt_t>(m_host->latencySamples()) : 0;
 }
 
 } // namespace lmms

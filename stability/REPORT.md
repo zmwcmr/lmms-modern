@@ -1260,3 +1260,81 @@ GUI 线程在保存/恢复状态时音频线程直接输出静音，不再等待
 5. 首次欠载事件未定位：需要 `PIPEWIRE_DEBUG`、`pw-top` 的 xrun 计数、
    `/proc/asound/card*/pcm*p/sub0/status` 与 LMMS 加载阶段对齐后再抓一次。
 6. 建议向上游 SDL 报告“pulseaudio 后端在欠载后无超时等待且不重连”。
+
+## 2026-12-05 09:10 动态回归重启与真实插件矩阵
+
+- 分支：`develop` @ `b06ce20cf`；构建：`build-release` / `build-asan`（均重新构建到最新提交）。
+- 先补齐了 stress 二进制：`GuiStress`、`StressConcurrency`、`SingleProcessSoak`。
+- 重启 8 条 lane（`units`、`render`、`gui`、`soak`、`plugins`、`asan`、`x11`、`deep`），
+  `stability/DEADLINE` 设为 2026-12-06 09:01，未设置 `STOP`。
+- 修复测试基础设施：
+  - `790540d53`：`vst3-editor-test` 把 `Vst3EditorWindow` 放在栈上，而该窗口设置
+    `WA_DeleteOnClose`；关闭/退出时对栈对象执行 delete，ASan 报 `bad-free`，
+    release 直接 SIGSEGV。改为 heap + `QPointer`。
+  - `b06ce20cf`：stress inventory 支持 `/usr/lib` 下的系统插件（Surge XT、
+    Surge XT Effects、ZynAddSubFX），此前 x11 lane 报 “plugin not in inventory”。
+
+### 真实插件矩阵（首轮）
+
+| 插件 | 路径 | 结果 |
+|---|---|---|
+| Surge XT LV2 | probe + render | pass，peak ≈ 1.0 |
+| Surge XT VST3 | probe + render | pass，peak ≈ 1.0 |
+| OB-Xf VST3 | probe + render | pass，peak ≈ 1.0 |
+| sfizz VST3 | probe + render | pass，peak ≈ 1.0 |
+| ZynAddSubFX VST2 | probe + render | pass，peak ≈ 1.0 |
+| Surge XT Effects VST3/LV2 | effect probe | pass |
+| Surge XT VST3 / Zyn VST2 | 1/4 instances | pass（4 实例 RSS ≈ 0.75–0.79 GB） |
+| Surge XT VST3 / Zyn / Surge LV2 | host SIGKILL | LMMS 均正常退出，无 hang |
+| Surge XT / OB-Xf CLAP | `lmms render` | 非零 WAV（peak 0.0015–0.0022） |
+| Surge XT / Surge XT Effects VST3 | 编辑器开/关（Xvfb） | exit 0，无崩溃 |
+
+x11 lane 首轮：`gui_scenarios` 12/12 通过；4 个编辑器探针中 VST3 两个 exit 0，
+LV2/VST2 以 project-load 模式 exit 3（无编辑器探针，属于预期）；import runner 尚在运行。
+
+### 已知噪声
+
+- `deep` lane 的 release ctest 在 8 lane 并发下 `AccessibilityTest` 偶发失败；
+  单跑 12/12 通过，判断为负载下的 GUI 时序噪声。
+- `asan` lane 的 LSan 报告集中在 Qt 6、测试自建 widget/model 和未知插件模块；
+  已补 `tests/stress/lsan.supp` 的 Qt6/测试类条目，但未知模块仍无法归属。
+  这些不是本轮产品修复引入的泄漏；后续需要单独做 LSan 归因，或让 ctest 阶段
+  使用 `detect_leaks=0`、把 leak 检查留给定向 fuzz/plugin probe。
+
+### 首轮 x11 import 观察
+
+12 个 MIDI 导入用例中 11 个在 20 s 后被杀，watchdog 均记录到
+“Couldn't import file” 对话框且 `dismissed=true`，进程仍未退出（`signal=9` 来自
+runner 的超时 kill）。这与 2026-11-30 记录的无窗口管理器对话框问题相似，但本次
+对话框已被标记为关闭，仍可能是模态循环未返回或第二个不可见对话框。
+先作为动态回归的待归因项，不修改产品代码；下一次 x11 round 若继续出现，按
+import watchdog / Qt modal loop 单独复现。
+
+### 首轮 4 小时：动态回归发现的 LV2 空实例崩溃
+
+- 现象：`plugins` lane 的 `host_kill surge-xt --mode lv2` 在高负载下每轮约 1/3
+  概率让 LMMS 渲染进程 `exit_code=-11`；`coredumpctl` 栈为
+  `lilv_instance_run(instance=0x0)` ← `Lv2Proc::run()`，发生在音频线程。
+- 根因：reload、采样率切换或隔离宿主启动失败时，`m_instance` 与 `m_remote`
+  可能同时为空，`Lv2Proc::run()` 仍调用 `lilv_instance_run`。
+- 修复：`e8721560d` 在 `run()` 中检测空实例，清零输出端口、清空 MIDI 输出并返回。
+- 验证：4 路并行 `host_kill surge-xt lv2` 连续 3 轮 **12/12** 正常退出；
+  release/ASan ctest 74/74。
+- 同轮其他失败（已归因，暂不修产品）：
+  - `sfizz real` 的 `Organ:Great - Bourdon 16ft` 非确定性渲染（同一预设重复出现）；
+  - `AccessibilityTest` 在 8 lane 并发下偶发 1 个绿色像素差异；
+  - `gui_smoke` 21/30 一次 SIGINT 后 5 s 未退出，触发强制退出（无崩溃）；
+  - ASan/LSan 噪声仍集中在 Qt6、测试 widget/model 和未知插件模块。
+
+## 2026-12-05 14:30 巡检停止后的修复收尾
+
+- 巡检已于 13:30 停止，`stability/STOP` 保留，8 条 lane 全部 DEAD。
+- 停止后完成：
+  - `2878d21df`：VST3 scanner/DSP host、CLAP host 也通过 `LMMS_PLUGIN_DIR` 查找；
+  - `3bed3aa7e`：`VstSyncController::playbackJumped` 改用 `atomic_ref`，不改变共享内存布局；
+  - `62f41e172`：复核 TSAN 栈，确认 `Track`/`Envelope` 是 fd 复用误报，
+    `Timeline` 是 `positionChanged` 事件分配/释放的堆复用误报，不是模型字段竞争。
+- 最终验证：release/ASan ctest 74/74；TSAN 冷缓存 render 42 warnings，无 VstSync 帧。
+- 仍未处理：S-07（LV2 UI 改 CWD）、3685 B/105 次分配的退出期泄漏归因、
+  F-05 的少量实时分配、Windows 阻塞发送回退。
+

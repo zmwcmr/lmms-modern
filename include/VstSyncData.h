@@ -50,7 +50,9 @@ struct VstSyncData
 	bool isCycle;
 	float cycleStart;
 	float cycleEnd;
-	bool playbackJumped;
+	// The seek generation now travels with the process request. Keep the old
+	// slot so the offsets of the remaining shared fields are unchanged.
+	bool reservedPlaybackJumped;
 	//! True while the project is rendered offline
 	bool isOffline;
 	int bufferSize;

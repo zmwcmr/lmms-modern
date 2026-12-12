@@ -91,6 +91,8 @@ STYLECOLOR(mdiButton, setMdiButton, "_lmms_mdiButton", QColor(223, 228, 236))
 STYLECOLOR(frameInner, setFrameInner, "_lmms_frameInner", QColor(0, 0, 0))
 STYLECOLOR(activeTitleMarkerColor, setActiveTitleMarkerColor, "_lmms_activeTitleMarkerColor", QColor{})
 STYLECOLOR(groupBoxHeaderColor, setGroupBoxHeaderColor, "_lmms_groupBoxHeaderColor", QColor{})
+STYLECOLOR(popupBorderColor, setPopupBorderColor, "_lmms_popupBorderColor", QColor{})
+STYLECOLOR(placeholderText, setPlaceholderText, "_lmms_placeholderText", QColor{})
 STYLECOLOR(linkColor, setLinkColor, "_lmms_linkColor", text())
 STYLECOLOR(iconColor, setIconColor, "_lmms_iconColor", text())
 STYLECOLOR(iconDisabledColor, setIconDisabledColor, "_lmms_iconDisabledColor", QColor(209, 216, 228, 102))
@@ -119,6 +121,10 @@ QPalette LmmsPalette::palette() const
 	pal.setColor( QPalette::Shadow, 			shadow() );	
 	pal.setColor( QPalette::Highlight, 			highlight() );	
 	pal.setColor( QPalette::HighlightedText, 	highlightedText() );
+	if (const auto color = placeholderText(); color.isValid())
+	{
+		pal.setColor(QPalette::PlaceholderText, color);
+	}
 	pal.setColor(QPalette::Link, linkColor());
 	pal.setColor(QPalette::LinkVisited, linkColor());
 	return pal;

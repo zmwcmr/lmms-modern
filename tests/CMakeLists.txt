@@ -7,6 +7,8 @@ set(LMMS_TESTS
 	src/core/ArrayVectorTest.cpp
 	src/core/DelayLineTest.cpp
 	src/core/AudioBufferTest.cpp
+	src/core/AudioBusHandleTest.cpp
+	src/core/AudioDeviceConvertTest.cpp
 	src/core/AudioEngineTest.cpp
 	src/core/AutomatableModelTest.cpp
 	src/core/Base64Test.cpp
@@ -21,9 +23,11 @@ set(LMMS_TESTS
 	src/core/PluginProcessSupervisorTest.cpp
 	src/core/PluginScanCacheTest.cpp
 	src/core/ProjectRendererTest.cpp
+	src/core/PluginScanNotifierTest.cpp
 	src/core/ProjectVersionTest.cpp
 	src/core/RelativePathsTest.cpp
 	src/core/SampleDecoderTest.cpp
+	src/core/SampleThumbnailCacheTest.cpp
 	src/core/SongAutomationTest.cpp
 	src/core/TimelineTest.cpp
 	src/core/TimePosTest.cpp
@@ -387,10 +391,10 @@ if(WANT_CLAP)
 		LMMS_TESTING
 		LMMS_FAKE_CLAP_BUNDLE="$<TARGET_FILE:FakeClap>"
 	)
-	add_dependencies(ClapScanTest FakeClap)
+	add_dependencies(ClapScanTest FakeClap lmms-clap-scanner)
 	add_test(NAME ClapScanTest COMMAND ClapScanTest)
 	set_tests_properties(ClapScanTest PROPERTIES
-		ENVIRONMENT "XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")
+		ENVIRONMENT "XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR};LMMS_CLAP_SCANNER=$<TARGET_FILE:lmms-clap-scanner>")
 
 	add_executable(ClapPluginHostTest
 		src/core/ClapPluginHostTest.cpp

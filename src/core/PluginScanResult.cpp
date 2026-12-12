@@ -18,6 +18,12 @@
 namespace lmms
 {
 
+namespace
+{
+constexpr int MaxClassesPerEntry = 4096;
+constexpr int MaxParametersPerEntry = 65536;
+} // namespace
+
 QString pluginScanFormatName(PluginScanFormat format)
 {
 	switch (format)
@@ -122,6 +128,10 @@ PluginScanEntry PluginScanEntry::fromJson(const QJsonObject& object)
 
 	for (const auto& value : object.value(QStringLiteral("classes")).toArray())
 	{
+		if (static_cast<int>(entry.classes.size()) >= MaxClassesPerEntry)
+		{
+			break;
+		}
 		const auto item = value.toObject();
 		PluginScanClass itemClass;
 		itemClass.id = item.value(QStringLiteral("id")).toString();
@@ -133,6 +143,10 @@ PluginScanEntry PluginScanEntry::fromJson(const QJsonObject& object)
 	}
 	for (const auto& value : object.value(QStringLiteral("parameters")).toArray())
 	{
+		if (static_cast<int>(entry.parameters.size()) >= MaxParametersPerEntry)
+		{
+			break;
+		}
 		const auto item = value.toObject();
 		PluginScanParameter parameter;
 		parameter.id = static_cast<uint32_t>(

@@ -36,6 +36,9 @@ QString cacheName(PluginScanFormat format)
 		+ QStringLiteral(".json");
 }
 
+constexpr qint64 MaxCacheBytes = 64 * 1024 * 1024;
+constexpr int MaxEntries = 100000;
+
 } // namespace
 
 
@@ -85,6 +88,10 @@ bool PluginScanCache::load(const QString& path)
 	{
 		return false;
 	}
+	if (file.size() > MaxCacheBytes)
+	{
+		return false;
+	}
 
 	QJsonParseError parseError;
 	const auto document = QJsonDocument::fromJson(file.readAll(), &parseError);
@@ -107,6 +114,10 @@ bool PluginScanCache::load(const QString& path)
 
 	for (const auto& value : root.value(QStringLiteral("entries")).toArray())
 	{
+		if (m_entries.size() >= static_cast<std::size_t>(MaxEntries))
+		{
+			break;
+		}
 		upsert(PluginScanEntry::fromJson(value.toObject()));
 	}
 	return true;

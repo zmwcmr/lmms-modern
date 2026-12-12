@@ -313,9 +313,13 @@ bool Vst3PluginHost::process(const PluginProcessBlock& block)
 		return false;
 	}
 
-	std::vector<Vst3HostBase::ProcessInputBus> inputs;
+	// Reuse the bus vectors across blocks. This adapter runs on one audio
+	// thread, so thread-local storage avoids a heap allocation per block.
+	static thread_local std::vector<Vst3HostBase::ProcessInputBus> inputs;
+	inputs.clear();
 	if (block.inputBusCount > 0 && block.inputBuses != nullptr)
 	{
+		inputs.reserve(static_cast<std::size_t>(block.inputBusCount));
 		for (int bus = 0; bus < block.inputBusCount; ++bus)
 		{
 			inputs.push_back({ block.inputBuses[bus].channels,
@@ -324,12 +328,15 @@ bool Vst3PluginHost::process(const PluginProcessBlock& block)
 	}
 	else if (block.inputChannels > 0 && block.inputs != nullptr)
 	{
+		inputs.reserve(1);
 		inputs.push_back({ block.inputs, block.inputChannels });
 	}
 
-	std::vector<Vst3HostBase::ProcessOutputBus> outputs;
+	static thread_local std::vector<Vst3HostBase::ProcessOutputBus> outputs;
+	outputs.clear();
 	if (hasOutputBuses)
 	{
+		outputs.reserve(static_cast<std::size_t>(block.outputBusCount));
 		for (int bus = 0; bus < block.outputBusCount; ++bus)
 		{
 			outputs.push_back({ block.outputBuses[bus].channels,
@@ -338,6 +345,7 @@ bool Vst3PluginHost::process(const PluginProcessBlock& block)
 	}
 	else
 	{
+		outputs.reserve(1);
 		outputs.push_back({ block.outputs, block.outputChannels });
 	}
 

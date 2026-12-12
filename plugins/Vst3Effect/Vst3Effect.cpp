@@ -94,10 +94,12 @@ bool Vst3Effect::openPlugin()
 
 	double sampleRate = 44100.0;
 	int blockSize = 4096;
+	int bufferedPeriods = 1;
 	if (auto* engine = Engine::audioEngine())
 	{
 		sampleRate = engine->outputSampleRate();
 		blockSize = std::max<int>(engine->framesPerPeriod(), 4096);
+		bufferedPeriods = remoteAudioBufferPeriods(engine->framesPerAudioBuffer(), engine->framesPerPeriod());
 	}
 
 	const bool remoteRequested = qEnvironmentVariableIsEmpty("LMMS_VST3_REMOTE_DSP")
@@ -108,7 +110,7 @@ bool Vst3Effect::openPlugin()
 
 	if (remoteDsp)
 	{
-		auto remote = std::make_unique<Vst3RemoteHostClient>();
+		auto remote = std::make_unique<Vst3RemoteHostClient>(bufferedPeriods);
 		QString remoteError;
 		if (remote->load(file, classId, sampleRate, blockSize, &remoteError))
 		{

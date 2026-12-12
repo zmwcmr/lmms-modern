@@ -30,6 +30,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <array>
+#include <atomic>
 #include <chrono>
 #include <vector>
 
@@ -82,9 +84,10 @@ public:
 	 *  @param sampleRate     sample rate passed to the child
 	 *  @param framesPerBlock block size passed to the child
 	 *  @param timeoutMs      how long to wait for the child to become ready
+	 *  @param bufferedBlocks number of engine periods in a device buffer
 	 */
 	bool start(const QString& hostExecutable, const QString& pluginUri,
-		sample_rate_t sampleRate, f_cnt_t framesPerBlock, int timeoutMs = 10000);
+		sample_rate_t sampleRate, f_cnt_t framesPerBlock, int timeoutMs = 10000, int bufferedBlocks = 1);
 
 	//! Ask the child to quit and reap the process.
 	void stop();
@@ -103,18 +106,24 @@ public:
 
 	//! Send a control-port value to the child. Applied at the next block.
 	bool setControlValue(int portIndex, float value);
+	//! Non-blocking variant for the audio thread. Returns false when the GUI
+	//! currently owns the transport; the caller should retry next block.
+	bool trySetControlValue(int portIndex, float value);
 
 	//! Queue MIDI events for the next processBlock() call.
 	void setMidiEvents(std::vector<lv2host::MidiEventData> events);
+	//! Non-blocking variant for the audio thread. On failure the input is left
+	//! untouched so the caller can retry it in the next block.
+	bool trySetMidiEvents(std::vector<lv2host::MidiEventData>&& events);
 
 	//! MIDI events produced by the last processBlock() call.
 	const std::vector<lv2host::MidiEventData>& midiOutput() const { return m_midiOutput; }
 
-	//! Latency reported by the child in frames, plus the block buffered by
+	//! Latency reported by the child in frames, plus the audio buffered by
 	//! the asynchronous processing pipeline, 0 when unknown.
 	int latency() const
 	{
-		return m_latency + (m_failed ? 0 : static_cast<int>(m_framesPerBlock));
+		return m_latency + (m_failed ? 0 : static_cast<int>(m_framesPerBlock) * m_bufferedBlocks);
 	}
 
 	//! Ask the child to create and show its own X11 UI window.
@@ -124,7 +133,7 @@ public:
 	bool isUiOpen() const { return m_uiOpen; }
 
 	//! Whether a block has been submitted and its result is still pending.
-	bool blockPending() const { return m_blockPending; }
+	bool blockPending() const;
 
 	/*! Wait for the in-flight block and discard its result.
 	 *
@@ -160,8 +169,7 @@ public:
 	 *
 	 *  @a in and @a out point to lv2host::AudioSegment::channels planar
 	 *  buffers of @a frames samples each. A null array is treated as silence.
-	 *  Returns the previous block, or fills the output with silence if no
-	 *  previous block is ready. Offline processing waits for the previous
+	 *  Returns the block scheduled for this period or fills the output with silence. Offline processing waits for the previous
 	 *  block up to the host timeout, so fast exports do not drop blocks.
 	 */
 	bool processBlock(const float* const* in, float* const* out, f_cnt_t frames,
@@ -177,7 +185,9 @@ signals:
 
 private:
 	bool waitForReply(int messageId, int timeoutMs);
-	bool waitForBlock(std::chrono::microseconds budget);
+	bool waitForBlocks(std::chrono::microseconds budget, int slot = -1);
+	bool hasPendingBlocks(int slot = -1) const;
+	void resetAudioSlots();
 	//! Read messages that are already queued without blocking.
 	void drainMessages();
 	void markFailed(const QString& reason);
@@ -185,7 +195,7 @@ private:
 	void silenceOutput(float* const* out, f_cnt_t frames) const;
 
 	//! Serializes send/reply transactions from the audio and GUI threads.
-	QRecursiveMutex m_commMutex;
+	mutable QRecursiveMutex m_commMutex;
 	PluginProcessSupervisor m_supervisor;
 	SharedMemory<float[]> m_audio;
 	std::vector<Lv2HostPort> m_ports;
@@ -197,9 +207,17 @@ private:
 	int m_latency = 0;
 	sample_rate_t m_sampleRate = 0;
 	f_cnt_t m_framesPerBlock = 0;
-	//! One block is in flight in the host while we read the previous result.
-	bool m_blockPending = false;
-	bool m_blockDone = false;
+	enum class SlotState { Free, Pending, Ready };
+	struct AudioSlot
+	{
+		SlotState state = SlotState::Free;
+		uint64_t period = 0;
+		std::vector<lv2host::MidiEventData> midiOutput;
+	};
+	std::array<AudioSlot, lv2host::AudioSegment::maxSlots> m_audioSlots;
+	std::atomic<uint64_t> m_nextPeriod{0};
+	int m_bufferedBlocks = 1;
+	int m_slotCount = 1;
 	int m_missedBlocks = 0;
 	int m_maxMissedBlocks = 1;
 	bool m_failed = true;

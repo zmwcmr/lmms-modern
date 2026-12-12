@@ -150,6 +150,8 @@ SideBarWorkspace::SideBarWorkspace(QSplitter* splitter, QMdiArea* workspace)
 {
 	setSizePolicy(workspace->sizePolicy());
 	setAttribute(Qt::WA_StaticContents);
+	setAutoFillBackground(true);
+	setAttribute(Qt::WA_StyledBackground);
 	m_workspace->setParent(this);
 	m_workspace->show();
 }

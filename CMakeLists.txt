@@ -346,24 +346,13 @@ FIND_PACKAGE(Qt${QT_VERSION_MAJOR}Test)
 SET(QT_QTTEST_LIBRARY Qt${QT_VERSION_MAJOR}::Test)
 
 # check for libsndfile
-FIND_PACKAGE(SndFile REQUIRED)
-IF(SNDFILE_FOUND)
-	IF(SndFile_VERSION VERSION_GREATER_EQUAL "1.1.0")
-		SET(LMMS_HAVE_SNDFILE_MP3 TRUE)
-	ELSE()
-		MESSAGE("libsndfile version is < 1.1.0; MP3 import disabled")
-		SET(LMMS_HAVE_SNDFILE_MP3 FALSE)
-	ENDIF()
-ELSE()
-	MESSAGE(FATAL_ERROR "LMMS requires libsndfile1 and libsndfile1-dev >= 1.0.18 - please install, remove CMakeCache.txt and try again!")
-ENDIF()
-# check if we can use SFC_SET_COMPRESSION_LEVEL
-INCLUDE(CheckCXXSourceCompiles)
-CHECK_CXX_SOURCE_COMPILES(
-	"#include <sndfile.h>
-		int main() {SFC_SET_COMPRESSION_LEVEL;}"
-	LMMS_HAVE_SF_COMPLEVEL
-)
+find_package(SndFile 1.0.29 REQUIRED)
+if(SndFile_VERSION VERSION_GREATER_EQUAL "1.1.0")
+	set(LMMS_HAVE_SNDFILE_MP3 TRUE)
+else()
+	message(STATUS "libsndfile version is < 1.1.0; MP3 import disabled")
+	set(LMMS_HAVE_SNDFILE_MP3 FALSE)
+endif()
 
 # check for perl
 if(LMMS_BUILD_APPLE)
@@ -1054,6 +1043,12 @@ if(WANT_CLAP)
 		"${CMAKE_SOURCE_DIR}/src/gui")
 	target_link_libraries(lmms-clap-host PRIVATE Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network X11 ${CMAKE_DL_LIBS} pthread)
 	install(TARGETS lmms-clap-host RUNTIME DESTINATION "${PLUGIN_DIR}")
+	add_executable(lmms-clap-scanner
+		plugins/ClapBase/clap-scanner/main.cpp)
+	target_include_directories(lmms-clap-scanner PRIVATE
+		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include")
+	target_link_libraries(lmms-clap-scanner PRIVATE Qt${QT_VERSION_MAJOR}::Core ${CMAKE_DL_LIBS})
+	install(TARGETS lmms-clap-scanner RUNTIME DESTINATION "${PLUGIN_DIR}")
 	# The remote-client test lives in tests/, which is configured before this
 	# target; attach the build dependency now that the executable exists.
 	if(TARGET ClapRemoteHostClientTest)

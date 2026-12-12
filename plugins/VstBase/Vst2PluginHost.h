@@ -27,6 +27,7 @@
 
 #include <functional>
 #include <memory>
+#include <atomic>
 #include <vector>
 
 #include <QStringList>
@@ -86,6 +87,7 @@ public:
 
 	int latencySamples() const override;
 	void setTempo(double bpm) override;
+	void setTransport(const PluginTransportInfo& info) override;
 
 	//! Send a parameter curve; also keeps the cached value in sync.
 	void sendParameterEvents(uint32_t id,
@@ -112,10 +114,11 @@ private:
 	PluginFactory m_factory;
 	std::unique_ptr<VstPlugin> m_plugin;
 	std::vector<PluginParameterInfo> m_parameters;
-	std::vector<double> m_values;
+	std::vector<std::atomic<double>> m_values;
 	QStringList m_programNames;
 	std::vector<SampleFrame> m_inputFrames;
 	std::vector<float*> m_outputPointers;
+	double m_lastTempo = -1.0;
 };
 
 } // namespace lmms

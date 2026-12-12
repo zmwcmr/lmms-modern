@@ -26,6 +26,7 @@
 #define LMMS_PLUGIN_PROCESS_SUPERVISOR_H
 
 #include <functional>
+#include <atomic>
 
 #include <QObject>
 #include <QProcess>
@@ -100,7 +101,8 @@ private:
 	QProcess m_process;
 	Watcher* m_watcher = nullptr;
 	std::function<bool()> m_hasPendingMessages;
-	bool m_stopping = false;
+	std::atomic<bool> m_stopping{false};
+	std::atomic<bool> m_running{false};
 };
 
 } // namespace lmms

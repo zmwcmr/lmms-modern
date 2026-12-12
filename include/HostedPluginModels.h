@@ -26,6 +26,7 @@
 #define LMMS_HOSTED_PLUGIN_MODELS_H
 
 #include <functional>
+#include <mutex>
 #include <vector>
 
 #include <QString>
@@ -88,6 +89,9 @@ private:
 	QString settingName(int index) const;
 	static QString defaultPrefix(PluginParameterKind kind);
 
+	//! Protects the model/parameter vectors. The audio thread only uses
+	//! try_lock in queueChanges(); GUI-side rebuilds take the lock.
+	mutable std::recursive_mutex m_mutex;
 	PluginHost* m_host = nullptr;
 	QString m_settingPrefix;
 	std::function<void(uint32_t, double, int)> m_changeCallback;
