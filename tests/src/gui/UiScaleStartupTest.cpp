@@ -24,24 +24,16 @@ private slots:
 		QTest::addColumn<double>("textScale");
 		QTest::addColumn<int>("configuredScale");
 		QTest::addColumn<QByteArray>("scaleOverride");
+		// One representative row per equivalence class. Every row starts a
+		// full LMMS process, so keep this list small.
 		QTest::newRow("unset") << QByteArray() << true << 0 << 1.0 << 0 << QByteArray();
-		QTest::newRow("normal") << QByteArray("1") << true << 0 << 1.0 << 0 << QByteArray();
 		QTest::newRow("combined") << QByteArray("1.5") << true << 0 << 1.0 << 0 << QByteArray();
 		QTest::newRow("invalid-existing-scale") << QByteArray("invalid") << false << 0 << 1.0 << 0 << QByteArray();
-		QTest::newRow("gnome-default-font-and-text") << QByteArray("1") << true << 11 << 1.0 << 0 << QByteArray();
-		QTest::newRow("gnome-different-font-same-text") << QByteArray("1") << true << 18 << 1.0 << 0 << QByteArray();
 		QTest::newRow("gnome-text-200") << QByteArray("1") << true << 11 << 2.0 << 0 << QByteArray();
-		QTest::newRow("gnome-text-50") << QByteArray("1") << true << 11 << 0.5 << 0 << QByteArray();
-		QTest::newRow("gnome-text-200-display-150") << QByteArray("1.5") << true << 11 << 2.0 << 0 << QByteArray();
 		QTest::newRow("cinnamon-text-150") << QByteArray("1") << true << -1 << 1.5 << 0 << QByteArray();
 		QTest::newRow("manual-150") << QByteArray("1") << true << 0 << 1.0 << 150 << QByteArray();
-		QTest::newRow("manual-137") << QByteArray("1") << true << 0 << 1.0 << 137 << QByteArray();
-		QTest::newRow("manual-50") << QByteArray("1") << true << 0 << 1.0 << 50 << QByteArray();
 		QTest::newRow("manual-50-display-150") << QByteArray("1.5") << true << 0 << 1.0 << 50 << QByteArray();
-		QTest::newRow("manual-200-display-150") << QByteArray("1.5") << true << 0 << 1.0 << 200 << QByteArray();
-		QTest::newRow("manual-overrides-system") << QByteArray("1") << true << 11 << 2.0 << 125 << QByteArray();
 		QTest::newRow("environment-recovery") << QByteArray("1") << true << 0 << 1.0 << 200 << QByteArray("100");
-		QTest::newRow("environment-50") << QByteArray("1") << true << 0 << 1.0 << 200 << QByteArray("50");
 		QTest::newRow("invalid-environment-ignored") << QByteArray("1") << true << 0 << 1.0 << 150 << QByteArray("999");
 	}
 

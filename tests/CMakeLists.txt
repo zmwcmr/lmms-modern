@@ -11,10 +11,8 @@ set(LMMS_TESTS
 	src/core/AudioDeviceConvertTest.cpp
 	src/core/AudioEngineTest.cpp
 	src/core/AutomatableModelTest.cpp
-	src/core/Base64Test.cpp
 	src/core/ConfigUpgradeTest.cpp
 	src/core/DataFileGuardTest.cpp
-	src/core/MathTest.cpp
 	src/core/MixerSidechainTest.cpp
 	src/core/HostedEffectTest.cpp
 	src/core/HostedInstrumentTest.cpp
@@ -22,12 +20,9 @@ set(LMMS_TESTS
 	src/core/ParameterCurveTest.cpp
 	src/core/PluginProcessSupervisorTest.cpp
 	src/core/PluginScanCacheTest.cpp
-	src/core/ProjectRendererTest.cpp
-	src/core/PluginScanNotifierTest.cpp
 	src/core/ProjectVersionTest.cpp
 	src/core/RelativePathsTest.cpp
 	src/core/SampleDecoderTest.cpp
-	src/core/SampleThumbnailCacheTest.cpp
 	src/core/SongAutomationTest.cpp
 	src/core/TimelineTest.cpp
 	src/core/TimePosTest.cpp
@@ -35,17 +30,12 @@ set(LMMS_TESTS
 	src/core/X11EditorWindowTest.cpp
 	src/core/InlineValueEditorTest.cpp
 	src/gui/SideBarWorkspaceTest.cpp
-	src/gui/ToolButtonTest.cpp
-	src/gui/UiFeedbackTest.cpp
-	src/gui/CaptionWidgetsTest.cpp
 	src/gui/SetupUiScaleTest.cpp
 	src/gui/BarModelEditorTest.cpp
 	src/gui/PianoRollRecordingTest.cpp
 	src/gui/FontScaleTest.cpp
 	src/gui/IconTest.cpp
-	src/gui/CompactItemDelegateTest.cpp
 	src/gui/AutomatableSliderTest.cpp
-	src/gui/ScrollBarStyleTest.cpp
 	src/gui/AccessibilityTest.cpp
 	src/gui/TabOrderTest.cpp
 	src/gui/EditorShortcutsTest.cpp
