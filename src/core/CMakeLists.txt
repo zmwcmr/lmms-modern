@@ -68,6 +68,7 @@ set(LMMS_SRCS
 	core/PluginScanCache.cpp
 	core/PluginScanResult.cpp
 	core/PluginScanNotifier.cpp
+	core/PluginCatalog.cpp
 	core/PluginTransport.cpp
 	core/PluginFactory.cpp
 	core/PresetPreviewPlayHandle.cpp

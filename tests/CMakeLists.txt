@@ -19,6 +19,7 @@ set(LMMS_TESTS
 	src/core/HostedPluginModelsTest.cpp
 	src/core/ParameterCurveTest.cpp
 	src/core/PluginProcessSupervisorTest.cpp
+	src/core/PluginCatalogTest.cpp
 	src/core/PluginScanCacheTest.cpp
 	src/core/ProjectVersionTest.cpp
 	src/core/RelativePathsTest.cpp
@@ -41,6 +42,7 @@ set(LMMS_TESTS
 	src/gui/EditorShortcutsTest.cpp
 	src/gui/FileBrowserTest.cpp
 	src/gui/HostedPluginPanelTest.cpp
+	src/gui/PluginBrowserFavoritesTest.cpp
 	src/gui/PluginScanManagerDialogTest.cpp
 	src/gui/SubWindowTest.cpp
 	src/gui/LcdFloatSpinBoxTest.cpp
@@ -193,6 +195,7 @@ endforeach()
 # These modules are opened through the same effect interface used by LMMS.
 # The panel test can also instantiate a real plugin module for screenshots.
 set_target_properties(HostedPluginPanelTest PROPERTIES ENABLE_EXPORTS TRUE)
+set_target_properties(PluginBrowserFavoritesTest PROPERTIES ENABLE_EXPORTS TRUE)
 if(TARGET clapeffect)
 	add_dependencies(HostedPluginPanelTest clapeffect)
 endif()

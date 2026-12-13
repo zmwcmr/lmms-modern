@@ -657,6 +657,8 @@ void pluginBrowserStorm()
 	search->clear();
 	tree->expandAll();
 	QTest::qWait(50);
+	const int hold = qEnvironmentVariableIntValue("LMMS_BROWSER_SECONDS");
+	if (hold > 0) { QTest::qWait(hold * 1000); }
 }
 
 //! Keep one project loaded and exercise every main editor with mouse
