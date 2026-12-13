@@ -18,6 +18,7 @@
 #include <QTreeWidget>
 
 #include "GuiApplication.h"
+#include "ConfigManager.h"
 #include "EffectSelectDialog.h"
 #include "PluginBrowser.h"
 #include "PluginCatalog.h"
@@ -35,6 +36,12 @@ private slots:
 		qputenv("LMMS_PLUGIN_DIR",
 			QDir(QCoreApplication::applicationDirPath())
 				.filePath(QStringLiteral("../plugins")).toLocal8Bit());
+		const auto themePath = qEnvironmentVariable("LMMS_THEME_PATH");
+		if (!themePath.isEmpty())
+		{
+			ConfigManager::inst()->setThemeDir(themePath);
+			QDir::setSearchPaths("resources", {themePath});
+		}
 		m_gui = std::make_unique<gui::GuiApplication>();
 	}
 
