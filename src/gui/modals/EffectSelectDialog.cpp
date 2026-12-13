@@ -40,6 +40,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QList>
+#include <QMenu>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScrollArea>
@@ -92,6 +93,13 @@ void EffectSelectDialog::loadPlugins()
 			type = "LMMS";
 		}
 		m_sourceModel.setItem(row, 0, new QStandardItem(name));
+		auto* nameItem = m_sourceModel.item(row, 0);
+		nameItem->setData(PluginCatalog::keyId(key), Qt::UserRole);
+		if (PluginCatalog::isFavorite(key))
+		{
+			nameItem->setIcon(embed::getIconPixmap("star"));
+			nameItem->setToolTip(tr("Favorite"));
+		}
 		m_sourceModel.setItem(row, 1, new QStandardItem(type));
 		++row;
 	}
@@ -153,10 +161,33 @@ EffectSelectDialog::EffectSelectDialog(QWidget* parent) :
 		categoryButtons << button;
 
 		connect(button, &QPushButton::clicked, this, [this, searchString] {
+			m_model.setSpecialFilter(
+				DualColumnFilterProxyModel::SpecialFilter::None);
 			m_model.setEffectTypeFilter(searchString);
 			updateSelection();
 		});
 	}
+
+	const auto addSpecialButton = [&](const QString& label,
+		const char* icon,
+		DualColumnFilterProxyModel::SpecialFilter filter) {
+		auto* button = new QPushButton(label, this);
+		button->setFont(filterFont);
+		button->setIcon(embed::getIconPixmap(icon));
+		button->setFixedWidth(filterButtonWidth);
+		button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+		leftSectionLayout->addWidget(button, 0, Qt::AlignLeft);
+		categoryButtons << button;
+		connect(button, &QPushButton::clicked, this, [this, filter] {
+			m_model.setEffectTypeFilter(QString());
+			m_model.setSpecialFilter(filter);
+			updateSelection();
+		});
+	};
+	addSpecialButton(tr("Favorites"), "star",
+		DualColumnFilterProxyModel::SpecialFilter::Favorites);
+	addSpecialButton(tr("Recent"), "project_open_recent",
+		DualColumnFilterProxyModel::SpecialFilter::Recent);
 
 	leftSectionLayout->addStretch();// Add stretch to the button layout to push buttons to the top
 	mainLayout->addLayout(leftSectionLayout);
@@ -190,6 +221,32 @@ EffectSelectDialog::EffectSelectDialog(QWidget* parent) :
 	m_pluginList->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
 	m_pluginList->setAccessibleName(tr("Effect list"));
 	m_pluginList->setAccessibleDescription(tr("Use the up and down arrow keys to select an effect, then press Enter."));
+	m_pluginList->setContextMenuPolicy(Qt::CustomContextMenu);
+	connect(m_pluginList, &QWidget::customContextMenuRequested, this,
+		[this](const QPoint& pos) {
+			const auto proxyIndex = m_pluginList->indexAt(pos);
+			if (!proxyIndex.isValid()) { return; }
+			const int row = m_model.mapToSource(proxyIndex).row();
+			if (row < 0 || row >= m_effectKeys.size()) { return; }
+			const auto key = m_effectKeys[row];
+			const bool favorite = PluginCatalog::isFavorite(key);
+			QMenu menu(this);
+			menu.addAction(favorite ? tr("Remove from favorites")
+				: tr("Add to favorites"), [this, key, favorite] {
+					PluginCatalog::setFavorite(key, !favorite);
+					loadPlugins();
+					updateSelection();
+				});
+			if (!PluginCatalog::recentIds().isEmpty())
+			{
+				menu.addAction(tr("Clear recently used"), [this] {
+					PluginCatalog::clearRecent();
+					loadPlugins();
+					updateSelection();
+				});
+			}
+			menu.exec(m_pluginList->viewport()->mapToGlobal(pos));
+		});
 
 	// Scroll Area
 	m_scrollArea->setWidgetResizable(true);
@@ -340,6 +397,7 @@ void EffectSelectDialog::acceptSelection()
 {
 	if (m_currentSelection.isValid())
 	{
+		PluginCatalog::recordRecent(m_currentSelection);
 		accept();
 	}
 }
