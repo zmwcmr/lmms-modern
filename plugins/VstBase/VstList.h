@@ -125,6 +125,8 @@ private:
 	void saveCache();
 	void scanDefaultDirs();
 	void scanDirRecursive(const std::filesystem::path& dirPath);
+	//! Remember a candidate file during the directory walk.
+	void collectFile(const std::filesystem::path& filePath);
 
 	//! Scan a single candidate file and remember it for this scan. Results
 	//! are stored in the cache, including files which are not loadable VSTs.
@@ -154,6 +156,8 @@ private:
 	std::map<std::string, std::string> m_hashToPath;
 	//! Files encountered during the current scan.
 	std::set<std::string> m_seenPaths;
+	//! Candidate files collected before probing, in discovery order.
+	std::vector<std::filesystem::path> m_scanCandidates;
 	//! Directories already visited (protects against symlink loops).
 	std::set<std::string> m_visitedDirs;
 };

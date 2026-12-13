@@ -23,12 +23,21 @@
 
 #include "PluginScanNotifier.h"
 
+#include <algorithm>
 #include <mutex>
 #include <utility>
 #include <vector>
 
 namespace lmms
 {
+
+namespace
+{
+
+using Clock = std::chrono::steady_clock;
+constexpr auto progressInterval = std::chrono::milliseconds(100);
+
+} // namespace
 
 PluginScanNotifier& PluginScanNotifier::instance()
 {
@@ -40,6 +49,131 @@ PluginScanNotifier& PluginScanNotifier::instance()
 
 PluginScanNotifier::PluginScanNotifier(QObject* parent) : QObject(parent)
 {
+	const auto now = Clock::now();
+	for (auto& time : m_lastEmit) { time = now; }
+}
+
+std::size_t PluginScanNotifier::indexOf(PluginScanFormat format)
+{
+	return static_cast<std::size_t>(format);
+}
+
+void PluginScanNotifier::begin(PluginScanFormat format, int total,
+	const QString& phase)
+{
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		auto& progress = m_progress[indexOf(format)];
+		progress = PluginScanProgress{};
+		progress.running = true;
+		progress.total = std::max(0, total);
+		progress.phase = phase;
+		m_lastEmit[indexOf(format)] = Clock::now();
+	}
+	emit scanProgressChanged(static_cast<int>(format));
+}
+
+void PluginScanNotifier::setTotal(PluginScanFormat format, int total)
+{
+	bool emitNow = false;
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		auto& progress = m_progress[indexOf(format)];
+		progress.total = std::max(0, total);
+		const auto now = Clock::now();
+		emitNow = now - m_lastEmit[indexOf(format)] >= progressInterval;
+		if (emitNow) { m_lastEmit[indexOf(format)] = now; }
+	}
+	if (emitNow) { emit scanProgressChanged(static_cast<int>(format)); }
+}
+
+void PluginScanNotifier::setPhase(PluginScanFormat format, const QString& phase)
+{
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		m_progress[indexOf(format)].phase = phase;
+	}
+	emit scanProgressChanged(static_cast<int>(format));
+}
+
+void PluginScanNotifier::advance(PluginScanFormat format, const QString& current)
+{
+	bool emitNow = false;
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		auto& progress = m_progress[indexOf(format)];
+		if (!progress.running) { return; }
+		++progress.done;
+		if (!current.isEmpty()) { progress.current = current; }
+		const auto now = Clock::now();
+		emitNow = now - m_lastEmit[indexOf(format)] >= progressInterval
+			|| (progress.total > 0 && progress.done >= progress.total);
+		if (emitNow) { m_lastEmit[indexOf(format)] = now; }
+	}
+	if (emitNow) { emit scanProgressChanged(static_cast<int>(format)); }
+}
+
+void PluginScanNotifier::finish(PluginScanFormat format, bool cancelled)
+{
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		auto& progress = m_progress[indexOf(format)];
+		progress.running = false;
+		progress.cancelled = cancelled;
+		progress.finished = true;
+		progress.cancelRequested = false;
+	}
+	emit scanProgressChanged(static_cast<int>(format));
+}
+
+void PluginScanNotifier::requestCancel(PluginScanFormat format)
+{
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		auto& progress = m_progress[indexOf(format)];
+		if (progress.running) { progress.cancelRequested = true; }
+	}
+	emit scanProgressChanged(static_cast<int>(format));
+}
+
+void PluginScanNotifier::requestCancelAll()
+{
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		for (auto& progress : m_progress)
+		{
+			if (progress.running) { progress.cancelRequested = true; }
+		}
+	}
+	emit scanProgressChanged(-1);
+}
+
+bool PluginScanNotifier::isCancellationRequested(PluginScanFormat format) const
+{
+	std::lock_guard<std::mutex> lock(m_mutex);
+	return m_progress[indexOf(format)].cancelRequested;
+}
+
+PluginScanProgress PluginScanNotifier::progress(PluginScanFormat format) const
+{
+	std::lock_guard<std::mutex> lock(m_mutex);
+	return m_progress[indexOf(format)];
+}
+
+bool PluginScanNotifier::isRunning(PluginScanFormat format) const
+{
+	std::lock_guard<std::mutex> lock(m_mutex);
+	return m_progress[indexOf(format)].running;
+}
+
+bool PluginScanNotifier::anyRunning() const
+{
+	std::lock_guard<std::mutex> lock(m_mutex);
+	for (const auto& progress : m_progress)
+	{
+		if (progress.running) { return true; }
+	}
+	return false;
 }
 
 namespace

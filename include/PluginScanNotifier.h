@@ -24,9 +24,13 @@
 #ifndef LMMS_PLUGIN_SCAN_NOTIFIER_H
 #define LMMS_PLUGIN_SCAN_NOTIFIER_H
 
+#include <array>
+#include <chrono>
 #include <functional>
+#include <mutex>
 
 #include <QObject>
+#include <QString>
 
 #include "PluginScanResult.h"
 #include "lmms_export.h"
@@ -34,10 +38,29 @@
 namespace lmms
 {
 
-/*! Delivers scan-completion events from scanner threads to the GUI thread.
+/*! Progress of one format's scan, shared between scanner threads and the GUI.
+ *
+ *  Scanners call begin()/setTotal()/advance()/finish() from their worker
+ *  thread; the scan manager and the plugin browser read snapshots through
+ *  progress() and react to scanProgressChanged().
+ */
+struct PluginScanProgress
+{
+	bool running = false;
+	bool cancelRequested = false;
+	bool cancelled = false;
+	//! Finished at least once since the last begin() (success or cancel).
+	bool finished = false;
+	int done = 0;
+	int total = 0;
+	QString phase;
+	QString current;
+};
+
+/*! Delivers scan progress and completion events to the GUI thread.
  *
  *  Format-specific scanners own their snapshots and call notify() after
- *  publishing one. The signal is always queued so a scanner thread never
+ *  publishing one. The signals are always queued so a scanner thread never
  *  touches widgets.
  */
 class LMMS_EXPORT PluginScanNotifier : public QObject
@@ -45,6 +68,25 @@ class LMMS_EXPORT PluginScanNotifier : public QObject
 	Q_OBJECT
 public:
 	static PluginScanNotifier& instance();
+
+	//! Start a job for one format; replaces any previous progress.
+	void begin(PluginScanFormat format, int total = 0,
+		const QString& phase = QString());
+	void setTotal(PluginScanFormat format, int total);
+	void setPhase(PluginScanFormat format, const QString& phase);
+	//! Mark one item as processed and optionally describe it.
+	void advance(PluginScanFormat format, const QString& current = QString());
+	//! Finish a job. A cancelled job keeps its partial cache.
+	void finish(PluginScanFormat format, bool cancelled = false);
+
+	//! Ask the scanner for this format (or all formats) to stop early.
+	void requestCancel(PluginScanFormat format);
+	void requestCancelAll();
+	bool isCancellationRequested(PluginScanFormat format) const;
+
+	PluginScanProgress progress(PluginScanFormat format) const;
+	bool isRunning(PluginScanFormat format) const;
+	bool anyRunning() const;
 
 	void notify(PluginScanFormat format);
 
@@ -57,9 +99,17 @@ public:
 
 signals:
 	void scanFinished(int format);
+	void scanProgressChanged(int format);
 
 private:
 	explicit PluginScanNotifier(QObject* parent = nullptr);
+
+	static constexpr int formatCount = 4;
+	static std::size_t indexOf(PluginScanFormat format);
+
+	mutable std::mutex m_mutex;
+	std::array<PluginScanProgress, formatCount> m_progress;
+	std::array<std::chrono::steady_clock::time_point, formatCount> m_lastEmit;
 };
 
 } // namespace lmms

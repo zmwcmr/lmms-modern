@@ -29,12 +29,14 @@
 #include "PluginScanManagerDialog.h"
 
 #include <QApplication>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QTreeWidget>
 
@@ -47,6 +49,8 @@
 #include "StringPairDrag.h"
 #include "TrackContainerView.h"
 #include "PluginFactory.h"
+
+#include <algorithm>
 
 namespace lmms::gui
 {
@@ -240,10 +244,8 @@ PluginBrowser::PluginBrowser( QWidget * _parent ) :
 		if (auto* features = key.desc->subPluginFeatures; features && features->canRescan())
 		{
 			menu.addAction(tr("Rescan plugins"), [this, features] {
-				QApplication::setOverrideCursor(Qt::WaitCursor);
 				features->rescan();
-				QApplication::restoreOverrideCursor();
-				reloadPlugins();
+				updateScanProgress();
 			});
 		}
 		menu.exec(m_descTree->viewport()->mapToGlobal(pos));
@@ -290,10 +292,31 @@ PluginBrowser::PluginBrowser( QWidget * _parent ) :
 		view_layout->addWidget(rescanButton);
 	}
 
+	auto* scanProgressRow = new QHBoxLayout();
+	m_scanLabel = new QLabel(m_view);
+	m_scanLabel->setWordWrap(true);
+	m_scanLabel->setFont(bodyFont(m_scanLabel->font()));
+	scanProgressRow->addWidget(m_scanLabel, 1);
+	m_scanProgress = new QProgressBar(m_view);
+	m_scanProgress->setTextVisible(false);
+	m_scanProgress->setMinimumWidth(90);
+	scanProgressRow->addWidget(m_scanProgress);
+	m_cancelScanButton = new QPushButton(tr("Cancel"), m_view);
+	m_cancelScanButton->setToolTip(tr(
+		"Stop scanning and keep the plugins checked so far"));
+	scanProgressRow->addWidget(m_cancelScanButton);
+	view_layout->addLayout(scanProgressRow);
+	connect(m_cancelScanButton, &QPushButton::clicked, this,
+		&PluginBrowser::cancelScans);
+	connect(&PluginScanNotifier::instance(),
+		&PluginScanNotifier::scanProgressChanged, this,
+		[this](int) { updateScanProgress(); });
+
 	view_layout->addWidget( m_descTree );
 
 	// Add plugins to the tree
 	addPlugins();
+	updateScanProgress();
 
 	// Resize
 	m_descTree->header()->setStretchLastSection(true);
@@ -334,7 +357,6 @@ void PluginBrowser::updateRootVisibilities()
 
 void PluginBrowser::rescanPlugins()
 {
-	QApplication::setOverrideCursor(Qt::WaitCursor);
 	for (const auto type : {Plugin::Type::Instrument, Plugin::Type::Effect})
 	{
 		for (const auto desc : getPluginFactory()->descriptors(type))
@@ -350,8 +372,74 @@ void PluginBrowser::rescanPlugins()
 			}
 		}
 	}
-	QApplication::restoreOverrideCursor();
-	reloadPlugins();
+	// Scans run on worker threads; results arrive through the notifier.
+	updateScanProgress();
+}
+
+
+
+
+void PluginBrowser::updateScanProgress()
+{
+	const PluginScanFormat formats[] = {
+		PluginScanFormat::Vst2, PluginScanFormat::Vst3,
+		PluginScanFormat::Lv2, PluginScanFormat::Clap};
+	QStringList lines;
+	int done = 0;
+	int total = 0;
+	bool running = false;
+	bool anyTotal = false;
+	for (const auto format : formats)
+	{
+		const auto progress = PluginScanNotifier::instance().progress(format);
+		if (!progress.running) { continue; }
+		running = true;
+		done += progress.done;
+		if (progress.total > 0)
+		{
+			total += progress.total;
+			anyTotal = true;
+		}
+		QString line = QStringLiteral("%1 %2/%3")
+			.arg(pluginScanFormatName(format).toUpper())
+			.arg(progress.done)
+			.arg(progress.total > 0 ? QString::number(progress.total)
+				: QStringLiteral("?"));
+		if (!progress.current.isEmpty())
+		{
+			line += QStringLiteral(": ") + progress.current;
+		}
+		if (progress.cancelRequested)
+		{
+			line += tr(" (cancelling...)");
+		}
+		lines << line;
+	}
+	m_scanLabel->setVisible(running);
+	m_scanProgress->setVisible(running);
+	m_cancelScanButton->setVisible(running);
+	if (!running)
+	{
+		return;
+	}
+	m_scanLabel->setText(lines.join(QLatin1Char('\n')));
+	if (anyTotal && total > 0)
+	{
+		m_scanProgress->setRange(0, total);
+		m_scanProgress->setValue(std::min(done, total));
+	}
+	else
+	{
+		m_scanProgress->setRange(0, 0);
+	}
+}
+
+
+
+
+void PluginBrowser::cancelScans()
+{
+	PluginScanNotifier::instance().requestCancelAll();
 }
 
 
