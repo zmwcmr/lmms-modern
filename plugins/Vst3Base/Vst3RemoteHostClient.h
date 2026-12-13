@@ -87,6 +87,16 @@ public:
 	void unload() override;
 	bool isLoaded() const override;
 	bool isInstrument() const override;
+
+	bool hasHostCrashed() const override
+	{
+		return m_crashed.load(std::memory_order_relaxed);
+	}
+	QString hostCrashMessage() const override;
+	void clearHostCrash() override
+	{
+		m_crashed.store(false, std::memory_order_relaxed);
+	}
 	QString name() const override { return m_name; }
 	QString vendor() const override { return m_vendor; }
 	QString version() const override { return m_version; }
@@ -223,6 +233,8 @@ private:
 	std::function<void(uint32_t, double)> m_parameterChangeCallback;
 	std::function<void(uint32_t, bool)> m_parameterGestureCallback;
 	std::atomic<bool> m_running{false};
+	//! DSP host process died and could not be restarted automatically.
+	std::atomic<bool> m_crashed{false};
 	bool m_started = false;
 	bool m_stopping = false;
 	bool m_autoRestart = true;

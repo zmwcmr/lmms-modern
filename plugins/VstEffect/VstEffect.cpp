@@ -133,6 +133,60 @@ f_cnt_t VstEffect::latency() const
 
 
 
+bool VstEffect::hasPluginCrashed() const
+{
+	if (!m_pluginMutex.tryLock()) { return false; }
+	const bool crashed = m_plugin != nullptr && m_plugin->crashed();
+	m_pluginMutex.unlock();
+	return crashed;
+}
+
+
+
+
+QString VstEffect::pluginCrashMessage() const
+{
+	if (!m_pluginMutex.tryLock()) { return {}; }
+	QString message;
+	if (m_plugin != nullptr && m_plugin->crashed())
+	{
+		const int exitCode = m_plugin->crashExitCode();
+		if (exitCode != 0)
+		{
+			message = tr("The VST2 host process stopped unexpectedly "
+				"(exit code %1). The plugin is silent until it is reloaded.")
+				.arg(exitCode);
+		}
+		else
+		{
+			message = tr("The VST2 host process crashed. "
+				"The plugin is silent until it is reloaded.");
+		}
+	}
+	m_pluginMutex.unlock();
+	return message;
+}
+
+
+
+
+bool VstEffect::reloadPlugin()
+{
+	const QString file = m_key.attributes.value(QStringLiteral("file"));
+	if (file.isEmpty())
+	{
+		return false;
+	}
+	{
+		QMutexLocker locker(&m_pluginMutex);
+		m_plugin.clear();
+	}
+	return openPlugin(file);
+}
+
+
+
+
 bool VstEffect::openPlugin(const QString& plugin)
 {
 	gui::TextFloat* tf = nullptr;

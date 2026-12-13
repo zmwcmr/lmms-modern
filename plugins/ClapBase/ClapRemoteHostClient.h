@@ -47,6 +47,18 @@ public:
 	void unload() override;
 	bool isLoaded() const override;
 
+	bool hasHostCrashed() const override
+	{
+		return m_crashed.load(std::memory_order_relaxed);
+	}
+	QString hostCrashMessage() const override;
+	void clearHostCrash() override
+	{
+		m_crashed.store(false, std::memory_order_relaxed);
+	}
+	//! PID of the DSP host process, 0 when it is not running.
+	qint64 hostProcessId() const;
+
 	const std::vector<PluginParameterInfo>& parameters() const override
 	{
 		return m_parameters;
@@ -154,6 +166,8 @@ private:
 	QByteArray m_cachedStatePrimary;
 	QByteArray m_cachedStateSecondary;
 	std::atomic<bool> m_running{false};
+	//! CLAP host process died and could not be restarted automatically.
+	std::atomic<bool> m_crashed{false};
 	bool m_started = false;
 	bool m_stopping = false;
 	bool m_autoRestart = true;

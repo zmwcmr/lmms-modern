@@ -520,6 +520,14 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 	actions.reload = [this] {
 		if (m_panel != nullptr) { m_panel->clearParameters(); }
 		reloadPlugin();
+		if (m_panel != nullptr) { m_panel->refresh(); }
+	};
+	actions.hasHostCrash = [this] { return m_remoteCrashed; };
+	actions.hostCrashDetails = [this] {
+		return m_remoteCrashed
+			? QObject::tr("The isolated LV2 host process died. "
+				"The plugin is silent until it is reloaded.")
+			: QString();
 	};
 	actions.namedPresets = [this] {
 		QStringList names;
@@ -1052,6 +1060,7 @@ void Lv2ProcView::onRemoteCrashed()
 	m_remoteCrashed = true;
 	destroyUi();
 	updateToggleButton();
+	if (m_panel != nullptr) { m_panel->refresh(); }
 }
 
 

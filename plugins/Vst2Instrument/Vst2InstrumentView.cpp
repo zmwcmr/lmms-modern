@@ -199,7 +199,16 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 		{
 			if (m_panel != nullptr) { m_panel->clearParameters(); }
 			m_instrument->reloadPlugin();
+			if (m_panel != nullptr) { m_panel->refresh(); }
 		}
+	};
+	actions.hasHostCrash = [this] {
+		auto* host = m_instrument != nullptr ? m_instrument->vst2Host() : nullptr;
+		return host != nullptr && host->hasHostCrashed();
+	};
+	actions.hostCrashDetails = [this] {
+		auto* host = m_instrument != nullptr ? m_instrument->vst2Host() : nullptr;
+		return host != nullptr ? host->hostCrashMessage() : QString();
 	};
 	actions.presetCount = [this] {
 		auto* host = m_instrument != nullptr ? m_instrument->vst2Host() : nullptr;

@@ -290,6 +290,37 @@ bool Vst3Effect::canUsePresetFiles() const
 
 
 
+bool Vst3Effect::reloadPlugin()
+{
+	if (m_host == nullptr)
+	{
+		return openPlugin();
+	}
+	// A dead host cannot answer a state request; do not block the reload.
+	QByteArray component;
+	QByteArray controller;
+	if (!m_host->hasHostCrashed())
+	{
+		component = m_host->componentState();
+		controller = m_host->controllerState();
+	}
+	m_host.reset();
+	static_cast<Vst3PluginHost*>(HostedEffect::host())->adopt(nullptr);
+	if (!openPlugin())
+	{
+		return false;
+	}
+	if (!component.isEmpty() || !controller.isEmpty())
+	{
+		m_host->setState(component, controller);
+	}
+	m_controls.refreshParameters();
+	return true;
+}
+
+
+
+
 bool Vst3Effect::loadPresetFile(const QString& path, QString* error)
 {
 	auto* pluginHost = host();

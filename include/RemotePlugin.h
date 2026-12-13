@@ -113,6 +113,23 @@ public:
 		return m_failed;
 	}
 
+	//! True when the child process died abnormally (crash or forced kill).
+	bool crashed() const
+	{
+		return m_crashed.load(std::memory_order_relaxed);
+	}
+	//! Exit code reported by the child, or 0 when it did not exit normally.
+	int crashExitCode() const
+	{
+		return m_exitCode.load(std::memory_order_relaxed);
+	}
+	//! Reset the crash marker, for example after recreating the child.
+	void clearCrashed()
+	{
+		m_crashed.store(false, std::memory_order_relaxed);
+		m_exitCode.store(0, std::memory_order_relaxed);
+	}
+
 	inline void lock()
 	{
 		m_commMutex.lock();
@@ -133,6 +150,11 @@ public slots:
 	virtual void showUI();
 	virtual void hideUI();
 
+signals:
+	//! Emitted from the child-process watcher path when it dies abnormally.
+	//! @param exitCode child exit code, 0 when it was killed by a signal
+	void crashed(int exitCode);
+
 protected:
 	//! Called with the communication lock held, before submitting a block.
 	virtual bool sendPendingControls() { return true; }
@@ -148,6 +170,10 @@ private:
 	void resizeSharedProcessingMemory();
 	bool collectProcessingResult(bool offline);
 	void submitProcessingBlock(f_cnt_t frames, bool offline);
+
+	//! Set by the child-process handlers; read by the GUI through crashed().
+	std::atomic<bool> m_crashed{false};
+	std::atomic<int> m_exitCode{0};
 
 
 	PluginProcessSupervisor m_supervisor;

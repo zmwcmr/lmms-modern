@@ -31,6 +31,7 @@
 
 class QPushButton;
 class QLabel;
+class QTimer;
 
 namespace lmms
 {
@@ -68,6 +69,14 @@ private:
 	QSharedPointer<VstPlugin> m_plugin;
 
 	QLabel * tbLabel;
+	QLabel* m_crashLabel = nullptr;
+	QPushButton* m_crashReloadButton = nullptr;
+	QPushButton* m_crashDetailsButton = nullptr;
+	QTimer* m_statusTimer = nullptr;
+	VstEffectControls* m_controls = nullptr;
+
+	void updateCrashStatus();
+	void reloadPlugin();
 
 public slots:
 	void togglePluginUI( bool checked );

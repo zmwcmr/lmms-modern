@@ -40,6 +40,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include "AutomatableModel.h"
@@ -202,6 +203,45 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		m_scaleHint->setFont(hintFont);
 	}
 	m_outerLayout->addWidget(m_scaleHint);
+
+	// Crash banner: the isolated host died and the plugin is silent. The
+	// banner is polled because the crash happens on a watcher/child-process
+	// thread; the Reload toolbar button stays the recovery action.
+	auto* crashRow = new QHBoxLayout();
+	m_crashLabel = new QLabel(this);
+	m_crashLabel->setWordWrap(true);
+	{
+		QFont crashFont = m_crashLabel->font();
+		crashFont.setBold(true);
+		m_crashLabel->setFont(crashFont);
+	}
+	m_crashLabel->setText(tr(
+		"The plugin host crashed. Audio is silent until you reload it."));
+	m_crashLabel->setStyleSheet(QStringLiteral("color: #d9534f;"));
+	m_crashLabel->setObjectName(QStringLiteral("hostCrashLabel"));
+	m_crashLabel->setVisible(false);
+	crashRow->addWidget(m_crashLabel, 1);
+	m_crashDetailsButton = new QPushButton(tr("Details..."), this);
+	m_crashDetailsButton->setObjectName(QStringLiteral("hostCrashDetails"));
+	m_crashDetailsButton->setVisible(false);
+	crashRow->addWidget(m_crashDetailsButton);
+	m_outerLayout->addLayout(crashRow);
+	connect(m_crashDetailsButton, &QPushButton::clicked, this, [this] {
+		const QString details = m_actions.hostCrashDetails
+			? m_actions.hostCrashDetails().trimmed() : QString();
+		QMessageBox::warning(this, tr("Plugin crashed"),
+			details.isEmpty()
+				? tr("The isolated plugin host process stopped unexpectedly.")
+				: details);
+	});
+	if (m_actions.hasHostCrash)
+	{
+		m_statusTimer = new QTimer(this);
+		m_statusTimer->setInterval(1000);
+		connect(m_statusTimer, &QTimer::timeout, this,
+			[this] { updateCrashStatus(); });
+		m_statusTimer->start();
+	}
 
 	// The toolbar holds a lot of short controls; wrap them instead of
 	// squashing the labels when the panel is narrow (plugin windows and the
@@ -946,6 +986,21 @@ bool HostedPluginPanel::showPresetBrowser(QWidget* parent,
 
 
 
+bool HostedPluginPanel::updateCrashStatus()
+{
+	const bool crashed = m_actions.hasHostCrash && m_actions.hasHostCrash();
+	m_crashLabel->setVisible(crashed);
+	m_crashDetailsButton->setVisible(
+		crashed && m_actions.hostCrashDetails != nullptr);
+	m_crashLabel->setToolTip(
+		crashed && m_actions.hostCrashDetails
+			? m_actions.hostCrashDetails() : QString());
+	return crashed;
+}
+
+
+
+
 void HostedPluginPanel::updateInfo()
 {
 	const QString name = m_actions.name ? m_actions.name() : QString();
@@ -961,6 +1016,8 @@ void HostedPluginPanel::updateInfo()
 		? m_actions.editorScaleHint() : QString();
 	m_scaleHint->setText(scaleHint);
 	m_scaleHint->setVisible(!scaleHint.isEmpty());
+
+	const bool crashed = updateCrashStatus();
 
 	const bool canRoute = (m_actions.outputBuses != nullptr
 		&& m_actions.outputBuses().size() > 1)
@@ -993,7 +1050,7 @@ void HostedPluginPanel::updateInfo()
 	const bool hasEditor = m_actions.hasEditor && m_actions.hasEditor();
 	const bool editorVisible = hasEditor && m_actions.isEditorVisible
 		&& m_actions.isEditorVisible();
-	m_guiButton->setEnabled(hasEditor);
+	m_guiButton->setEnabled(hasEditor && !crashed);
 	const QString editorHint = m_actions.editorHint
 		? m_actions.editorHint().trimmed() : QString();
 	m_guiButton->setToolTip(hasEditor
@@ -1013,6 +1070,10 @@ void HostedPluginPanel::updateInfo()
 	m_savePresetButton->setVisible(canSavePreset);
 	m_browsePresetButton->setVisible(m_actions.loadPresetAt != nullptr
 		|| m_actions.loadNamedPreset != nullptr);
+	m_loadPresetButton->setEnabled(!crashed);
+	m_savePresetButton->setEnabled(!crashed);
+	m_browsePresetButton->setEnabled(!crashed);
+	m_presetBox->setEnabled(!crashed);
 	const bool hasHelp = m_actions.hasHelp && m_actions.hasHelp();
 	m_helpButton->setVisible(hasHelp);
 }
