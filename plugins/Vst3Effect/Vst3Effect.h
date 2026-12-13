@@ -77,6 +77,9 @@ public:
 	bool loadPresetFile(const QString& path, QString* error = nullptr);
 	bool savePresetFile(const QString& path, QString* error = nullptr);
 
+	//! Recreate a dead DSP host, restoring its last known state when possible.
+	bool reloadPlugin();
+
 	//! True when the current state came from a preset file or a project
 	//! state, i.e. it does not correspond to the listed program.
 	bool hasCustomPresetState() const { return m_customPresetState; }

@@ -14,6 +14,7 @@
 class QGridLayout;
 class QLabel;
 class QPushButton;
+class QTimer;
 class QWidget;
 
 namespace lmms
@@ -41,10 +42,15 @@ private:
 	void openPresetFile();
 	void savePresetFile();
 	void browsePresets();
+	void updateCrashStatus();
 
 	ClapEffect* m_effect = nullptr;
 	ClapX11Editor* m_editor = nullptr;
 	QPushButton* m_guiButton = nullptr;
+	QLabel* m_crashLabel = nullptr;
+	QPushButton* m_crashReloadButton = nullptr;
+	QPushButton* m_crashDetailsButton = nullptr;
+	QTimer* m_statusTimer = nullptr;
 	QByteArray m_snapshotPrimary[2];
 	QByteArray m_snapshotSecondary[2];
 	bool m_hasSnapshot[2] = {};

@@ -13,9 +13,14 @@
 
 #include <QtTest>
 
+#include <QScopeGuard>
+
 #include <cmath>
+#include <csignal>
 #include <utility>
 #include <vector>
+
+#include <unistd.h>
 
 #include "PluginHost.h"
 #include "Vst3PluginHost.h"
@@ -88,6 +93,38 @@ private slots:
 			QCOMPARE(outL[frame], 0.75f);
 			QCOMPARE(outR[frame], 0.75f);
 		}
+		adapter.unload();
+	}
+
+	void crashIsReported()
+	{
+		// Disable the automatic restart so the crash state stays observable.
+		qputenv("LMMS_VST3_REMOTE_RESTART", "0");
+		const auto restore = qScopeGuard([] {
+			qunsetenv("LMMS_VST3_REMOTE_RESTART");
+		});
+
+		Vst3RemoteHostClient host;
+		Vst3PluginHost adapter(host);
+
+		PluginLoadRequest request;
+		request.path = QStringLiteral(VST3_FAKE_BUNDLE);
+		request.classId = QStringLiteral(VST3_FAKE_EFFECT_CLASS);
+		request.sampleRate = 48000.0;
+		request.maxBlockSize = 512;
+
+		QString error;
+		QVERIFY2(adapter.load(request, &error), qPrintable(error));
+		const auto pid = host.hostProcessId();
+		QVERIFY(pid > 0);
+		QVERIFY(!adapter.hasHostCrashed());
+		::kill(static_cast<pid_t>(pid), SIGKILL);
+
+		QTRY_VERIFY_WITH_TIMEOUT(adapter.hasHostCrashed(), 5000);
+		QVERIFY(!adapter.hostCrashMessage().isEmpty());
+
+		adapter.clearHostCrash();
+		QVERIFY(!adapter.hasHostCrashed());
 		adapter.unload();
 	}
 

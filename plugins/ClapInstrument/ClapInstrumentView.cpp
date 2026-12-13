@@ -170,6 +170,14 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 		m_instrument->reloadPlugin();
 		if (m_panel != nullptr) { m_panel->refresh(); }
 	};
+	actions.hasHostCrash = [this] {
+		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
+		return host != nullptr && host->hasHostCrashed();
+	};
+	actions.hostCrashDetails = [this] {
+		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
+		return host != nullptr ? host->hostCrashMessage() : QString();
+	};
 	actions.canOpenPreset = [this] {
 		return m_instrument != nullptr && m_instrument->canUsePresetFiles();
 	};

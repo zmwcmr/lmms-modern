@@ -19,6 +19,7 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
+#include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
 #include <QTemporaryDir>
@@ -129,6 +130,38 @@ private slots:
 		{
 			dialog->accept();
 		}
+	}
+
+	void crashBannerFollowsHostStatus()
+	{
+		bool crashed = false;
+		HostedPluginActions actions;
+		actions.name = [] { return QStringLiteral("Crashed"); };
+		actions.canReload = [] { return true; };
+		actions.reload = [] {};
+		actions.hasHostCrash = [&crashed] { return crashed; };
+		actions.hostCrashDetails = [] {
+			return QStringLiteral("The isolated host died.");
+		};
+
+		HostedPluginPanel panel(actions, nullptr);
+		auto* label = panel.findChild<QLabel*>(QStringLiteral("hostCrashLabel"));
+		auto* details =
+			panel.findChild<QPushButton*>(QStringLiteral("hostCrashDetails"));
+		QVERIFY(label != nullptr);
+		QVERIFY(details != nullptr);
+		QVERIFY(label->isHidden());
+		QVERIFY(details->isHidden());
+
+		// The panel polls the host state; no explicit refresh is needed.
+		crashed = true;
+		QTRY_VERIFY_WITH_TIMEOUT(!label->isHidden(), 2500);
+		QVERIFY(!details->isHidden());
+		QCOMPARE(label->toolTip(), QStringLiteral("The isolated host died."));
+
+		crashed = false;
+		QTRY_VERIFY_WITH_TIMEOUT(label->isHidden(), 2500);
+		QVERIFY(details->isHidden());
 	}
 
 	void namedPresetsOnly()

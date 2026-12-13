@@ -49,6 +49,12 @@ public:
 
 	f_cnt_t latency() const override;
 
+	//! True when the isolated VST2 host died.
+	bool hasPluginCrashed() const;
+	QString pluginCrashMessage() const;
+	//! Recreate the host after a crash.
+	bool reloadPlugin();
+
 	EffectControls * controls() override
 	{
 		return &m_vstControls;

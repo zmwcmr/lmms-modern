@@ -169,6 +169,28 @@ bool ClapEffect::canUsePresetFiles() const
 
 
 
+bool ClapEffect::reloadPlugin()
+{
+	PluginStateBlob state;
+	if (host() != nullptr && host()->isLoaded())
+	{
+		state = host()->saveState();
+	}
+	if (!openPlugin())
+	{
+		return false;
+	}
+	initializeModels();
+	if (!state.primary.isEmpty() || !state.secondary.isEmpty())
+	{
+		host()->loadState(state);
+	}
+	return true;
+}
+
+
+
+
 bool ClapEffect::savePresetFile(const QString& path, QString* error)
 {
 	return clapPreset::save(host(), m_classId, path, error);

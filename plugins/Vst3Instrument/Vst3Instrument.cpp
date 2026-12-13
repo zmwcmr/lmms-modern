@@ -447,8 +447,14 @@ bool Vst3Instrument::reloadPlugin()
 	{
 		return false;
 	}
-	const auto component = m_host->componentState();
-	const auto controller = m_host->controllerState();
+	// A dead host cannot answer a state request; do not block the reload.
+	QByteArray component;
+	QByteArray controller;
+	if (!m_host->hasHostCrashed())
+	{
+		component = m_host->componentState();
+		controller = m_host->controllerState();
+	}
 	const bool wasVisible = isEditorVisible();
 	const QString file = m_file;
 	const QString classId = m_classId;

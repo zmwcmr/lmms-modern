@@ -274,12 +274,14 @@ bool Vst2HostedInstrument::reloadPlugin()
 {
 	QMutexLocker locker(&m_mutex);
 	auto* host = vst2Host();
-	if (host == nullptr || !host->isLoaded() || m_file.isEmpty())
+	if (host == nullptr || m_file.isEmpty())
 	{
 		return false;
 	}
 
 	const bool wasVisible = m_editorVisible;
+	// A crashed host cannot report its state; reopen with the project state
+	// (or the plugin default) instead of refusing to reload.
 	const auto state = host->saveState();
 	const QString file = m_file;
 	closePlugin();

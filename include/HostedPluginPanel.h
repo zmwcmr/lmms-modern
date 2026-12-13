@@ -28,6 +28,7 @@ class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QTimer;
 class QVBoxLayout;
 
 namespace lmms
@@ -82,6 +83,10 @@ struct HostedPluginActions
 	std::function<bool()> isEditorVisible;
 	std::function<bool()> canReload;
 	std::function<void()> reload;
+	//! Non-empty when the isolated plugin host crashed and the plugin is silent
+	std::function<bool()> hasHostCrash;
+	//! Human-readable crash reason shown by the Details button
+	std::function<QString()> hostCrashDetails;
 	//! Per-plugin DSP bypass, keeping the plugin state loaded
 	std::function<bool()> isBypassed;
 	std::function<void(bool)> setBypassed;
@@ -170,6 +175,7 @@ private:
 	void filterParameters();
 	void updatePresets();
 	void updateInfo();
+	bool updateCrashStatus();
 
 	HostedPluginActions m_actions;
 	HostedParameterProvider m_parameterProvider;
@@ -178,6 +184,9 @@ private:
 	QLabel* m_title = nullptr;
 	QLabel* m_vendor = nullptr;
 	QLabel* m_scaleHint = nullptr;
+	QLabel* m_crashLabel = nullptr;
+	QPushButton* m_crashDetailsButton = nullptr;
+	QTimer* m_statusTimer = nullptr;
 	LedCheckBox* m_guiButton = nullptr;
 	LedCheckBox* m_bypassButton = nullptr;
 	QPushButton* m_routingButton = nullptr;

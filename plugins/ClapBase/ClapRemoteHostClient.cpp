@@ -184,12 +184,22 @@ bool ClapRemoteHostClient::isLoaded() const
 	return m_running.load(std::memory_order_acquire);
 }
 
+
+
+
+qint64 ClapRemoteHostClient::hostProcessId() const
+{
+	return m_process != nullptr
+		? static_cast<qint64>(m_process->processId()) : 0;
+}
+
 bool ClapRemoteHostClient::start(const PluginLoadRequest& request,
 	QString* error)
 {
 	stop();
 	std::lock_guard<std::mutex> lifecycleLock(m_lifecycleMutex);
 	m_stopping = false;
+	m_crashed.store(false, std::memory_order_relaxed);
 	m_loadRequest = request;
 	m_started = false;
 	const auto executable = hostExecutable();
@@ -229,6 +239,14 @@ bool ClapRemoteHostClient::start(const PluginLoadRequest& request,
 	}
 
 	m_process = new QProcess;
+	connect(m_process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+		this, [this](int exitCode, QProcess::ExitStatus exitStatus) {
+			if (!m_stopping
+				&& (exitStatus == QProcess::CrashExit || exitCode != 0))
+			{
+				m_crashed.store(true, std::memory_order_relaxed);
+			}
+		});
 	m_process->setProcessChannelMode(QProcess::ForwardedChannels);
 	m_process->setProgram(executable);
 	m_process->setArguments({m_socketName, m_sharedKey, m_requestName,
@@ -891,6 +909,7 @@ void ClapRemoteHostClient::onWatchdog()
 	{
 		return;
 	}
+	m_crashed.store(true, std::memory_order_relaxed);
 	const auto values = m_values;
 	const auto primary = m_cachedStatePrimary;
 	const auto secondary = m_cachedStateSecondary;
@@ -909,14 +928,30 @@ void ClapRemoteHostClient::onWatchdog()
 		{
 			setParameter(id, value, 0);
 		}
+		m_crashed.store(false, std::memory_order_relaxed);
 		qWarning("CLAP host restarted");
 	}
 	else
 	{
 		m_started = true;
+		m_crashed.store(true, std::memory_order_relaxed);
 		qWarning("CLAP host restart failed: %s",
 			error.toUtf8().constData());
 	}
+}
+
+
+
+
+QString ClapRemoteHostClient::hostCrashMessage() const
+{
+	if (!hasHostCrashed())
+	{
+		return {};
+	}
+	return QStringLiteral(
+		"The CLAP host process crashed and could not be restarted. "
+		"The plugin is silent until it is reloaded.");
 }
 
 } // namespace lmms

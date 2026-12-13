@@ -11,6 +11,7 @@
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFont>
 #include <QGridLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -20,6 +21,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -50,6 +52,47 @@ ClapEffectControlDialog::ClapEffectControlDialog(ClapEffect* effect) :
 	const QString name = m_effect->displayName();
 	layout->addWidget(new QLabel(name.isEmpty()
 		? tr("No CLAP plugin loaded") : tr("Plugin: %1").arg(name), this));
+
+	auto* crashRow = new QHBoxLayout();
+	m_crashLabel = new QLabel(this);
+	m_crashLabel->setWordWrap(true);
+	{
+		QFont font = m_crashLabel->font();
+		font.setBold(true);
+		m_crashLabel->setFont(font);
+	}
+	m_crashLabel->setStyleSheet(QStringLiteral("color: #d9534f;"));
+	m_crashLabel->setText(tr(
+		"The plugin host crashed. Audio is silent until you reload it."));
+	m_crashLabel->setVisible(false);
+	crashRow->addWidget(m_crashLabel, 1);
+	m_crashReloadButton = new QPushButton(tr("Reload"), this);
+	m_crashReloadButton->setVisible(false);
+	crashRow->addWidget(m_crashReloadButton);
+	m_crashDetailsButton = new QPushButton(tr("Details..."), this);
+	m_crashDetailsButton->setVisible(false);
+	crashRow->addWidget(m_crashDetailsButton);
+	layout->addLayout(crashRow);
+	connect(m_crashReloadButton, &QPushButton::clicked, this, [this] {
+		if (m_effect == nullptr) { return; }
+		m_effect->reloadPlugin();
+		clearParameterWidgets();
+		rebuildParameters();
+		updateCrashStatus();
+	});
+	connect(m_crashDetailsButton, &QPushButton::clicked, this, [this] {
+		auto* host = m_effect != nullptr ? m_effect->host() : nullptr;
+		const QString details = host != nullptr ? host->hostCrashMessage() : QString();
+		QMessageBox::warning(this, tr("Plugin crashed"),
+			details.isEmpty()
+				? tr("The isolated plugin host process stopped unexpectedly.")
+				: details);
+	});
+	m_statusTimer = new QTimer(this);
+	m_statusTimer->setInterval(1000);
+	connect(m_statusTimer, &QTimer::timeout, this,
+		[this] { updateCrashStatus(); });
+	m_statusTimer->start();
 
 	auto* toolbar = new QHBoxLayout();
 	auto* snapshotA = new QPushButton(tr("A"), this);
@@ -271,6 +314,20 @@ ClapEffectControlDialog::ClapEffectControlDialog(ClapEffect* effect) :
 	{
 		remote->setParamsRescanCallback(rescan);
 	}
+	updateCrashStatus();
+}
+
+
+
+
+void ClapEffectControlDialog::updateCrashStatus()
+{
+	auto* host = m_effect != nullptr ? m_effect->host() : nullptr;
+	const bool crashed = host != nullptr && host->hasHostCrashed();
+	m_crashLabel->setVisible(crashed);
+	m_crashReloadButton->setVisible(crashed);
+	m_crashDetailsButton->setVisible(crashed);
+	m_crashLabel->setToolTip(crashed ? host->hostCrashMessage() : QString());
 }
 
 

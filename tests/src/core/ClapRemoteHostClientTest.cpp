@@ -24,6 +24,12 @@
 
 #include <QtTest>
 
+#include <QScopeGuard>
+
+#include <csignal>
+
+#include <unistd.h>
+
 #include "ClapRemoteHostClient.h"
 #include "TestAudioBlock.h"
 
@@ -114,6 +120,30 @@ private slots:
 		QVERIFY(!client.load(request, &error));
 		QVERIFY(!error.isEmpty());
 		QVERIFY(!client.isLoaded());
+	}
+
+	void crashIsReported()
+	{
+		// Keep the crash state observable instead of letting the watchdog
+		// restart the host before the test can look at it.
+		qputenv("LMMS_CLAP_REMOTE_RESTART", "0");
+		const auto restore = qScopeGuard([] {
+			qunsetenv("LMMS_CLAP_REMOTE_RESTART");
+		});
+
+		ClapRemoteHostClient client;
+		QString error;
+		QVERIFY2(client.load(effectRequest(), &error), qPrintable(error));
+		const auto pid = client.hostProcessId();
+		QVERIFY(pid > 0);
+		QVERIFY(!client.hasHostCrashed());
+		::kill(static_cast<pid_t>(pid), SIGKILL);
+
+		QTRY_VERIFY_WITH_TIMEOUT(client.hasHostCrashed(), 5000);
+		QVERIFY(!client.hostCrashMessage().isEmpty());
+		client.clearHostCrash();
+		QVERIFY(!client.hasHostCrashed());
+		client.unload();
 	}
 };
 

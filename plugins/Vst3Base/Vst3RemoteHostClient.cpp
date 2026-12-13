@@ -81,6 +81,7 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 	stop();
 
 	m_stopping = false;
+	m_crashed.store(false, std::memory_order_relaxed);
 	m_bundlePath = bundlePath;
 	m_classId = classId;
 	m_sampleRate = sampleRate;
@@ -148,9 +149,13 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 
 	m_process = new QProcess(this);
 	connect(m_process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-		this, [this](int, QProcess::ExitStatus) {
+		this, [this](int exitCode, QProcess::ExitStatus exitStatus) {
 			if (!m_stopping)
 			{
+				if (exitStatus == QProcess::CrashExit || exitCode != 0)
+				{
+					m_crashed.store(true, std::memory_order_relaxed);
+				}
 				m_running = false;
 			}
 		});
@@ -786,6 +791,7 @@ void Vst3RemoteHostClient::onWatchdog()
 	{
 		return;
 	}
+	m_crashed.store(true, std::memory_order_relaxed);
 	if (hostCrashed)
 	{
 		hostCrashed();
@@ -798,6 +804,7 @@ void Vst3RemoteHostClient::onWatchdog()
 	if (start(bundle, classId, m_sampleRate, m_blockSize,
 			component, controller, &error))
 	{
+		m_crashed.store(false, std::memory_order_relaxed);
 		if (hostRestarted)
 		{
 			hostRestarted();
@@ -806,8 +813,23 @@ void Vst3RemoteHostClient::onWatchdog()
 	else
 	{
 		m_started = true;
+		m_crashed.store(true, std::memory_order_relaxed);
 		qWarning("VST3 DSP host restart failed: %s", error.toUtf8().constData());
 	}
+}
+
+
+
+
+QString Vst3RemoteHostClient::hostCrashMessage() const
+{
+	if (!hasHostCrashed())
+	{
+		return {};
+	}
+	return QStringLiteral(
+		"The VST3 DSP host crashed and could not be restarted. "
+		"The plugin is silent until it is reloaded.");
 }
 
 QString Vst3RemoteHostClient::hostExecutable()

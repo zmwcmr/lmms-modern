@@ -30,6 +30,7 @@
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFont>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -38,6 +39,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -72,6 +74,48 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 	{
 		layout->addWidget(new QLabel(tr("Vendor: %1").arg(controls->pluginVendor()), this));
 	}
+
+	auto* crashRow = new QHBoxLayout();
+	m_crashLabel = new QLabel(this);
+	m_crashLabel->setWordWrap(true);
+	{
+		QFont font = m_crashLabel->font();
+		font.setBold(true);
+		m_crashLabel->setFont(font);
+	}
+	m_crashLabel->setStyleSheet(QStringLiteral("color: #d9534f;"));
+	m_crashLabel->setText(tr(
+		"The plugin host crashed. Audio is silent until you reload it."));
+	m_crashLabel->setVisible(false);
+	crashRow->addWidget(m_crashLabel, 1);
+	m_crashReloadButton = new QPushButton(tr("Reload"), this);
+	m_crashReloadButton->setVisible(false);
+	crashRow->addWidget(m_crashReloadButton);
+	m_crashDetailsButton = new QPushButton(tr("Details..."), this);
+	m_crashDetailsButton->setVisible(false);
+	crashRow->addWidget(m_crashDetailsButton);
+	layout->addLayout(crashRow);
+	connect(m_crashReloadButton, &QPushButton::clicked, this, [this] {
+		auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
+		if (effect == nullptr) { return; }
+		effect->reloadPlugin();
+		m_controls->refreshParameters();
+		refreshProgramUnit();
+		updateCrashStatus();
+	});
+	connect(m_crashDetailsButton, &QPushButton::clicked, this, [this] {
+		auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+		const QString details = host != nullptr ? host->hostCrashMessage() : QString();
+		QMessageBox::warning(this, tr("Plugin crashed"),
+			details.isEmpty()
+				? tr("The isolated plugin host process stopped unexpectedly.")
+				: details);
+	});
+	m_statusTimer = new QTimer(this);
+	m_statusTimer->setInterval(1000);
+	connect(m_statusTimer, &QTimer::timeout, this,
+		[this] { updateCrashStatus(); });
+	m_statusTimer->start();
 
 	auto* presetRow = new QHBoxLayout();
 	presetRow->addWidget(new QLabel(tr("Preset"), this));
@@ -270,6 +314,20 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 	}
 
 	refreshProgramUnit();
+	updateCrashStatus();
+}
+
+
+
+
+void Vst3EffectControlDialog::updateCrashStatus()
+{
+	auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+	const bool crashed = host != nullptr && host->hasHostCrashed();
+	m_crashLabel->setVisible(crashed);
+	m_crashReloadButton->setVisible(crashed);
+	m_crashDetailsButton->setVisible(crashed);
+	m_crashLabel->setToolTip(crashed ? host->hostCrashMessage() : QString());
 }
 
 

@@ -126,6 +126,12 @@ public:
 	virtual bool isLoaded() const = 0;
 	virtual bool isInstrument() const = 0;
 
+	//! True when the out-of-process DSP host died and could not be restarted.
+	//! In-process hosts never report a crash.
+	virtual bool hasHostCrashed() const { return false; }
+	virtual QString hostCrashMessage() const { return {}; }
+	virtual void clearHostCrash() {}
+
 	virtual QString name() const = 0;
 	virtual QString vendor() const = 0;
 	virtual QString version() const = 0;
