@@ -1856,6 +1856,7 @@ bool Lv2HostProcess::showUiNow(float scale)
 		&m_uiDataFeature,
 		&m_uiResizeFeature,
 		&m_uiOptionsFeature,
+
 		&m_uiLogFeature,
 		&m_mapFeature,
 		&m_unmapFeature,
@@ -1885,6 +1886,25 @@ bool Lv2HostProcess::showUiNow(float scale)
 		destroyUi();
 		sendToHost(message(lv2host::IdUiClosed).addString("could not instantiate the UI"));
 		return false;
+	}
+
+	// UIs that expose opts:interface (Surge XT, ZynAddSubFX, ...) take the
+	// scale through its set() function instead of the instantiation options.
+	const auto* options = static_cast<const LV2_Options_Interface*>(
+		suil_instance_extension_data(m_uiInstance, LV2_OPTIONS__interface));
+	if (options != nullptr)
+	{
+		if (options->set != nullptr)
+		{
+			float factor = m_uiScale;
+			LV2_Options_Option scaleOptions[2] = {
+				{LV2_OPTIONS_INSTANCE, 0, m_urids.map(LV2_UI__scaleFactor),
+					sizeof(float), m_urids.map(LV2_ATOM__Float), &factor},
+				{LV2_OPTIONS_INSTANCE, 0, 0, 0, 0, nullptr}
+			};
+			options->set(suil_instance_get_handle(m_uiInstance),
+				scaleOptions);
+		}
 	}
 
 	// Some UIs (DrumGizmo) request their natural size from inside
@@ -1921,6 +1941,24 @@ bool Lv2HostProcess::showUiNow(float scale)
 	if (show != nullptr && show->show != nullptr)
 	{
 		show->show(suil_instance_get_handle(m_uiInstance));
+	}
+	// Repeat after show(): some UIs only apply the scale once their window
+	// exists.
+	if (const auto* options = static_cast<const LV2_Options_Interface*>(
+			suil_instance_extension_data(m_uiInstance,
+				LV2_OPTIONS__interface)))
+	{
+		if (options->set != nullptr)
+		{
+			float factor = m_uiScale;
+			LV2_Options_Option scaleOptions[2] = {
+				{LV2_OPTIONS_INSTANCE, 0, m_urids.map(LV2_UI__scaleFactor),
+					sizeof(float), m_urids.map(LV2_ATOM__Float), &factor},
+				{LV2_OPTIONS_INSTANCE, 0, 0, 0, 0, nullptr}
+			};
+			options->set(suil_instance_get_handle(m_uiInstance),
+				scaleOptions);
+		}
 	}
 	if (m_uiWindow != 0 && m_uiDisplay != nullptr)
 	{

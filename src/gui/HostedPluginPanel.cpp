@@ -190,6 +190,19 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	infoRow->addWidget(m_vendor);
 	m_outerLayout->addLayout(infoRow);
 
+	m_scaleHint = new QLabel(this);
+	m_scaleHint->setWordWrap(true);
+	m_scaleHint->setVisible(false);
+	{
+		QFont hintFont = m_scaleHint->font();
+		if (hintFont.pointSizeF() > 0.0)
+		{
+			hintFont.setPointSizeF(hintFont.pointSizeF() * 0.9);
+		}
+		m_scaleHint->setFont(hintFont);
+	}
+	m_outerLayout->addWidget(m_scaleHint);
+
 	// The toolbar holds a lot of short controls; wrap them instead of
 	// squashing the labels when the panel is narrow (plugin windows and the
 	// instrument tab are often only a few hundred pixels wide).
@@ -242,9 +255,6 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		QComboBox::AdjustToMinimumContentsLengthWithIcon);
 	m_presetBox->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 	presetRow->addWidget(m_presetBox, 1);
-	m_openButton = new QPushButton(tr("Open..."), this);
-	m_openButton->setToolTip(tr("Open a plugin file"));
-	presetRow->addWidget(m_openButton);
 	m_loadPresetButton = new QPushButton(tr("Load..."), this);
 	m_loadPresetButton->setToolTip(tr("Load a preset file"));
 	presetRow->addWidget(m_loadPresetButton);
@@ -470,10 +480,6 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		if (m_actions.reload) { m_actions.reload(); }
 		refresh();
 	});
-	connect(m_openButton, &QPushButton::clicked, this, [this] {
-		if (m_actions.openPlugin) { m_actions.openPlugin(this); }
-		refresh();
-	});
 	connect(m_loadPresetButton, &QPushButton::clicked, this, [this] {
 		if (m_actions.openPreset) { m_actions.openPreset(this); }
 		refresh();
@@ -483,197 +489,7 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 		refresh();
 	});
 	connect(m_browsePresetButton, &QPushButton::clicked, this, [this] {
-		if ((!m_actions.loadPresetAt || !m_actions.presetDirectories)
-			&& !m_actions.loadNamedPreset)
-		{
-			return;
-		}
-		QDialog dialog(this);
-		dialog.setWindowTitle(tr("Preset browser"));
-		dialog.resize(640, 480);
-		auto* layout = new QVBoxLayout(&dialog);
-		auto* search = new QLineEdit(&dialog);
-		search->setPlaceholderText(tr("Filter presets"));
-		layout->addWidget(search);
-		auto* list = new PresetDropList(&dialog);
-		QStringList files;
-		const auto named = m_actions.namedPresets
-			? m_actions.namedPresets() : QStringList();
-		const auto recent = ConfigManager::inst()->value(
-			QStringLiteral("plugin"), QStringLiteral("recentpresets"))
-			.split(QLatin1Char('|'), Qt::SkipEmptyParts);
-		for (const auto& file : recent)
-		{
-			if (QFileInfo::exists(file)) { files.push_back(file); }
-		}
-		for (const auto& directory : m_actions.presetDirectories())
-		{
-			if (directory.isEmpty()) { continue; }
-			QDirIterator it(directory,
-				{QStringLiteral("*.vstpreset"), QStringLiteral("*.fxp"),
-					QStringLiteral("*.fxb")},
-				QDir::Files, QDirIterator::Subdirectories);
-			while (it.hasNext()) { files.push_back(it.next()); }
-		}
-		files.removeDuplicates();
-		files.sort(Qt::CaseInsensitive);
-		auto addHeader = [&](const QString& text) {
-			auto* header = new QListWidgetItem(text, list);
-			header->setFlags(Qt::NoItemFlags);
-			auto font = header->font();
-			font.setBold(true);
-			header->setFont(font);
-		};
-		if (!named.isEmpty()) { addHeader(tr("Plugin presets")); }
-		for (int index = 0; index < named.size(); ++index)
-		{
-			auto* item = new QListWidgetItem(
-				tr("Preset: %1").arg(named[index]), list);
-			item->setData(Qt::UserRole, QStringLiteral("preset:%1").arg(index));
-		}
-		auto favorites = ConfigManager::inst()->value(
-			QStringLiteral("plugin"), QStringLiteral("favoritepresets"))
-			.split(QLatin1Char('|'), Qt::SkipEmptyParts);
-		if (!files.isEmpty() && !named.isEmpty())
-		{
-			addHeader(tr("Preset files"));
-		}
-		for (const auto& file : files)
-		{
-			auto* item = new QListWidgetItem(QFileInfo(file).fileName(), list);
-			item->setToolTip(file);
-			item->setData(Qt::UserRole, file);
-			if (favorites.contains(file)) { item->setText(QStringLiteral("\u2605 ")
-				+ item->text()); }
-		}
-		list->setContextMenuPolicy(Qt::CustomContextMenu);
-		connect(list, &QListWidget::customContextMenuRequested, this,
-			[list](const QPoint& pos) {
-				auto* item = list->itemAt(pos);
-				if (item == nullptr) { return; }
-				const QString path = item->data(Qt::UserRole).toString();
-				if (path.startsWith(QStringLiteral("preset:"))) { return; }
-				auto favorites = ConfigManager::inst()->value(
-					QStringLiteral("plugin"), QStringLiteral("favoritepresets"))
-					.split(QLatin1Char('|'), Qt::SkipEmptyParts);
-				QMenu menu(list);
-				const bool isFavorite = favorites.contains(path);
-				menu.addAction(isFavorite ? tr("Remove from favorites")
-					: tr("Add to favorites"), [item, path, favorites,
-					isFavorite]() mutable {
-					if (isFavorite) { favorites.removeAll(path); }
-					else { favorites.push_front(path); }
-					ConfigManager::inst()->setValue(QStringLiteral("plugin"),
-						QStringLiteral("favoritepresets"),
-						favorites.join(QLatin1Char('|')));
-					auto text = item->text();
-					if (isFavorite && text.startsWith(QStringLiteral("\u2605 ")))
-					{
-						item->setText(text.mid(2));
-					}
-					else if (!isFavorite)
-					{
-						item->setText(QStringLiteral("\u2605 ") + text);
-					}
-				});
-				menu.addSeparator();
-				menu.addAction(tr("Rename..."), [item, path] {
-					bool ok = false;
-					const auto name = QInputDialog::getText(item->listWidget(),
-						tr("Rename preset"), tr("File name:"),
-						QLineEdit::Normal, QFileInfo(path).fileName(), &ok);
-					if (!ok || name.isEmpty()) { return; }
-					// Treat the input as a file name, not a path: otherwise
-					// ".." or "dir/name" can escape the preset directory.
-					if (QFileInfo(name).fileName() != name
-						|| name == QLatin1String(".")
-						|| name == QLatin1String(".."))
-					{
-						return;
-					}
-					const auto target = QFileInfo(path).absolutePath()
-						+ QLatin1Char('/') + name;
-					if (QFileInfo::exists(target)) { return; }
-					if (QFile::rename(path, target))
-					{
-						item->setText(name);
-						item->setToolTip(target);
-						item->setData(Qt::UserRole, target);
-					}
-				});
-				menu.addAction(tr("Delete..."), [item, path] {
-					if (QMessageBox::question(item->listWidget(),
-						tr("Delete preset"),
-						tr("Delete \"%1\"?").arg(QFileInfo(path).fileName()))
-						!= QMessageBox::Yes)
-					{
-						return;
-					}
-					if (QFile::remove(path)) { delete item; }
-				});
-				menu.exec(list->viewport()->mapToGlobal(pos));
-			});
-		auto* dropList = static_cast<PresetDropList*>(list);
-		dropList->onDrop = [list](const QStringList& paths) {
-			const QString target = ConfigManager::inst()->userPresetsDir();
-			QDir().mkpath(target);
-			for (const auto& path : paths)
-			{
-				auto destination = target + QFileInfo(path).fileName();
-				if (QFileInfo::exists(destination)) { QFile::remove(destination); }
-				if (!QFile::copy(path, destination)) { continue; }
-				auto* item = new QListWidgetItem(
-					QFileInfo(destination).fileName(), list);
-				item->setToolTip(destination);
-				item->setData(Qt::UserRole, destination);
-			}
-		};
-		layout->addWidget(list, 1);
-		auto* buttons = new QDialogButtonBox(QDialogButtonBox::Open
-			| QDialogButtonBox::Close, &dialog);
-		layout->addWidget(buttons);
-		auto loadSelected = [this, list, &dialog, &recent] {
-			auto* item = list->currentItem();
-			if (item == nullptr || !m_actions.loadPresetAt) { return; }
-			QString error;
-			const QString path = item->data(Qt::UserRole).toString();
-			if (!m_actions.loadPresetAt(path, &error))
-			{
-				QMessageBox::warning(&dialog, tr("Preset"),
-					error.isEmpty() ? tr("Could not load the preset.") : error);
-				return;
-			}
-			QStringList updated{path};
-			for (const auto& previous : recent)
-			{
-				if (previous != path && updated.size() < 10)
-				{
-					updated.push_back(previous);
-				}
-			}
-			ConfigManager::inst()->setValue(QStringLiteral("plugin"),
-				QStringLiteral("recentpresets"), updated.join(QLatin1Char('|')));
-			dialog.accept();
-		};
-		connect(buttons, &QDialogButtonBox::accepted, this, loadSelected);
-		connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-		connect(list, &QListWidget::itemDoubleClicked, this,
-			[loadSelected](QListWidgetItem*) { loadSelected(); });
-		connect(search, &QLineEdit::textChanged, this,
-			[list](const QString& text) {
-				for (int index = 0; index < list->count(); ++index)
-				{
-					if (!(list->item(index)->flags() & Qt::ItemIsSelectable))
-					{
-						continue;
-					}
-					list->item(index)->setHidden(
-						!list->item(index)->text().contains(text,
-							Qt::CaseInsensitive));
-				}
-			});
-		dialog.exec();
-		refresh();
+		if (showPresetBrowser(this, m_actions)) { refresh(); }
 	});
 	connect(m_helpButton, &QPushButton::toggled, this, [this](bool show) {
 		if (m_actions.showHelp) { m_actions.showHelp(show); }
@@ -709,6 +525,427 @@ void HostedPluginPanel::refresh()
 
 
 
+bool HostedPluginPanel::showPresetBrowser(QWidget* parent,
+	const HostedPluginActions& actions)
+{
+	// Formats provide any subset of these callbacks: LV2 has named
+	// presets but no preset directories, VST2 has files but no named
+	// presets. Never call an action that the format did not supply.
+	const bool canLoadFiles = actions.loadPresetAt != nullptr;
+	if (!canLoadFiles && !actions.loadNamedPreset) { return false; }
+	QDialog dialog(parent);
+	dialog.setWindowTitle(tr("Preset browser"));
+	dialog.resize(640, 480);
+	auto* layout = new QVBoxLayout(&dialog);
+	auto* search = new QLineEdit(&dialog);
+	search->setPlaceholderText(tr("Filter presets"));
+	layout->addWidget(search);
+	auto* list = new PresetDropList(&dialog);
+	QStringList files;
+	const auto named = actions.namedPresets
+		? actions.namedPresets() : QStringList();
+	// Different formats accept different preset files; never offer an
+	// .fxp to a VST3 loader (or the reverse) that cannot read it.
+	const auto suffixes = actions.presetSuffixes;
+	auto acceptsFile = [suffixes](const QString& path) {
+		if (suffixes.isEmpty()) { return false; }
+		const QString suffix = QFileInfo(path).suffix();
+		for (const auto& candidate : suffixes)
+		{
+			if (suffix.compare(candidate, Qt::CaseInsensitive) == 0)
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	const auto recent = ConfigManager::inst()->value(
+		QStringLiteral("plugin"), QStringLiteral("recentpresets"))
+		.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+	for (const auto& file : recent)
+	{
+		// Recents are only loadable through the file loader; an LV2-only
+		// panel would list files it cannot open.
+		if (canLoadFiles && QFileInfo::exists(file) && acceptsFile(file))
+		{
+			files.push_back(file);
+		}
+	}
+	QStringList nameFilters;
+	for (const auto& suffix : suffixes)
+	{
+		if (!suffix.isEmpty())
+		{
+			nameFilters << QStringLiteral("*.") + suffix;
+		}
+	}
+	if (actions.presetDirectories && !nameFilters.isEmpty())
+	{
+		for (const auto& directory : actions.presetDirectories())
+		{
+			if (directory.isEmpty()) { continue; }
+			QDirIterator it(directory, nameFilters, QDir::Files,
+				QDirIterator::Subdirectories);
+			while (it.hasNext()) { files.push_back(it.next()); }
+		}
+	}
+	files.removeDuplicates();
+	files.sort(Qt::CaseInsensitive);
+	auto addHeader = [&](const QString& text) {
+		auto* header = new QListWidgetItem(text, list);
+		header->setFlags(Qt::NoItemFlags);
+		auto font = header->font();
+		font.setBold(true);
+		header->setFont(font);
+	};
+	if (!named.isEmpty()) { addHeader(tr("Plugin presets")); }
+	for (int index = 0; index < named.size(); ++index)
+	{
+		auto* item = new QListWidgetItem(
+			tr("Preset: %1").arg(named[index]), list);
+		item->setData(Qt::UserRole, QStringLiteral("preset:%1").arg(index));
+	}
+	auto favorites = ConfigManager::inst()->value(
+		QStringLiteral("plugin"), QStringLiteral("favoritepresets"))
+		.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+	if (!files.isEmpty() && !named.isEmpty())
+	{
+		addHeader(tr("Preset files"));
+	}
+	for (const auto& file : files)
+	{
+		auto* item = new QListWidgetItem(QFileInfo(file).fileName(), list);
+		item->setToolTip(file);
+		item->setData(Qt::UserRole, file);
+		if (favorites.contains(file)) { item->setText(QStringLiteral("\u2605 ")
+			+ item->text()); }
+	}
+	list->setContextMenuPolicy(Qt::CustomContextMenu);
+	connect(list, &QListWidget::customContextMenuRequested, list,
+		[list](const QPoint& pos) {
+			auto* item = list->itemAt(pos);
+			if (item == nullptr) { return; }
+			const QString path = item->data(Qt::UserRole).toString();
+			if (path.startsWith(QStringLiteral("preset:"))) { return; }
+			auto favorites = ConfigManager::inst()->value(
+				QStringLiteral("plugin"), QStringLiteral("favoritepresets"))
+				.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+			QMenu menu(list);
+			const bool isFavorite = favorites.contains(path);
+			menu.addAction(isFavorite ? tr("Remove from favorites")
+				: tr("Add to favorites"), [item, path, favorites,
+				isFavorite]() mutable {
+				if (isFavorite) { favorites.removeAll(path); }
+				else { favorites.push_front(path); }
+				ConfigManager::inst()->setValue(QStringLiteral("plugin"),
+					QStringLiteral("favoritepresets"),
+					favorites.join(QLatin1Char('|')));
+				auto text = item->text();
+				if (isFavorite && text.startsWith(QStringLiteral("\u2605 ")))
+				{
+					item->setText(text.mid(2));
+				}
+				else if (!isFavorite)
+				{
+					item->setText(QStringLiteral("\u2605 ") + text);
+				}
+			});
+			menu.addSeparator();
+			menu.addAction(tr("Rename..."), [item, path] {
+				bool ok = false;
+				const auto name = QInputDialog::getText(item->listWidget(),
+					tr("Rename preset"), tr("File name:"),
+					QLineEdit::Normal, QFileInfo(path).fileName(), &ok);
+				if (!ok || name.isEmpty()) { return; }
+				// Treat the input as a file name, not a path: otherwise
+				// ".." or "dir/name" can escape the preset directory.
+				if (QFileInfo(name).fileName() != name
+					|| name == QLatin1String(".")
+					|| name == QLatin1String(".."))
+				{
+					return;
+				}
+				// Keep the preset suffix the browser filters on; otherwise the
+				// renamed file would silently disappear from the list.
+				QString renamed = name;
+				const auto suffix = QFileInfo(path).suffix();
+				if (!suffix.isEmpty()
+					&& !renamed.endsWith(QLatin1Char('.') + suffix,
+						Qt::CaseInsensitive))
+				{
+					renamed += QLatin1Char('.') + suffix;
+				}
+				const auto target = QFileInfo(path).absolutePath()
+					+ QLatin1Char('/') + renamed;
+				if (target == path) { return; }
+				if (QFileInfo::exists(target)) { return; }
+				if (QFile::rename(path, target))
+				{
+					// Keep favorites and recents pointing at the file
+					// instead of letting the old path go stale.
+					auto updatedFavorites = ConfigManager::inst()->value(
+						QStringLiteral("plugin"),
+						QStringLiteral("favoritepresets"))
+						.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+					const int favorite =
+						updatedFavorites.indexOf(path);
+					if (favorite >= 0)
+					{
+						updatedFavorites[favorite] = target;
+						ConfigManager::inst()->setValue(
+							QStringLiteral("plugin"),
+							QStringLiteral("favoritepresets"),
+							updatedFavorites.join(QLatin1Char('|')));
+					}
+					auto updatedRecents = ConfigManager::inst()->value(
+						QStringLiteral("plugin"),
+						QStringLiteral("recentpresets"))
+						.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+					const int recentIndex = updatedRecents.indexOf(path);
+					if (recentIndex >= 0)
+					{
+						updatedRecents[recentIndex] = target;
+						ConfigManager::inst()->setValue(
+							QStringLiteral("plugin"),
+							QStringLiteral("recentpresets"),
+							updatedRecents.join(QLatin1Char('|')));
+					}
+					item->setText(favorite >= 0
+						? QStringLiteral("\u2605 ") + renamed : renamed);
+					item->setToolTip(target);
+					item->setData(Qt::UserRole, target);
+				}
+			});
+			menu.addAction(tr("Delete..."), [item, path] {
+				auto* listWidget = item->listWidget();
+				if (QMessageBox::question(listWidget,
+					tr("Delete preset"),
+					tr("Delete \"%1\"?").arg(QFileInfo(path).fileName()))
+					!= QMessageBox::Yes)
+				{
+					return;
+				}
+				// Move to the trash when possible so the file can be restored;
+				// fall back to a plain remove on platforms without one.
+				bool removed = QFile::moveToTrash(path);
+				if (!removed) { removed = QFile::remove(path); }
+				if (!removed)
+				{
+					QMessageBox::warning(listWidget, tr("Delete preset"),
+						tr("The preset file could not be deleted."));
+					return;
+				}
+				// Drop stale favorites/recents entries for the removed file.
+				for (const auto* key : {"favoritepresets", "recentpresets"})
+				{
+					const QString attribute = QString::fromLatin1(key);
+					auto values = ConfigManager::inst()->value(
+						QStringLiteral("plugin"), attribute)
+						.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+					if (values.removeAll(path) > 0)
+					{
+						ConfigManager::inst()->setValue(
+							QStringLiteral("plugin"), attribute,
+							values.join(QLatin1Char('|')));
+					}
+				}
+				delete item;
+			});
+			menu.exec(list->viewport()->mapToGlobal(pos));
+		});
+	auto addImportedItem = [list](const QString& destination) {
+		for (int row = 0; row < list->count(); ++row)
+		{
+			if (list->item(row)->data(Qt::UserRole).toString() == destination)
+			{
+				return;
+			}
+		}
+		QString text = QFileInfo(destination).fileName();
+		const auto favorites = ConfigManager::inst()->value(
+			QStringLiteral("plugin"), QStringLiteral("favoritepresets"))
+			.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+		if (favorites.contains(destination))
+		{
+			text.prepend(QStringLiteral("\u2605 "));
+		}
+		auto* item = new QListWidgetItem(text, list);
+		item->setToolTip(destination);
+		item->setData(Qt::UserRole, destination);
+	};
+
+	std::function<void(const QStringList&)> importFiles =
+		[&dialog, addImportedItem, acceptsFile](const QStringList& paths) {
+		const QString targetDir = ConfigManager::inst()->userPresetsDir();
+		if (!QDir().mkpath(targetDir))
+		{
+			QMessageBox::warning(&dialog, tr("Import preset"),
+				tr("The user preset folder could not be created."));
+			return;
+		}
+		int failed = 0;
+		for (const auto& path : paths)
+		{
+			if (!acceptsFile(path)) { continue; }
+			const QFileInfo source(path);
+			if (!source.isFile()) { continue; }
+			QString destination = targetDir + source.fileName();
+			if (QFileInfo::exists(destination))
+			{
+				QMessageBox box(QMessageBox::Question, tr("Import preset"),
+					tr("\"%1\" already exists in the preset folder.")
+						.arg(source.fileName()),
+					QMessageBox::NoButton, &dialog);
+				box.setInformativeText(tr(
+					"Replace the existing file or keep both copies?"));
+				auto* replace = box.addButton(tr("Replace"),
+					QMessageBox::AcceptRole);
+				auto* keepBoth = box.addButton(tr("Keep both"),
+					QMessageBox::ActionRole);
+				auto* skip = box.addButton(tr("Skip"),
+					QMessageBox::RejectRole);
+				box.exec();
+				if (box.clickedButton() == skip
+					|| box.clickedButton() == nullptr)
+				{
+					continue;
+				}
+				if (box.clickedButton() == keepBoth)
+				{
+					const auto suffix = source.suffix();
+					const auto base = source.completeBaseName();
+					for (int copy = 2; ; ++copy)
+					{
+						QString candidate = targetDir + base
+							+ QStringLiteral(" (") + QString::number(copy)
+							+ QLatin1Char(')');
+						if (!suffix.isEmpty())
+						{
+							candidate += QLatin1Char('.') + suffix;
+						}
+						if (!QFileInfo::exists(candidate))
+						{
+							destination = candidate;
+							break;
+						}
+					}
+				}
+				else if (box.clickedButton() == replace)
+				{
+					QFile::remove(destination);
+				}
+			}
+			if (!QFile::copy(path, destination))
+			{
+				++failed;
+				continue;
+			}
+			addImportedItem(destination);
+		}
+		if (failed > 0)
+		{
+			QMessageBox::warning(&dialog, tr("Import preset"),
+				tr("%1 preset file(s) could not be imported.").arg(failed));
+		}
+	};
+
+	auto* dropList = static_cast<PresetDropList*>(list);
+	// Importing files only makes sense for formats with a file loader.
+	list->setAcceptDrops(canLoadFiles && !suffixes.isEmpty());
+	dropList->onDrop = importFiles;
+
+	layout->addWidget(list, 1);
+	auto* buttons = new QDialogButtonBox(QDialogButtonBox::Open
+		| QDialogButtonBox::Close, &dialog);
+	auto* importButton = buttons->addButton(tr("Import..."),
+		QDialogButtonBox::ActionRole);
+	importButton->setToolTip(tr(
+		"Copy preset files into the user preset folder"));
+	connect(importButton, &QPushButton::clicked, &dialog, [&] {
+		QString filter = tr("All files (*)");
+		if (!nameFilters.isEmpty())
+		{
+			filter = tr("Preset files (%1);;All files (*)")
+				.arg(nameFilters.join(QLatin1Char(' ')));
+		}
+		const auto paths = QFileDialog::getOpenFileNames(&dialog,
+			tr("Import presets"), QString(), filter);
+		if (!paths.isEmpty()) { importFiles(paths); }
+	});
+	layout->addWidget(buttons);
+	bool loaded = false;
+	auto loadSelected = [&] {
+		auto* item = list->currentItem();
+		if (item == nullptr) { return; }
+		const QString path = item->data(Qt::UserRole).toString();
+		if (path.startsWith(QStringLiteral("preset:")))
+		{
+			// Named presets (LV2) are not files; load them by index.
+			bool ok = false;
+			const int index = path.mid(7).toInt(&ok);
+			if (!ok || index < 0) { return; }
+			if (actions.selectPreset)
+			{
+				// Also keeps the preset combo in sync.
+				actions.selectPreset(index);
+			}
+			else if (actions.loadNamedPreset)
+			{
+				actions.loadNamedPreset(index);
+			}
+			else
+			{
+				return;
+			}
+			loaded = true;
+			dialog.accept();
+			return;
+		}
+		if (!actions.loadPresetAt) { return; }
+		QString error;
+		if (!actions.loadPresetAt(path, &error))
+		{
+			QMessageBox::warning(&dialog, tr("Preset"),
+				error.isEmpty() ? tr("Could not load the preset.") : error);
+			return;
+		}
+		QStringList updated{path};
+		for (const auto& previous : recent)
+		{
+			if (previous != path && updated.size() < 10)
+			{
+				updated.push_back(previous);
+			}
+		}
+		ConfigManager::inst()->setValue(QStringLiteral("plugin"),
+			QStringLiteral("recentpresets"), updated.join(QLatin1Char('|')));
+		loaded = true;
+		dialog.accept();
+	};
+	connect(buttons, &QDialogButtonBox::accepted, &dialog, loadSelected);
+	connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	connect(list, &QListWidget::itemDoubleClicked, &dialog,
+		[loadSelected](QListWidgetItem*) { loadSelected(); });
+	connect(search, &QLineEdit::textChanged, &dialog,
+		[list](const QString& text) {
+			for (int index = 0; index < list->count(); ++index)
+			{
+				if (!(list->item(index)->flags() & Qt::ItemIsSelectable))
+				{
+					continue;
+				}
+				list->item(index)->setHidden(
+					!list->item(index)->text().contains(text,
+						Qt::CaseInsensitive));
+			}
+		});
+	dialog.exec();
+	return loaded;
+}
+
+
+
+
 void HostedPluginPanel::updateInfo()
 {
 	const QString name = m_actions.name ? m_actions.name() : QString();
@@ -719,6 +956,11 @@ void HostedPluginPanel::updateInfo()
 	m_title->setToolTip(location);
 	m_vendor->setText(vendor.isEmpty() ? QString() : tr("by %1").arg(vendor));
 	m_vendor->setVisible(!vendor.isEmpty());
+
+	const QString scaleHint = m_actions.editorScaleHint
+		? m_actions.editorScaleHint() : QString();
+	m_scaleHint->setText(scaleHint);
+	m_scaleHint->setVisible(!scaleHint.isEmpty());
 
 	const bool canRoute = (m_actions.outputBuses != nullptr
 		&& m_actions.outputBuses().size() > 1)
@@ -765,8 +1007,6 @@ void HostedPluginPanel::updateInfo()
 
 	const bool canReload = m_actions.canReload && m_actions.canReload();
 	m_reloadButton->setVisible(canReload);
-	const bool canOpen = m_actions.canOpenPlugin && m_actions.canOpenPlugin();
-	m_openButton->setVisible(canOpen);
 	const bool canLoadPreset = m_actions.canOpenPreset && m_actions.canOpenPreset();
 	m_loadPresetButton->setVisible(canLoadPreset);
 	const bool canSavePreset = m_actions.canSavePreset && m_actions.canSavePreset();
@@ -797,7 +1037,11 @@ void HostedPluginPanel::updatePresets()
 			? m_actions.presetName(index) : QString::number(index + 1));
 	}
 	const int current = m_actions.currentPreset ? m_actions.currentPreset() : -1;
-	m_presetBox->setCurrentIndex(std::max(0, current));
+	// A negative/out-of-range index means the plugin holds a state that does
+	// not match any listed preset (for example an LV2 project state). Show no
+	// selection rather than pretending the first preset is active.
+	m_presetBox->setCurrentIndex(
+		current >= 0 && current < count ? current : -1);
 }
 
 

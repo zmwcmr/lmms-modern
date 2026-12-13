@@ -550,19 +550,20 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 		}
 		return m_proc->presets()[static_cast<std::size_t>(index)].label;
 	};
-	actions.currentPreset = [this] { return m_presetIndex; };
+	actions.currentPreset = [this] {
+		return m_proc != nullptr ? m_proc->presetIndex() : -1;
+	};
 	actions.selectPreset = [this](int index) {
 		if (m_proc == nullptr || index < 0)
 		{
 			return;
 		}
-		if (m_proc->loadPreset(static_cast<std::size_t>(index)))
+		if (!m_proc->loadPreset(static_cast<std::size_t>(index)))
 		{
-			m_presetIndex = index;
+			qWarning() << "Could not load LV2 preset" << index;
 		}
 		if (m_panel != nullptr) { m_panel->refresh(); }
 	};
-	actions.canOpenPlugin = [] { return false; };
 	actions.hasHelp = [this] { return m_helpWindow != nullptr; };
 	actions.showHelp = [this](bool show) { toggleHelp(show); };
 
@@ -854,19 +855,11 @@ void Lv2ProcView::createUi()
 	};
 	m_resizeFeature = LV2_Feature{LV2_UI__resize, &m_resize};
 
-	// Hand the plugin its natural pixel size by default. A UI that honours
-	// ui:scaleFactor renders a larger canvas but often keeps reporting the
-	// unscaled widget size, so the host window ends up too small and the editor
-	// is clipped. LMMS_LV2_UI_SCALE can still request a different factor.
-	qreal scale = 1.0;
-	if (const QByteArray override = qgetenv("LMMS_LV2_UI_SCALE");
-		!override.isEmpty())
-	{
-		bool ok = false;
-		const double value = override.toDouble(&ok);
-		if (ok && value > 0.0) { scale = value; }
-	}
-	m_uiScale = static_cast<float>(scale);
+	// Hand the plugin the interface scale when it supports it. A UI that
+	// honours ui:scaleFactor renders a larger canvas; UIs that ignore it keep
+	// their natural size (same as VST2). LMMS_PLUGIN_UI_SCALE can override.
+	m_uiScale = static_cast<float>(
+		gui::pluginUiScale("LMMS_LV2_UI_SCALE"));
 	m_uiSampleRate = static_cast<float>(
 		Engine::audioEngine()->outputSampleRate());
 	const LV2_URID floatType = mgr->uridMap().map(LV2_ATOM__Float);
@@ -927,6 +920,27 @@ void Lv2ProcView::createUi()
 		return;
 	}
 
+	// UIs that expose opts:interface (Surge XT, ZynAddSubFX, ...) take the
+	// scale through its set() function instead of the instantiation options.
+	const auto* options = static_cast<const LV2_Options_Interface*>(
+		suil_instance_extension_data(m_uiInstance, LV2_OPTIONS__interface));
+	if (options != nullptr)
+	{
+		if (options->set != nullptr)
+		{
+			float factor = m_uiScale;
+			LV2_Options_Option scaleOptions[2] = {
+				{LV2_OPTIONS_INSTANCE, 0,
+					mgr->uridMap().map(LV2_UI__scaleFactor),
+					sizeof(float), mgr->uridMap().map(LV2_ATOM__Float),
+					&factor},
+				{LV2_OPTIONS_INSTANCE, 0, 0, 0, 0, nullptr}
+			};
+			options->set(suil_instance_get_handle(m_uiInstance),
+				scaleOptions);
+		}
+	}
+
 	// DrumGizmo and other UIs request their natural size from inside
 	// suil_instance_new(), before m_uiInstance existed. Apply that request now;
 	// otherwise the UI stays at the 1x1 size of its initial X11 window.
@@ -944,6 +958,26 @@ void Lv2ProcView::createUi()
 	if (m_uiShow && m_uiShow->show)
 	{
 		m_uiShow->show(suil_instance_get_handle(m_uiInstance));
+	}
+	// Repeat after show(): some UIs (ZynAddSubFX) only apply the scale once
+	// their window exists.
+	if (const auto* options = static_cast<const LV2_Options_Interface*>(
+			suil_instance_extension_data(m_uiInstance,
+				LV2_OPTIONS__interface)))
+	{
+		if (options->set != nullptr)
+		{
+			float factor = m_uiScale;
+			LV2_Options_Option scaleOptions[2] = {
+				{LV2_OPTIONS_INSTANCE, 0,
+					mgr->uridMap().map(LV2_UI__scaleFactor),
+					sizeof(float), mgr->uridMap().map(LV2_ATOM__Float),
+					&factor},
+				{LV2_OPTIONS_INSTANCE, 0, 0, 0, 0, nullptr}
+			};
+			options->set(suil_instance_get_handle(m_uiInstance),
+				scaleOptions);
+		}
 	}
 
 	m_proc->connectToPluginEvents();
@@ -972,20 +1006,8 @@ void Lv2ProcView::createRemoteUi()
 		return;
 	}
 
-	// Same default as the in-process path: the plugin's natural pixel size,
-	// with LMMS_LV2_UI_SCALE as an explicit override.
-	float scale = 1.0f;
-	if (const QByteArray override = qgetenv("LMMS_LV2_UI_SCALE");
-		!override.isEmpty())
-	{
-		bool ok = false;
-		const double value = override.toDouble(&ok);
-		if (ok && value > 0.0)
-		{
-			scale = static_cast<float>(value);
-		}
-	}
-
+	const float scale = static_cast<float>(
+		gui::pluginUiScale("LMMS_LV2_UI_SCALE"));
 	if (!client->showUi(scale))
 	{
 		qWarning() << "Could not show the remote LV2 UI";
@@ -1469,7 +1491,8 @@ void Lv2ProcView::setUiVisible(bool visible)
 		{
 			if (visible)
 			{
-				client->showUi(1.0f);
+				client->showUi(static_cast<float>(
+					gui::pluginUiScale("LMMS_LV2_UI_SCALE")));
 			}
 			else
 			{

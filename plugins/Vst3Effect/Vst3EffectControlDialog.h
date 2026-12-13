@@ -48,8 +48,13 @@ public:
 	~Vst3EffectControlDialog() override = default;
 
 private:
+	void openPresetFile();
+	void savePresetFile();
+	void browsePresets();
+
 	QPointer<Vst3EditorWindow> m_editorWindow;
 	QPushButton* m_guiButton = nullptr;
+	Vst3EffectControls* m_controls = nullptr;
 };
 
 } // namespace gui

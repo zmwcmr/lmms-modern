@@ -175,9 +175,9 @@ public slots:
 	void updateSampleRate();
 	void openPreset();
 	//! Loads a `.fxp`/`.fxb` file into the plugin
-	void loadPresetFile(const QString& path);
+	bool loadPresetFile(const QString& path, QString* error = nullptr);
 	//! Saves the current program as a `.fxp`/`.fxb` file
-	void savePresetFile(const QString& path);
+	bool savePresetFile(const QString& path, QString* error = nullptr);
 	void setProgram( int index );
 	void rotateProgram( int offset );
 	void loadProgramNames();

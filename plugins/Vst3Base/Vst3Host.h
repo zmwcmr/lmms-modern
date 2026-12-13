@@ -181,6 +181,9 @@ public:
 	virtual bool isEditorOpen() const = 0;
 	virtual bool editorSize(int& width, int& height) const = 0;
 	virtual bool canResizeEditor() const = 0;
+	//! True when the view implements IPlugViewContentScaleSupport, so the
+	//! host can ask the plugin to render at the interface scale.
+	virtual bool editorUsesContentScale() const = 0;
 	virtual void resizeEditor(int width, int height) = 0;
 	virtual void setEditorContentScale(float scale) = 0;
 	virtual void focusEditor(bool focused) = 0;
@@ -302,6 +305,7 @@ public:
 	bool isEditorOpen() const override;
 	bool editorSize(int& width, int& height) const override;
 	bool canResizeEditor() const override;
+	bool editorUsesContentScale() const override;
 	void resizeEditor(int width, int height) override;
 	void setEditorContentScale(float scale) override;
 	void focusEditor(bool focused) override;

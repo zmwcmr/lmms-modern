@@ -57,6 +57,8 @@ protected:
 	void focusOutEvent(QFocusEvent* event) override;
 
 private:
+	bool usesWindowScaleFallback() const;
+	QSize scaledEditorSize(int width, int height) const;
 	void resizeFromPlugin(int width, int height);
 
 	Vst3HostBase* m_host = nullptr;

@@ -24,9 +24,13 @@
 
 #include <QtTest>
 
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
 #include <thread>
 
 #include "ClapPluginHost.h"
+#include "ClapPresetFile.h"
 #include "TestAudioBlock.h"
 
 using namespace lmms;
@@ -235,6 +239,61 @@ private slots:
 		PluginStateBlob state;
 		state.primary = QByteArray("short");
 		QVERIFY(!host.loadState(state, &error));
+		QVERIFY(!error.isEmpty());
+	}
+
+	void presetFileRoundTrip()
+	{
+		ClapPluginHost host;
+		QString error;
+		QVERIFY2(host.load(effectRequest(), &error), qPrintable(error));
+		QVERIFY(host.setParameter(1, 0.25));
+		QVERIFY(host.setParameter(2, 0.75));
+		// Parameter changes reach the plugin during process().
+		test::StereoAudioBlock audio;
+		QVERIFY(host.process(audio.block()));
+
+		QTemporaryDir directory;
+		QVERIFY(directory.isValid());
+		const QString path = directory.filePath(QStringLiteral("test.clapstate"));
+		QVERIFY2(clapPreset::save(&host,
+			QStringLiteral("org.lmms.fake.effect"), path, &error),
+			qPrintable(error));
+		QVERIFY(QFileInfo::exists(path));
+
+		// A fresh instance starts at the defaults, then loads the preset.
+		ClapPluginHost fresh;
+		QVERIFY2(fresh.load(effectRequest(), &error), qPrintable(error));
+		QCOMPARE(fresh.parameterValue(1), 1.0);
+		QVERIFY2(clapPreset::load(&fresh,
+			QStringLiteral("org.lmms.fake.effect"), path, &error),
+			qPrintable(error));
+		QCOMPARE(fresh.parameterValue(1), 0.25);
+		QCOMPARE(fresh.parameterValue(2), 0.75);
+
+		// A preset made for another CLAP plugin must be refused.
+		error.clear();
+		QVERIFY(!clapPreset::load(&fresh,
+			QStringLiteral("org.lmms.fake.instrument"), path, &error));
+		QVERIFY2(!error.isEmpty(), "a foreign preset must explain why");
+
+		// Unrelated files and missing files must fail as well.
+		const QString garbagePath =
+			directory.filePath(QStringLiteral("garbage.clapstate"));
+		{
+			QFile garbage(garbagePath);
+			QVERIFY(garbage.open(QIODevice::WriteOnly));
+			garbage.write("not a preset\n");
+		}
+		error.clear();
+		QVERIFY(!clapPreset::load(&fresh,
+			QStringLiteral("org.lmms.fake.effect"), garbagePath, &error));
+		QVERIFY(!error.isEmpty());
+
+		error.clear();
+		QVERIFY(!clapPreset::load(&fresh,
+			QStringLiteral("org.lmms.fake.effect"),
+			directory.filePath(QStringLiteral("missing.clapstate")), &error));
 		QVERIFY(!error.isEmpty());
 	}
 };

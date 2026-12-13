@@ -2758,6 +2758,22 @@ bool Vst3Host::canResizeEditor() const
 		m_impl->editorView) == V3_TRUE;
 }
 
+bool Vst3Host::editorUsesContentScale() const
+{
+	if (m_impl->editorView == nullptr)
+	{
+		return false;
+	}
+	v3_plugin_view_content_scale** scale = nullptr;
+	const bool supported = v3_cpp_obj_query_interface(m_impl->editorView,
+		v3_plugin_view_content_scale_iid, &scale) == V3_OK && scale != nullptr;
+	if (supported)
+	{
+		v3_cpp_obj_unref(scale);
+	}
+	return supported;
+}
+
 void Vst3Host::resizeEditor(int width, int height)
 {
 	if (m_impl->editorView == nullptr || width <= 0 || height <= 0)

@@ -77,7 +77,12 @@ Vst3X11Editor::Vst3X11Editor(Vst3HostBase* host, const QString& title,
 
 	// The plugin draws into this X11 window, so the interface scale has to be
 	// passed through the host API; Qt cannot scale it for us here.
-	m_host->setEditorContentScale(static_cast<float>(gui::pluginUiScale()));
+	const qreal scale = gui::pluginUiScale();
+	const bool contentScale = m_host->editorUsesContentScale();
+	if (contentScale)
+	{
+		m_host->setEditorContentScale(static_cast<float>(scale));
+	}
 
 	QString error;
 	if (!m_host->openEditor(
@@ -99,6 +104,14 @@ Vst3X11Editor::Vst3X11Editor(Vst3HostBase* host, const QString& title,
 	int height = 0;
 	if (m_host->editorSize(width, height) && m_window != nullptr)
 	{
+		// Resizable editors without content-scale support get a larger canvas;
+		// they relayout in onSize(). Fixed-size editors cannot be scaled.
+		if (!contentScale && scale > 1.0 && m_host->canResizeEditor())
+		{
+			width = qRound(width * scale);
+			height = qRound(height * scale);
+			m_host->resizeEditor(width, height);
+		}
 		m_window->resize(width, height);
 	}
 

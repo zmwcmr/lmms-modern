@@ -12,6 +12,7 @@
 #include "AudioEngine.h"
 #include "ClapEffectControlDialog.h"
 #include "ClapPluginHost.h"
+#include "ClapPresetFile.h"
 #include "ClapRemoteHostClient.h"
 #include "ClapSubPluginFeatures.h"
 #include "Engine.h"
@@ -156,6 +157,39 @@ void ClapEffect::loadSettings(const QDomElement& parent)
 	}
 	HostedEffect::loadSettings(parent);
 }
+
+
+
+
+bool ClapEffect::canUsePresetFiles() const
+{
+	return host() != nullptr && host()->isLoaded();
+}
+
+
+
+
+bool ClapEffect::savePresetFile(const QString& path, QString* error)
+{
+	return clapPreset::save(host(), m_classId, path, error);
+}
+
+
+
+
+bool ClapEffect::loadPresetFile(const QString& path, QString* error)
+{
+	if (!clapPreset::load(host(), m_classId, path, error))
+	{
+		return false;
+	}
+	// The plugin changed its parameters behind the models' back.
+	hostedControls().parameterModels().refreshFromHost();
+	return true;
+}
+
+
+
 
 extern "C"
 {

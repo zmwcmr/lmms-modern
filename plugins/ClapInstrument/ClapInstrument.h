@@ -29,6 +29,11 @@ public:
 	QString nodeName() const override;
 	const QString& filePath() const { return m_path; }
 
+	//! `.clapstate` preset files wrap the plugin's state extension
+	bool canUsePresetFiles() const;
+	bool loadPresetFile(const QString& path, QString* error = nullptr);
+	bool savePresetFile(const QString& path, QString* error = nullptr);
+
 	//! Unload and reload the bundle, then rebuild the parameter models.
 	bool reloadPlugin();
 

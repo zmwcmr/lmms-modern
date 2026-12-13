@@ -137,6 +137,7 @@ public:
 	bool isEditorOpen() const override { return m_editorOpen; }
 	bool editorSize(int& width, int& height) const override;
 	bool canResizeEditor() const override { return m_editorResizable; }
+	bool editorUsesContentScale() const override { return m_editorContentScale; }
 	void resizeEditor(int width, int height) override;
 	void setEditorContentScale(float scale) override;
 	void focusEditor(bool focused) override;
@@ -215,6 +216,7 @@ private:
 	bool m_hasEditor = false;
 	bool m_editorOpen = false;
 	bool m_editorResizable = false;
+	bool m_editorContentScale = false;
 	int m_editorWidth = 0;
 	int m_editorHeight = 0;
 	std::function<void(int, int)> m_editorResizeCallback;

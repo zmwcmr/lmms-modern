@@ -33,6 +33,8 @@ public:
 private:
 	void modelChanged() override;
 	bool isResizable() const override { return true; }
+	void openPresetFile(QWidget* parent);
+	void savePresetFile(QWidget* parent);
 
 	ClapInstrument* m_instrument = nullptr;
 	HostedPluginPanel* m_panel = nullptr;

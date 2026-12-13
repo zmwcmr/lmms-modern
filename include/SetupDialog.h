@@ -153,6 +153,7 @@ private:
 	bool m_ownWindowFrame;
 	bool m_uiAnimations;
 	QSpinBox* m_uiScaleSpinBox;
+	QSpinBox* m_pluginUiScaleSpinBox;
 	bool m_letPreviewsFinish;
 	bool m_soloLegacyBehavior;
 	bool m_trackDeletionWarning;

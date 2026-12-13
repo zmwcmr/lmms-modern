@@ -245,7 +245,8 @@ void Lv2Instrument::requestShowEditor()
 {
 	if (auto* client = remoteClient())
 	{
-		client->showUi(1.0f);
+		client->showUi(static_cast<float>(
+			gui::pluginUiScale("LMMS_LV2_UI_SCALE")));
 	}
 }
 

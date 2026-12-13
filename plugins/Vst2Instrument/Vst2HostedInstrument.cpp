@@ -125,7 +125,12 @@ bool Vst2HostedInstrument::loadPresetFile(const QString& path, QString* error)
 		return false;
 	}
 
-	plugin->loadPresetFile(path);
+	// The remote side reports whether the file matched this plugin and could
+	// be applied; do not pretend a rejected preset was loaded.
+	if (!plugin->loadPresetFile(path, error))
+	{
+		return false;
+	}
 	parameterModels().refreshFromHost();
 	return true;
 }
@@ -142,8 +147,7 @@ bool Vst2HostedInstrument::savePresetFile(const QString& path, QString* error)
 		return false;
 	}
 
-	plugin->savePresetFile(path);
-	return true;
+	return plugin->savePresetFile(path, error);
 }
 
 
@@ -259,20 +263,6 @@ void Vst2HostedInstrument::closePlugin()
 		host->unload();
 	}
 	m_file.clear();
-}
-
-
-
-
-bool Vst2HostedInstrument::openFile(const QString& file)
-{
-	if (file.isEmpty())
-	{
-		return false;
-	}
-	QMutexLocker locker(&m_mutex);
-	closePlugin();
-	return openPlugin(file);
 }
 
 

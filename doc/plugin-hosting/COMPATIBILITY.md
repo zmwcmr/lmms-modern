@@ -15,8 +15,9 @@
 | 参数模型与自动化 | 完成 | `src/core/HostedPluginModels.cpp` |
 | 参数面板（过滤/仅自动化） | 完成 | `src/gui/HostedPluginPanel.cpp` |
 | 预设：VST2 `.fxp/.fxb` | 完成 | `plugins/VstBase/VstPlugin.cpp` (`loadPresetFile`/`savePresetFile`) |
-| 预设：VST3 `.vstpreset` | 完成 | `plugins/Vst3Base/Vst3Preset.cpp` |
+| 预设：VST3 `.vstpreset` | 完成 | `plugins/Vst3Base/Vst3Preset.cpp`（乐器与效果） |
 | 预设：LV2 lilv 预设 | 完成 | `plugins/Lv2Instrument`, `tests/src/core/Lv2PresetTest.cpp` |
+| 预设：CLAP `.clapstate` | 完成 2026-12-12 | `plugins/ClapBase/ClapPresetFile.h`（乐器与效果） |
 | 状态保存/恢复 | 完成 | `HostedInstrument::saveSettings/loadSettings` |
 | 编辑器：内嵌 xcb | 完成 | `plugins/Vst3Base/Vst3EditorWidget.cpp` |
 | 编辑器：独立 X11/XWayland 窗口 | 完成 | `src/gui/X11EditorWindow.cpp`, `Vst3X11Editor.cpp`, `Lv2ProcView.cpp` |

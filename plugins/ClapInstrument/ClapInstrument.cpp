@@ -11,6 +11,7 @@
 
 #include "AudioEngine.h"
 #include "ClapPluginHost.h"
+#include "ClapPresetFile.h"
 #include "ClapRemoteHostClient.h"
 #include "ClapInstrumentView.h"
 #include "ClapSubPluginFeatures.h"
@@ -178,6 +179,36 @@ void ClapInstrument::loadSettings(const QDomElement& parent)
 gui::PluginView* ClapInstrument::instantiateView(QWidget* parent)
 {
 	return new gui::ClapInstrumentView(this, parent);
+}
+
+
+
+
+bool ClapInstrument::canUsePresetFiles() const
+{
+	return host() != nullptr && host()->isLoaded();
+}
+
+
+
+
+bool ClapInstrument::savePresetFile(const QString& path, QString* error)
+{
+	return clapPreset::save(host(), m_classId, path, error);
+}
+
+
+
+
+bool ClapInstrument::loadPresetFile(const QString& path, QString* error)
+{
+	if (!clapPreset::load(host(), m_classId, path, error))
+	{
+		return false;
+	}
+	// The plugin changed its parameters behind the models' back.
+	parameterModels().refreshFromHost();
+	return true;
 }
 
 

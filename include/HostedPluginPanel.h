@@ -19,6 +19,7 @@
 #include <vector>
 
 #include <QString>
+#include <QStringList>
 #include <QWidget>
 #include "lmms_export.h"
 
@@ -63,12 +64,19 @@ struct HostedOutputBus
 
 struct HostedPluginActions
 {
+	//! Layout note: plugin modules pass this struct to HostedPluginPanel in
+	//! the main executable. Any change here requires rebuilding every plugin
+	//! module (clapinstrument, clapeffect, vst2instrument, ...), otherwise the
+	//! field offsets no longer match and callbacks are invoked with the wrong
+	//! type.
 	std::function<QString()> name;
 	std::function<QString()> vendor;
 	std::function<QString()> location;
 	std::function<bool()> hasEditor;
 	//! Explanation when an editor exists but cannot be presented here
 	std::function<QString()> editorHint;
+	//! Non-empty when the plugin GUI cannot follow the interface scale
+	std::function<QString()> editorScaleHint;
 	std::function<void()> showEditor;
 	std::function<void()> hideEditor;
 	std::function<bool()> isEditorVisible;
@@ -91,9 +99,7 @@ struct HostedPluginActions
 	std::function<QString(int)> presetName;
 	std::function<int()> currentPreset;
 	std::function<void(int)> selectPreset;
-	std::function<bool()> canOpenPlugin;
-	std::function<void(QWidget*)> openPlugin;
-	//! Native preset files (VST3 `.vstpreset`, later VST2 `.fxp`)
+	//! Preset files (VST3 `.vstpreset`, VST2 `.fxp/.fxb`, CLAP `.clapstate`)
 	std::function<bool()> canOpenPreset;
 	std::function<void(QWidget*)> openPreset;
 	std::function<bool()> canSavePreset;
@@ -101,6 +107,10 @@ struct HostedPluginActions
 	//! Unified preset browser: directories to scan and a loader
 	std::function<QStringList()> presetDirectories;
 	std::function<bool(const QString&, QString*)> loadPresetAt;
+	//! File suffixes (without the leading dot) that loadPresetAt accepts;
+	//! also used to filter recent presets and drag-and-drop imports
+	QStringList presetSuffixes = {QStringLiteral("vstpreset"),
+		QStringLiteral("fxp"), QStringLiteral("fxb")};
 	//! Named presets that are not files (LV2 lilv presets)
 	std::function<QStringList()> namedPresets;
 	std::function<void(int)> loadNamedPreset;
@@ -141,6 +151,13 @@ public:
 	void setParametersVisible(bool visible);
 	bool parametersVisible() const;
 
+	/*! Shared preset browser used by the panel and by format-specific
+	 *  dialogs (for example the CLAP effect). Returns true when a preset was
+	 *  loaded, so the caller can refresh its widgets.
+	 */
+	static bool showPresetBrowser(QWidget* parent,
+		const HostedPluginActions& actions);
+
 private:
 	struct ParameterRow
 	{
@@ -160,12 +177,12 @@ private:
 	QVBoxLayout* m_outerLayout = nullptr;
 	QLabel* m_title = nullptr;
 	QLabel* m_vendor = nullptr;
+	QLabel* m_scaleHint = nullptr;
 	LedCheckBox* m_guiButton = nullptr;
 	LedCheckBox* m_bypassButton = nullptr;
 	QPushButton* m_routingButton = nullptr;
 	QPushButton* m_parametersButton = nullptr;
 	QPushButton* m_reloadButton = nullptr;
-	QPushButton* m_openButton = nullptr;
 	QPushButton* m_loadPresetButton = nullptr;
 	QPushButton* m_savePresetButton = nullptr;
 	QPushButton* m_browsePresetButton = nullptr;

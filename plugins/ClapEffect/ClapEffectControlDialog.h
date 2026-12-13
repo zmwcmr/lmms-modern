@@ -38,6 +38,9 @@ private:
 	QString formatValue(uint32_t id, double value);
 	void clearParameterWidgets();
 	void rebuildParameters();
+	void openPresetFile();
+	void savePresetFile();
+	void browsePresets();
 
 	ClapEffect* m_effect = nullptr;
 	ClapX11Editor* m_editor = nullptr;

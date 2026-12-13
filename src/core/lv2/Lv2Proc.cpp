@@ -543,6 +543,7 @@ bool Lv2Proc::loadPreset(std::size_t index)
 		if (restored)
 		{
 			applyRemoteControlValues();
+			m_presetIndex = static_cast<int>(index);
 		}
 		return restored;
 	}
@@ -633,6 +634,7 @@ bool Lv2Proc::loadPreset(std::size_t index)
 		}
 	}
 
+	m_presetIndex = static_cast<int>(index);
 	return true;
 }
 
@@ -988,6 +990,17 @@ void Lv2Proc::saveSettings(QDomDocument& doc, QDomElement& that)
 	saveState(doc, that);
 	that.setAttribute(QStringLiteral("bypassed"),
 		hostedPluginBypassed() ? QStringLiteral("1") : QStringLiteral("0"));
+	// Keep the selected factory preset so the GUI matches the restored
+	// state after reopening the project. The URI is the stable key; the
+	// index is kept for older projects and as a fallback.
+	that.setAttribute(QStringLiteral("presetindex"),
+		QString::number(m_presetIndex));
+	if (m_presetIndex >= 0
+		&& static_cast<std::size_t>(m_presetIndex) < m_presets.size())
+	{
+		that.setAttribute(QStringLiteral("preseturi"),
+			m_presets[static_cast<std::size_t>(m_presetIndex)].uri);
+	}
 }
 
 
@@ -999,6 +1012,30 @@ void Lv2Proc::loadSettings(const QDomElement& that)
 	loadState(that);
 	setHostedPluginBypassed(that.attribute(QStringLiteral("bypassed"))
 		== QLatin1String("1"));
+
+	m_presetIndex = -1;
+	// Prefer the URI: the bundle may have gained or reordered presets since
+	// the project was saved.
+	const QString presetUri = that.attribute(QStringLiteral("preseturi"));
+	if (!presetUri.isEmpty())
+	{
+		for (std::size_t index = 0; index < m_presets.size(); ++index)
+		{
+			if (m_presets[index].uri == presetUri)
+			{
+				m_presetIndex = static_cast<int>(index);
+				break;
+			}
+		}
+	}
+	if (m_presetIndex < 0 && that.hasAttribute(QStringLiteral("presetindex")))
+	{
+		const int index = that.attribute(QStringLiteral("presetindex")).toInt();
+		if (index >= 0 && static_cast<std::size_t>(index) < m_presets.size())
+		{
+			m_presetIndex = index;
+		}
+	}
 }
 
 

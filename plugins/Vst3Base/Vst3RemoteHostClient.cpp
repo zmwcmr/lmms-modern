@@ -1036,6 +1036,7 @@ bool Vst3RemoteHostClient::openEditor(void* parentWindow, QString* error)
 	m_editorWidth = reply.value(QStringLiteral("width")).toInt();
 	m_editorHeight = reply.value(QStringLiteral("height")).toInt();
 	m_editorResizable = reply.value(QStringLiteral("resizable")).toBool();
+	m_editorContentScale = reply.value(QStringLiteral("contentScale")).toBool();
 	m_editorOpen = true;
 	return true;
 }

@@ -55,6 +55,24 @@ inline int readUiScalePercent(const QString& configPath)
 	return valid && value >= 50 && value <= 200 ? value : 0;
 }
 
+//! Plugin GUI scale in percent; 0 means "follow the display scale".
+inline int readPluginUiScalePercent(const QString& configPath)
+{
+	QFile file(configPath);
+	if (!file.open(QIODevice::ReadOnly)) { return 0; }
+	QDomDocument document;
+	if (!document.setContent(&file)) { return 0; }
+	QString setting;
+	for (auto ui = document.documentElement().firstChildElement("ui"); !ui.isNull();
+		ui = ui.nextSiblingElement("ui"))
+	{
+		if (ui.hasAttributes()) { setting = ui.attribute("pluginscale"); }
+	}
+	bool valid = false;
+	const int value = setting.toInt(&valid);
+	return valid && value >= 50 && value <= 200 ? value : 0;
+}
+
 } // namespace lmms::gui
 
 #endif

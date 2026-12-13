@@ -128,6 +128,7 @@ constexpr int effGetEffectName = 45;
 constexpr int effGetVendorString = 47;
 constexpr int effGetProductString = 48;
 constexpr int effGetVendorVersion = 49;
+constexpr int effVendorSpecific = 50;
 constexpr int effCanDo = 51; // currently unused
 constexpr int effGetVstVersion = 58; // currently unused
 

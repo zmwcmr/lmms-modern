@@ -9,6 +9,8 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QGridLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -24,8 +26,11 @@
 
 #include "ClapEffect.h"
 #include "ClapPluginHost.h"
+#include "ClapPresetFile.h"
 #include "ClapRemoteHostClient.h"
 #include "ClapX11Editor.h"
+#include "ConfigManager.h"
+#include "HostedPluginPanel.h"
 #include "Knob.h"
 #include "Model.h"
 
@@ -97,6 +102,26 @@ ClapEffectControlDialog::ClapEffectControlDialog(ClapEffect* effect) :
 	connect(bypass, &QCheckBox::toggled, this,
 		[this](bool value) { m_effect->setBypassed(value); });
 	layout->addWidget(bypass);
+
+	auto* presetRow = new QHBoxLayout();
+	presetRow->addWidget(new QLabel(tr("Preset"), this));
+	auto* loadButton = new QPushButton(tr("Load..."), this);
+	auto* saveButton = new QPushButton(tr("Save..."), this);
+	auto* browseButton = new QPushButton(tr("Browse..."), this);
+	loadButton->setToolTip(tr("Load a CLAP preset file"));
+	saveButton->setToolTip(tr("Save the current state as a CLAP preset"));
+	browseButton->setToolTip(tr("Browse and load CLAP presets"));
+	presetRow->addWidget(loadButton);
+	presetRow->addWidget(saveButton);
+	presetRow->addWidget(browseButton);
+	presetRow->addStretch();
+	layout->addLayout(presetRow);
+	connect(loadButton, &QPushButton::clicked, this,
+		[this] { openPresetFile(); });
+	connect(saveButton, &QPushButton::clicked, this,
+		[this] { savePresetFile(); });
+	connect(browseButton, &QPushButton::clicked, this,
+		[this] { browsePresets(); });
 
 	if (host != nullptr && host->inputBuses().size() > 1)
 	{
@@ -262,6 +287,79 @@ ClapEffectControlDialog::~ClapEffectControlDialog()
 	if (auto* remote = dynamic_cast<ClapRemoteHostClient*>(host))
 	{
 		remote->setParamsRescanCallback({});
+	}
+}
+
+
+
+
+void ClapEffectControlDialog::openPresetFile()
+{
+	if (m_effect == nullptr) { return; }
+	const QString file = QFileDialog::getOpenFileName(this,
+		tr("Open CLAP preset"), ConfigManager::inst()->userPresetsDir(),
+		tr("CLAP presets (*.clapstate);;All files (*)"));
+	if (file.isEmpty()) { return; }
+
+	QString error;
+	if (!m_effect->loadPresetFile(file, &error))
+	{
+		QMessageBox::warning(this, tr("CLAP preset"),
+			error.isEmpty() ? tr("The preset could not be loaded.") : error);
+		return;
+	}
+	rebuildParameters();
+}
+
+
+
+
+void ClapEffectControlDialog::savePresetFile()
+{
+	if (m_effect == nullptr) { return; }
+	QString name = m_effect->displayName();
+	if (name.isEmpty()) { name = QStringLiteral("preset"); }
+	QString file = ConfigManager::inst()->userPresetsDir()
+		+ QLatin1Char('/') + name + QStringLiteral(".clapstate");
+	file = QFileDialog::getSaveFileName(this, tr("Save CLAP preset"), file,
+		tr("CLAP presets (*.clapstate)"));
+	if (file.isEmpty()) { return; }
+	if (!file.endsWith(QStringLiteral(".clapstate"), Qt::CaseInsensitive))
+	{
+		file += QStringLiteral(".clapstate");
+	}
+
+	QString error;
+	if (!m_effect->savePresetFile(file, &error))
+	{
+		QMessageBox::warning(this, tr("CLAP preset"),
+			error.isEmpty() ? tr("The preset could not be saved.") : error);
+	}
+}
+
+
+
+
+void ClapEffectControlDialog::browsePresets()
+{
+	if (m_effect == nullptr) { return; }
+	HostedPluginActions actions;
+	actions.presetSuffixes = QStringList{clapPreset::suffix()};
+	actions.presetDirectories = [this] {
+		QStringList dirs;
+		dirs << ConfigManager::inst()->userPresetsDir();
+		if (m_effect != nullptr && !m_effect->filePath().isEmpty())
+		{
+			dirs << QFileInfo(m_effect->filePath()).absolutePath();
+		}
+		return dirs;
+	};
+	actions.loadPresetAt = [this](const QString& path, QString* error) {
+		return m_effect != nullptr && m_effect->loadPresetFile(path, error);
+	};
+	if (HostedPluginPanel::showPresetBrowser(this, actions))
+	{
+		rebuildParameters();
 	}
 }
 

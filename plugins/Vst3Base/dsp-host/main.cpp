@@ -550,6 +550,8 @@ int main(int argc, char* argv[])
 				reply.insert(QStringLiteral("height"), height);
 				reply.insert(QStringLiteral("error"), editorError);
 				reply.insert(QStringLiteral("resizable"), host.canResizeEditor());
+				reply.insert(QStringLiteral("contentScale"),
+					host.editorUsesContentScale());
 				sendMessage(socket, reply);
 			}
 			else if (type == QLatin1String("close-editor"))

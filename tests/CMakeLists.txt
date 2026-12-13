@@ -40,6 +40,7 @@ set(LMMS_TESTS
 	src/gui/TabOrderTest.cpp
 	src/gui/EditorShortcutsTest.cpp
 	src/gui/FileBrowserTest.cpp
+	src/gui/HostedPluginPanelTest.cpp
 	src/gui/SubWindowTest.cpp
 	src/gui/LcdFloatSpinBoxTest.cpp
 	src/gui/DropDownInteractionTest.cpp
@@ -189,6 +190,15 @@ foreach(LMMS_TEST_SRC IN LISTS LMMS_TESTS)
 endforeach()
 
 # These modules are opened through the same effect interface used by LMMS.
+# The panel test can also instantiate a real plugin module for screenshots.
+set_target_properties(HostedPluginPanelTest PROPERTIES ENABLE_EXPORTS TRUE)
+if(TARGET clapeffect)
+	add_dependencies(HostedPluginPanelTest clapeffect)
+endif()
+if(TARGET vst3effect)
+	add_dependencies(HostedPluginPanelTest vst3effect)
+endif()
+
 add_executable(EffectPanelLayoutTest src/gui/EffectPanelLayoutTest.cpp)
 target_include_directories(EffectPanelLayoutTest PRIVATE $<TARGET_PROPERTY:lmmsobjs,INCLUDE_DIRECTORIES>)
 target_static_libraries(EffectPanelLayoutTest PRIVATE lmmsobjs)

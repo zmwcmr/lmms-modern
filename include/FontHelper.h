@@ -126,6 +126,22 @@ inline qreal pluginUiScale()
 	return 1.0;
 }
 
+//! Like pluginUiScale(), plus a format-specific environment override.
+inline qreal pluginUiScale(const char* formatOverride)
+{
+	if (formatOverride != nullptr && *formatOverride != '\0')
+	{
+		const QByteArray override = qgetenv(formatOverride);
+		if (!override.isEmpty())
+		{
+			bool ok = false;
+			const qreal value = override.toDouble(&ok);
+			if (ok && value > 0.0) { return value; }
+		}
+	}
+	return pluginUiScale();
+}
+
 //! Returns \a basePixelSize scaled to the current application font.
 inline int scaledFontSize(int basePixelSize)
 {

@@ -29,12 +29,14 @@
 #include <algorithm>
 
 #include <QDomElement>
+#include <QFileInfo>
 #include <QStringList>
 
 #include "AudioEngine.h"
 #include "Engine.h"
 #include "Song.h"
 #include "Vst3Host.h"
+#include "Vst3Preset.h"
 #include "Vst3RemoteHostClient.h"
 #include "Vst3SubPluginFeatures.h"
 
@@ -263,6 +265,89 @@ void Vst3Effect::loadSettings(const QDomElement& parent)
 		m_controls.setUnit(parent.attribute(QStringLiteral("unit")).toInt());
 	}
 }
+
+bool Vst3Effect::canUsePresetFiles() const
+{
+	return host() != nullptr && host()->isLoaded() && !classId().isEmpty();
+}
+
+
+
+
+bool Vst3Effect::loadPresetFile(const QString& path, QString* error)
+{
+	auto* pluginHost = host();
+	if (pluginHost == nullptr || classId().isEmpty())
+	{
+		if (error != nullptr) { *error = tr("No VST3 plugin is loaded."); }
+		return false;
+	}
+
+	Vst3PresetData preset;
+	if (!readVst3Preset(path, preset, error))
+	{
+		return false;
+	}
+	// A preset of another plugin would be applied as garbage state.
+	if (!preset.classId.isEmpty()
+		&& preset.classId.compare(classId(), Qt::CaseInsensitive) != 0)
+	{
+		if (error != nullptr)
+		{
+			*error = tr("\"%1\" belongs to another VST3 plugin.")
+				.arg(QFileInfo(path).fileName());
+		}
+		return false;
+	}
+
+	{
+		QMutexLocker locker(&m_mutex);
+		if (!pluginHost->setState(preset.componentState,
+			preset.controllerState))
+		{
+			if (error != nullptr)
+			{
+				*error = tr("The plugin rejected the preset.");
+			}
+			return false;
+		}
+	}
+	m_controls.refreshParameters();
+	return true;
+}
+
+
+
+
+bool Vst3Effect::savePresetFile(const QString& path, QString* error)
+{
+	auto* pluginHost = host();
+	if (pluginHost == nullptr || classId().isEmpty())
+	{
+		if (error != nullptr) { *error = tr("No VST3 plugin is loaded."); }
+		return false;
+	}
+
+	Vst3PresetData preset;
+	preset.classId = classId();
+	{
+		QMutexLocker locker(&m_mutex);
+		preset.componentState = pluginHost->componentState();
+		preset.controllerState = pluginHost->controllerState();
+	}
+	if (preset.componentState.isEmpty())
+	{
+		if (error != nullptr)
+		{
+			*error = tr("The plugin did not provide any state to save.");
+		}
+		return false;
+	}
+	return writeVst3Preset(path, preset, error);
+}
+
+
+
 
 extern "C"
 {

@@ -36,6 +36,7 @@
 #include "AutomatableModel.h"
 #include "ConfigManager.h"
 #include "FileDialog.h"
+#include "FontHelper.h"
 #include "HostedPluginPanel.h"
 #include "Vst3Host.h"
 #include "Vst3Instrument.h"
@@ -75,6 +76,20 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 		}
 		return EditorPlatform::unavailableReason();
 	};
+	actions.editorScaleHint = [this] {
+		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
+		if (host == nullptr || !host->hasEditor()
+			|| gui::pluginUiScale() <= 1.0)
+		{
+			return QString();
+		}
+		if (host->editorUsesContentScale() || host->canResizeEditor())
+		{
+			return QString();
+		}
+		return tr("This plugin's GUI has a fixed pixel size and cannot "
+			"follow the interface scale.");
+	};
 	actions.showEditor = [this] {
 		if (m_instrument != nullptr) { m_instrument->showEditor(this); }
 	};
@@ -113,12 +128,25 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.selectPreset = [this](int index) {
 		if (m_instrument != nullptr) { m_instrument->setProgram(index); }
 	};
-	actions.canOpenPlugin = [] { return false; };
 	actions.canOpenPreset = [this] {
 		return m_instrument != nullptr && m_instrument->canUsePresetFiles();
 	};
 	actions.canSavePreset = [this] {
 		return m_instrument != nullptr && m_instrument->canUsePresetFiles();
+	};
+	actions.presetSuffixes = QStringList{QStringLiteral("vstpreset")};
+	actions.presetDirectories = [this] {
+		QStringList dirs;
+		dirs << ConfigManager::inst()->userPresetsDir();
+		if (m_instrument != nullptr && !m_instrument->file().isEmpty())
+		{
+			dirs << QFileInfo(m_instrument->file()).absolutePath();
+		}
+		return dirs;
+	};
+	actions.loadPresetAt = [this](const QString& path, QString* error) {
+		return m_instrument != nullptr
+			&& m_instrument->loadPresetFile(path, error);
 	};
 	actions.openPreset = [this](QWidget* parent) { openPresetFile(parent); };
 	actions.savePreset = [this](QWidget* parent) { savePresetFile(parent); };

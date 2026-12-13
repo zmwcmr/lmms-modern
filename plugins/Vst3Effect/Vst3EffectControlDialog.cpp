@@ -28,9 +28,13 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QGridLayout>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
@@ -39,7 +43,10 @@
 #include <algorithm>
 
 #include "AutomatableModel.h"
+#include "ConfigManager.h"
+#include "HostedPluginPanel.h"
 #include "Knob.h"
+#include "Vst3Effect.h"
 #include "Vst3EffectControls.h"
 #include "Vst3EditorWindow.h"
 #include "Vst3Host.h"
@@ -48,7 +55,8 @@ namespace lmms::gui
 {
 
 Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
-	EffectControlDialog(controls)
+	EffectControlDialog(controls),
+	m_controls(controls)
 {
 	setMinimumSize(QSize(480, 360));
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -64,6 +72,26 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 	{
 		layout->addWidget(new QLabel(tr("Vendor: %1").arg(controls->pluginVendor()), this));
 	}
+
+	auto* presetRow = new QHBoxLayout();
+	presetRow->addWidget(new QLabel(tr("Preset"), this));
+	auto* loadButton = new QPushButton(tr("Load..."), this);
+	auto* saveButton = new QPushButton(tr("Save..."), this);
+	auto* browseButton = new QPushButton(tr("Browse..."), this);
+	loadButton->setToolTip(tr("Load a VST3 preset file"));
+	saveButton->setToolTip(tr("Save the current state as a VST3 preset"));
+	browseButton->setToolTip(tr("Browse and load VST3 presets"));
+	presetRow->addWidget(loadButton);
+	presetRow->addWidget(saveButton);
+	presetRow->addWidget(browseButton);
+	presetRow->addStretch();
+	layout->addLayout(presetRow);
+	connect(loadButton, &QPushButton::clicked, this,
+		[this] { openPresetFile(); });
+	connect(saveButton, &QPushButton::clicked, this,
+		[this] { savePresetFile(); });
+	connect(browseButton, &QPushButton::clicked, this,
+		[this] { browsePresets(); });
 
 	if (controls->host() != nullptr && controls->host()->inputBuses().size() > 1)
 	{
@@ -239,5 +267,84 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 	}
 
 }
+
+
+
+
+void Vst3EffectControlDialog::openPresetFile()
+{
+	auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
+	if (effect == nullptr) { return; }
+	const QString file = QFileDialog::getOpenFileName(this,
+		tr("Open VST3 preset"), ConfigManager::inst()->userPresetsDir(),
+		tr("VST3 presets (*.vstpreset);;All files (*)"));
+	if (file.isEmpty()) { return; }
+
+	QString error;
+	if (!effect->loadPresetFile(file, &error))
+	{
+		QMessageBox::warning(this, tr("VST3 preset"),
+			error.isEmpty() ? tr("The preset could not be loaded.") : error);
+		return;
+	}
+	m_controls->refreshParameters();
+}
+
+
+
+
+void Vst3EffectControlDialog::savePresetFile()
+{
+	auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
+	if (effect == nullptr) { return; }
+	QString name = m_controls->pluginName();
+	if (name.isEmpty()) { name = QStringLiteral("preset"); }
+	QString file = ConfigManager::inst()->userPresetsDir()
+		+ QLatin1Char('/') + name + QStringLiteral(".vstpreset");
+	file = QFileDialog::getSaveFileName(this, tr("Save VST3 preset"), file,
+		tr("VST3 presets (*.vstpreset)"));
+	if (file.isEmpty()) { return; }
+	if (!file.endsWith(QStringLiteral(".vstpreset"), Qt::CaseInsensitive))
+	{
+		file += QStringLiteral(".vstpreset");
+	}
+
+	QString error;
+	if (!effect->savePresetFile(file, &error))
+	{
+		QMessageBox::warning(this, tr("VST3 preset"),
+			error.isEmpty() ? tr("The preset could not be saved.") : error);
+	}
+}
+
+
+
+
+void Vst3EffectControlDialog::browsePresets()
+{
+	auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
+	if (effect == nullptr) { return; }
+	HostedPluginActions actions;
+	actions.presetSuffixes = QStringList{QStringLiteral("vstpreset")};
+	actions.presetDirectories = [effect] {
+		QStringList dirs;
+		dirs << ConfigManager::inst()->userPresetsDir();
+		if (!effect->filePath().isEmpty())
+		{
+			dirs << QFileInfo(effect->filePath()).absolutePath();
+		}
+		return dirs;
+	};
+	actions.loadPresetAt = [effect](const QString& path, QString* error) {
+		return effect->loadPresetFile(path, error);
+	};
+	if (HostedPluginPanel::showPresetBrowser(this, actions))
+	{
+		m_controls->refreshParameters();
+	}
+}
+
+
+
 
 } // namespace lmms::gui

@@ -567,6 +567,27 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 	guiGroupLayout->addWidget(uiScaleLabel);
 	guiGroupLayout->addWidget(m_uiScaleSpinBox);
 
+	m_pluginUiScaleSpinBox = new QSpinBox(guiGroupBox);
+	m_pluginUiScaleSpinBox->setObjectName("pluginUiScaleSpinBox");
+	m_pluginUiScaleSpinBox->setRange(49, 200);
+	m_pluginUiScaleSpinBox->setSpecialValueText(tr("Follow display scale"));
+	m_pluginUiScaleSpinBox->setSuffix("%");
+	m_pluginUiScaleSpinBox->setSingleStep(1);
+	const int configuredPluginScale = ConfigManager::inst()->value(
+		"ui", "pluginscale", "0").toInt();
+	m_pluginUiScaleSpinBox->setValue(
+		configuredPluginScale >= 50 && configuredPluginScale <= 200
+			? configuredPluginScale : 49);
+	m_pluginUiScaleSpinBox->setToolTip(tr(
+		"Scale plugin GUIs that support content scaling (VST3, CLAP, LV2). "
+		"Fixed-size plugin GUIs keep their natural size. Restart LMMS to apply."));
+	connect(m_pluginUiScaleSpinBox, qOverload<int>(&QSpinBox::valueChanged),
+		this, &SetupDialog::showRestartWarning);
+	auto* pluginUiScaleLabel = new QLabel(tr("Plugin UI scale"), guiGroupBox);
+	pluginUiScaleLabel->setBuddy(m_pluginUiScaleSpinBox);
+	guiGroupLayout->addWidget(pluginUiScaleLabel);
+	guiGroupLayout->addWidget(m_pluginUiScaleSpinBox);
+
 	m_detachBehaviorComboBox = new QComboBox{guiGroupBox};
 
 	m_detachBehaviorComboBox->addItem(tr("Attach and show when closed"), "show");
@@ -1424,6 +1445,8 @@ void SetupDialog::accept()
 	ConfigManager::inst()->setValue("ui", "animations", QString::number(m_uiAnimations));
 	ConfigManager::inst()->setValue("ui", "uiscale", QString::number(
 		m_uiScaleSpinBox->value() == m_uiScaleSpinBox->minimum() ? 0 : m_uiScaleSpinBox->value()));
+	ConfigManager::inst()->setValue("ui", "pluginscale", QString::number(
+		m_pluginUiScaleSpinBox->value() == m_pluginUiScaleSpinBox->minimum() ? 0 : m_pluginUiScaleSpinBox->value()));
 	ConfigManager::inst()->setValue("ui", "letpreviewsfinish",
 					QString::number(m_letPreviewsFinish));
 	ConfigManager::inst()->setValue("app", "sololegacybehavior",

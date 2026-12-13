@@ -69,7 +69,6 @@ public:
 	VstPlugin* nativePlugin() const;
 
 	const QString& file() const { return m_file; }
-	bool openFile(const QString& file);
 	//! Whether `.fxp`/`.fxb` presets can be used with the loaded plugin
 	bool canUsePresetFiles() const;
 	//! Applies a `.fxp`/`.fxb` preset file

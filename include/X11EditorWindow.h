@@ -21,6 +21,7 @@
 #include <QString>
 
 class QSocketNotifier;
+class QTimer;
 
 namespace lmms
 {
@@ -103,17 +104,31 @@ private:
 	void processEvents();
 	void destroyWindow();
 	void clearCallbacks();
+	void scheduleResizeDispatch();
+	void dispatchResize();
 
 	void* m_display = nullptr;
 	unsigned long m_window = 0;
 	unsigned long m_wmDelete = 0;
 	QSocketNotifier* m_notifier = nullptr;
+	QTimer* m_resizeTimer = nullptr;
+	bool m_pendingResize = false;
+	int m_pendingWidth = 0;
+	int m_pendingHeight = 0;
 	bool m_visible = false;
 	bool m_hasFixedSize = false;
-	//! Size of a resize() call whose ConfigureNotify must be ignored.
+	//! Size of a resize() call whose ConfigureNotify must be ignored. The
+	//! flag stays set until a different size arrives, so duplicate echoes
+	//! from the window manager cannot start a resize feedback loop.
 	bool m_expectResize = false;
 	int m_expectedWidth = 0;
 	int m_expectedHeight = 0;
+	//! Last size reported by ConfigureNotify.
+	int m_currentWidth = 0;
+	int m_currentHeight = 0;
+	//! Last size forwarded to resized().
+	int m_forwardedWidth = -1;
+	int m_forwardedHeight = -1;
 };
 
 } // namespace lmms

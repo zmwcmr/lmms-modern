@@ -27,6 +27,11 @@ public:
 
 	const QString& filePath() const { return m_path; }
 
+	//! `.clapstate` preset files wrap the plugin's state extension
+	bool canUsePresetFiles() const;
+	bool loadPresetFile(const QString& path, QString* error = nullptr);
+	bool savePresetFile(const QString& path, QString* error = nullptr);
+
 private:
 	bool openPlugin();
 	void connectHostFeedback();
