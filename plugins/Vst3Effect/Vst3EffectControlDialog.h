@@ -29,6 +29,7 @@
 
 #include "EffectControlDialog.h"
 
+class QComboBox;
 class QPushButton;
 
 namespace lmms
@@ -51,9 +52,12 @@ private:
 	void openPresetFile();
 	void savePresetFile();
 	void browsePresets();
+	void refreshProgramUnit();
 
 	QPointer<Vst3EditorWindow> m_editorWindow;
 	QPushButton* m_guiButton = nullptr;
+	QComboBox* m_programBox = nullptr;
+	QComboBox* m_unitBox = nullptr;
 	Vst3EffectControls* m_controls = nullptr;
 };
 

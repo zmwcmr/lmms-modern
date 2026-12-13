@@ -122,6 +122,10 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 		return host->programName(index);
 	};
 	actions.currentPreset = [this] {
+		if (m_instrument != nullptr && m_instrument->hasCustomPresetState())
+		{
+			return -1;
+		}
 		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
 		return host != nullptr ? host->currentProgram() : -1;
 	};

@@ -37,6 +37,7 @@
 #include <QTemporaryDir>
 
 #include "Engine.h"
+#include "HostedInstrument.h"
 #include "Instrument.h"
 #include "InstrumentTrack.h"
 #include "Song.h"
@@ -225,6 +226,50 @@ private slots:
 			loadedTrack, loadedDocument);
 		QVERIFY(readStateGain(loadedTrackElement, restoredGain));
 		QVERIFY(std::abs(restoredGain - kTestGain) < 0.001f);
+	}
+
+	void customPresetStateSurvivesProjectRoundTrip()
+	{
+		using namespace lmms;
+
+		Song* const song = Engine::getSong();
+		QVERIFY(song != nullptr);
+		song->clearProject();
+
+		auto* const track = new InstrumentTrack(song);
+		QDomDocument document;
+		const QDomElement trackElement = makeInstrumentTrackElement(document);
+		track->loadTrackSpecificSettings(trackElement);
+
+		auto* const instrument =
+			dynamic_cast<HostedInstrument*>(track->instrument());
+		QVERIFY(instrument != nullptr);
+
+		// A preset file (or an imported state) does not match the program
+		// list; the marker must survive saving and reopening the project.
+		instrument->setCustomPresetState(true);
+		QDomDocument savedDocument;
+		const QDomElement savedTrack = saveInstrumentTrack(track, savedDocument);
+		QDomElement savedPlugin = savedVst3Element(savedTrack);
+		QCOMPARE(savedPlugin.attribute(QStringLiteral("custompreset")),
+			QStringLiteral("1"));
+
+		// The custom marker wins even when a stale program index was saved.
+		savedPlugin.setAttribute(QStringLiteral("program"),
+			QStringLiteral("0"));
+		track->loadTrackSpecificSettings(savedTrack);
+		auto* const reloaded =
+			dynamic_cast<HostedInstrument*>(track->instrument());
+		QVERIFY(reloaded != nullptr);
+		QVERIFY(reloaded->hasCustomPresetState());
+
+		// Without the marker the saved state belongs to the listed program.
+		savedPlugin.removeAttribute(QStringLiteral("custompreset"));
+		track->loadTrackSpecificSettings(savedTrack);
+		auto* const programState =
+			dynamic_cast<HostedInstrument*>(track->instrument());
+		QVERIFY(programState != nullptr);
+		QVERIFY(!programState->hasCustomPresetState());
 	}
 
 	void newTrackKeepsRemoteStateAccessAfterLoading()

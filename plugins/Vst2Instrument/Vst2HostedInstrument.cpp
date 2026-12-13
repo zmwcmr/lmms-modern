@@ -132,6 +132,8 @@ bool Vst2HostedInstrument::loadPresetFile(const QString& path, QString* error)
 		return false;
 	}
 	parameterModels().refreshFromHost();
+	// The loaded file no longer corresponds to the listed program.
+	setCustomPresetState(true);
 	return true;
 }
 
@@ -380,6 +382,11 @@ void Vst2HostedInstrument::saveSettings(QDomDocument& doc, QDomElement& parent)
 {
 	QMutexLocker locker(&m_mutex);
 	parent.setAttribute(QStringLiteral("file"), m_file);
+	if (hasCustomPresetState())
+	{
+		parent.setAttribute(QStringLiteral("custompreset"),
+			QStringLiteral("1"));
+	}
 	HostedInstrument::saveSettings(doc, parent);
 }
 
@@ -399,6 +406,10 @@ void Vst2HostedInstrument::loadSettings(const QDomElement& parent)
 	}
 
 	HostedInstrument::loadSettings(parent);
+	// Keep an explicitly saved custom state, otherwise the restored state
+	// belongs to the live program list.
+	setCustomPresetState(
+		parent.attribute(QStringLiteral("custompreset")) == QLatin1String("1"));
 }
 
 

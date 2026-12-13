@@ -214,6 +214,7 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 			programBox->addItem(host->programName(index));
 		}
 		programBox->setCurrentIndex(std::max(0, host->currentProgram()));
+		m_programBox = programBox;
 		connect(programBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
 			this, [controls](int index) { controls->setProgram(index); });
 		layout->addWidget(programBox);
@@ -245,6 +246,7 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 			connect(list, &QListWidget::itemDoubleClicked, this,
 				[load](QListWidgetItem*) { load(); });
 			dialog.exec();
+			refreshProgramUnit();
 		});
 		layout->addWidget(browse);
 	}
@@ -259,6 +261,7 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 		}
 		unitBox->setCurrentIndex(std::max(0,
 			unitBox->findData(host->currentUnit())));
+		m_unitBox = unitBox;
 		connect(unitBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
 			this, [controls, unitBox](int index) {
 				controls->setUnit(unitBox->itemData(index).toInt());
@@ -266,6 +269,35 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 		layout->addWidget(unitBox);
 	}
 
+	refreshProgramUnit();
+}
+
+
+
+
+void Vst3EffectControlDialog::refreshProgramUnit()
+{
+	auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
+	auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+	if (effect == nullptr || host == nullptr)
+	{
+		return;
+	}
+	// A custom preset state (loaded file or project state) matches no
+	// listed program, so show the boxes as unselected.
+	const bool custom = effect->hasCustomPresetState();
+	if (m_programBox != nullptr)
+	{
+		QSignalBlocker blocker(m_programBox);
+		m_programBox->setCurrentIndex(
+			custom ? -1 : std::max(0, host->currentProgram()));
+	}
+	if (m_unitBox != nullptr)
+	{
+		QSignalBlocker blocker(m_unitBox);
+		m_unitBox->setCurrentIndex(custom ? -1
+			: std::max(0, m_unitBox->findData(host->currentUnit())));
+	}
 }
 
 
@@ -288,6 +320,7 @@ void Vst3EffectControlDialog::openPresetFile()
 		return;
 	}
 	m_controls->refreshParameters();
+	refreshProgramUnit();
 }
 
 
@@ -341,6 +374,7 @@ void Vst3EffectControlDialog::browsePresets()
 	if (HostedPluginPanel::showPresetBrowser(this, actions))
 	{
 		m_controls->refreshParameters();
+		refreshProgramUnit();
 	}
 }
 
