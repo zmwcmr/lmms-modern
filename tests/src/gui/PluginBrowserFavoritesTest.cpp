@@ -14,9 +14,11 @@
 #include <QtTest>
 
 #include <QDir>
+#include <QPushButton>
 #include <QTreeWidget>
 
 #include "GuiApplication.h"
+#include "EffectSelectDialog.h"
 #include "PluginBrowser.h"
 #include "PluginCatalog.h"
 #include "PluginFactory.h"
@@ -90,6 +92,43 @@ private slots:
 		if (dir.isEmpty()) { QSKIP("Screenshots not requested"); }
 		QVERIFY(browser.grab().save(QDir(dir).filePath(
 			QStringLiteral("plugin-favorites.png"))));
+	}
+
+	void effectFavoritesScreenshot()
+	{
+		const auto dir = qEnvironmentVariable("LMMS_PANEL_SCREENSHOT_DIR");
+		if (dir.isEmpty()) { QSKIP("Screenshots not requested"); }
+		PluginCatalog::Key effectKey;
+		for (const auto desc : getPluginFactory()->descriptors(
+			Plugin::Type::Effect))
+		{
+			if (!desc->hidden && desc->subPluginFeatures == nullptr)
+			{
+				effectKey = PluginCatalog::Key(desc, desc->name);
+				break;
+			}
+		}
+		if (!effectKey.isValid()) { QSKIP("no native effect plugin available"); }
+		PluginCatalog::setFavorite(effectKey, true);
+
+		gui::EffectSelectDialog dialog(nullptr);
+		dialog.resize(680, 520);
+		dialog.show();
+		QPushButton* favorites = nullptr;
+		for (auto* button : dialog.findChildren<QPushButton*>())
+		{
+			if (button->text() == QStringLiteral("Favorites"))
+			{
+				favorites = button;
+				break;
+			}
+		}
+		QVERIFY(favorites != nullptr);
+		favorites->click();
+		QTest::qWait(150);
+		QVERIFY(dialog.grab().save(QDir(dir).filePath(
+			QStringLiteral("effect-favorites.png"))));
+		PluginCatalog::setFavorite(effectKey, false);
 	}
 
 private:

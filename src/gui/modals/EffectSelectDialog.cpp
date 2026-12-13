@@ -145,6 +145,11 @@ EffectSelectDialog::EffectSelectDialog(QWidget* parent) :
 		filterButtonWidth = qMax(filterButtonWidth,
 			QFontMetrics(filterFont).horizontalAdvance(label) + 16);
 	}
+	for (const auto& label : {tr("Favorites"), tr("Recent")})
+	{
+		filterButtonWidth = qMax(filterButtonWidth,
+			QFontMetrics(filterFont).horizontalAdvance(label) + 32);
+	}
 
 	for (int i = 0; i < buttonLabels.size(); ++i)
 	{
