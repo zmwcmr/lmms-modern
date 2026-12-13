@@ -41,6 +41,7 @@ set(LMMS_TESTS
 	src/gui/EditorShortcutsTest.cpp
 	src/gui/FileBrowserTest.cpp
 	src/gui/HostedPluginPanelTest.cpp
+	src/gui/PluginScanManagerDialogTest.cpp
 	src/gui/SubWindowTest.cpp
 	src/gui/LcdFloatSpinBoxTest.cpp
 	src/gui/DropDownInteractionTest.cpp

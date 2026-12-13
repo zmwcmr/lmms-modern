@@ -28,7 +28,10 @@
 #include "SideBarWidget.h"
 #include "Plugin.h"
 
+class QLabel;
 class QLineEdit;
+class QProgressBar;
+class QPushButton;
 class QTreeWidget;
 
 namespace lmms::gui
@@ -53,10 +56,15 @@ private:
 	void updateRootVisibility( int index );
 	void updateRootVisibilities();
 	void openInNewInstrumentTrack( const PluginKey & key );
+	void updateScanProgress();
+	void cancelScans();
 
 	QWidget * m_view;
 	QTreeWidget * m_descTree;
 	QLineEdit * m_searchBar;
+	QLabel* m_scanLabel = nullptr;
+	QProgressBar* m_scanProgress = nullptr;
+	QPushButton* m_cancelScanButton = nullptr;
 };
 
 

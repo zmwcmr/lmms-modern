@@ -246,7 +246,6 @@ EffectSelectDialog::EffectSelectDialog(QWidget* parent) :
 			rescanLayout->setContentsMargins(0, 0, viewportInset, 0);
 		});
 		connect(rescanButton, &QPushButton::clicked, this, [this] {
-			QApplication::setOverrideCursor(Qt::WaitCursor);
 			for (const auto desc : getPluginFactory()->descriptors(Plugin::Type::Effect))
 			{
 				if (auto* features = desc->subPluginFeatures;
@@ -255,7 +254,8 @@ EffectSelectDialog::EffectSelectDialog(QWidget* parent) :
 					features->rescan();
 				}
 			}
-			QApplication::restoreOverrideCursor();
+			// Keep the cached list visible; the notifier reloads it when the
+			// background scan finishes.
 			loadPlugins();
 			// Clearing the source model removes its columns, so Qt discards the
 			// per-column resize modes when the columns are created again.

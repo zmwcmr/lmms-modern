@@ -20,6 +20,7 @@
 #include <QTemporaryDir>
 
 #include "PluginScanCache.h"
+#include "PluginScanNotifier.h"
 
 using namespace lmms;
 
@@ -53,6 +54,52 @@ class PluginScanCacheTest : public QObject
 	Q_OBJECT
 
 private slots:
+	void reportsProgressAndCancel()
+	{
+		auto& notifier = PluginScanNotifier::instance();
+		QSignalSpy progressSpy(&notifier,
+			&PluginScanNotifier::scanProgressChanged);
+		QSignalSpy finishedSpy(&notifier,
+			&PluginScanNotifier::scanFinished);
+
+		notifier.begin(PluginScanFormat::Vst2, 3,
+			QStringLiteral("Finding VST2 plugins"));
+		auto progress = notifier.progress(PluginScanFormat::Vst2);
+		QVERIFY(progress.running);
+		QCOMPARE(progress.total, 3);
+		QCOMPARE(progress.done, 0);
+		QVERIFY(notifier.isRunning(PluginScanFormat::Vst2));
+		QVERIFY(notifier.anyRunning());
+		QVERIFY(progressSpy.count() >= 1);
+
+		notifier.advance(PluginScanFormat::Vst2, QStringLiteral("One"));
+		notifier.advance(PluginScanFormat::Vst2, QStringLiteral("Two"));
+		progress = notifier.progress(PluginScanFormat::Vst2);
+		QCOMPARE(progress.done, 2);
+		QCOMPARE(progress.current, QStringLiteral("Two"));
+
+		notifier.requestCancel(PluginScanFormat::Vst2);
+		QVERIFY(notifier.isCancellationRequested(PluginScanFormat::Vst2));
+		notifier.finish(PluginScanFormat::Vst2, true);
+		progress = notifier.progress(PluginScanFormat::Vst2);
+		QVERIFY(!progress.running);
+		QVERIFY(progress.cancelled);
+		QVERIFY(progress.finished);
+		QVERIFY(!notifier.isCancellationRequested(PluginScanFormat::Vst2));
+		QVERIFY(!notifier.anyRunning());
+
+		// Starting a new job clears the previous cancellation marker.
+		notifier.begin(PluginScanFormat::Clap, 0, QStringLiteral("Finding"));
+		QVERIFY(notifier.isRunning(PluginScanFormat::Clap));
+		QVERIFY(!notifier.progress(PluginScanFormat::Clap).cancelled);
+		notifier.requestCancelAll();
+		QVERIFY(notifier.isCancellationRequested(PluginScanFormat::Clap));
+		notifier.finish(PluginScanFormat::Clap, true);
+
+		notifier.notify(PluginScanFormat::Clap);
+		QCOMPARE(finishedSpy.count(), 1);
+	}
+
 	void roundTrips()
 	{
 		QTemporaryDir dir;

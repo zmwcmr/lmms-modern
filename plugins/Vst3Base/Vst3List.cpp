@@ -589,8 +589,40 @@ void Vst3List::ensureScanned()
 	loadCache();
 	m_seenBundles.clear();
 	m_visitedDirs.clear();
+	m_scanCandidates.clear();
 
+#ifndef VST3BASE_STATIC_DEFINE
+	auto& monitor = PluginScanNotifier::instance();
+	monitor.begin(PluginScanFormat::Vst3, 0,
+		QStringLiteral("Finding VST3 plugins"));
+#endif
 	scanDefaultDirs();
+#ifndef VST3BASE_STATIC_DEFINE
+	monitor.setTotal(PluginScanFormat::Vst3,
+		static_cast<int>(m_scanCandidates.size()));
+	monitor.setPhase(PluginScanFormat::Vst3,
+		QStringLiteral("Checking VST3 plugins"));
+#endif
+
+	bool cancelled = false;
+	for (const auto& candidate : m_scanCandidates)
+	{
+#ifndef VST3BASE_STATIC_DEFINE
+		if (m_scanStopped.load(std::memory_order_acquire)
+			|| monitor.isCancellationRequested(PluginScanFormat::Vst3))
+#else
+		if (m_scanStopped.load(std::memory_order_acquire))
+#endif
+		{
+			cancelled = true;
+			break;
+		}
+		scanBundle(candidate);
+#ifndef VST3BASE_STATIC_DEFINE
+		monitor.advance(PluginScanFormat::Vst3,
+			QString::fromStdString(candidate.filename().string()));
+#endif
+	}
 
 	clearVisible();
 	for (const auto& key : m_seenBundles)
@@ -603,6 +635,11 @@ void Vst3List::ensureScanned()
 	}
 
 	saveCache();
+#ifndef VST3BASE_STATIC_DEFINE
+	monitor.finish(PluginScanFormat::Vst3, cancelled);
+#else
+	Q_UNUSED(cancelled)
+#endif
 }
 
 void Vst3List::rescan()
@@ -611,6 +648,7 @@ void Vst3List::rescan()
 	clearVisible();
 	m_seenBundles.clear();
 	m_visitedDirs.clear();
+	m_scanCandidates.clear();
 	ensureScanned();
 }
 
@@ -624,7 +662,13 @@ void Vst3List::scanDefaultDirs()
 
 void Vst3List::scanDirRecursive(const std::filesystem::path& dirPath)
 {
+#ifdef VST3BASE_STATIC_DEFINE
 	if (m_scanStopped.load(std::memory_order_acquire))
+#else
+	if (m_scanStopped.load(std::memory_order_acquire)
+		|| PluginScanNotifier::instance().isCancellationRequested(
+			PluginScanFormat::Vst3))
+#endif
 	{
 		return;
 	}
@@ -661,7 +705,7 @@ void Vst3List::scanDirRecursive(const std::filesystem::path& dirPath)
 		{
 			if (hasVst3Extension(path))
 			{
-				scanBundle(path);
+				collectBundle(path);
 			}
 			else
 			{
@@ -671,9 +715,20 @@ void Vst3List::scanDirRecursive(const std::filesystem::path& dirPath)
 		else if (!statusError && entry.is_regular_file(statusError)
 			&& hasVst3Extension(path))
 		{
-			scanBundle(path);
+			collectBundle(path);
 		}
 	}
+}
+
+void Vst3List::collectBundle(const std::filesystem::path& bundlePath)
+{
+	const auto canonical = canonicalPath(bundlePath);
+	const auto key = canonical.string();
+	if (!m_seenBundles.insert(key).second)
+	{
+		return;
+	}
+	m_scanCandidates.push_back(canonical);
 }
 
 Vst3List::BundleStamp Vst3List::bundleStamp(
@@ -699,10 +754,6 @@ void Vst3List::scanBundle(const std::filesystem::path& bundlePath)
 	}
 	const auto canonical = canonicalPath(bundlePath);
 	const auto key = canonical.string();
-	if (!m_seenBundles.insert(key).second)
-	{
-		return;
-	}
 
 	const auto stamp = bundleStamp(canonical);
 	const auto stampIt = m_cacheStamps.find(key);
