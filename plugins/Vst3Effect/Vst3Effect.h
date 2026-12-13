@@ -77,6 +77,11 @@ public:
 	bool loadPresetFile(const QString& path, QString* error = nullptr);
 	bool savePresetFile(const QString& path, QString* error = nullptr);
 
+	//! True when the current state came from a preset file or a project
+	//! state, i.e. it does not correspond to the listed program.
+	bool hasCustomPresetState() const { return m_customPresetState; }
+	void setCustomPresetState(bool custom) { m_customPresetState = custom; }
+
 private:
 	bool openPlugin();
 
@@ -84,6 +89,7 @@ private:
 		QMutex m_mutex;
 	EffectKey m_key;
 	Vst3EffectControls m_controls;
+	bool m_customPresetState = false;
 
 	friend class Vst3EffectControls;
 };

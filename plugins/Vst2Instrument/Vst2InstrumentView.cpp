@@ -210,12 +210,19 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 		return host != nullptr ? host->programName(index) : QString();
 	};
 	actions.currentPreset = [this] {
+		if (m_instrument != nullptr && m_instrument->hasCustomPresetState())
+		{
+			return -1;
+		}
 		auto* host = m_instrument != nullptr ? m_instrument->vst2Host() : nullptr;
 		return host != nullptr ? host->currentProgram() : -1;
 	};
 	actions.selectPreset = [this](int index) {
 		auto* host = m_instrument != nullptr ? m_instrument->vst2Host() : nullptr;
-		if (host != nullptr) { host->setProgram(index); }
+		if (host != nullptr && host->setProgram(index) && m_instrument != nullptr)
+		{
+			m_instrument->setCustomPresetState(false);
+		}
 	};
 	actions.hasHelp = [] { return false; };
 

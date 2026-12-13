@@ -374,6 +374,8 @@ bool Vst3Instrument::loadPresetFile(const QString& path, QString* error)
 	}
 
 	m_parameterModels.refreshFromHost();
+	// The loaded file no longer corresponds to the listed program.
+	setCustomPresetState(true);
 	return true;
 }
 
@@ -561,13 +563,17 @@ bool Vst3Instrument::handleMidiEvent(const MidiEvent& event,
 bool Vst3Instrument::setProgram(int index)
 {
 	QMutexLocker locker(&m_mutex);
-	return m_host != nullptr && m_host->setProgram(index);
+	const bool ok = m_host != nullptr && m_host->setProgram(index);
+	if (ok) { setCustomPresetState(false); }
+	return ok;
 }
 
 bool Vst3Instrument::setUnit(int unitId)
 {
 	QMutexLocker locker(&m_mutex);
-	return m_host != nullptr && m_host->selectUnit(unitId);
+	const bool ok = m_host != nullptr && m_host->selectUnit(unitId);
+	if (ok) { setCustomPresetState(false); }
+	return ok;
 }
 
 void Vst3Instrument::setParameterValue(uint32_t id, double value)
@@ -584,6 +590,11 @@ void Vst3Instrument::saveSettings(QDomDocument& doc, QDomElement& parent)
 	parent.setAttribute(QStringLiteral("file"), m_file);
 	parent.setAttribute(QStringLiteral("class"), m_classId);
 	m_parameterModels.saveSettings(doc, parent);
+	if (hasCustomPresetState())
+	{
+		parent.setAttribute(QStringLiteral("custompreset"),
+			QStringLiteral("1"));
+	}
 
 	if (m_host != nullptr)
 	{
@@ -647,6 +658,11 @@ void Vst3Instrument::loadSettings(const QDomElement& parent)
 	}
 	m_parameterModels.refreshFromHost();
 	m_parameterModels.loadSettings(parent);
+	// A saved program attribute means the state matches the program list;
+	// an explicitly marked custom state must survive a reload.
+	setCustomPresetState(
+		parent.attribute(QStringLiteral("custompreset")) == QLatin1String("1")
+		|| !parent.hasAttribute(QStringLiteral("program")));
 }
 
 QString Vst3Instrument::nodeName() const

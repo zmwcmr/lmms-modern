@@ -158,13 +158,17 @@ bool Vst3Effect::openPlugin()
 bool Vst3Effect::setProgram(int index)
 {
 	QMutexLocker locker(&m_mutex);
-	return m_host != nullptr && m_host->setProgram(index);
+	const bool ok = m_host != nullptr && m_host->setProgram(index);
+	if (ok) { setCustomPresetState(false); }
+	return ok;
 }
 
 bool Vst3Effect::setUnit(int unitId)
 {
 	QMutexLocker locker(&m_mutex);
-	return m_host != nullptr && m_host->selectUnit(unitId);
+	const bool ok = m_host != nullptr && m_host->selectUnit(unitId);
+	if (ok) { setCustomPresetState(false); }
+	return ok;
 }
 
 void Vst3Effect::setParameterValue(uint32_t id, double value)
@@ -204,6 +208,11 @@ void Vst3Effect::saveSettings(QDomDocument& doc, QDomElement& parent)
 
 	if (m_host != nullptr)
 	{
+		if (m_customPresetState)
+		{
+			parent.setAttribute(QStringLiteral("custompreset"),
+				QStringLiteral("1"));
+		}
 		if (m_host->currentProgram() >= 0)
 		{
 			parent.setAttribute(QStringLiteral("program"), m_host->currentProgram());
@@ -246,6 +255,16 @@ void Vst3Effect::loadSettings(const QDomElement& parent)
 		return;
 	}
 
+	// Select the program/unit before restoring the state: plugins can reset
+	// their loaded sound when a program or unit is selected.
+	if (parent.hasAttribute(QStringLiteral("program")))
+	{
+		m_controls.setProgram(parent.attribute(QStringLiteral("program")).toInt());
+	}
+	if (parent.hasAttribute(QStringLiteral("unit")))
+	{
+		m_controls.setUnit(parent.attribute(QStringLiteral("unit")).toInt());
+	}
 	const auto component = QByteArray::fromBase64(
 		parent.attribute(QStringLiteral("componentstate")).toLatin1());
 	const auto controller = QByteArray::fromBase64(
@@ -256,14 +275,11 @@ void Vst3Effect::loadSettings(const QDomElement& parent)
 	}
 	m_controls.refreshParameters();
 	m_controls.loadSettings(parent);
-	if (parent.hasAttribute(QStringLiteral("program")))
-	{
-		m_controls.setProgram(parent.attribute(QStringLiteral("program")).toInt());
-	}
-	if (parent.hasAttribute(QStringLiteral("unit")))
-	{
-		m_controls.setUnit(parent.attribute(QStringLiteral("unit")).toInt());
-	}
+	// A saved program attribute alone means the state matches the program
+	// list; an explicitly marked custom state must survive a reload.
+	setCustomPresetState(
+		parent.attribute(QStringLiteral("custompreset")) == QLatin1String("1")
+		|| !parent.hasAttribute(QStringLiteral("program")));
 }
 
 bool Vst3Effect::canUsePresetFiles() const
@@ -313,6 +329,8 @@ bool Vst3Effect::loadPresetFile(const QString& path, QString* error)
 		}
 	}
 	m_controls.refreshParameters();
+	// The loaded file no longer corresponds to the listed program.
+	setCustomPresetState(true);
 	return true;
 }
 
