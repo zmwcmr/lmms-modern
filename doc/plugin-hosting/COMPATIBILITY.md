@@ -1,9 +1,9 @@
 # 插件托管现状与差距
 
-- 快照：2026-12-05，`feature/plugin-improvements`
+- 快照：2026-12-14，`feature/plugin-improvements`
 - 阅读方式：这张表只描述**当前代码**；要做的事在 [`ROADMAP.md`](ROADMAP.md)。
 - 证据：括号内为代码位置；行号会随代码变化，优先按符号名查找。
-- CLAP 状态（2026-12-05）：H1–H6 功能完成，H7 验收待补；详见
+- CLAP 状态（2026-12-14）：H1–H6 功能完成，H7 验收待补；详见
   [`formats/clap.md`](formats/clap.md)。
 
 ## 1. 已具备的能力
@@ -27,6 +27,10 @@
 | 乐器延迟补偿 | 完成 | `InstrumentTrack.cpp`（`setSourceLatency` 定时轮询） |
 | 效果链/总线延迟补偿 | 完成 | `src/core/Mixer.cpp`, `EffectChain::latency` |
 | 扫描缓存 | 完成 | `src/core/PluginScanCache.cpp` |
+| 扫描进度/取消 | 完成 2026-12-13 | `PluginScanNotifier`, `PluginBrowser`, `PluginScanManagerDialog` |
+| 插件收藏/最近使用 | 完成 2026-12-13 | `PluginCatalog`, `PluginBrowser`, `EffectSelectDialog` |
+| 崩溃恢复（横幅/Reload） | 完成 2026-12-13 | `HostedPluginPanel`, `Vst2PluginHost::hasHostCrashed`, VST3/CLAP watchdog |
+| 插件 UI 缩放 | 完成 2026-12-13（固定尺寸/不配合插件保持 1x） | `UiScale`, `Vst2PluginHost`, `Vst3EditorWidget`, `Lv2ProcView`, `ClapPluginHost` |
 | 扫描子进程 | 完成 | `plugins/Vst3Base/scanner`, `src/core/PluginProcessSupervisor.cpp` |
 | MIDI：音符/CC/弯音/通道触后/poly 触后/程序变更 | 完成 | `HostedInstrument::handleMidiEvent` |
 | 采样精确参数变化 | 完成 | `HostedPluginModels::queueChanges(frames)` |
@@ -55,11 +59,12 @@
 | 参数回传（插件 UI → 模型） | 有 | **有**（编辑器 + DSP） | 有（UI 事件） | **有**（输出事件 → 模型） | — |
 | 参数手势/触摸录制 | 部分 | **有**（撤销检查点） | 部分 | **有**（撤销检查点） | — |
 | 参数显示值（枚举/单位） | **有** | **有**（单宿主） | **有** | **有**（`value_to_text`，批量请求） | — |
-| 参数分组/单元树 | — | 部分（unit 列表） | — | —（CLAP 无分组元数据） | — |
+| 参数分组/单元树 | — | 部分（效果 Unit 下拉；面板树待做） | — | —（CLAP 无分组元数据） | B3 |
 | 多输出（多条额外总线） | **有**（通道对） | **有**（乐器 + 效果） | **有**（乐器 + 效果） | **有**（最多 4 条，效果面板可选总线/增益） | H6 |
 | 侧链输入 | 无 | **有**（可选总线） | **有**（可选总线） | **有**（效果面板可选） | H6 |
 | 通道/端口映射 UI | 额外输出总线 + 增益 | 额外输出总线 + 增益 | 额外输出总线 + 增益 | 有（乐器面板；效果待接） | C4 剩余 |
 | 扫描管理 UI/黑名单 | **有**（进度/取消、查看/禁用/重扫/清缓存） | **有**（进度/取消） | **有**（进度/取消） | **有**（Scan manager，进度/取消） | — |
+| 插件收藏/最近使用 | **有**（插件浏览器/效果选择） | **有** | **有** | **有** | — |
 | 预设浏览器/分类 | **有**（文件/最近/收藏/分组） | **有**（文件/最近/收藏/分组） | **有**（lilv 预设/分组） | **无**（无文件预设格式） | E1/H |
 | A/B、设为默认 | **A/B + 默认** | **A/B + 默认** | **A/B + 默认** | **有**（乐器面板 + 效果对话框） | — |
 | 用户预设管理 | 重命名/删除/拖入 | 重命名/删除/拖入 | 重命名/删除/拖入 | **无** | E3/H |
@@ -69,8 +74,8 @@
 | DSP 看门狗 | 子进程监控 + 崩溃横幅/Reload | **有**（超时重启 + 崩溃横幅/Reload） | **有**（远程宿主崩溃检测 + 崩溃横幅/Reload） | **有**（2s 超时 + 2s 看门狗重启，失败时崩溃横幅/Reload） | — |
 | 插件 bypass | **有**（乐器） | **有**（乐器 + 效果） | **有**（乐器 + 效果） | **有**（Hosted 通用） | — |
 | 导出尾部渲染 | **有** | **有** | **有** | **有**（固定 10s + 静音提前结束） | — |
-| 导出采样率/块大小一致性 | 复用引擎参数 | 复用引擎参数 | 复用引擎参数 | 部分（未监听 `sampleRateChanged`） | G4 |
-| 编辑器 DPI/缩放统一 | 部分 | 部分 | 部分（`LMMS_LV2_UI_SCALE`） | **无** | I1 |
+| 导出采样率/块大小一致性 | 有（`updateSampleRate`） | 部分（宿主参数固定） | 部分（options 需重新实例化） | 部分（未监听 `sampleRateChanged`） | G4 |
+| 编辑器 DPI/缩放统一 | **有**（PreSonus 缩放，固定尺寸除外） | **有**（content scale） | **有**（`ui:scaleFactor`/`opts:interface`） | **有**（`clap.gui.set_scale`） | I1（独立窗口 DPI 待统一） |
 | CLAP 支持 | — | — | — | **有**（H1–H5 完成，H6 基本完成，H7 部分） | H |
 
 ## 3. 具体证据
