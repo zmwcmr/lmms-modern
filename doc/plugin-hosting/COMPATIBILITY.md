@@ -1,9 +1,9 @@
 # 插件托管现状与差距
 
-- 快照：2026-12-05，`feature/plugin-improvements`
+- 快照：2026-12-15，`feature/plugin-improvements`（代码最后变更为 2026-12-06）
 - 阅读方式：这张表只描述**当前代码**；要做的事在 [`ROADMAP.md`](ROADMAP.md)。
 - 证据：括号内为代码位置；行号会随代码变化，优先按符号名查找。
-- CLAP 状态（2026-12-05）：H1–H6 功能完成，H7 验收待补；详见
+- CLAP 状态（2026-12-06）：H1–H6 功能完成，H7 验收待补；详见
   [`formats/clap.md`](formats/clap.md)。
 
 ## 1. 已具备的能力
@@ -40,6 +40,9 @@
 | CLAP 隔离宿主 | 完成 | `ClapRemoteHostClient.cpp`, `clap-host/main.cpp` |
 | CLAP host 扩展 | 完成 2026-12-02 | `ClapPluginHost.cpp`（timer、posix-fd、gui、state、latency、log、thread-check） |
 | CLAP 实时/离线渲染切换 | 完成 2026-12-02 | `ClapPluginHost::applyRenderMode`（`clap.render`） |
+| CLAP 编辑器缩放 | 完成 2026-12-05 | `ClapPluginHost`（`clap.gui.set_scale`，先定尺寸再 `show()`） |
+| 音频线程不等待宿主 | 完成 2026-12-05 | `Lv2HostClient::processBlock`（缓冲）、`RemoteAudioPipeline`（VST3/CLAP 槽位） |
+| 跨设备回调缓冲 | 完成 2026-12-05 | `Vst3SharedAudio`（最多 17 个槽位，VST3 与 CLAP 共用） |
 
 ## 2. 差距矩阵
 
@@ -250,6 +253,20 @@ transport 已送入
 
 仍缺：真实多输出/侧链 CLAP 插件的音频路由验收、每端口 pin 映射、
 Vital 等其它插件矩阵。
+
+### 3.13 音频线程与宿主交接（2026-12-05 收口）
+
+- 隔离路径提交与接收分离：`Lv2HostClient::processBlock` 与
+  `RemoteAudioPipeline` 把块交给宿主后立即返回，结果在下一次回调取出；
+  宿主迟到时该插件输出静音，其余图继续推进。
+- 设备回调可能连续请求多个引擎周期：`Vst3SharedAudio` 按配置的缓冲
+  周期数分配槽位（上限 17，VST3 与 CLAP 共用），实时客户端逐周期
+  提交，不等待 DSP 助手。
+- GUI 事务（参数、速度、预设）不再在音频线程取共享内存锁：待处理值
+  排队后由通信路径提交，音频线程只做有截止时间的等待。
+- 空实例保护：`Lv2Proc::run()` 在 `m_instance` 与 `m_remote` 都为空时
+  清零输出端口、清空 MIDI 输出并返回，不再把空实例交给
+  `lilv_instance_run`（曾表现为音频线程 `signal 11`）。
 
 ## 4. 与 Carla/Ardour 的结构性差异
 

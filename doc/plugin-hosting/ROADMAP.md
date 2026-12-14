@@ -1,8 +1,9 @@
 # 插件托管路线图（对标 Carla / Ardour 并超越）
 
-- 快照：2026-12-05，`feature/plugin-improvements`
-- 状态：计划文档。2026-12-05 的 CLAP 编辑器缩放/定尺寸修复已并入 H4，
-  当前完成度见 §15。已完成项见 [`COMPATIBILITY.md`](COMPATIBILITY.md)。
+- 快照：2026-12-15，`feature/plugin-improvements`（代码最后变更为 2026-12-06）
+- 状态：计划文档。2026-12-05 的 CLAP 编辑器缩放/定尺寸修复已并入 H4 与
+  I1；跨设备回调缓冲与远程同步移出音频线程已并入 §8F。当前完成度见
+  §15。已完成项见 [`COMPATIBILITY.md`](COMPATIBILITY.md)。
 - 目标：与 Carla、Ardour 在插件托管上功能对等，并在若干方面超过；
   新增 **CLAP** 支持。
 - 非目标（本阶段明确不做）：Windows/macOS 专属功能与打包；Linux 上用
@@ -215,6 +216,14 @@ SysEx 的插件收到消息。
     弹出提示。VST2 由 `PluginProcessSupervisor` 监控。
   - CLAP 隔离宿主有 2 秒处理超时和 2 秒看门狗；重启后恢复缓存状态与
     当前参数值，`LMMS_CLAP_REMOTE_RESTART=0` 可关闭。
+- **F2b 音频线程与宿主交接**（2026-12-04 至 2026-12-05 收口）
+  - 设备回调可以连续请求多个引擎周期：共享音频槽按配置的缓冲周期数
+    分配（上限 17），实时客户端逐周期提交，不等待 DSP 助手。
+  - 远程参数/速度等 GUI 事务不再在音频线程取共享内存锁；待处理值
+    排队后由通信路径提交，音频线程只做有截止时间的等待。
+  - 空插件实例（reload、采样率切换或宿主启动失败）在 `Lv2Proc::run()`
+    里清零输出并返回，不再把空实例交给 `lilv_instance_run`。
+  - 仍缺：F4 资源限制、F5 长稳。
 - **F3 崩溃报告**（部分完成 2026-12-01）
   - VST3 宿主崩溃提示包含插件名、轨道名与“音频处理”阶段，并写入
     qWarning 日志；扫描/编辑器阶段仍使用各自日志。
@@ -312,6 +321,10 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
   - 宿主实现 `clap.timer-support` 与 `clap.posix-fd-support`，分别从
     Qt 定时器（进程内）和宿主循环（隔离进程）泵 `on_timer` / `on_fd`。
     这是 JUCE（Dexed、OB-Xf）与 ARIA（sforzando）编辑器能显示的关键。
+  - 编辑器先隐藏创建，`create()` 后把 `gui::pluginUiScale()` 交给
+    `clap.gui.set_scale()`，再按 `get_size()` 定好外层窗口并 `show()`
+    （2026-12-05）；`m_editorCreated` 与 `m_editorOpen` 分开跟踪，
+    非可缩放插件在 prepare 回调里固定尺寸。
   - 按插件报告尺寸设置窗口，非可缩放插件设置固定尺寸；关闭/重开、
     窗口管理器关闭、隔离宿主关闭均已处理。
   - 效果面板已接入：`ClapEffectControlDialog` 提供 Bypass、Show GUI、
@@ -362,11 +375,13 @@ CLAP（CLever Audio Plugin）作为第四种格式，复用统一宿主接口。
 
 ## 11. 阶段 I：体验与性能（超越项）
 
-- **I1 编辑器缩放**（部分完成 2026-12-02）
+- **I1 编辑器缩放**（部分完成 2026-12-05）
   - develop 已加入接口缩放设置，VST3 内嵌/独立窗口与 LV2 编辑器会
     跟随 `pluginUiScale()`。
-  - CLAP 编辑器尚未接入缩放；三种格式的独立窗口也还没有统一的
-    DPI 处理。
+  - CLAP 编辑器在 `create()` 后通过 `clap.gui.set_scale()` 取同一比例，
+    隔离宿主从 `open-editor` 消息里取；缩放在显示之前生效，第一帧
+    就按报告尺寸绘制。
+  - 仍缺：三种格式的独立窗口也还没有统一的 DPI 处理。
 - **I2 内联插件界面**：轨道/效果链内嵌（Ardour 有，Carla 无）。
 - **I3 窗口状态记忆**：位置/大小/是否打开。
 - **I4 大参数集性能**：上千参数的面板与自动化列表。
@@ -406,7 +421,7 @@ E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 4. CLAP 生态仍在演进，需锁定 SDK 版本并保留降级路径。
 5. 32 位桥接与 Wine 桥接明确不在本阶段范围。
 
-## 15. 当前进度（2026-12-02）
+## 15. 当前进度（2026-12-15）
 
 按 50 个路线图子项粗算，整体约完成 **63%**。阶段完成度（已完成 /
 总数）：
@@ -465,6 +480,28 @@ M6 约 7%。
   恢复缓存状态与参数值。
 - 已手工验证：Dexed 1.1.0、OB-Xf 1.0.3、sforzando（ARIA）在
   隔离宿主与进程内两种模式下都能显示并交互。
+
+### 2026-12-05 至 12-06 进展
+
+- 分支：插件托管分支改名为 `feature/plugin-improvements`（文档与远端
+  同步）；合并 `upstream/master` 16 个提交。
+- 稳定性巡检于 2026-12-05 13:30 停止：`stability/STOP` 保留，8 条 lane
+  全部 DEAD，细节见 `stability/REPORT.md`。
+- 修复：
+  - LV2 空实例不再进入 `lilv_instance_run`（reload、采样率切换或隔离
+    宿主启动失败时）。
+  - VST3 扫描器、DSP 宿主与 CLAP 宿主都通过 `LMMS_PLUGIN_DIR` 查找
+    助手可执行文件。
+  - `VstSyncController::playbackJumped` 改为原子访问，共享内存布局不变。
+  - TSAN 残留栈复核为 fd 复用与堆复用误报，不是模型字段竞争。
+- 音频线程（§8 F2b）：VST3/CLAP 共享音频槽按配置的缓冲周期数分配；
+  GUI 事务的共享内存锁移出音频线程，等待改为有截止时间。
+- CLAP：编辑器先定尺寸后显示并传接口缩放（H4/I1）；note 事件按插件
+  声明的 dialect 走有效输入端口，并补齐声明的音频通道。
+- 测试：新增 `AudioDeviceConvertTest` 覆盖 AudioDevice 的 int16 转换；
+  2026-12-15 复跑 release ctest **75/75**。
+- 完成度未变（整体约 63%）：本轮以稳定性与正确性收尾为主；I1 的 CLAP
+  部分已接入，但独立窗口统一 DPI 处理仍缺，不计入完成项。
 
 ### 建议的下一步
 
