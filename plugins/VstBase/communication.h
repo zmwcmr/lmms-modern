@@ -53,6 +53,23 @@ enum class VstHostLanguage
 
 
 
+/*! Reply payload of IdLoadPresetFile / IdSavePresetFile.
+ *
+ *  The remote plugin used to acknowledge these requests without saying whether
+ *  they worked, so a failed load was indistinguishable from a successful one.
+ */
+enum class VstPresetFileStatus
+{
+	Ok = 1,
+	OpenFailed,
+	InvalidFile,
+	ForeignPlugin,
+	ReadFailed,
+	WriteFailed,
+};
+
+
+
 enum VstRemoteMessageIDs
 {
 	// vstPlugin -> remoteVstPlugin

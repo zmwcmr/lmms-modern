@@ -33,6 +33,8 @@
 #include <QSortFilterProxyModel>
 #include <QStandardItemModel>
 
+#include "PluginCatalog.h"
+
 class QScrollArea;
 class QTableView;
 class QLineEdit;
@@ -54,6 +56,19 @@ public:
 		invalidateFilter();
 	}
 
+	enum class SpecialFilter
+	{
+		None,
+		Favorites,
+		Recent,
+	};
+
+	void setSpecialFilter(SpecialFilter filter)
+	{
+		m_specialFilter = filter;
+		invalidateFilter();
+	}
+
 protected:
 	bool filterAcceptsRow(int source_row, const QModelIndex& source_parent) const override
 	{
@@ -70,11 +85,22 @@ protected:
 
 		bool typeFilterPassed = type.contains(m_effectTypeFilter, Qt::CaseInsensitive);
 
-		return nameFilterPassed && typeFilterPassed;
+		bool specialFilterPassed = true;
+		if (m_specialFilter != SpecialFilter::None)
+		{
+			const QString id = sourceModel()->data(
+				nameIndex, Qt::UserRole).toString();
+			specialFilterPassed = m_specialFilter == SpecialFilter::Favorites
+				? PluginCatalog::isFavoriteId(id)
+				: PluginCatalog::isRecentId(id);
+		}
+
+		return nameFilterPassed && typeFilterPassed && specialFilterPassed;
 	}
 
 private:
 	QString m_effectTypeFilter;
+	SpecialFilter m_specialFilter = SpecialFilter::None;
 };
 
 

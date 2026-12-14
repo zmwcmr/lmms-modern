@@ -7,6 +7,8 @@
 #include "ClapInstrumentView.h"
 
 #include <QCoreApplication>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QMessageBox>
 #include <QVBoxLayout>
@@ -168,6 +170,36 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 		m_instrument->reloadPlugin();
 		if (m_panel != nullptr) { m_panel->refresh(); }
 	};
+	actions.hasHostCrash = [this] {
+		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
+		return host != nullptr && host->hasHostCrashed();
+	};
+	actions.hostCrashDetails = [this] {
+		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
+		return host != nullptr ? host->hostCrashMessage() : QString();
+	};
+	actions.canOpenPreset = [this] {
+		return m_instrument != nullptr && m_instrument->canUsePresetFiles();
+	};
+	actions.canSavePreset = [this] {
+		return m_instrument != nullptr && m_instrument->canUsePresetFiles();
+	};
+	actions.presetSuffixes = QStringList{QStringLiteral("clapstate")};
+	actions.presetDirectories = [this] {
+		QStringList dirs;
+		dirs << ConfigManager::inst()->userPresetsDir();
+		if (m_instrument != nullptr && !m_instrument->filePath().isEmpty())
+		{
+			dirs << QFileInfo(m_instrument->filePath()).absolutePath();
+		}
+		return dirs;
+	};
+	actions.loadPresetAt = [this](const QString& path, QString* error) {
+		return m_instrument != nullptr
+			&& m_instrument->loadPresetFile(path, error);
+	};
+	actions.openPreset = [this](QWidget* parent) { openPresetFile(parent); };
+	actions.savePreset = [this](QWidget* parent) { savePresetFile(parent); };
 
 	m_panel = new HostedPluginPanel(actions, [this] {
 		std::vector<HostedParameterEntry> entries;
@@ -236,6 +268,53 @@ ClapInstrumentView::~ClapInstrumentView()
 	if (auto* remote = dynamic_cast<ClapRemoteHostClient*>(host))
 	{
 		remote->setParamsRescanCallback({});
+	}
+}
+
+
+
+
+void ClapInstrumentView::openPresetFile(QWidget* parent)
+{
+	if (m_instrument == nullptr) { return; }
+	const QString file = QFileDialog::getOpenFileName(
+		parent != nullptr ? parent : this, tr("Open CLAP preset"),
+		ConfigManager::inst()->userPresetsDir(),
+		tr("CLAP presets (*.clapstate);;All files (*)"));
+	if (file.isEmpty()) { return; }
+
+	QString error;
+	if (!m_instrument->loadPresetFile(file, &error))
+	{
+		QMessageBox::warning(this, tr("CLAP preset"),
+			error.isEmpty() ? tr("The preset could not be loaded.") : error);
+	}
+	if (m_panel != nullptr) { m_panel->refresh(); }
+}
+
+
+
+
+void ClapInstrumentView::savePresetFile(QWidget* parent)
+{
+	if (m_instrument == nullptr) { return; }
+	QString name = m_instrument->displayName();
+	if (name.isEmpty()) { name = QStringLiteral("preset"); }
+	QString file = ConfigManager::inst()->userPresetsDir()
+		+ QLatin1Char('/') + name + QStringLiteral(".clapstate");
+	file = QFileDialog::getSaveFileName(parent != nullptr ? parent : this,
+		tr("Save CLAP preset"), file, tr("CLAP presets (*.clapstate)"));
+	if (file.isEmpty()) { return; }
+	if (!file.endsWith(QStringLiteral(".clapstate"), Qt::CaseInsensitive))
+	{
+		file += QStringLiteral(".clapstate");
+	}
+
+	QString error;
+	if (!m_instrument->savePresetFile(file, &error))
+	{
+		QMessageBox::warning(this, tr("CLAP preset"),
+			error.isEmpty() ? tr("The preset could not be saved.") : error);
 	}
 }
 

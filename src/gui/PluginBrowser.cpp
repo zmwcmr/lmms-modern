@@ -29,12 +29,14 @@
 #include "PluginScanManagerDialog.h"
 
 #include <QApplication>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QTreeWidget>
 
@@ -47,12 +49,17 @@
 #include "StringPairDrag.h"
 #include "TrackContainerView.h"
 #include "PluginFactory.h"
+#include "PluginCatalog.h"
+
+#include <algorithm>
 
 namespace lmms::gui
 {
 
 namespace
 {
+constexpr int rootIconRole = Qt::UserRole + 10;
+
 class PluginItem : public QTreeWidgetItem
 {
 public:
@@ -87,10 +94,16 @@ public:
 		setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 		setItemDelegate(new CompactItemDelegate(this));
 		connect(this, &QTreeWidget::itemExpanded, this, [](QTreeWidgetItem* item) {
-			item->setIcon(0, embed::getIconPixmap("folder_opened"));
+			const auto custom = item->data(0, rootIconRole).toString();
+			item->setIcon(0, embed::getIconPixmap(custom.isEmpty()
+				? std::string_view("folder_opened")
+				: std::string_view(custom.toUtf8().constData())));
 		});
 		connect(this, &QTreeWidget::itemCollapsed, this, [](QTreeWidgetItem* item) {
-			item->setIcon(0, embed::getIconPixmap("folder"));
+			const auto custom = item->data(0, rootIconRole).toString();
+			item->setIcon(0, embed::getIconPixmap(custom.isEmpty()
+				? std::string_view("folder")
+				: std::string_view(custom.toUtf8().constData())));
 		});
 	}
 
@@ -124,6 +137,7 @@ protected:
 			m_pressItem = nullptr;
 			auto& key = item->pluginKey();
 			Engine::setDndPluginKey(&key);
+			PluginCatalog::recordRecent(key);
 			new StringPairDrag(QStringLiteral("instrument"),
 				QString::fromUtf8(key.desc->name), key.logo()->pixmap(), this);
 			event->accept();
@@ -237,13 +251,24 @@ PluginBrowser::PluginBrowser( QWidget * _parent ) :
 		QMenu menu(m_descTree);
 		menu.addAction(tr("Send to new instrument track"),
 			[this, key] { openInNewInstrumentTrack(key); });
+		const bool favorite = PluginCatalog::isFavorite(key);
+		menu.addAction(favorite ? tr("Remove from favorites")
+			: tr("Add to favorites"), [this, key, favorite] {
+				PluginCatalog::setFavorite(key, !favorite);
+				reloadPlugins();
+			});
+		if (!PluginCatalog::recentIds().isEmpty())
+		{
+			menu.addAction(tr("Clear recently used"), [this] {
+				PluginCatalog::clearRecent();
+				reloadPlugins();
+			});
+		}
 		if (auto* features = key.desc->subPluginFeatures; features && features->canRescan())
 		{
 			menu.addAction(tr("Rescan plugins"), [this, features] {
-				QApplication::setOverrideCursor(Qt::WaitCursor);
 				features->rescan();
-				QApplication::restoreOverrideCursor();
-				reloadPlugins();
+				updateScanProgress();
 			});
 		}
 		menu.exec(m_descTree->viewport()->mapToGlobal(pos));
@@ -290,10 +315,31 @@ PluginBrowser::PluginBrowser( QWidget * _parent ) :
 		view_layout->addWidget(rescanButton);
 	}
 
+	auto* scanProgressRow = new QHBoxLayout();
+	m_scanLabel = new QLabel(m_view);
+	m_scanLabel->setWordWrap(true);
+	m_scanLabel->setFont(bodyFont(m_scanLabel->font()));
+	scanProgressRow->addWidget(m_scanLabel, 1);
+	m_scanProgress = new QProgressBar(m_view);
+	m_scanProgress->setTextVisible(false);
+	m_scanProgress->setMinimumWidth(90);
+	scanProgressRow->addWidget(m_scanProgress);
+	m_cancelScanButton = new QPushButton(tr("Cancel"), m_view);
+	m_cancelScanButton->setToolTip(tr(
+		"Stop scanning and keep the plugins checked so far"));
+	scanProgressRow->addWidget(m_cancelScanButton);
+	view_layout->addLayout(scanProgressRow);
+	connect(m_cancelScanButton, &QPushButton::clicked, this,
+		&PluginBrowser::cancelScans);
+	connect(&PluginScanNotifier::instance(),
+		&PluginScanNotifier::scanProgressChanged, this,
+		[this](int) { updateScanProgress(); });
+
 	view_layout->addWidget( m_descTree );
 
 	// Add plugins to the tree
 	addPlugins();
+	updateScanProgress();
 
 	// Resize
 	m_descTree->header()->setStretchLastSection(true);
@@ -334,7 +380,6 @@ void PluginBrowser::updateRootVisibilities()
 
 void PluginBrowser::rescanPlugins()
 {
-	QApplication::setOverrideCursor(Qt::WaitCursor);
 	for (const auto type : {Plugin::Type::Instrument, Plugin::Type::Effect})
 	{
 		for (const auto desc : getPluginFactory()->descriptors(type))
@@ -350,8 +395,74 @@ void PluginBrowser::rescanPlugins()
 			}
 		}
 	}
-	QApplication::restoreOverrideCursor();
-	reloadPlugins();
+	// Scans run on worker threads; results arrive through the notifier.
+	updateScanProgress();
+}
+
+
+
+
+void PluginBrowser::updateScanProgress()
+{
+	const PluginScanFormat formats[] = {
+		PluginScanFormat::Vst2, PluginScanFormat::Vst3,
+		PluginScanFormat::Lv2, PluginScanFormat::Clap};
+	QStringList lines;
+	int done = 0;
+	int total = 0;
+	bool running = false;
+	bool anyTotal = false;
+	for (const auto format : formats)
+	{
+		const auto progress = PluginScanNotifier::instance().progress(format);
+		if (!progress.running) { continue; }
+		running = true;
+		done += progress.done;
+		if (progress.total > 0)
+		{
+			total += progress.total;
+			anyTotal = true;
+		}
+		QString line = QStringLiteral("%1 %2/%3")
+			.arg(pluginScanFormatName(format).toUpper())
+			.arg(progress.done)
+			.arg(progress.total > 0 ? QString::number(progress.total)
+				: QStringLiteral("?"));
+		if (!progress.current.isEmpty())
+		{
+			line += QStringLiteral(": ") + progress.current;
+		}
+		if (progress.cancelRequested)
+		{
+			line += tr(" (cancelling...)");
+		}
+		lines << line;
+	}
+	m_scanLabel->setVisible(running);
+	m_scanProgress->setVisible(running);
+	m_cancelScanButton->setVisible(running);
+	if (!running)
+	{
+		return;
+	}
+	m_scanLabel->setText(lines.join(QLatin1Char('\n')));
+	if (anyTotal && total > 0)
+	{
+		m_scanProgress->setRange(0, total);
+		m_scanProgress->setValue(std::min(done, total));
+	}
+	else
+	{
+		m_scanProgress->setRange(0, 0);
+	}
+}
+
+
+
+
+void PluginBrowser::cancelScans()
+{
+	PluginScanNotifier::instance().requestCancelAll();
 }
 
 
@@ -401,11 +512,16 @@ void PluginBrowser::onFilterChanged( const QString & filter )
 void PluginBrowser::addPlugins()
 {
 	// Add a root node to the plugin tree with the specified `label` and return it
-	const auto addRoot = [this](auto label)
+	const auto addRoot = [this](auto label, auto icon, bool keepIcon = false)
 	{
 		const auto root = new QTreeWidgetItem();
 		root->setText(0, label);
-		root->setIcon(0, embed::getIconPixmap("folder"));
+		root->setIcon(0, embed::getIconPixmap(icon));
+		if (keepIcon)
+		{
+			root->setData(0, rootIconRole,
+				QString::fromLatin1(icon));
+		}
 		m_descTree->addTopLevelItem(root);
 		return root;
 	};
@@ -419,6 +535,13 @@ void PluginBrowser::addPlugins()
 	// Remove any existing plugins from the tree
 	m_descTree->clear();
 
+	Plugin::Descriptor::SubPluginFeatures::KeyList allKeys;
+
+	// Favorites and recents come first; empty roots are hidden below.
+	const auto favoritesRoot = addRoot(tr("Favorites"), "star", true);
+	const auto recentRoot = addRoot(tr("Recently used"),
+		"project_open_recent", true);
+
 	// Fetch and sort all instrument plugin descriptors
 	auto descs = getPluginFactory()->descriptors(Plugin::Type::Instrument);
 	std::sort(descs.begin(), descs.end(),
@@ -430,7 +553,7 @@ void PluginBrowser::addPlugins()
 
 	// Add a root node to the tree for native LMMS plugins. The tree starts
 	// collapsed; typing in the search field expands the matching roots.
-	const auto lmmsRoot = addRoot("LMMS");
+	const auto lmmsRoot = addRoot("LMMS", "folder");
 
 	// Add all of the descriptors to the tree
 	for (const auto desc : descs)
@@ -450,15 +573,35 @@ void PluginBrowser::addPlugins()
 					return QString::compare(l.displayName(), r.displayName(), Qt::CaseInsensitive) < 0;
 				}
 			);
+			allKeys += subPluginKeys;
 
 			// Create a root node for this plugin and add the subplugins under it
-			const auto root = addRoot(desc->displayName);
+			const auto root = addRoot(desc->displayName, "folder");
 			for (const auto& key : subPluginKeys) { addPlugin(key, root); }
 		}
 		else
 		{
-			addPlugin(Plugin::Descriptor::SubPluginFeatures::Key(desc, desc->name), lmmsRoot);
+			const auto key = Plugin::Descriptor::SubPluginFeatures::Key(
+				desc, desc->name);
+			allKeys << key;
+			addPlugin(key, lmmsRoot);
 		}
+	}
+
+	const auto keyForId = [&allKeys](const QString& id) -> const PluginKey* {
+		for (const auto& key : allKeys)
+		{
+			if (PluginCatalog::keyId(key) == id) { return &key; }
+		}
+		return nullptr;
+	};
+	for (const auto& id : PluginCatalog::favoriteIds())
+	{
+		if (const auto* key = keyForId(id)) { addPlugin(*key, favoritesRoot); }
+	}
+	for (const auto& id : PluginCatalog::recentIds())
+	{
+		if (const auto* key = keyForId(id)) { addPlugin(*key, recentRoot); }
 	}
 }
 
@@ -467,6 +610,7 @@ void PluginBrowser::addPlugins()
 
 void PluginBrowser::openInNewInstrumentTrack(const PluginKey& key)
 {
+	PluginCatalog::recordRecent(key);
 	auto* trackContainer = Engine::getSong();
 	auto* track = dynamic_cast<InstrumentTrack*>(Track::create(Track::Type::Instrument, trackContainer));
 	auto* loader = new InstrumentLoaderThread(this, track, QString::fromUtf8(key.desc->name), key);

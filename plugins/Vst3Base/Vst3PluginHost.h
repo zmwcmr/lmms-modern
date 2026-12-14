@@ -59,6 +59,10 @@ public:
 	void unload() override;
 	bool isLoaded() const override;
 
+	bool hasHostCrashed() const override;
+	QString hostCrashMessage() const override;
+	void clearHostCrash() override;
+
 	std::vector<PluginBusInfo> inputBuses() const override;
 	std::vector<PluginBusInfo> outputBuses() const override;
 

@@ -34,11 +34,10 @@
 #include <QThread>
 #include <QVBoxLayout>
 
-#include "AudioEngine.h"
 #include "ConfigManager.h"
 #include "EditorPlatform.h"
-#include "Engine.h"
 #include "FileDialog.h"
+#include "FontHelper.h"
 #include "HostedPluginPanel.h"
 #include "Vst2HostedInstrument.h"
 #include "Vst2PluginHost.h"
@@ -76,6 +75,7 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.canSavePreset = [this] {
 		return m_instrument != nullptr && m_instrument->canUsePresetFiles();
 	};
+	actions.presetSuffixes = QStringList{QStringLiteral("fxp"), QStringLiteral("fxb")};
 	actions.presetDirectories = [this] {
 		QStringList dirs;
 		dirs << ConfigManager::inst()->userPresetsDir();
@@ -99,6 +99,11 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 			return QString();
 		}
 		return EditorPlatform::unavailableReason();
+	};
+	actions.editorScaleHint = [this] {
+		if (gui::pluginUiScale() <= 1.0) { return QString(); }
+		return tr("VST2 GUIs have no standard interface scaling. "
+			"Use the plugin's own UI scale setting if its GUI looks small.");
 	};
 	actions.showEditor = [this] {
 		if (m_instrument != nullptr) { m_instrument->showEditor(); }
@@ -194,7 +199,16 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 		{
 			if (m_panel != nullptr) { m_panel->clearParameters(); }
 			m_instrument->reloadPlugin();
+			if (m_panel != nullptr) { m_panel->refresh(); }
 		}
+	};
+	actions.hasHostCrash = [this] {
+		auto* host = m_instrument != nullptr ? m_instrument->vst2Host() : nullptr;
+		return host != nullptr && host->hasHostCrashed();
+	};
+	actions.hostCrashDetails = [this] {
+		auto* host = m_instrument != nullptr ? m_instrument->vst2Host() : nullptr;
+		return host != nullptr ? host->hostCrashMessage() : QString();
 	};
 	actions.presetCount = [this] {
 		auto* host = m_instrument != nullptr ? m_instrument->vst2Host() : nullptr;
@@ -205,15 +219,20 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 		return host != nullptr ? host->programName(index) : QString();
 	};
 	actions.currentPreset = [this] {
+		if (m_instrument != nullptr && m_instrument->hasCustomPresetState())
+		{
+			return -1;
+		}
 		auto* host = m_instrument != nullptr ? m_instrument->vst2Host() : nullptr;
 		return host != nullptr ? host->currentProgram() : -1;
 	};
 	actions.selectPreset = [this](int index) {
 		auto* host = m_instrument != nullptr ? m_instrument->vst2Host() : nullptr;
-		if (host != nullptr) { host->setProgram(index); }
+		if (host != nullptr && host->setProgram(index) && m_instrument != nullptr)
+		{
+			m_instrument->setCustomPresetState(false);
+		}
 	};
-	actions.canOpenPlugin = [] { return true; };
-	actions.openPlugin = [this](QWidget* parent) { openPluginFile(parent); };
 	actions.hasHelp = [] { return false; };
 
 	m_panel = new HostedPluginPanel(actions, [this] {
@@ -395,69 +414,6 @@ void Vst2InstrumentView::savePresetFile(QWidget* parent)
 				error.isEmpty()
 					? tr("The preset could not be saved.")
 					: error);
-	}
-}
-
-
-
-
-void Vst2InstrumentView::openPluginFile(QWidget* parent)
-{
-	if (m_instrument == nullptr)
-	{
-		return;
-	}
-
-	FileDialog dialog(parent != nullptr ? parent : this,
-		tr("Open VST2 plugin"));
-	QStringList types;
-#if defined(LMMS_BUILD_WIN32)
-	types << tr("VST2 files (*.dll)");
-#elif defined(LMMS_BUILD_LINUX)
-#	if defined(LMMS_HAVE_VST_32) || defined(LMMS_HAVE_VST_64)
-	types << tr("All VST2 files (*.dll *.so)")
-		<< tr("Windows VST2 files (*.dll)");
-#	endif
-	types << tr("Linux VST2 files (*.so)");
-#endif
-	dialog.setNameFilters(types);
-
-	const QString current = m_instrument->file();
-	if (!current.isEmpty())
-	{
-		dialog.setDirectory(QFileInfo(current).absolutePath());
-		dialog.selectFile(QFileInfo(current).fileName());
-	}
-	else
-	{
-		dialog.setDirectory(ConfigManager::inst()->vstDir());
-	}
-
-	if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty())
-	{
-		return;
-	}
-
-	if (m_panel != nullptr) { m_panel->clearParameters(); }
-	if (auto* engine = Engine::audioEngine())
-	{
-		engine->requestChangeInModel();
-	}
-	const bool loaded = m_instrument->openFile(dialog.selectedFiles().first());
-	if (auto* engine = Engine::audioEngine())
-	{
-		engine->doneChangeInModel();
-	}
-
-	if (loaded)
-	{
-		if (m_instrument != nullptr) { m_instrument->showEditor(); }
-	}
-	if (m_panel != nullptr) { m_panel->refresh(); }
-	if (!loaded)
-	{
-		QMessageBox::warning(this, tr("VST2 plugin"),
-			tr("The selected VST2 plugin could not be loaded."));
 	}
 }
 

@@ -42,6 +42,53 @@ python3 tests/stress/gui/plugin_editors.py --build build --xvfb \
 python3 tests/stress/gui/run_plugin_editors.py --build build --xvfb
 ```
 
+Random plugin-editor interaction:
+
+```bash
+python3 tests/stress/gui/random_interactions.py --build build \
+  --plugin dexed --seconds 900 --cycles 0 \
+  --display :6 --external-display
+```
+
+This loads one real instrument fixture, opens its editor through `GuiStress`
+`plugin_ui`, and keeps that project alive while `xdotool_driver.py
+--all-windows` clicks and drags across the LMMS window and the plugin window.
+`--cycles 0` leaves the editor open for the whole soak; `--replace` opts into
+the destructive instrument-replacement step at the end.
+
+For a long soak over all main editors (song editor, pattern editor, piano
+roll, automation editor, mixer, plugin browser) on one project:
+
+```bash
+python3 tests/stress/gui/random_interactions.py --build build \
+  --scenario ui_soak --project 'data/projects/shorties/Crunk(Demo).mmp' \
+  --seconds 900 --display :6 --external-display
+```
+
+It keeps the project loaded and clicks controls in every editor.
+
+For effects, `--scenario effect_ui --effect <id>` loads an effect fixture,
+opens the effect's control dialog and keeps it open for the same click
+campaign. The plugin matrix runner invokes both shapes for every installed
+plugin:
+
+```bash
+python3 tests/stress/plugins/plugin_matrix.py --build build --seconds 8
+```
+
+Pass `--destructive` to include Save/Load/Open/Delete/Clear buttons. The
+campaign runs with a temporary config and a copied project; modal dialogs are
+auto-dismissed by the in-process watchdog. Quit is tested separately because
+it ends the process. It reports
+crashes, hangs, signal exits and CLAP thread warnings. Pass `--project
+/path/to.mmp` to exercise a project that is not in the plugin inventory.
+
+`plugin_ui` also drives the LMMS instrument window itself (the Plugin / FX /
+MIDI / Tuning tabs, knobs, combos and check boxes) when
+`LMMS_PLUGIN_UI_PANEL=1` is set; `random_interactions.py` sets this
+automatically. This covers the LMMS wrapper panel in addition to the plugin's
+own editor.
+
 Requirements for the X11 lane: `Xvfb`, `openbox`, `xdotool`, `wmctrl`,
 `xorg-x11-utils`, ImageMagick (`import`). Missing tools are reported, not
 silently ignored.

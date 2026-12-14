@@ -14,11 +14,13 @@
 #include "X11EditorWindow.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <utility>
 
 #include <QDebug>
 #include <QMetaObject>
 #include <QSocketNotifier>
+#include <QTimer>
 
 #if defined(Q_OS_LINUX)
 #	include <X11/Xlib.h>
@@ -100,6 +102,10 @@ bool X11EditorWindow::open(const Options& options)
 
 	m_display = display;
 	m_window = window;
+	m_currentWidth = std::max(options.width, 1);
+	m_currentHeight = std::max(options.height, 1);
+	m_forwardedWidth = -1;
+	m_forwardedHeight = -1;
 
 	if (!options.title.isEmpty())
 	{
@@ -125,6 +131,18 @@ bool X11EditorWindow::open(const Options& options)
 	connect(m_notifier, &QSocketNotifier::activated, this, [this] {
 		processEvents();
 	});
+
+	if (m_resizeTimer == nullptr)
+	{
+		m_resizeTimer = new QTimer(this);
+		m_resizeTimer->setSingleShot(true);
+		// Cap how often an interactive drag reaches the plugin. Each resize
+		// makes the editor relayout and repaint, which is expensive for large
+		// plugin UIs.
+		m_resizeTimer->setInterval(16);
+		connect(m_resizeTimer, &QTimer::timeout, this,
+			[this] { dispatchResize(); });
+	}
 	return true;
 }
 
@@ -139,11 +157,17 @@ void X11EditorWindow::close()
 		m_notifier->deleteLater();
 		m_notifier = nullptr;
 	}
+	if (m_resizeTimer != nullptr) { m_resizeTimer->stop(); }
+	m_pendingResize = false;
 
 	destroyWindow();
 	m_visible = false;
 	m_hasFixedSize = false;
 	m_expectResize = false;
+	m_currentWidth = 0;
+	m_currentHeight = 0;
+	m_forwardedWidth = -1;
+	m_forwardedHeight = -1;
 	clearCallbacks();
 }
 
@@ -259,6 +283,29 @@ void X11EditorWindow::resize(int width, int height)
 {
 	auto* const display = static_cast<Display*>(m_display);
 	if (display == nullptr || m_window == 0 || width <= 0 || height <= 0)
+	{
+		return;
+	}
+	// Echoes of a size we already requested (or the size the window already
+	// has) must not generate another XResizeWindow: plugins that report their
+	// size from inside onSize() would otherwise ping-pong with the window
+	// manager and repaint the editor continuously.
+	if (m_expectResize
+		&& width == m_expectedWidth && height == m_expectedHeight)
+	{
+		return;
+	}
+	if (!m_expectResize
+		&& width == m_currentWidth && height == m_currentHeight)
+	{
+		return;
+	}
+	// Some plugins report a size that differs from the size they were given
+	// by the window manager's border/rounding (typically one pixel). Treat
+	// that as the same size instead of starting an endless resize ping-pong.
+	if (!m_expectResize
+		&& std::abs(width - m_currentWidth) <= 2
+		&& std::abs(height - m_currentHeight) <= 2)
 	{
 		return;
 	}
@@ -384,22 +431,35 @@ void X11EditorWindow::processEvents()
 		{
 			const int width = event.xconfigure.width;
 			const int height = event.xconfigure.height;
-			if (m_expectResize)
+			m_currentWidth = width;
+			m_currentHeight = height;
+			if (m_expectResize
+				&& width == m_expectedWidth && height == m_expectedHeight)
 			{
-				m_expectResize = false;
-				if (width == m_expectedWidth && height == m_expectedHeight)
-				{
-					continue;
-				}
+				// Echo of our own resize() call. Stay in "expecting" mode so
+				// duplicate ConfigureNotify events cannot bounce back into
+				// resizeEditor() and repaint the editor forever.
+				continue;
 			}
-			auto callback = resized;
-			if (callback) { callback(width, height); }
+			m_expectResize = false;
+			if (width == m_forwardedWidth && height == m_forwardedHeight)
+			{
+				continue;
+			}
+			// Throttle interactive resizes: the plugin is only asked to
+			// relayout at the timer interval, with the latest size.
+			m_pendingResize = true;
+			m_pendingWidth = width;
+			m_pendingHeight = height;
+			scheduleResizeDispatch();
 			continue;
 		}
 
 		if (event.type == DestroyNotify
 			&& static_cast<unsigned long>(event.xdestroywindow.window) == m_window)
 		{
+			if (m_resizeTimer != nullptr) { m_resizeTimer->stop(); }
+			m_pendingResize = false;
 			m_window = 0;
 			m_visible = false;
 			m_expectResize = false;
@@ -408,6 +468,51 @@ void X11EditorWindow::processEvents()
 			return;
 		}
 	}
+}
+
+
+
+
+void X11EditorWindow::scheduleResizeDispatch()
+{
+	if (!m_pendingResize || m_display == nullptr || m_window == 0)
+	{
+		return;
+	}
+	if (m_pendingWidth == m_forwardedWidth
+		&& m_pendingHeight == m_forwardedHeight)
+	{
+		m_pendingResize = false;
+		return;
+	}
+	if (m_resizeTimer == nullptr)
+	{
+		dispatchResize();
+		return;
+	}
+	if (!m_resizeTimer->isActive()) { m_resizeTimer->start(); }
+}
+
+
+
+
+void X11EditorWindow::dispatchResize()
+{
+	if (!m_pendingResize || m_display == nullptr || m_window == 0)
+	{
+		return;
+	}
+	m_pendingResize = false;
+	const int width = m_pendingWidth;
+	const int height = m_pendingHeight;
+	if (width == m_forwardedWidth && height == m_forwardedHeight)
+	{
+		return;
+	}
+	m_forwardedWidth = width;
+	m_forwardedHeight = height;
+	auto callback = resized;
+	if (callback) { callback(width, height); }
 }
 
 #else // Q_OS_LINUX

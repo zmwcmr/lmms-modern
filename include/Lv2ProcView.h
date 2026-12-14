@@ -171,7 +171,6 @@ private:
 	QMdiSubWindow* m_helpWindow = nullptr;
 	HelpWindowEventFilter m_helpWindowEventFilter;
 	HostedPluginPanel* m_panel = nullptr;
-	int m_presetIndex = -1;
 };
 
 

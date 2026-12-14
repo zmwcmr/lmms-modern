@@ -531,6 +531,10 @@ void ClapPluginHost::unload()
 {
 	if (m_plugin != nullptr)
 	{
+		// The editor owns plugin-side GUI resources; destroy it while the
+		// plugin is still alive. Reloading a plugin with its editor open
+		// otherwise tears the plugin down under the GUI.
+		closeEditor();
 		if (m_processingStarted && m_plugin->stop_processing != nullptr)
 		{
 			m_plugin->stop_processing(m_plugin);
@@ -1549,6 +1553,10 @@ bool ClapPluginHost::loadState(const PluginStateBlob& blob, QString* error)
 		if (error) { *error = QStringLiteral("CLAP state load failed."); }
 		return false;
 	}
+	// Loading a preset or an A/B snapshot changes the plugin's parameter
+	// values behind the host's back. Re-read them so parameterValue() and
+	// the parameter models do not keep stale values.
+	refreshParameters();
 	return true;
 }
 

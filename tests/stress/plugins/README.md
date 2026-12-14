@@ -55,6 +55,23 @@ Results are written next to the scripts (`inventory.results.json`,
 `effect-results.json`, `multi-<id>.json`) and under
 `/tmp/opencode/lmms-stress/runs/`.
 
+## GUI matrix
+
+`plugin_matrix.py` runs the interactive campaign over every installed
+instrument and effect in the inventory. Instruments use `GuiStress`
+`plugin_ui`; effects use `effect_ui` and keep the control dialog open while
+xdotool clicks it. Results are written under
+`/tmp/opencode/lmms-stress/plugin-matrix/<run-id>/summary.json`.
+
+```bash
+# all instruments and effects
+python3 tests/stress/plugins/plugin_matrix.py --build build --seconds 8
+
+# only effects, on an existing display
+python3 tests/stress/plugins/plugin_matrix.py --build build --role effect \
+  --seconds 5 --display :6
+```
+
 ## Fixtures
 
 `fixtures.py` starts from `data/projects/shorties/Crunk(Demo).mmp`, replaces

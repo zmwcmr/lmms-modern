@@ -574,12 +574,25 @@ int main( int argc, char * * argv )
 	}
 	const auto canonicalExecutable = QFileInfo(executable).canonicalFilePath();
 	if (!canonicalExecutable.isEmpty()) { executable = canonicalExecutable; }
-	int uiScalePercent = gui::readUiScalePercent(gui::startupConfigPath(executable, startupConfigOverride));
+	const QString startupConfig =
+		gui::startupConfigPath(executable, startupConfigOverride);
+	int uiScalePercent = gui::readUiScalePercent(startupConfig);
 	bool validScaleOverride = false;
 	const int scaleOverride = qgetenv("LMMS_UI_SCALE_PERCENT").toInt(&validScaleOverride);
 	if (validScaleOverride && (scaleOverride == 0 || (scaleOverride >= 50 && scaleOverride <= 200)))
 	{
 		uiScalePercent = scaleOverride;
+	}
+	// Plugin GUIs read this at startup (and child plugin processes inherit it).
+	if (!qEnvironmentVariableIsSet("LMMS_PLUGIN_UI_SCALE"))
+	{
+		const int pluginScalePercent =
+			gui::readPluginUiScalePercent(startupConfig);
+		if (pluginScalePercent > 0)
+		{
+			qputenv("LMMS_PLUGIN_UI_SCALE",
+				QByteArray::number(pluginScalePercent / 100.0));
+		}
 	}
 	const bool fontScaleHandledByUi = !coreOnly
 		&& prepareFontUiScale(uiScalePercent, scaleWasSet, originalScale);

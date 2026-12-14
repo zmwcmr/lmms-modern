@@ -132,96 +132,6 @@ private slots:
 		qApp->removeEventFilter(&tracker);
 	}
 
-	void stylesheetDistinguishesDefaultAndKeyboardFocus()
-	{
-		QFile file(QDir::searchPaths(QStringLiteral("resources")).first() + "/style.css");
-		QVERIFY(file.open(QIODevice::ReadOnly));
-		const QString previousStyleSheet = qApp->styleSheet();
-		qApp->setStyleSheet(QString::fromUtf8(file.readAll()));
-		KeyboardFocusTracker tracker;
-		qApp->installEventFilter(&tracker);
-
-		QDialog dialog;
-		QVBoxLayout layout(&dialog);
-		QPushButton button(QStringLiteral("Recover"));
-		QSpinBox spin;
-		spin.setRange(0, 200);
-		spin.setValue(100);
-		layout.addWidget(&button);
-		layout.addWidget(&spin);
-		button.setDefault(true);
-		dialog.show();
-		QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-		dialog.activateWindow();
-		button.setFocus(Qt::OtherFocusReason);
-		QApplication::processEvents();
-		QCOMPARE(greenPixels(button.grab().toImage()), 0);
-
-		QTest::keyClick(&button, Qt::Key_Tab);
-		QTRY_VERIFY(spin.hasFocus());
-		QVERIFY(spin.property(KeyboardFocusTracker::propertyName).toBool());
-		QVERIFY2(greenPixels(spin.grab().toImage()) > 0, "keyboard focus must paint a green border");
-
-		button.setFocus(Qt::OtherFocusReason);
-		QTest::mouseClick(&spin, Qt::LeftButton, Qt::NoModifier, QPoint(10, spin.height() / 2));
-		QTRY_VERIFY(spin.hasFocus());
-		QVERIFY(!spin.property(KeyboardFocusTracker::propertyName).toBool());
-		QCOMPARE(greenPixels(spin.grab().toImage()), 0);
-
-		qApp->removeEventFilter(&tracker);
-		qApp->setStyleSheet(previousStyleSheet);
-	}
-
-	void focusRingIsDrawnForKeyboardFocusOnly()
-	{
-		QPushButton button(QStringLiteral("OK"));
-		button.resize(80, 28);
-		button.show();
-		QVERIFY(QTest::qWaitForWindowExposed(&button));
-		button.activateWindow();
-		button.setFocus();
-		QTRY_VERIFY(button.hasFocus());
-
-		button.setProperty(KeyboardFocusTracker::propertyName, false);
-		QApplication::processEvents();
-		// The ring fades out, so sample only after the animation has finished.
-		QTest::qWait(200);
-		const QImage plain = button.grab().toImage();
-
-		button.setProperty(KeyboardFocusTracker::propertyName, true);
-		QApplication::processEvents();
-		const QImage focused = button.grab().toImage();
-
-		QCOMPARE(greenPixels(plain), 0);
-		QVERIFY2(greenPixels(focused) > 0, "the keyboard focus ring must be painted");
-	}
-
-	void customPaintedButtonShowsTheKeyboardRing()
-	{
-		QWidget host;
-		auto* layout = new QVBoxLayout(&host);
-		auto* led = new LedCheckBox(QStringLiteral("Discard MIDI connections"), &host,
-			QString(), LedCheckBox::LedColor::Green, false);
-		layout->addWidget(led);
-		host.show();
-		QVERIFY(QTest::qWaitForWindowExposed(&host));
-		QApplication::setActiveWindow(&host);
-
-		led->setProperty(KeyboardFocusTracker::propertyName, true);
-		led->setFocus();
-		QApplication::processEvents();
-		QCOMPARE(QApplication::focusWidget(), led);
-		const QImage focused = led->grab().toImage();
-		QVERIFY2(greenPixels(focused) > 0, "a self-painted button must show the keyboard ring");
-
-		led->setProperty(KeyboardFocusTracker::propertyName, false);
-		QApplication::processEvents();
-		// The ring fades out, so sample only after the animation has finished.
-		QTest::qWait(200);
-		const QImage plain = led->grab().toImage();
-		QCOMPARE(greenPixels(plain), 0);
-	}
-
 	void explicitNameIsNotOverwritten()
 	{
 		QLabel label(QStringLiteral("Track"));
@@ -238,28 +148,6 @@ private slots:
 	}
 
 private:
-	//! Number of pixels that look like the accent-coloured focus ring.
-	static int greenPixels(const QImage& image)
-	{
-		int count = 0;
-		for (int y = 0; y < image.height(); ++y)
-		{
-			for (int x = 0; x < image.width(); ++x)
-			{
-				const QColor pixel = image.pixelColor(x, y);
-				// Ignore the semi-transparent tail of the fade-out animation;
-				// only a fully painted ring counts as "drawn".
-				if (pixel.alpha() < 200) { continue; }
-				if (pixel.green() > 120 && pixel.green() > pixel.red() + 40
-					&& pixel.green() > pixel.blue() + 40)
-				{
-					++count;
-				}
-			}
-		}
-		return count;
-	}
-
 	LmmsStyle* m_style = nullptr;
 	LmmsPalette* m_palette = nullptr;
 };

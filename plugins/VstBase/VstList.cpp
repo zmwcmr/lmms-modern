@@ -230,8 +230,30 @@ void VstList::ensureScanned()
 	loadCache();
 	m_seenPaths.clear();
 	m_visitedDirs.clear();
+	m_scanCandidates.clear();
 
+	auto& monitor = PluginScanNotifier::instance();
+	monitor.begin(PluginScanFormat::Vst2, 0,
+		QStringLiteral("Finding VST2 plugins"));
 	scanDefaultDirs();
+	monitor.setTotal(PluginScanFormat::Vst2,
+		static_cast<int>(m_scanCandidates.size()));
+	monitor.setPhase(PluginScanFormat::Vst2,
+		QStringLiteral("Checking VST2 plugins"));
+
+	bool cancelled = false;
+	for (const auto& candidate : m_scanCandidates)
+	{
+		if (m_scanStopped.load(std::memory_order_acquire)
+			|| monitor.isCancellationRequested(PluginScanFormat::Vst2))
+		{
+			cancelled = true;
+			break;
+		}
+		scanFile(candidate);
+		monitor.advance(PluginScanFormat::Vst2,
+			QString::fromStdString(candidate.filename().string()));
+	}
 
 	// Build the visible list from scratch so that removed or changed files
 	// do not leave stale entries behind.
@@ -247,6 +269,7 @@ void VstList::ensureScanned()
 	}
 
 	saveCache();
+	monitor.finish(PluginScanFormat::Vst2, cancelled);
 }
 
 void VstList::rescan()
@@ -257,6 +280,7 @@ void VstList::rescan()
 	m_plugins.clear();
 	m_hashToPath.clear();
 	m_seenPaths.clear();
+	m_scanCandidates.clear();
 	ensureScanned();
 }
 
@@ -297,7 +321,9 @@ void VstList::scanDefaultDirs()
 
 void VstList::scanDirRecursive(const fs::path& dirPath)
 {
-	if (m_scanStopped.load(std::memory_order_acquire))
+	if (m_scanStopped.load(std::memory_order_acquire)
+		|| PluginScanNotifier::instance().isCancellationRequested(
+			PluginScanFormat::Vst2))
 	{
 		return;
 	}
@@ -336,9 +362,20 @@ void VstList::scanDirRecursive(const fs::path& dirPath)
 		}
 		else if (!statusError && entry.is_regular_file(statusError) && hasVstExtension(path))
 		{
-			scanFile(path);
+			collectFile(path);
 		}
 	}
+}
+
+void VstList::collectFile(const fs::path& filePath)
+{
+	const auto canonical = canonicalPath(filePath);
+	const auto key = canonical.string();
+	if (!m_seenPaths.insert(key).second)
+	{
+		return;
+	}
+	m_scanCandidates.push_back(canonical);
 }
 
 void VstList::scanFile(const fs::path& filePath)
@@ -349,10 +386,6 @@ void VstList::scanFile(const fs::path& filePath)
 	}
 	const auto canonical = canonicalPath(filePath);
 	const auto key = canonical.string();
-	if (!m_seenPaths.insert(key).second)
-	{
-		return;
-	}
 
 	const QFileInfo fileInfo(fromPath(canonical));
 	const qint64 mtimeMs = fileInfo.lastModified().toMSecsSinceEpoch();

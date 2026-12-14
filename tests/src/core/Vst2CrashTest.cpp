@@ -63,8 +63,21 @@ private slots:
 		// The child may report the block done before the abort is observed,
 		// so only require that it dies and the host stays alive.
 		host.process(block);
-		QTest::qWait(200);
+		QTRY_VERIFY_WITH_TIMEOUT(host.hasHostCrashed(), 5000);
+		QVERIFY(!host.hostCrashMessage().isEmpty());
 		QVERIFY(!host.process(block));
+
+		// The UI polls this state; clearing it must not resurrect the host.
+		host.clearHostCrash();
+		QVERIFY(!host.hasHostCrashed());
+		QVERIFY(!host.isLoaded());
+
+		// Reloading replaces the dead child and clears the crash state.
+		QString reloadError;
+		QVERIFY2(host.load(request, &reloadError), qPrintable(reloadError));
+		QVERIFY(!host.hasHostCrashed());
+		QVERIFY(host.isLoaded());
+		host.unload();
 	}
 };
 

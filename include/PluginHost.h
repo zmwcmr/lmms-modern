@@ -269,6 +269,15 @@ public:
 		int sampleOffset = 0) = 0;
 	virtual double parameterValue(uint32_t id) const = 0;
 
+	//! True when an isolated host process (or the plugin inside it) died and
+	//! the adapter could not recover it. In-process adapters return false:
+	//! a crash there takes LMMS down with the plugin.
+	virtual bool hasHostCrashed() const { return false; }
+	//! Human-readable crash reason, empty when no crash was reported.
+	virtual QString hostCrashMessage() const { return {}; }
+	//! Forget a crash after a successful reload or automatic restart.
+	virtual void clearHostCrash() {}
+
 	virtual void sendMidi(const PluginMidiEvent& event) = 0;
 	virtual bool process(const PluginProcessBlock& block) = 0;
 

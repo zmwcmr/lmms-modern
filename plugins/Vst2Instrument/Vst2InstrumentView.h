@@ -55,7 +55,6 @@ private:
 	bool isResizable() const override { return true; }
 
 	VstPlugin* plugin() const;
-	void openPluginFile(QWidget* parent);
 
 	Vst2HostedInstrument* m_instrument = nullptr;
 	HostedPluginPanel* m_panel = nullptr;

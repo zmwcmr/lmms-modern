@@ -119,6 +119,68 @@ private slots:
 	}
 #endif
 
+#if defined(Q_OS_LINUX)
+	void resizeEchoesDoNotLoop()
+	{
+		if (!X11EditorWindow::isAvailable())
+		{
+			QSKIP("No X11/XWayland display available");
+		}
+
+		X11EditorWindow window;
+		X11EditorWindow::Options options;
+		options.startHidden = true;
+		options.width = 320;
+		options.height = 240;
+		QVERIFY(window.open(options));
+		auto* const display = static_cast<Display*>(window.display());
+		QVERIFY(display != nullptr);
+
+		int resizeCount = 0;
+		QSize lastSize;
+		window.resized = [&resizeCount, &lastSize](int width, int height) {
+			++resizeCount;
+			lastSize = QSize(width, height);
+		};
+
+		const auto sendConfigure = [&](int width, int height) {
+			XEvent event = {};
+			event.xconfigure.type = ConfigureNotify;
+			event.xconfigure.display = display;
+			event.xconfigure.window =
+				static_cast<::Window>(window.window());
+			event.xconfigure.width = width;
+			event.xconfigure.height = height;
+			XSendEvent(display, static_cast<::Window>(window.window()),
+				False, StructureNotifyMask, &event);
+			XFlush(display);
+		};
+
+		// Duplicate echoes of our own resize request must not bounce back into
+		// the host: each distinct size reaches the callback at most once.
+		window.resize(400, 300);
+		sendConfigure(400, 300);
+		QTest::qWait(100);
+		const int baseline = resizeCount;
+		for (int i = 0; i < 16; ++i)
+		{
+			sendConfigure(400, 300);
+		}
+		QTest::qWait(100);
+		QCOMPARE(resizeCount, baseline);
+
+		// A real user resize is forwarded exactly once, even though the
+		// window manager may report it several times.
+		sendConfigure(500, 400);
+		sendConfigure(500, 400);
+		QTest::qWait(100);
+		QCOMPARE(resizeCount, baseline + 1);
+		QCOMPARE(lastSize, QSize(500, 400));
+
+		window.close();
+	}
+#endif
+
 	void rejectsDoubleOpen()
 	{
 		if (!X11EditorWindow::isAvailable())

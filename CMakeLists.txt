@@ -27,6 +27,10 @@ endif()
 
 PROJECT(lmms)
 
+# Enable testing from the top level so `ctest` works from the build root.
+# The tests/ directory still registers the individual tests.
+INCLUDE(CTest)
+
 SET(CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake/modules" ${CMAKE_MODULE_PATH})
 SET(LMMS_BINARY_DIR ${CMAKE_BINARY_DIR})
 SET(LMMS_SOURCE_DIR ${CMAKE_SOURCE_DIR})
@@ -1045,6 +1049,11 @@ if(WANT_CLAP)
 		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include")
 	target_link_libraries(lmms-clap-scanner PRIVATE Qt${QT_VERSION_MAJOR}::Core ${CMAKE_DL_LIBS})
 	install(TARGETS lmms-clap-scanner RUNTIME DESTINATION "${PLUGIN_DIR}")
+	# The remote-client test lives in tests/, which is configured before this
+	# target; attach the build dependency now that the executable exists.
+	if(TARGET ClapRemoteHostClientTest)
+		add_dependencies(ClapRemoteHostClientTest lmms-clap-host)
+	endif()
 	target_include_directories(clapbase PRIVATE
 		"${CMAKE_SOURCE_DIR}/include"
 		"${CMAKE_BINARY_DIR}/src"

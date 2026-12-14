@@ -36,7 +36,10 @@
 #endif
 
 #include "Engine.h"
+#include "SampleBuffer.h"
 #include "SampleDecoder.h"
+#include "SampleFrame.h"
+#include "SampleThumbnailCache.h"
 
 using namespace lmms;
 
@@ -180,6 +183,31 @@ private slots:
 		QCOMPARE(::mkfifo(fifo.constData(), 0600), 0);
 		QVERIFY(!SampleDecoder::decode(QString::fromLocal8Bit(fifo)).has_value());
 #endif
+	}
+
+	void thumbnailCacheClampsTheLastWindow()
+	{
+		// 3321 = 830 * 4 + 1. The last ceil((out + 1) * factor) window rounds
+		// to 3322, one element past the end of the 3321-peak thumbnail.
+		constexpr f_cnt_t frameCount = 3321;
+		std::vector<SampleFrame> frames(frameCount);
+		for (f_cnt_t i = 0; i < frameCount; ++i)
+		{
+			const auto value = static_cast<sample_t>(i % 100);
+			frames[i].setLeft(value);
+			frames[i].setRight(value);
+		}
+
+		const SampleBuffer buffer(frames, 44100);
+		const SampleThumbnailCache cache(buffer);
+		const auto* thumbnail = cache.nearestThumbnailForWidth(830);
+		QVERIFY(thumbnail != nullptr);
+		QCOMPARE(thumbnail->size(), f_cnt_t{830});
+
+		// The final window covers frames 3316..3320, i.e. values 16..20.
+		const auto& last = (*thumbnail)[829];
+		QCOMPARE(last.min, 16.0f);
+		QCOMPARE(last.max, 20.0f);
 	}
 
 	void advertisesSupportedTypes()

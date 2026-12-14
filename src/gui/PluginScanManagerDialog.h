@@ -34,6 +34,9 @@
 #include "PluginScanResult.h"
 
 class QComboBox;
+class QLabel;
+class QProgressBar;
+class QPushButton;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -53,9 +56,14 @@ private:
 	void refresh();
 	void updateEntry(QTreeWidgetItem* item);
 	void clearCurrentFormat();
+	void updateProgress();
+	void cancelScans();
 
 	QComboBox* m_format = nullptr;
 	QTreeWidget* m_tree = nullptr;
+	QLabel* m_progressLabel = nullptr;
+	QProgressBar* m_progressBar = nullptr;
+	QPushButton* m_cancelButton = nullptr;
 	std::vector<std::unique_ptr<PluginScanCache>> m_caches;
 };
 

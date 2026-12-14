@@ -27,9 +27,15 @@
 #include <cmath>
 #include <vector>
 
+#include <QDataStream>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+
 #include "Engine.h"
 #include "PluginHost.h"
 #include "Vst2PluginHost.h"
+#include "VstPlugin.h"
 
 using namespace lmms;
 
@@ -105,6 +111,78 @@ private slots:
 
 		host.unload();
 		QVERIFY(!host.isLoaded());
+	}
+
+	void presetFileRoundTrip()
+	{
+		Vst2PluginHost host;
+		PluginLoadRequest request;
+		request.path = m_pluginPath;
+		request.sampleRate = 48000.0;
+		request.maxBlockSize = 256;
+		request.isInstrument = true;
+		QString error;
+		QVERIFY2(host.load(request, &error), qPrintable(error));
+
+		auto* plugin = host.nativePlugin();
+		QVERIFY(plugin != nullptr);
+
+		QTemporaryDir directory;
+		QVERIFY(directory.isValid());
+
+		// A saved preset must be reported as saved and load again.
+		const QString fxp = directory.filePath(QStringLiteral("roundtrip.fxp"));
+		QVERIFY2(plugin->savePresetFile(fxp, &error), qPrintable(error));
+		QVERIFY(QFileInfo::exists(fxp));
+		error.clear();
+		QVERIFY2(plugin->loadPresetFile(fxp, &error), qPrintable(error));
+		QVERIFY(!QFileInfo::exists(fxp + QStringLiteral(".tmp")));
+
+		// A file name containing both separators must not confuse the
+		// program-name extraction in the plugin process.
+		const QString mixed =
+			directory.filePath(QStringLiteral("mixed\\name.fxp"));
+		error.clear();
+		QVERIFY2(plugin->savePresetFile(mixed, &error), qPrintable(error));
+		QVERIFY(QFileInfo::exists(mixed));
+		QVERIFY(!QFileInfo::exists(mixed + QStringLiteral(".tmp")));
+		error.clear();
+		QVERIFY2(plugin->loadPresetFile(mixed, &error), qPrintable(error));
+
+		// Unwritable destinations fail with a reason and no temp file.
+		error.clear();
+		QVERIFY(!plugin->savePresetFile(
+			QStringLiteral("/proc/lmms-nonexistent/test.fxp"), &error));
+		QVERIFY(!error.isEmpty());
+
+		// A preset for another plugin must fail with a reason instead of
+		// being silently accepted.
+		const QString foreign = directory.filePath(QStringLiteral("foreign.fxp"));
+		{
+			QFile file(foreign);
+			QVERIFY(file.open(QIODevice::WriteOnly));
+			QDataStream stream(&file);
+			stream.setByteOrder(QDataStream::LittleEndian);
+			stream << quint32(0x4B6E6343); // chunkMagic "CcnK"
+			stream << quint32(0);
+			stream << quint32(0x6B437846); // fxMagic "FxCk"
+			stream << quint32(1);
+			stream << quint32(0xDEADBEEF); // fxID of another plugin
+			stream << quint32(0);
+			stream << quint32(0);
+			stream.writeRawData(QByteArray(28, '\0').constData(), 28);
+			QCOMPARE(file.size(), qint64(56));
+		}
+		error.clear();
+		QVERIFY(!plugin->loadPresetFile(foreign, &error));
+		QVERIFY2(!error.isEmpty(), "a rejected preset must explain why");
+
+		error.clear();
+		QVERIFY(!plugin->loadPresetFile(
+			directory.filePath(QStringLiteral("missing.fxp")), &error));
+		QVERIFY(!error.isEmpty());
+
+		host.unload();
 	}
 
 private:

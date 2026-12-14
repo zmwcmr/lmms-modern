@@ -8,10 +8,16 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <random>
 #include <string>
 
+#include <QAbstractButton>
+#include <QAbstractSlider>
+#include <QAbstractSpinBox>
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDataStream>
 #include <QDir>
 #include <QElapsedTimer>
@@ -23,6 +29,8 @@
 #include <QMdiSubWindow>
 #include <QPointer>
 #include <QProgressDialog>
+#include <QPushButton>
+#include <QRadioButton>
 #include <QSize>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -36,6 +44,8 @@
 #include "ConfigManager.h"
 #include "Effect.h"
 #include "EffectChain.h"
+#include "EffectRackView.h"
+#include "EffectView.h"
 #include "Engine.h"
 #include "GuiApplication.h"
 #include "Instrument.h"
@@ -70,6 +80,220 @@ namespace
 {
 
 int g_failures = 0;
+
+bool destructiveLabel(const QString& text)
+{
+	static const QStringList words = {
+		QStringLiteral("save"), QStringLiteral("load"), QStringLiteral("open"),
+		QStringLiteral("remove"), QStringLiteral("delete"), QStringLiteral("clear"),
+		QStringLiteral("reset"), QStringLiteral("quit"), QStringLiteral("exit"),
+		QStringLiteral("export"), QStringLiteral("import"), QStringLiteral("browse"),
+		QStringLiteral("settings"), QStringLiteral("preferences"),
+		QStringLiteral("close"), QStringLiteral("cancel"),
+	};
+	const QString lower = text.toLower();
+	for (const QString& word : words)
+	{
+		if (lower.contains(word)) { return true; }
+	}
+	return false;
+}
+
+//! Click a bounded sample of safe controls under root.
+void clickControlSoup(QWidget* root, int count, unsigned seed)
+{
+	if (root == nullptr) { return; }
+	std::minstd_rand rng(seed);
+	QList<QPointer<QWidget>> targets;
+	for (QWidget* widget : root->findChildren<QWidget*>())
+	{
+		if (!widget->isVisible() || !widget->isEnabled()
+			|| widget->width() < 12 || widget->height() < 12)
+		{
+			continue;
+		}
+		QString label = widget->toolTip();
+		if (auto* button = dynamic_cast<QAbstractButton*>(widget))
+		{
+			label += QLatin1Char(' ') + button->text();
+		}
+		else if (auto* combo = dynamic_cast<QComboBox*>(widget))
+		{
+			label += QLatin1Char(' ') + combo->currentText();
+		}
+		if (!qEnvironmentVariableIsSet("LMMS_UI_DESTRUCTIVE")
+			&& destructiveLabel(label))
+		{
+			continue;
+		}
+		const bool safeButton = dynamic_cast<QCheckBox*>(widget) != nullptr
+			|| dynamic_cast<QRadioButton*>(widget) != nullptr
+			|| (qEnvironmentVariableIsSet("LMMS_UI_DESTRUCTIVE")
+				&& dynamic_cast<QPushButton*>(widget) != nullptr);
+		if (safeButton
+			|| dynamic_cast<QAbstractSlider*>(widget) != nullptr
+			|| dynamic_cast<QAbstractSpinBox*>(widget) != nullptr
+			|| dynamic_cast<QComboBox*>(widget) != nullptr
+			|| dynamic_cast<QLineEdit*>(widget) != nullptr)
+		{
+			targets.append(widget);
+		}
+	}
+	for (int i = 0; i < count && !targets.isEmpty(); ++i)
+	{
+		QWidget* widget = targets[rng() % targets.size()].data();
+		if (widget == nullptr || !widget->isVisible() || !widget->isEnabled())
+		{
+			continue;
+		}
+		QTest::mouseClick(widget, Qt::LeftButton, Qt::NoModifier,
+			widget->rect().center());
+		QTest::qWait(6);
+		if (dynamic_cast<QComboBox*>(widget) != nullptr)
+		{
+			QTest::keyClick(widget, Qt::Key_Escape);
+		}
+	}
+}
+
+//! Deliberately click Save/Load/Open/Delete/Clear controls once. The
+//! campaign uses a copied project and a temporary config, and the modal
+//! watchdog dismisses file dialogs. Quit is intentionally excluded.
+void clickDestructiveButtons(QWidget* root)
+{
+	if (!qEnvironmentVariableIsSet("LMMS_UI_DESTRUCTIVE") || root == nullptr)
+	{
+		return;
+	}
+	static const QStringList words = {
+		QStringLiteral("save"), QStringLiteral("load"), QStringLiteral("open"),
+		QStringLiteral("delete"), QStringLiteral("remove"),
+		QStringLiteral("clear"), QStringLiteral("reset"),
+	};
+	for (QAbstractButton* button : root->findChildren<QAbstractButton*>())
+	{
+		if (!button->isVisible() || !button->isEnabled()) { continue; }
+		const QString label = (button->text() + QLatin1Char(' ')
+			+ button->toolTip()).toLower();
+		bool match = false;
+		for (const QString& word : words)
+		{
+			if (label.contains(word)) { match = true; break; }
+		}
+		if (!match) { continue; }
+		QPointer<QAbstractButton> guarded(button);
+		QTest::mouseClick(button, Qt::LeftButton, Qt::NoModifier,
+			button->rect().center());
+		QTest::qWait(180);
+		if (guarded.isNull()) { break; }
+	}
+}
+
+//! Click the controls of the LMMS instrument window (Plugin, FX, MIDI…)
+//! rather than the plugin's own native editor.
+void panelStorm(InstrumentTrackWindow* window, LedCheckBox* guiButton)
+{
+	if (window == nullptr) { return; }
+	auto* tabs = window->findChild<TabWidget*>();
+	std::minstd_rand rng(7);
+	for (int tab = 0; tab < 6; ++tab)
+	{
+		if (tabs != nullptr) { tabs->setActiveTab(tab); }
+		QTest::qWait(60);
+
+		QList<QPointer<QWidget>> targets;
+		for (QWidget* widget : window->findChildren<QWidget*>())
+		{
+			if (!widget->isVisible() || !widget->isEnabled()
+				|| widget->width() < 12 || widget->height() < 12)
+			{
+				continue;
+			}
+			QString label = widget->toolTip();
+			if (auto* button = dynamic_cast<QAbstractButton*>(widget))
+			{
+				label += QLatin1Char(' ') + button->text();
+			}
+			else if (auto* combo = dynamic_cast<QComboBox*>(widget))
+			{
+				label += QLatin1Char(' ') + combo->currentText();
+			}
+			if (!qEnvironmentVariableIsSet("LMMS_UI_DESTRUCTIVE")
+				&& destructiveLabel(label))
+			{
+				continue;
+			}
+			// Buttons can open file/save/reload dialogs and block the
+			// scenario; knobs, check boxes, combos and fields are safe.
+			QString buttonText;
+			if (auto* button = dynamic_cast<QAbstractButton*>(widget))
+			{
+				buttonText = button->text();
+			}
+			const bool safeButton = dynamic_cast<QCheckBox*>(widget) != nullptr
+				|| dynamic_cast<QRadioButton*>(widget) != nullptr
+				|| (dynamic_cast<QPushButton*>(widget) != nullptr
+					&& (qEnvironmentVariableIsSet("LMMS_UI_DESTRUCTIVE")
+						|| buttonText.contains(QStringLiteral("Reload"),
+							Qt::CaseInsensitive)
+						|| buttonText.contains(QStringLiteral("Parameters"),
+							Qt::CaseInsensitive)));
+			if (safeButton
+				|| dynamic_cast<QAbstractSlider*>(widget) != nullptr
+				|| dynamic_cast<QAbstractSpinBox*>(widget) != nullptr
+				|| dynamic_cast<QComboBox*>(widget) != nullptr
+				|| dynamic_cast<QLineEdit*>(widget) != nullptr)
+			{
+				targets.append(widget);
+			}
+		}
+		for (int i = 0; i < 12 && !targets.isEmpty(); ++i)
+		{
+			QWidget* widget = targets[rng() % targets.size()].data();
+			if (widget == nullptr || !widget->isVisible() || !widget->isEnabled())
+			{
+				continue;
+			}
+			QTest::mouseClick(widget, Qt::LeftButton, Qt::NoModifier,
+				widget->rect().center());
+			QTest::qWait(8);
+			if (dynamic_cast<QComboBox*>(widget) != nullptr)
+			{
+				QTest::keyClick(widget, Qt::Key_Escape);
+			}
+		}
+		clickDestructiveButtons(window);
+
+		// Cycle any preset/program combos that appeared on this page.
+		for (auto* combo : window->findChildren<QComboBox*>())
+		{
+			if (!combo->isVisible() || combo->count() < 2) { continue; }
+			combo->setCurrentIndex((combo->currentIndex() + 1) % combo->count());
+			QTest::qWait(20);
+		}
+		if (guiButton != nullptr && guiButton->isEnabled())
+		{
+			guiButton->setChecked(false);
+			QTest::qWait(80);
+			guiButton->setChecked(true);
+			QTest::qWait(120);
+		}
+	}
+
+	// Replace the hosted instrument while its editor and LMMS panel are
+	// still alive. This is the teardown path that ordinary random clicks
+	// rarely reach.
+	if (qEnvironmentVariableIsSet("LMMS_PLUGIN_UI_REPLACE"))
+	{
+		if (auto* track = window->model())
+		{
+			track->loadInstrument(QStringLiteral("tripleoscillator"), nullptr,
+				true);
+			QTest::qWait(300);
+		}
+	}
+}
+
 
 void check(bool condition, const char* message)
 {
@@ -227,6 +451,57 @@ void mixerEffects()
 	QTest::qWait(30);
 }
 
+//! Load a project containing an effect, open the first effect's control
+//! dialog, and keep it open for an external click driver.
+void effectUi(const QString& project)
+{
+	auto* gui = getGUI();
+	if (gui == nullptr) { return; }
+	if (!project.isEmpty() && QFileInfo::exists(project))
+	{
+		Engine::getSong()->loadProject(project);
+		QTest::qWait(600);
+	}
+
+	auto* container =
+		static_cast<gui::TrackContainerView*>(gui->songEditor()->m_editor);
+	EffectView* effectView = nullptr;
+	for (gui::TrackView* trackView : container->trackViews())
+	{
+		auto* instrumentView = dynamic_cast<gui::InstrumentTrackView*>(trackView);
+		if (instrumentView == nullptr) { continue; }
+		auto* window = instrumentView->getInstrumentTrackWindow();
+		if (window == nullptr) { continue; }
+		window->show();
+		window->raise();
+		if (auto* tabs = window->findChild<TabWidget*>())
+		{
+			// Effects tab.
+			tabs->setActiveTab(3);
+			QTest::qWait(120);
+		}
+		auto* rack = window->findChild<EffectRackView*>();
+		if (rack == nullptr) { continue; }
+		const auto views = rack->findChildren<EffectView*>();
+		if (!views.isEmpty())
+		{
+			effectView = views.first();
+			effectView->editControls();
+			QTest::qWait(500);
+			break;
+		}
+	}
+	check(effectView != nullptr, "effect control dialog");
+	if (effectView != nullptr)
+	{
+		std::printf("effect=%s\n", effectView->effect()->nodeName().toUtf8().constData());
+	}
+	std::fflush(nullptr);
+	int hold = qEnvironmentVariableIntValue("LMMS_EFFECT_UI_SECONDS");
+	if (hold <= 0) { hold = 15; }
+	QTest::qWait(hold * 1000);
+}
+
 void resizeStorm()
 {
 	auto* gui = getGUI();
@@ -382,6 +657,46 @@ void pluginBrowserStorm()
 	search->clear();
 	tree->expandAll();
 	QTest::qWait(50);
+	const int hold = qEnvironmentVariableIntValue("LMMS_BROWSER_SECONDS");
+	if (hold > 0) { QTest::qWait(hold * 1000); }
+}
+
+//! Keep one project loaded and exercise every main editor with mouse
+//! events for a long period.
+void uiSoak(const QString& project)
+{
+	auto* gui = getGUI();
+	if (gui == nullptr) { return; }
+	if (!project.isEmpty() && QFileInfo::exists(project))
+	{
+		Engine::getSong()->loadProject(project);
+		QTest::qWait(600);
+	}
+
+	QWidget* editors[] = {
+		gui->songEditor(), gui->patternEditor(), gui->pianoRoll(),
+		gui->automationEditor(), gui->mixerView(),
+	};
+	for (int round = 0; round < 5; ++round)
+	{
+		for (std::size_t index = 0; index < std::size(editors); ++index)
+		{
+			QWidget* editor = editors[index];
+			if (editor == nullptr) { continue; }
+			editor->show();
+			editor->raise();
+			QTest::qWait(40);
+			clickControlSoup(editor, 25,
+				static_cast<unsigned>(round * 17 + index + 1));
+			QTest::qWait(40);
+		}
+		pluginBrowserStorm();
+		subWindowStorm();
+	}
+
+	int hold = qEnvironmentVariableIntValue("LMMS_UI_SOAK_SECONDS");
+	if (hold <= 0) { hold = 30; }
+	QTest::qWait(hold * 1000);
 }
 
 //! Toggle transport recording and step recording on the piano roll. The
@@ -592,6 +907,11 @@ void pluginUi(const QString& project)
 		std::fflush(nullptr);
 	}
 
+	if (qEnvironmentVariableIsSet("LMMS_PLUGIN_UI_PANEL"))
+	{
+		panelStorm(window, guiButton);
+	}
+
 	int hold = qEnvironmentVariableIntValue("LMMS_PLUGIN_UI_SECONDS");
 	if (hold <= 0) { hold = 15; }
 	QTest::qWait(hold * 1000);
@@ -772,6 +1092,10 @@ int main(int argc, char** argv)
 	{
 		mixerEffects();
 	}
+	else if (scenario == "effect_ui")
+	{
+		effectUi(project);
+	}
 	else if (scenario == "resize")
 	{
 		resizeStorm();
@@ -791,6 +1115,10 @@ int main(int argc, char** argv)
 	else if (scenario == "plugin_browser")
 	{
 		pluginBrowserStorm();
+	}
+	else if (scenario == "ui_soak")
+	{
+		uiSoak(project);
 	}
 	else if (scenario == "piano_roll_record")
 	{
