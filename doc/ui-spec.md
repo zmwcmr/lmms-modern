@@ -167,6 +167,8 @@
 
 `action` 的亮起来自一次按压。`transport` 由播放或录音状态驱动。
 
+窗口开关（主工具栏的 Song Editor、Pattern Editor、Piano Roll、Automation Editor、Mixer、Controller Rack、Project Notes）是带“位置”的 `toggle`，用三种状态表达：**关闭**用中性墨色；**打开但在后面**用原色 70% + 强调色 30% 的混合、无光晕；**打开且在前**用满强度强调色和 §2.4.4 的光晕。三态都只改现有图标的颜色、亮度和光晕，不增加下划线、角标、指示条等额外形状；前/后切换沿用 §2.4.4 的节奏（140 ms 淡入、500 ms 淡出），关闭界面动画时瞬时切换。状态同时写入无障碍描述（`Open and in front` / `Open behind another window` / `Closed`）。点击遵循任务栏模型：窗口隐藏时点击打开并置前；窗口可见但被另一个编辑器遮挡时点击置前；窗口已经在前时点击关闭。快捷键和 View 菜单使用同一规则。
+
 #### 2.4.2 尺寸与圆角
 
 | 尺寸档 | 盒高 | 图标 | 圆角 | 用途 |
