@@ -112,15 +112,6 @@ void VstSubPluginFeatures::listSubPluginKeys(
 		? VstList::inst()->cachedInstrumentPlugins()
 		: VstList::inst()->cachedEffectPlugins();
 
-	if (m_pluginType == Plugin::Type::Instrument)
-	{
-		// Keep a way to pick a plugin which is not in the scanned directories
-		// (or which failed to scan) instead of only showing the scanned list.
-		Plugin::Descriptor::SubPluginFeatures::Key::AttributeMap attributes;
-		attributes[QStringLiteral("file")] = QString();
-		keyList.push_back(Key(desc, QWidget::tr("Open VST plugin file..."), attributes));
-	}
-
 	for (const auto& metadata : plugins)
 	{
 		Plugin::Descriptor::SubPluginFeatures::Key::AttributeMap attributes;

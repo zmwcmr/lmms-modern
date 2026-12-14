@@ -29,7 +29,10 @@
 
 #include "EffectControlDialog.h"
 
+class QComboBox;
+class QLabel;
 class QPushButton;
+class QTimer;
 
 namespace lmms
 {
@@ -48,8 +51,21 @@ public:
 	~Vst3EffectControlDialog() override = default;
 
 private:
+	void openPresetFile();
+	void savePresetFile();
+	void browsePresets();
+	void refreshProgramUnit();
+	void updateCrashStatus();
+
 	QPointer<Vst3EditorWindow> m_editorWindow;
 	QPushButton* m_guiButton = nullptr;
+	QComboBox* m_programBox = nullptr;
+	QComboBox* m_unitBox = nullptr;
+	QLabel* m_crashLabel = nullptr;
+	QPushButton* m_crashReloadButton = nullptr;
+	QPushButton* m_crashDetailsButton = nullptr;
+	QTimer* m_statusTimer = nullptr;
+	Vst3EffectControls* m_controls = nullptr;
 };
 
 } // namespace gui

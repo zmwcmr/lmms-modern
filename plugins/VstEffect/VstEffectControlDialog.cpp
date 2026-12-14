@@ -22,9 +22,13 @@
  *
  */
 
+#include <QFont>
+#include <QHBoxLayout>
 #include <QLayout>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPushButton>
+#include <QTimer>
 
 #include "VstEffectControlDialog.h"
 #include "VstEffect.h"
@@ -46,7 +50,8 @@ VstEffectControlDialog::VstEffectControlDialog( VstEffectControls * _ctl ) :
 	m_pluginWidget( nullptr ),
 
 	m_plugin( nullptr ),
-	tbLabel( nullptr )
+	tbLabel( nullptr ),
+	m_controls( _ctl )
 {
 	auto l = new QGridLayout(this);
 	l->setContentsMargins( 10, 10, 10, 10 );
@@ -72,6 +77,44 @@ VstEffectControlDialog::VstEffectControlDialog( VstEffectControls * _ctl ) :
 	if (m_plugin)
 	{
 		setWindowTitle( m_plugin->name() );
+
+		auto* crashRow = new QHBoxLayout();
+		m_crashLabel = new QLabel(this);
+		m_crashLabel->setWordWrap(true);
+		{
+			QFont font = m_crashLabel->font();
+			font.setBold(true);
+			m_crashLabel->setFont(font);
+		}
+		m_crashLabel->setStyleSheet(QStringLiteral("color: #d9534f;"));
+		m_crashLabel->setText(tr(
+			"The plugin host crashed. Audio is silent until you reload it."));
+		m_crashLabel->setVisible(false);
+		crashRow->addWidget(m_crashLabel, 1);
+		m_crashReloadButton = new QPushButton(tr("Reload"), this);
+		m_crashReloadButton->setVisible(false);
+		crashRow->addWidget(m_crashReloadButton);
+		m_crashDetailsButton = new QPushButton(tr("Details..."), this);
+		m_crashDetailsButton->setVisible(false);
+		crashRow->addWidget(m_crashDetailsButton);
+		l->addLayout(crashRow, 0, 0, 1, 2);
+		connect(m_crashReloadButton, &QPushButton::clicked, this,
+			[this] { reloadPlugin(); });
+		connect(m_crashDetailsButton, &QPushButton::clicked, this, [this] {
+			auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
+			const QString details = effect != nullptr
+				? effect->pluginCrashMessage() : QString();
+			QMessageBox::warning(this, tr("Plugin crashed"),
+				details.isEmpty()
+					? tr("The isolated plugin host process stopped unexpectedly.")
+					: details);
+		});
+		m_statusTimer = new QTimer(this);
+		m_statusTimer->setInterval(1000);
+		connect(m_statusTimer, &QTimer::timeout, this,
+			[this] { updateCrashStatus(); });
+		m_statusTimer->start();
+		updateCrashStatus();
 
 		auto btn = new QPushButton(tr("Show/hide"));
 
@@ -223,6 +266,56 @@ VstEffectControlDialog::VstEffectControlDialog( VstEffectControls * _ctl ) :
 		tbLabel->setAlignment( Qt::AlignTop | Qt::AlignLeft );
 		tb->addWidget( tbLabel );
 	}
+}
+
+
+
+
+void VstEffectControlDialog::updateCrashStatus()
+{
+	auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
+	const bool crashed = effect != nullptr && effect->hasPluginCrashed();
+	if (m_crashLabel != nullptr) { m_crashLabel->setVisible(crashed); }
+	if (m_crashReloadButton != nullptr)
+	{
+		m_crashReloadButton->setVisible(crashed);
+	}
+	if (m_crashDetailsButton != nullptr)
+	{
+		m_crashDetailsButton->setVisible(crashed);
+	}
+	if (m_crashLabel != nullptr)
+	{
+		m_crashLabel->setToolTip(
+			crashed ? effect->pluginCrashMessage() : QString());
+	}
+}
+
+
+
+
+void VstEffectControlDialog::reloadPlugin()
+{
+	auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
+	if (effect == nullptr) { return; }
+	// The old plugin owns the embedded editor widget; remove it before the
+	// plugin is destroyed so the layout does not keep a dangling pointer.
+	if (m_pluginWidget != nullptr && layout() != nullptr)
+	{
+		layout()->removeWidget(m_pluginWidget);
+		m_pluginWidget = nullptr;
+	}
+	if (!effect->reloadPlugin())
+	{
+		QMessageBox::warning(this, tr("Plugin crashed"),
+			tr("The plugin could not be reloaded."));
+		updateCrashStatus();
+		return;
+	}
+	m_plugin = effect->m_plugin;
+	if (m_plugin != nullptr) { setWindowTitle(m_plugin->name()); }
+	updateCrashStatus();
+	update();
 }
 
 

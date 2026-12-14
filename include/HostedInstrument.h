@@ -97,6 +97,11 @@ public:
 	bool recallSnapshot(int slot);
 	bool hasSnapshot(int slot) const;
 
+	//! True when the current state came from a preset file or a project
+	//! state, i.e. it does not correspond to the listed program.
+	bool hasCustomPresetState() const { return m_customPresetState; }
+	void setCustomPresetState(bool custom) { m_customPresetState = custom; }
+
 	//! Save the current state as the default for new instances.
 	bool saveAsDefault(QString* error = nullptr);
 	//! Load the default state if one was saved (call after loading the plugin).
@@ -136,6 +141,7 @@ private:
 	std::atomic<bool> m_bypassed{false};
 	std::array<PluginStateBlob, 2> m_snapshots;
 	std::array<bool, 2> m_hasSnapshot{};
+	bool m_customPresetState = false;
 	mutable std::atomic<int> m_outputBusCount{1};
 	std::atomic<int> m_secondaryBusIndex{-1};
 	std::atomic<double> m_secondaryGain{1.0};

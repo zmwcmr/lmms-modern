@@ -157,6 +157,31 @@ bool Vst3PluginHost::isLoaded() const
 
 
 
+bool Vst3PluginHost::hasHostCrashed() const
+{
+	return m_host != nullptr && m_host->hasHostCrashed();
+}
+
+
+
+
+QString Vst3PluginHost::hostCrashMessage() const
+{
+	return m_host != nullptr ? m_host->hostCrashMessage() : QString();
+}
+
+
+
+
+void Vst3PluginHost::clearHostCrash()
+{
+	if (m_host != nullptr) { m_host->clearHostCrash(); }
+}
+
+
+
+
+
 std::vector<PluginBusInfo> Vst3PluginHost::inputBuses() const
 {
 	if (m_host == nullptr)

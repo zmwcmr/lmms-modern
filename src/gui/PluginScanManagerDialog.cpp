@@ -32,10 +32,15 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+
+#include "PluginScanNotifier.h"
+
+#include <algorithm>
 
 namespace lmms::gui
 {
@@ -72,10 +77,10 @@ PluginScanManagerDialog::PluginScanManagerDialog(QWidget* parent) :
 	row->addWidget(new QLabel(tr("Format:"), this));
 	m_format = new QComboBox(this);
 	m_format->addItem(tr("All formats"), -1);
-	m_format->addItem(pluginScanFormatName(PluginScanFormat::Vst2), 0);
-	m_format->addItem(pluginScanFormatName(PluginScanFormat::Vst3), 1);
-	m_format->addItem(pluginScanFormatName(PluginScanFormat::Lv2), 2);
-	m_format->addItem(pluginScanFormatName(PluginScanFormat::Clap), 3);
+	m_format->addItem(pluginScanFormatName(PluginScanFormat::Vst2).toUpper(), 0);
+	m_format->addItem(pluginScanFormatName(PluginScanFormat::Vst3).toUpper(), 1);
+	m_format->addItem(pluginScanFormatName(PluginScanFormat::Lv2).toUpper(), 2);
+	m_format->addItem(pluginScanFormatName(PluginScanFormat::Clap).toUpper(), 3);
 	row->addWidget(m_format);
 	auto* refreshButton = new QPushButton(tr("Refresh"), this);
 	row->addWidget(refreshButton);
@@ -85,6 +90,40 @@ PluginScanManagerDialog::PluginScanManagerDialog(QWidget* parent) :
 	row->addWidget(clearButton);
 	row->addStretch();
 	layout->addLayout(row);
+
+	auto* progressRow = new QHBoxLayout();
+	m_progressLabel = new QLabel(this);
+	m_progressLabel->setObjectName(QStringLiteral("scanProgressLabel"));
+	m_progressLabel->setWordWrap(true);
+	m_progressLabel->setTextFormat(Qt::PlainText);
+	progressRow->addWidget(m_progressLabel, 1);
+	m_progressBar = new QProgressBar(this);
+	m_progressBar->setObjectName(QStringLiteral("scanProgressBar"));
+	m_progressBar->setMinimumWidth(220);
+	m_progressBar->setTextVisible(true);
+	progressRow->addWidget(m_progressBar);
+	m_cancelButton = new QPushButton(tr("Cancel scan"), this);
+	m_cancelButton->setObjectName(QStringLiteral("scanCancelButton"));
+	m_cancelButton->setToolTip(tr(
+		"Stop the running scan and keep the plugins already checked"));
+	progressRow->addWidget(m_cancelButton);
+	layout->addLayout(progressRow);
+	connect(m_cancelButton, &QPushButton::clicked, this,
+		&PluginScanManagerDialog::cancelScans);
+	connect(&PluginScanNotifier::instance(),
+		&PluginScanNotifier::scanProgressChanged, this,
+		[this](int) { updateProgress(); });
+	connect(&PluginScanNotifier::instance(),
+		&PluginScanNotifier::scanFinished, this, [this](int) {
+			updateProgress();
+			for (auto& cache : m_caches)
+			{
+				const auto path = PluginScanCache::defaultCachePath(
+					cache->format());
+				if (!path.isEmpty()) { cache->load(path); }
+			}
+			refresh();
+		});
 
 	m_tree = new QTreeWidget(this);
 	m_tree->setColumnCount(6);
@@ -163,6 +202,89 @@ PluginScanManagerDialog::PluginScanManagerDialog(QWidget* parent) :
 		[this](QTreeWidgetItem* item) { updateEntry(item); });
 
 	refresh();
+	updateProgress();
+}
+
+
+
+
+void PluginScanManagerDialog::updateProgress()
+{
+	const PluginScanFormat formats[] = {
+		PluginScanFormat::Vst2, PluginScanFormat::Vst3,
+		PluginScanFormat::Lv2, PluginScanFormat::Clap};
+	QStringList lines;
+	int done = 0;
+	int total = 0;
+	bool anyRunning = false;
+	bool anyTotal = false;
+	for (const auto format : formats)
+	{
+		const auto progress = PluginScanNotifier::instance().progress(format);
+		if (!progress.running) { continue; }
+		anyRunning = true;
+		done += progress.done;
+		if (progress.total > 0)
+		{
+			total += progress.total;
+			anyTotal = true;
+		}
+		QString line = QStringLiteral("%1: %2/%3")
+			.arg(pluginScanFormatName(format).toUpper())
+			.arg(progress.done)
+			.arg(progress.total > 0 ? QString::number(progress.total)
+				: QStringLiteral("?"));
+		if (!progress.current.isEmpty())
+		{
+			line += QStringLiteral(" — ") + progress.current;
+		}
+		else if (!progress.phase.isEmpty())
+		{
+			line += QStringLiteral(" — ") + progress.phase;
+		}
+		if (progress.cancelRequested)
+		{
+			line += tr(" (cancelling...)");
+		}
+		lines << line;
+	}
+	m_progressLabel->setText(anyRunning
+		? lines.join(QLatin1Char('\n'))
+		: tr("No plugin scan is running."));
+	m_progressLabel->setVisible(anyRunning);
+	m_progressBar->setVisible(anyRunning);
+	m_cancelButton->setVisible(anyRunning);
+	m_cancelButton->setEnabled(anyRunning);
+	if (!anyRunning)
+	{
+		return;
+	}
+	if (anyTotal && total > 0)
+	{
+		m_progressBar->setRange(0, total);
+		m_progressBar->setValue(std::min(done, total));
+		m_progressBar->setFormat(tr("%1 / %2").arg(done).arg(total));
+	}
+	else
+	{
+		// Discovery still running: show a busy indicator.
+		m_progressBar->setRange(0, 0);
+		m_progressBar->setFormat(tr("Scanning..."));
+	}
+}
+
+
+
+
+void PluginScanManagerDialog::cancelScans()
+{
+	const int filter = m_format->currentData().toInt();
+	if (filter >= 0)
+	{
+		PluginScanNotifier::instance().requestCancel(formatAt(filter));
+		return;
+	}
+	PluginScanNotifier::instance().requestCancelAll();
 }
 
 
@@ -182,7 +304,7 @@ void PluginScanManagerDialog::refresh()
 			auto* item = new QTreeWidgetItem(m_tree);
 			item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
 			item->setCheckState(0, entry.disabled ? Qt::Unchecked : Qt::Checked);
-			item->setText(1, pluginScanFormatName(entry.format));
+			item->setText(1, pluginScanFormatName(entry.format).toUpper());
 			item->setText(2, entry.name.isEmpty()
 				? entry.path.section('/', -1) : entry.name);
 			item->setText(3, entry.vendor);

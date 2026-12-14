@@ -91,6 +91,7 @@
 #include <mutex>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -184,7 +185,7 @@ public:
 
 	virtual bool processMessage( const message & _m );
 
-	void init( const std::string & _plugin_file );
+	void init( const std::string & _plugin_file, float ui_scale );
 	void initEditor();
 	void showEditor();
 	void hideEditor();
@@ -279,7 +280,7 @@ public:
 	void loadChunkFromFile(const std::string& _file, std::size_t _len);
 
 	// restore settings chunk of plugin from file
-	void loadPresetFile( const std::string & _file );
+	VstPresetFileStatus loadPresetFile( const std::string & _file );
 
 	// sets given program index
 	void setProgram( int index );
@@ -291,7 +292,7 @@ public:
 	void getProgramNames();
 
 	// Save presets/programs
-	void savePreset( const std::string & _file );
+	VstPresetFileStatus savePreset( const std::string & _file );
 
 	// number of inputs
 	virtual int inputCount() const
@@ -462,6 +463,7 @@ private:
 	bool m_x11WindowVisible = false;
 #endif
 	intptr_t m_windowID;
+	float m_uiScale = 1.0f;
 	int m_windowWidth;
 	int m_windowHeight;
 
@@ -659,7 +661,7 @@ bool RemoteVstPlugin::processMessage( const message & _m )
 	switch( _m.id )
 	{
 		case IdVstLoadPlugin:
-			init( _m.getString() );
+			init( _m.getString(), _m.getFloat( 1 ) );
 			break;
 
 		case IdVstSetTempo:
@@ -689,8 +691,11 @@ bool RemoteVstPlugin::processMessage( const message & _m )
 			break;
 
 		case IdLoadPresetFile:
-			loadPresetFile( _m.getString( 0 ) );
-			sendMessage( IdLoadPresetFile );
+		{
+			const auto status = loadPresetFile( _m.getString( 0 ) );
+			sendMessage( message( IdLoadPresetFile ).
+				addInt( static_cast<int>( status ) ) );
+		}
 			break;
 
 		case IdVstSetProgram:
@@ -712,8 +717,11 @@ bool RemoteVstPlugin::processMessage( const message & _m )
 			break;
 
 		case IdSavePresetFile:
-			savePreset( _m.getString( 0 ) );
-			sendMessage( IdSavePresetFile );
+		{
+			const auto status = savePreset( _m.getString( 0 ) );
+			sendMessage( message( IdSavePresetFile ).
+				addInt( static_cast<int>( status ) ) );
+		}
 			break;
 
 		case IdVstSetParameter:
@@ -792,8 +800,9 @@ bool RemoteVstPlugin::processMessage( const message & _m )
 
 
 
-void RemoteVstPlugin::init( const std::string & _plugin_file )
+void RemoteVstPlugin::init( const std::string & _plugin_file, float ui_scale )
 {
+	m_uiScale = ui_scale > 0.0f ? ui_scale : 1.0f;
 	// Make the directory available before loading: some plugins query it from
 	// their VSTPluginMain() or effOpen handler.
 	const std::filesystem::path pluginPath( _plugin_file );
@@ -878,6 +887,12 @@ void RemoteVstPlugin::initEditor()
 	{
 		return;
 	}
+
+	// PreSonus VST2 UI scale extension, used by Studio One and compatible
+	// plugins. VST2 has no standard content-scale API.
+	pluginDispatch(effVendorSpecific,
+		CCONST('P','r','e','S'), CCONST('A','e','C','s'),
+		nullptr, m_uiScale);
 
 #ifndef NATIVE_LINUX_VST
 	HMODULE hInst = GetModuleHandle( nullptr );
@@ -1842,28 +1857,108 @@ struct Bank
 	char prgName[28];
 };
 
-void RemoteVstPlugin::savePreset( const std::string & _file )
+namespace
+{
+
+//! Case-insensitive check of a preset file's extension.
+bool hasPresetSuffix(const std::string& file, const char* suffix)
+{
+	const auto dot = file.find_last_of('.');
+	if (dot == std::string::npos) { return false; }
+	std::string actual = file.substr(dot + 1);
+	std::transform(actual.begin(), actual.end(), actual.begin(),
+		[](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+	return actual == suffix;
+}
+
+//! Replace `to` with `from`, overwriting an existing destination.
+bool renamePresetFile(const std::string& from, const std::string& to)
+{
+#if defined(_WIN32) && !defined(__WINE__)
+	try
+	{
+		return ::MoveFileExW(toWString(from).get(), toWString(to).get(),
+			MOVEFILE_REPLACE_EXISTING) != 0;
+	}
+	catch (...)
+	{
+		return false;
+	}
+#else
+	return std::rename(from.c_str(), to.c_str()) == 0;
+#endif
+}
+
+void removePresetFile(const std::string& path)
+{
+#if defined(_WIN32) && !defined(__WINE__)
+	try
+	{
+		::DeleteFileW(toWString(path).get());
+	}
+	catch (...) {}
+#else
+	std::remove(path.c_str());
+#endif
+}
+
+/*! VST2 reports chunk errors as negative dispatcher results. Some plugins
+ *  return non-zero values even on success, so only negatives are fatal.
+ */
+bool applyChunkResult(int result)
+{
+	if (result < 0)
+	{
+		fprintf(stderr, "The plugin rejected the preset chunk.\n");
+		return false;
+	}
+	if (result > 0)
+	{
+		fprintf(stderr,
+			"The plugin returned %d while applying a preset chunk.\n", result);
+	}
+	return true;
+}
+
+} // namespace
+
+
+VstPresetFileStatus RemoteVstPlugin::savePreset( const std::string & _file )
 {
 	unsigned int chunk_size = 0;
 	auto bank = Bank{};
 	char progName[ 128 ] = { 0 };
-	char* data = nullptr; // TODO: Fix convoluted and potentially leaky memory management
+	// chunky plugins own `data`; otherwise it is allocated below and freed
+	// before returning.
+	char* data = nullptr;
 	const bool chunky = ( m_plugin->flags & ( 1 << 5 ) ) != 0;
-	bool isPreset = _file.substr( _file.find_last_of( "." ) + 1 )  == "fxp";
-	int presNameLen = _file.find_last_of( "/" ) + _file.find_last_of( "\\" ) + 2;
+	const bool isPreset = hasPresetSuffix(_file, "fxp");
 
 	if (isPreset)
 	{
-		for (size_t i = 0; i < _file.length() - 4 - presNameLen; i++)
-		{
-			progName[i] = i < 23 ? _file[presNameLen + i] : 0;
-		}
+		// The file's base name (without extension) becomes the program name.
+		// Use a single separator search; mixing '/' and '\\' must not walk
+		// past the end of the string.
+		const auto separator = _file.find_last_of("/\\");
+		std::string base = separator == std::string::npos
+			? _file : _file.substr(separator + 1);
+		const auto dot = base.find_last_of('.');
+		if (dot != std::string::npos) { base.resize(dot); }
+		std::strncpy(progName, base.c_str(), 23);
+		progName[23] = '\0';
 		pluginDispatch(effSetProgramName, 0, 0, progName);
 	}
 
 	if (chunky)
 	{
-		chunk_size = pluginDispatch(effGetChunk, isPreset, 0, &data);
+		const int size = pluginDispatch(effGetChunk, isPreset, 0, &data);
+		if (size < 0 || (size > 0 && data == nullptr))
+		{
+			fprintf( stderr,
+				"The plugin returned an invalid preset chunk.\n" );
+			return VstPresetFileStatus::WriteFailed;
+		}
+		chunk_size = static_cast<unsigned int>(size);
 	}
 	else
 	{
@@ -1902,12 +1997,16 @@ void RemoteVstPlugin::savePreset( const std::string & _file )
 	if (!isPreset &&!chunky) uIntToFile = (unsigned int) m_plugin->numPrograms;
 	bank.numPrograms = endian_swap(uIntToFile);
 
-	FILE* stream = fopenUtf8(_file, "wb");
+	// Write next to the destination and replace it only when everything
+	// succeeded, so a failed save cannot destroy the previous preset.
+	const std::string tempFile = _file + ".tmp";
+	FILE* stream = fopenUtf8(tempFile, "wb");
 	if (!stream)
 	{
 		fprintf( stderr,
 			"Error opening file for saving preset.\n" );
-		return;
+		if (!chunky) { delete[] data; }
+		return VstPresetFileStatus::WriteFailed;
 	}
 	fwrite(&bank, 1, 28, stream);
 	fwrite ( progName, 1, isPreset ? 28 : 128, stream );
@@ -1949,18 +2048,30 @@ void RemoteVstPlugin::savePreset( const std::string & _file )
 		}
 		pluginDispatch( effSetProgram, 0, currProgram );
 	}
-	fclose( stream );
+	bool writeFailed = ferror( stream ) != 0;
+	if (std::fclose( stream ) != 0) { writeFailed = true; }
 
 	if (!chunky)
 	{
 		delete[] data;
 	}
+	if (writeFailed)
+	{
+		removePresetFile(tempFile);
+		return VstPresetFileStatus::WriteFailed;
+	}
+	if (!renamePresetFile(tempFile, _file))
+	{
+		removePresetFile(tempFile);
+		return VstPresetFileStatus::WriteFailed;
+	}
+	return VstPresetFileStatus::Ok;
 }
 
 
 
 
-void RemoteVstPlugin::loadPresetFile( const std::string & _file )
+VstPresetFileStatus RemoteVstPlugin::loadPresetFile( const std::string & _file )
 {
 	std::unique_ptr<char[]> chunk;
 	unsigned int pLen = 0;
@@ -1971,12 +2082,14 @@ void RemoteVstPlugin::loadPresetFile( const std::string & _file )
 	{
 		fprintf( stderr,
 			"Error opening file for loading preset.\n" );
-		return;
+		return VstPresetFileStatus::OpenFailed;
 	}
 
 	if (fread(&bank, 1, 56, stream) != 56)
 	{
-		fprintf( stderr, "Error loading preset file.\n" );
+		fprintf( stderr, "Error loading preset file: header too short.\n" );
+		fclose( stream );
+		return VstPresetFileStatus::InvalidFile;
 	}
 	bank.fxID = endian_swap(bank.fxID);
 	bank.numPrograms = endian_swap(bank.numPrograms);
@@ -1985,13 +2098,12 @@ void RemoteVstPlugin::loadPresetFile( const std::string & _file )
 
 	if (static_cast<std::uint_fast32_t>(m_plugin->uniqueID) != bank.fxID)
 	{
-		sendMessage( message( IdVstCurrentProgramName ).
-					addString( "Error: Plugin UniqID not match" ) );
 		fclose( stream );
-		return;
+		return VstPresetFileStatus::ForeignPlugin;
 	}
 
-	if (_file.substr(_file.find_last_of('.') + 1) != "fxp")
+	const bool isPreset = hasPresetSuffix(_file, "fxp");
+	if (!isPreset)
 	{
 		fseek(stream, 156, SEEK_SET);
 	}
@@ -2003,7 +2115,9 @@ void RemoteVstPlugin::loadPresetFile( const std::string & _file )
 			if ( fread (&pLen, 1, 4, stream) != 4 )
 			{
 				fprintf( stderr,
-					"Error loading preset file.\n" );
+					"Error loading preset file: truncated chunk size.\n" );
+				fclose( stream );
+				return VstPresetFileStatus::InvalidFile;
 			}
 			len = endian_swap(pLen);
 		}
@@ -2012,79 +2126,92 @@ void RemoteVstPlugin::loadPresetFile( const std::string & _file )
 			len = static_cast<unsigned int>(sizeof(float) * bank.numPrograms);
 		}
 
-		chunk = std::make_unique_for_overwrite<char[]>(len);
-		if (fread(chunk.get(), len, 1, stream) != 1)
+		// Refuse absurd chunk sizes instead of attempting a huge allocation
+		// in the plugin process.
+		constexpr unsigned int maxChunkSize = 512u * 1024u * 1024u;
+		if (len > maxChunkSize)
 		{
-			fprintf( stderr, "Error loading preset file.\n" );
+			fclose( stream );
+			return VstPresetFileStatus::InvalidFile;
 		}
-		fclose( stream );
+		chunk = std::make_unique_for_overwrite<char[]>(len);
+		if (len > 0 && fread(chunk.get(), len, 1, stream) != 1)
+		{
+			fprintf( stderr, "Error loading preset file: truncated chunk.\n" );
+			fclose( stream );
+			return VstPresetFileStatus::InvalidFile;
+		}
 	}
 
-	if (_file.substr(_file.find_last_of(".") + 1) == "fxp")
+	if (isPreset)
 	{
-		// TODO: Could this crash if chunk is null?
 		bank.prgName[23] = '\0';
 		pluginDispatch(effSetProgramName, 0, 0, bank.prgName);
 		if (bank.fxMagic != 0x6B437846)
 		{
-			pluginDispatch(effSetChunk, 1, len, chunk.get());
+			if (!applyChunkResult(
+				pluginDispatch(effSetChunk, 1, len, chunk.get())))
+			{
+				fclose( stream );
+				return VstPresetFileStatus::InvalidFile;
+			}
 		}
 		else
 		{
 			auto toUIntArray = reinterpret_cast<unsigned int*>(chunk.get());
-			for (auto i = 0u; i < bank.numPrograms; i++)
+			const unsigned int count = std::min(bank.numPrograms,
+				static_cast<unsigned int>(m_plugin->numParams));
+			for (auto i = 0u; i < count; i++)
 			{
 				toUInt = endian_swap( toUIntArray[ i ] );
 				pFloat = reinterpret_cast<float*>(&toUInt);
-				m_plugin->setParameter( m_plugin, i, *pFloat );
+				m_plugin->setParameter( m_plugin, static_cast<int>(i), *pFloat );
 			}
+		}
+	}
+	else if (bank.fxMagic != 0x6B427846)
+	{
+		if (!applyChunkResult(
+			pluginDispatch(effSetChunk, 0, len, chunk.get())))
+		{
+			fclose( stream );
+			return VstPresetFileStatus::InvalidFile;
 		}
 	}
 	else
 	{
-		if (bank.fxMagic != 0x6B427846)
-		{
-			// TODO: Could this crash if chunk is null?
-			pluginDispatch(effSetChunk, 0, len, chunk.get());
-		}
-		else
-		{
-			int numPrograms = static_cast<int>(bank.numPrograms);
-			unsigned int * toUIntArray;
-			int currProgram = pluginDispatch( effGetProgram );
+		const int numPrograms = static_cast<int>(bank.numPrograms);
+		const int currProgram = pluginDispatch( effGetProgram );
 
-			len = static_cast<unsigned int>(sizeof(float) * m_plugin->numParams);
-			chunk = std::make_unique_for_overwrite<char[]>(len);
-			toUIntArray = reinterpret_cast<unsigned int*>(chunk.get());
+		len = static_cast<unsigned int>(sizeof(float) * m_plugin->numParams);
+		chunk = std::make_unique_for_overwrite<char[]>(len);
+		auto toUIntArray = reinterpret_cast<unsigned int*>(chunk.get());
 
-			for (int i = 0; i < numPrograms; i++)
+		for (int i = 0; i < numPrograms; i++)
+		{
+			if (fread(&bank, 1, 56, stream) != 56
+				|| (len > 0 && fread(chunk.get(), len, 1, stream) != 1))
 			{
-				if (fread(&bank, 1, 56, stream) != 56)
-				{
-					fprintf( stderr,
-					"Error loading preset file.\n" );
-				}
-				if (fread(chunk.get(), len, 1, stream) != 1)
-				{
-					fprintf( stderr,
-					"Error loading preset file.\n" );
-				}
-				pluginDispatch( effSetProgram, 0, i );
-				bank.prgName[23] = '\0';
-				pluginDispatch(effSetProgramName, 0, 0, bank.prgName);
-				for (int j = 0; j < m_plugin->numParams; j++)
-				{
-					toUInt = endian_swap( toUIntArray[ j ] );
-					pFloat = reinterpret_cast<float*>(&toUInt);
-					m_plugin->setParameter( m_plugin, j, *pFloat );
-				}
+				pluginDispatch( effSetProgram, 0, currProgram );
+				fclose( stream );
+				return VstPresetFileStatus::InvalidFile;
 			}
-			pluginDispatch( effSetProgram, 0, currProgram );
-			fclose( stream );
+			pluginDispatch( effSetProgram, 0, i );
+			bank.prgName[23] = '\0';
+			pluginDispatch(effSetProgramName, 0, 0, bank.prgName);
+			for (int j = 0; j < m_plugin->numParams; j++)
+			{
+				toUInt = endian_swap( toUIntArray[ j ] );
+				pFloat = reinterpret_cast<float*>(&toUInt);
+				m_plugin->setParameter( m_plugin, j, *pFloat );
+			}
 		}
+		pluginDispatch( effSetProgram, 0, currProgram );
 	}
 
+	fclose( stream );
 	sendCurrentProgramName();
+	return VstPresetFileStatus::Ok;
 }
 
 void RemoteVstPlugin::loadChunkFromFile(const std::string& _file, std::size_t _len)

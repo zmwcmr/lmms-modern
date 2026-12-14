@@ -32,6 +32,7 @@
 #include <QDomElement>
 #include <QFileInfo>
 #include <QLocale>
+#include <QMessageBox>
 #include <QTemporaryFile>
 #include <QTimerEvent>
 
@@ -276,7 +277,8 @@ void VstPlugin::tryLoad( const QString &remoteVstPluginExecutable, bool skipInit
 		default: break;
 	}
 	sendMessage( message( IdVstSetLanguage ).addInt( static_cast<int>(hlang) ) );
-	sendMessage( message( IdVstLoadPlugin ).addString( QSTR_TO_STDSTR( m_plugin ) ) );
+	sendMessage( message( IdVstLoadPlugin ).addString( QSTR_TO_STDSTR( m_plugin ) )
+		.addFloat( static_cast<float>( gui::pluginUiScale() ) ) );
 
 	waitForInitDone();
 
@@ -640,25 +642,62 @@ void VstPlugin::openPreset()
 	ofd.setFileMode(gui::FileDialog::ExistingFiles);
 	if (ofd.exec() == QDialog::Accepted && !ofd.selectedFiles().isEmpty())
 	{
-		loadPresetFile(ofd.selectedFiles()[0]);
+		QString error;
+		if (!loadPresetFile(ofd.selectedFiles()[0], &error))
+		{
+			QMessageBox::warning(nullptr, tr("VST preset"),
+				error.isEmpty() ? tr("The preset could not be loaded.") : error);
+		}
 	}
 }
 
 
 
 
-void VstPlugin::loadPresetFile(const QString& path)
+bool VstPlugin::loadPresetFile(const QString& path, QString* error)
 {
 	if (path.isEmpty())
 	{
-		return;
+		if (error != nullptr) { *error = tr("No preset file selected."); }
+		return false;
 	}
 
 	lock();
 	sendMessage(message(IdLoadPresetFile).addString(QSTR_TO_STDSTR(
 		QDir::toNativeSeparators(path))));
-	waitForMessage(IdLoadPresetFile, true);
+	const auto reply = waitForMessage(IdLoadPresetFile, true);
 	unlock();
+
+	const auto status = static_cast<VstPresetFileStatus>(reply.getInt(0));
+	if (status == VstPresetFileStatus::Ok)
+	{
+		return true;
+	}
+	if (error != nullptr)
+	{
+		switch (status)
+		{
+		case VstPresetFileStatus::OpenFailed:
+			*error = tr("The preset file could not be opened.");
+			break;
+		case VstPresetFileStatus::InvalidFile:
+			*error = tr("\"%1\" is not a valid VST preset.")
+				.arg(QFileInfo(path).fileName());
+			break;
+		case VstPresetFileStatus::ForeignPlugin:
+			*error = tr("\"%1\" belongs to another plugin.")
+				.arg(QFileInfo(path).fileName());
+			break;
+		case VstPresetFileStatus::ReadFailed:
+		case VstPresetFileStatus::WriteFailed:
+			*error = tr("The preset file could not be read or written.");
+			break;
+		default:
+			*error = tr("The plugin did not confirm loading the preset.");
+			break;
+		}
+	}
+	return false;
 }
 
 
@@ -780,25 +819,44 @@ void VstPlugin::savePreset()
 		{
 			fns = fns.left(fns.length() - 4) + (fns.right(4)).toLower();
 		}
-		savePresetFile(fns);
+		QString error;
+		if (!savePresetFile(fns, &error))
+		{
+			QMessageBox::warning(nullptr, tr("VST preset"),
+				error.isEmpty() ? tr("The preset could not be saved.") : error);
+		}
 	}
 }
 
 
 
 
-void VstPlugin::savePresetFile(const QString& path)
+bool VstPlugin::savePresetFile(const QString& path, QString* error)
 {
 	if (path.isEmpty())
 	{
-		return;
+		if (error != nullptr) { *error = tr("No preset file selected."); }
+		return false;
 	}
 
 	lock();
 	sendMessage(message(IdSavePresetFile).addString(QSTR_TO_STDSTR(
 		QDir::toNativeSeparators(path))));
-	waitForMessage(IdSavePresetFile, true);
+	const auto reply = waitForMessage(IdSavePresetFile, true);
 	unlock();
+
+	const auto status = static_cast<VstPresetFileStatus>(reply.getInt(0));
+	if (status == VstPresetFileStatus::Ok)
+	{
+		return true;
+	}
+	if (error != nullptr)
+	{
+		*error = status == VstPresetFileStatus::WriteFailed
+			? tr("The preset file could not be written.")
+			: tr("The plugin did not confirm saving the preset.");
+	}
+	return false;
 }
 
 

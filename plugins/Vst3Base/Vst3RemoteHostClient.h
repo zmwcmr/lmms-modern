@@ -87,6 +87,16 @@ public:
 	void unload() override;
 	bool isLoaded() const override;
 	bool isInstrument() const override;
+
+	bool hasHostCrashed() const override
+	{
+		return m_crashed.load(std::memory_order_relaxed);
+	}
+	QString hostCrashMessage() const override;
+	void clearHostCrash() override
+	{
+		m_crashed.store(false, std::memory_order_relaxed);
+	}
 	QString name() const override { return m_name; }
 	QString vendor() const override { return m_vendor; }
 	QString version() const override { return m_version; }
@@ -137,6 +147,7 @@ public:
 	bool isEditorOpen() const override { return m_editorOpen; }
 	bool editorSize(int& width, int& height) const override;
 	bool canResizeEditor() const override { return m_editorResizable; }
+	bool editorUsesContentScale() const override { return m_editorContentScale; }
 	void resizeEditor(int width, int height) override;
 	void setEditorContentScale(float scale) override;
 	void focusEditor(bool focused) override;
@@ -215,12 +226,15 @@ private:
 	bool m_hasEditor = false;
 	bool m_editorOpen = false;
 	bool m_editorResizable = false;
+	bool m_editorContentScale = false;
 	int m_editorWidth = 0;
 	int m_editorHeight = 0;
 	std::function<void(int, int)> m_editorResizeCallback;
 	std::function<void(uint32_t, double)> m_parameterChangeCallback;
 	std::function<void(uint32_t, bool)> m_parameterGestureCallback;
 	std::atomic<bool> m_running{false};
+	//! DSP host process died and could not be restarted automatically.
+	std::atomic<bool> m_crashed{false};
 	bool m_started = false;
 	bool m_stopping = false;
 	bool m_autoRestart = true;

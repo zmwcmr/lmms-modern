@@ -79,6 +79,8 @@ int main(int argc, char* argv[])
 	{
 		window->show();
 	}
+	QTextStream(stdout) << "editor-resizable=" << host->canResizeEditor()
+		<< " content-scale=" << host->editorUsesContentScale() << '\n';
 
 	int seconds = qEnvironmentVariableIntValue("VST3_EDITOR_TEST_SECONDS");
 	if (seconds <= 0)

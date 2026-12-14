@@ -28,18 +28,27 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFont>
 #include <QGridLayout>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
 
 #include "AutomatableModel.h"
+#include "ConfigManager.h"
+#include "HostedPluginPanel.h"
 #include "Knob.h"
+#include "Vst3Effect.h"
 #include "Vst3EffectControls.h"
 #include "Vst3EditorWindow.h"
 #include "Vst3Host.h"
@@ -48,7 +57,8 @@ namespace lmms::gui
 {
 
 Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
-	EffectControlDialog(controls)
+	EffectControlDialog(controls),
+	m_controls(controls)
 {
 	setMinimumSize(QSize(480, 360));
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -64,6 +74,68 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 	{
 		layout->addWidget(new QLabel(tr("Vendor: %1").arg(controls->pluginVendor()), this));
 	}
+
+	auto* crashRow = new QHBoxLayout();
+	m_crashLabel = new QLabel(this);
+	m_crashLabel->setWordWrap(true);
+	{
+		QFont font = m_crashLabel->font();
+		font.setBold(true);
+		m_crashLabel->setFont(font);
+	}
+	m_crashLabel->setStyleSheet(QStringLiteral("color: #d9534f;"));
+	m_crashLabel->setText(tr(
+		"The plugin host crashed. Audio is silent until you reload it."));
+	m_crashLabel->setVisible(false);
+	crashRow->addWidget(m_crashLabel, 1);
+	m_crashReloadButton = new QPushButton(tr("Reload"), this);
+	m_crashReloadButton->setVisible(false);
+	crashRow->addWidget(m_crashReloadButton);
+	m_crashDetailsButton = new QPushButton(tr("Details..."), this);
+	m_crashDetailsButton->setVisible(false);
+	crashRow->addWidget(m_crashDetailsButton);
+	layout->addLayout(crashRow);
+	connect(m_crashReloadButton, &QPushButton::clicked, this, [this] {
+		auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
+		if (effect == nullptr) { return; }
+		effect->reloadPlugin();
+		m_controls->refreshParameters();
+		refreshProgramUnit();
+		updateCrashStatus();
+	});
+	connect(m_crashDetailsButton, &QPushButton::clicked, this, [this] {
+		auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+		const QString details = host != nullptr ? host->hostCrashMessage() : QString();
+		QMessageBox::warning(this, tr("Plugin crashed"),
+			details.isEmpty()
+				? tr("The isolated plugin host process stopped unexpectedly.")
+				: details);
+	});
+	m_statusTimer = new QTimer(this);
+	m_statusTimer->setInterval(1000);
+	connect(m_statusTimer, &QTimer::timeout, this,
+		[this] { updateCrashStatus(); });
+	m_statusTimer->start();
+
+	auto* presetRow = new QHBoxLayout();
+	presetRow->addWidget(new QLabel(tr("Preset"), this));
+	auto* loadButton = new QPushButton(tr("Load..."), this);
+	auto* saveButton = new QPushButton(tr("Save..."), this);
+	auto* browseButton = new QPushButton(tr("Browse..."), this);
+	loadButton->setToolTip(tr("Load a VST3 preset file"));
+	saveButton->setToolTip(tr("Save the current state as a VST3 preset"));
+	browseButton->setToolTip(tr("Browse and load VST3 presets"));
+	presetRow->addWidget(loadButton);
+	presetRow->addWidget(saveButton);
+	presetRow->addWidget(browseButton);
+	presetRow->addStretch();
+	layout->addLayout(presetRow);
+	connect(loadButton, &QPushButton::clicked, this,
+		[this] { openPresetFile(); });
+	connect(saveButton, &QPushButton::clicked, this,
+		[this] { savePresetFile(); });
+	connect(browseButton, &QPushButton::clicked, this,
+		[this] { browsePresets(); });
 
 	if (controls->host() != nullptr && controls->host()->inputBuses().size() > 1)
 	{
@@ -186,6 +258,7 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 			programBox->addItem(host->programName(index));
 		}
 		programBox->setCurrentIndex(std::max(0, host->currentProgram()));
+		m_programBox = programBox;
 		connect(programBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
 			this, [controls](int index) { controls->setProgram(index); });
 		layout->addWidget(programBox);
@@ -217,6 +290,7 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 			connect(list, &QListWidget::itemDoubleClicked, this,
 				[load](QListWidgetItem*) { load(); });
 			dialog.exec();
+			refreshProgramUnit();
 		});
 		layout->addWidget(browse);
 	}
@@ -231,6 +305,7 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 		}
 		unitBox->setCurrentIndex(std::max(0,
 			unitBox->findData(host->currentUnit())));
+		m_unitBox = unitBox;
 		connect(unitBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
 			this, [controls, unitBox](int index) {
 				controls->setUnit(unitBox->itemData(index).toInt());
@@ -238,6 +313,130 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 		layout->addWidget(unitBox);
 	}
 
+	refreshProgramUnit();
+	updateCrashStatus();
 }
+
+
+
+
+void Vst3EffectControlDialog::updateCrashStatus()
+{
+	auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+	const bool crashed = host != nullptr && host->hasHostCrashed();
+	m_crashLabel->setVisible(crashed);
+	m_crashReloadButton->setVisible(crashed);
+	m_crashDetailsButton->setVisible(crashed);
+	m_crashLabel->setToolTip(crashed ? host->hostCrashMessage() : QString());
+}
+
+
+
+
+void Vst3EffectControlDialog::refreshProgramUnit()
+{
+	auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
+	auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+	if (effect == nullptr || host == nullptr)
+	{
+		return;
+	}
+	// A custom preset state (loaded file or project state) matches no
+	// listed program, so show the boxes as unselected.
+	const bool custom = effect->hasCustomPresetState();
+	if (m_programBox != nullptr)
+	{
+		QSignalBlocker blocker(m_programBox);
+		m_programBox->setCurrentIndex(
+			custom ? -1 : std::max(0, host->currentProgram()));
+	}
+	if (m_unitBox != nullptr)
+	{
+		QSignalBlocker blocker(m_unitBox);
+		m_unitBox->setCurrentIndex(custom ? -1
+			: std::max(0, m_unitBox->findData(host->currentUnit())));
+	}
+}
+
+
+
+
+void Vst3EffectControlDialog::openPresetFile()
+{
+	auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
+	if (effect == nullptr) { return; }
+	const QString file = QFileDialog::getOpenFileName(this,
+		tr("Open VST3 preset"), ConfigManager::inst()->userPresetsDir(),
+		tr("VST3 presets (*.vstpreset);;All files (*)"));
+	if (file.isEmpty()) { return; }
+
+	QString error;
+	if (!effect->loadPresetFile(file, &error))
+	{
+		QMessageBox::warning(this, tr("VST3 preset"),
+			error.isEmpty() ? tr("The preset could not be loaded.") : error);
+		return;
+	}
+	m_controls->refreshParameters();
+	refreshProgramUnit();
+}
+
+
+
+
+void Vst3EffectControlDialog::savePresetFile()
+{
+	auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
+	if (effect == nullptr) { return; }
+	QString name = m_controls->pluginName();
+	if (name.isEmpty()) { name = QStringLiteral("preset"); }
+	QString file = ConfigManager::inst()->userPresetsDir()
+		+ QLatin1Char('/') + name + QStringLiteral(".vstpreset");
+	file = QFileDialog::getSaveFileName(this, tr("Save VST3 preset"), file,
+		tr("VST3 presets (*.vstpreset)"));
+	if (file.isEmpty()) { return; }
+	if (!file.endsWith(QStringLiteral(".vstpreset"), Qt::CaseInsensitive))
+	{
+		file += QStringLiteral(".vstpreset");
+	}
+
+	QString error;
+	if (!effect->savePresetFile(file, &error))
+	{
+		QMessageBox::warning(this, tr("VST3 preset"),
+			error.isEmpty() ? tr("The preset could not be saved.") : error);
+	}
+}
+
+
+
+
+void Vst3EffectControlDialog::browsePresets()
+{
+	auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
+	if (effect == nullptr) { return; }
+	HostedPluginActions actions;
+	actions.presetSuffixes = QStringList{QStringLiteral("vstpreset")};
+	actions.presetDirectories = [effect] {
+		QStringList dirs;
+		dirs << ConfigManager::inst()->userPresetsDir();
+		if (!effect->filePath().isEmpty())
+		{
+			dirs << QFileInfo(effect->filePath()).absolutePath();
+		}
+		return dirs;
+	};
+	actions.loadPresetAt = [effect](const QString& path, QString* error) {
+		return effect->loadPresetFile(path, error);
+	};
+	if (HostedPluginPanel::showPresetBrowser(this, actions))
+	{
+		m_controls->refreshParameters();
+		refreshProgramUnit();
+	}
+}
+
+
+
 
 } // namespace lmms::gui

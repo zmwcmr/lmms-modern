@@ -185,14 +185,18 @@ std::vector<PluginScanEntry> scanClapBundleIsolated(const QString& path, const Q
 	process.start();
 	QDeadlineTimer startDeadline(5000);
 	while (process.state() == QProcess::Starting && !startDeadline.hasExpired()
-		&& !thread->isInterruptionRequested())
+		&& !thread->isInterruptionRequested()
+		&& !PluginScanNotifier::instance().isCancellationRequested(
+			PluginScanFormat::Clap))
 	{
 		process.waitForStarted(static_cast<int>(std::min<qint64>(100, startDeadline.remainingTime())));
 	}
 
 	QDeadlineTimer scanDeadline(30000);
 	while (process.state() == QProcess::Running && !scanDeadline.hasExpired()
-		&& !thread->isInterruptionRequested())
+		&& !thread->isInterruptionRequested()
+		&& !PluginScanNotifier::instance().isCancellationRequested(
+			PluginScanFormat::Clap))
 	{
 		process.waitForFinished(static_cast<int>(std::min<qint64>(100, scanDeadline.remainingTime())));
 	}
@@ -206,7 +210,12 @@ std::vector<PluginScanEntry> scanClapBundleIsolated(const QString& path, const Q
 		}
 		return {};
 	}
-	if (thread->isInterruptionRequested()) { return {}; }
+	if (thread->isInterruptionRequested()
+		|| PluginScanNotifier::instance().isCancellationRequested(
+			PluginScanFormat::Clap))
+	{
+		return {};
+	}
 	if (process.exitStatus() != QProcess::NormalExit
 		|| process.exitCode() != 0)
 	{
@@ -250,6 +259,11 @@ std::vector<PluginScanEntry> scanClapBundles()
 	}
 
 	const auto* thread = QThread::currentThread();
+	auto& monitor = PluginScanNotifier::instance();
+	monitor.begin(PluginScanFormat::Clap, 0,
+		QStringLiteral("Finding CLAP plugins"));
+
+	QStringList bundles;
 	for (const auto& directory : clapSearchPaths())
 	{
 		const QDir dir(directory);
@@ -258,15 +272,33 @@ std::vector<PluginScanEntry> scanClapBundles()
 		// (~/.clap/u-he/...), so a top-level listing misses them.
 		QDirIterator it(directory, {QStringLiteral("*.clap")},
 			QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
-		while (!thread->isInterruptionRequested() && it.hasNext())
+		while (!thread->isInterruptionRequested()
+			&& !monitor.isCancellationRequested(PluginScanFormat::Clap)
+			&& it.hasNext())
 		{
-			const QString path = it.next();
-			auto scanned = scanClapBundleIsolated(path, scanner);
-			entries.insert(entries.end(),
-				std::make_move_iterator(scanned.begin()),
-				std::make_move_iterator(scanned.end()));
+			bundles.push_back(it.next());
 		}
 	}
+
+	monitor.setTotal(PluginScanFormat::Clap, bundles.size());
+	monitor.setPhase(PluginScanFormat::Clap,
+		QStringLiteral("Checking CLAP plugins"));
+	bool cancelled = false;
+	for (const auto& path : bundles)
+	{
+		if (thread->isInterruptionRequested()
+			|| monitor.isCancellationRequested(PluginScanFormat::Clap))
+		{
+			cancelled = true;
+			break;
+		}
+		auto scanned = scanClapBundleIsolated(path, scanner);
+		entries.insert(entries.end(),
+			std::make_move_iterator(scanned.begin()),
+			std::make_move_iterator(scanned.end()));
+		monitor.advance(PluginScanFormat::Clap, QFileInfo(path).fileName());
+	}
+	monitor.finish(PluginScanFormat::Clap, cancelled);
 	return entries;
 }
 
@@ -315,7 +347,11 @@ void ClapScanner::requestScan()
 		const int entries = refreshClapScanCache();
 		QMetaObject::invokeMethod(this, [this, entries] {
 			m_scanning.store(false, std::memory_order_release);
-			if (!m_stopping) { emit scanFinished(entries); }
+			if (!m_stopping)
+			{
+				PluginScanNotifier::instance().notify(PluginScanFormat::Clap);
+				emit scanFinished(entries);
+			}
 		}, Qt::QueuedConnection);
 	});
 	m_thread->start();

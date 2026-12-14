@@ -32,6 +32,7 @@
 #include "lmms_export.h"
 
 #include <atomic>
+#include <cstdint>
 
 namespace lmms
 {
@@ -73,6 +74,15 @@ public:
 							const QString & _ext );
 
 	static QString getFileExtensionFromFormat( ExportFileFormat fmt );
+
+	//! Clamp the export tail counter so a period larger than the remaining
+	//! tail cannot wrap it around (f_cnt_t is unsigned).
+	static std::int64_t remainingTailFrames(std::int64_t remaining,
+		f_cnt_t processed)
+	{
+		const auto frames = static_cast<std::int64_t>(processed);
+		return remaining > frames ? remaining - frames : 0;
+	}
 
 	static const std::array<FileEncodeDevice, 5> fileEncodeDevices;
 

@@ -76,6 +76,7 @@ public:
 
 	//! Connect to a newly loaded plugin instance
 	void connectToPlugin(VstPlugin* plugin);
+	VstEffect* effect() const { return m_effect; }
 
 
 protected slots:

@@ -433,6 +433,26 @@ int main(int argc, char* argv[])
 					static_cast<uint32_t>(message.value(QStringLiteral("id")).toDouble()),
 					message.value(QStringLiteral("value")).toDouble());
 			}
+			else if (type == QLatin1String("parameter-displays"))
+			{
+				QJsonArray values;
+				for (const auto& parameter : host.parameters())
+				{
+					const double value = host.parameterNormalised(parameter.id);
+					QJsonObject entry;
+					entry.insert(QStringLiteral("id"),
+						static_cast<double>(parameter.id));
+					entry.insert(QStringLiteral("value"), value);
+					entry.insert(QStringLiteral("text"),
+						host.parameterDisplayValue(parameter.id, value));
+					values.append(entry);
+				}
+				QJsonObject reply;
+				reply.insert(QStringLiteral("type"),
+					QStringLiteral("parameter-displays"));
+				reply.insert(QStringLiteral("values"), values);
+				sendMessage(socket, reply);
+			}
 			else if (type == QLatin1String("parameter-string"))
 			{
 				const auto id = static_cast<uint32_t>(
@@ -530,6 +550,8 @@ int main(int argc, char* argv[])
 				reply.insert(QStringLiteral("height"), height);
 				reply.insert(QStringLiteral("error"), editorError);
 				reply.insert(QStringLiteral("resizable"), host.canResizeEditor());
+				reply.insert(QStringLiteral("contentScale"),
+					host.editorUsesContentScale());
 				sendMessage(socket, reply);
 			}
 			else if (type == QLatin1String("close-editor"))

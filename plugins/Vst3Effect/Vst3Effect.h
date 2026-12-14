@@ -29,6 +29,7 @@
 #include <vector>
 
 #include <QMutex>
+#include <QString>
 
 #include "Effect.h"
 #include "HostedEffect.h"
@@ -63,6 +64,27 @@ public:
 	bool setProgram(int index);
 	bool setUnit(int unitId);
 
+	//! `.vstpreset` files wrapping the component/controller state
+	QString filePath() const
+	{
+		return m_key.attributes.value(QStringLiteral("file"));
+	}
+	QString classId() const
+	{
+		return m_key.attributes.value(QStringLiteral("class"));
+	}
+	bool canUsePresetFiles() const;
+	bool loadPresetFile(const QString& path, QString* error = nullptr);
+	bool savePresetFile(const QString& path, QString* error = nullptr);
+
+	//! Recreate a dead DSP host, restoring its last known state when possible.
+	bool reloadPlugin();
+
+	//! True when the current state came from a preset file or a project
+	//! state, i.e. it does not correspond to the listed program.
+	bool hasCustomPresetState() const { return m_customPresetState; }
+	void setCustomPresetState(bool custom) { m_customPresetState = custom; }
+
 private:
 	bool openPlugin();
 
@@ -70,6 +92,7 @@ private:
 		QMutex m_mutex;
 	EffectKey m_key;
 	Vst3EffectControls m_controls;
+	bool m_customPresetState = false;
 
 	friend class Vst3EffectControls;
 };

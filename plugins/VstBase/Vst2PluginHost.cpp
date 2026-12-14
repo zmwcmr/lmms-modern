@@ -133,6 +133,15 @@ bool Vst2PluginHost::load(const PluginLoadRequest& request, QString* error)
 		return false;
 	}
 
+	m_crashed.store(false, std::memory_order_relaxed);
+	m_crashExitCode.store(0, std::memory_order_relaxed);
+	QObject::connect(m_plugin.get(),
+		QOverload<int>::of(&RemotePlugin::crashed),
+		m_plugin.get(), [this](int exitCode) {
+			m_crashExitCode.store(exitCode, std::memory_order_relaxed);
+			m_crashed.store(true, std::memory_order_relaxed);
+		}, Qt::DirectConnection);
+
 	m_plugin->loadParameterLabels();
 	m_plugin->loadParameterNames();
 	m_plugin->loadParameterDisplays();
@@ -150,6 +159,8 @@ bool Vst2PluginHost::load(const PluginLoadRequest& request, QString* error)
 void Vst2PluginHost::unload()
 {
 	m_plugin.reset();
+	m_crashed.store(false, std::memory_order_relaxed);
+	m_crashExitCode.store(0, std::memory_order_relaxed);
 	m_parameters.clear();
 	m_values.clear();
 	m_programNames.clear();
@@ -164,6 +175,45 @@ void Vst2PluginHost::unload()
 bool Vst2PluginHost::isLoaded() const
 {
 	return m_plugin && !m_plugin->failed();
+}
+
+
+
+
+bool Vst2PluginHost::hasHostCrashed() const
+{
+	return m_crashed.load(std::memory_order_relaxed);
+}
+
+
+
+
+QString Vst2PluginHost::hostCrashMessage() const
+{
+	if (!hasHostCrashed())
+	{
+		return {};
+	}
+	const int exitCode = m_crashExitCode.load(std::memory_order_relaxed);
+	if (exitCode != 0)
+	{
+		return QStringLiteral(
+			"The VST2 host process stopped unexpectedly (exit code %1). "
+			"The plugin is silent until it is reloaded.")
+			.arg(exitCode);
+	}
+	return QStringLiteral(
+		"The VST2 host process crashed. "
+		"The plugin is silent until it is reloaded.");
+}
+
+
+
+
+void Vst2PluginHost::clearHostCrash()
+{
+	m_crashed.store(false, std::memory_order_relaxed);
+	m_crashExitCode.store(0, std::memory_order_relaxed);
 }
 
 

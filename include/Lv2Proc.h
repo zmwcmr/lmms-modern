@@ -168,6 +168,10 @@ public:
 	const std::vector<Preset>& presets() const { return m_presets; }
 	//! Restore a factory preset; must be called from the GUI thread
 	bool loadPreset(std::size_t index);
+	//! Index of the factory preset last applied, or -1 for a plain state.
+	//! Persisted with the project so the GUI can show it after reopening.
+	int presetIndex() const { return m_presetIndex; }
+	void setPresetIndex(int index) { m_presetIndex = index; }
 
 	//! One MIDI message emitted on the plugin's MIDI output port
 	struct MidiOutEvent
@@ -357,6 +361,7 @@ private:
 
 	//! Factory presets exposed by the plugin bundle
 	std::vector<Preset> m_presets;
+	int m_presetIndex = -1;
 	void scanPresets();
 
 	//! MIDI output collected in run(); consumed on the audio thread

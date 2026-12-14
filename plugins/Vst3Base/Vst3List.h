@@ -119,6 +119,8 @@ private:
 	void saveCache();
 	void scanDefaultDirs();
 	void scanDirRecursive(const std::filesystem::path& dirPath);
+	//! Remember a candidate bundle during the directory walk.
+	void collectBundle(const std::filesystem::path& bundlePath);
 	void scanBundle(const std::filesystem::path& bundlePath);
 	void addToVisible(const Vst3BundleInfo& bundle);
 	void clearVisible();
@@ -155,6 +157,8 @@ private:
 	std::map<QString, std::string> m_hashToPath;
 	//! Bundles encountered during the current scan.
 	std::set<std::string> m_seenBundles;
+	//! Candidate bundles collected before probing, in discovery order.
+	std::vector<std::filesystem::path> m_scanCandidates;
 	//! Directories already visited (protects against symlink loops).
 	std::set<std::string> m_visitedDirs;
 };

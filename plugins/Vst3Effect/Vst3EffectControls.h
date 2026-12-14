@@ -61,6 +61,7 @@ public:
 
 	const QString& pluginName() const { return m_pluginName; }
 	const QString& pluginVendor() const { return m_pluginVendor; }
+	Vst3Effect* effect() const { return m_effect; }
 	const QStringList& parameterNames() const { return m_parameterNames; }
 	const Vst3ParameterModels& parameterModels() const { return m_parameterModels; }
 	Vst3HostBase* host() const;

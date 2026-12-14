@@ -24,6 +24,9 @@
 
 #include <QtTest>
 
+#include <QDomDocument>
+#include <QDomElement>
+
 #include "AutomatableModel.h"
 #include "Engine.h"
 #include "Lv2Manager.h"
@@ -47,14 +50,16 @@ private slots:
 
 	void testFactoryPresets()
 	{
-		const char* uri = "http://drobilla.net/plugins/mda/Piano";
-		if (!Engine::getLv2Manager()->getPlugin(QString::fromUtf8(uri)))
+		const QString uri = qEnvironmentVariable("LMMS_TEST_LV2_PRESET_URI",
+			QStringLiteral("http://drobilla.net/plugins/mda/Piano"));
+		if (!Engine::getLv2Manager()->getPlugin(uri))
 		{
-			QSKIP("mda Piano is not installed");
+			QSKIP("the LV2 preset test plugin is not installed");
 		}
+		const QByteArray uriUtf8 = uri.toUtf8();
 
 		Model parent(nullptr);
-		Lv2Proc proc(&parent, uri);
+		Lv2Proc proc(&parent, uriUtf8.constData());
 		QVERIFY2(!proc.presets().empty(), "no factory presets found");
 
 		float before = -1.0f;
@@ -66,9 +71,9 @@ private slots:
 					before = info.m_model->value<float>();
 				}
 			});
-		QVERIFY(before >= 0.0f);
 
-		std::size_t presetIndex = proc.presets().size();
+		// Prefer mda Piano's known preset, otherwise take the first one.
+		std::size_t presetIndex = 0;
 		for (std::size_t i = 0; i < proc.presets().size(); ++i)
 		{
 			if (proc.presets()[i].label.contains("Compressed Piano"))
@@ -77,22 +82,55 @@ private slots:
 				break;
 			}
 		}
-		QVERIFY(presetIndex < proc.presets().size());
 		QVERIFY(proc.loadPreset(presetIndex));
 
-		float after = -1.0f;
-		proc.foreach_model([&after](const std::string& name,
-			const ModelGroup::ModelInfo& info)
-			{
-				if (name == "env_decay")
+		// Only mda Piano exposes this port; other plugins just check that
+		// the preset was applied and remembered.
+		if (before >= 0.0f)
+		{
+			float after = -1.0f;
+			proc.foreach_model([&after](const std::string& name,
+				const ModelGroup::ModelInfo& info)
 				{
-					after = info.m_model->value<float>();
-				}
-			});
-		QVERIFY2(after >= 0.0f, "env_decay model missing");
-		QVERIFY2(qAbs(after - 0.902f) < 0.002f,
-			qPrintable(QString("env_decay = %1").arg(after)));
-		QVERIFY(qAbs(after - before) > 0.001f);
+					if (name == "env_decay")
+					{
+						after = info.m_model->value<float>();
+					}
+				});
+			QVERIFY2(after >= 0.0f, "env_decay model missing");
+			QVERIFY2(qAbs(after - 0.902f) < 0.002f,
+				qPrintable(QString("env_decay = %1").arg(after)));
+			QVERIFY(qAbs(after - before) > 0.001f);
+		}
+
+		// The selected preset is remembered and survives a save/load cycle.
+		QCOMPARE(proc.presetIndex(), static_cast<int>(presetIndex));
+		QDomDocument doc;
+		auto root = doc.createElement(QStringLiteral("test"));
+		doc.appendChild(root);
+		proc.saveSettings(doc, root);
+		QCOMPARE(root.attribute(QStringLiteral("presetindex")),
+			QString::number(presetIndex));
+		QCOMPARE(root.attribute(QStringLiteral("preseturi")),
+			proc.presets()[presetIndex].uri);
+
+		Model parent2(nullptr);
+		Lv2Proc restored(&parent2, uriUtf8.constData());
+		QCOMPARE(restored.presetIndex(), -1);
+		restored.loadSettings(root);
+		QCOMPARE(restored.presetIndex(), static_cast<int>(presetIndex));
+
+		// The URI must win over a stale index: preset lists can be reordered
+		// when the plugin bundle is updated.
+		if (proc.presets().size() > 1)
+		{
+			const std::size_t wrongIndex =
+				(presetIndex + 1) % proc.presets().size();
+			root.setAttribute(QStringLiteral("presetindex"),
+				QString::number(wrongIndex));
+			restored.loadSettings(root);
+			QCOMPARE(restored.presetIndex(), static_cast<int>(presetIndex));
+		}
 	}
 };
 

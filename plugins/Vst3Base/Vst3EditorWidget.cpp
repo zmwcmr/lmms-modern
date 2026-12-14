@@ -24,6 +24,8 @@
 
 #include "Vst3EditorWidget.h"
 
+#include <cstdlib>
+
 #include <QCloseEvent>
 #include <QFocusEvent>
 #include <QGuiApplication>
@@ -78,15 +80,43 @@ Vst3EditorWidget::Vst3EditorWidget(Vst3HostBase* host, QWidget* parent) :
 	}
 
 	m_open = true;
-	// Scale before asking for the size: editors that support content scaling
-	// report the scaled rectangle from then on.
-	m_host->setEditorContentScale(static_cast<float>(gui::pluginUiScale()));
+	// Editors that support content scaling render at the interface scale.
+	// Resizable editors without that interface get a larger canvas instead
+	// (they relayout in onSize()); fixed-size editors cannot be scaled.
+	const qreal scale = gui::pluginUiScale();
+	const bool contentScale = m_host->editorUsesContentScale();
+	if (contentScale)
+	{
+		m_host->setEditorContentScale(static_cast<float>(scale));
+	}
 	int width = 0;
 	int height = 0;
 	if (m_host->editorSize(width, height))
 	{
+		if (usesWindowScaleFallback())
+		{
+			width = qRound(width * scale);
+			height = qRound(height * scale);
+			m_host->resizeEditor(width, height);
+		}
 		setFixedSize(width, height);
 	}
+}
+
+bool Vst3EditorWidget::usesWindowScaleFallback() const
+{
+	return m_host != nullptr && !m_host->editorUsesContentScale()
+		&& m_host->canResizeEditor() && gui::pluginUiScale() > 1.0;
+}
+
+QSize Vst3EditorWidget::scaledEditorSize(int width, int height) const
+{
+	if (usesWindowScaleFallback())
+	{
+		const qreal scale = gui::pluginUiScale();
+		return QSize(qRound(width * scale), qRound(height * scale));
+	}
+	return QSize(width, height);
 }
 
 Vst3EditorWidget::~Vst3EditorWidget()
@@ -116,7 +146,7 @@ QSize Vst3EditorWidget::sizeHint() const
 		int height = 0;
 		if (m_host->editorSize(width, height))
 		{
-			return QSize(width, height);
+			return scaledEditorSize(width, height);
 		}
 	}
 	return QSize(480, 360);
@@ -163,6 +193,34 @@ void Vst3EditorWidget::resizeFromPlugin(int width, int height)
 {
 	if (!m_open || width <= 0 || height <= 0)
 	{
+		return;
+	}
+	if (usesWindowScaleFallback())
+	{
+		// The plugin may keep reporting its unscaled natural size after the
+		// host enlarged the canvas; do not shrink back to it.
+		int naturalWidth = 0;
+		int naturalHeight = 0;
+		if (m_host->editorSize(naturalWidth, naturalHeight)
+			&& std::abs(width - naturalWidth) <= 2
+			&& std::abs(height - naturalHeight) <= 2)
+		{
+			return;
+		}
+	}
+	// Some plugins report a size that differs from the widget by a pixel
+	// (window-manager borders, rounding). Resizing back and forth by that
+	// amount would repaint the whole editor continuously, so treat small
+	// differences as the same size.
+	if (std::abs(width - size().width()) <= 2
+		&& std::abs(height - size().height()) <= 2)
+	{
+		if (minimumSize() != size() || maximumSize() != size())
+		{
+			m_resizing = true;
+			setFixedSize(size());
+			m_resizing = false;
+		}
 		return;
 	}
 	m_resizing = true;

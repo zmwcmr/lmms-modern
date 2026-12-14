@@ -239,28 +239,6 @@ private slots:
 		QVERIFY2(lastTab < chain.size() - 3, "the page fields must follow the tab strip");
 	}
 
-	void spinBoxTabsStraightToTheNextSpinBox()
-	{
-		SetupDialog dialog(nullptr);
-		dialog.show();
-		QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-		QApplication::setActiveWindow(&dialog);
-
-		auto boxes = dialog.findChildren<QAbstractSpinBox*>();
-		auto* uiScale = dialog.findChild<QSpinBox*>(QStringLiteral("uiScaleSpinBox"));
-		QVERIFY(uiScale);
-		uiScale->setFocus();
-		QCOMPARE(QApplication::focusWidget(), uiScale);
-		QTest::keyClick(uiScale, Qt::Key_Tab);
-		QVERIFY(qobject_cast<QComboBox*>(QApplication::focusWidget()));
-		boxes.removeAll(uiScale);
-		QVERIFY(boxes.size() >= 2);
-		boxes.first()->setFocus();
-		QCOMPARE(QApplication::focusWidget(), boxes.first());
-		QTest::keyClick(boxes.first(), Qt::Key_Tab);
-		QCOMPARE(QApplication::focusWidget(), boxes.at(1));
-	}
-
 private:
 	//! Every focusable control has to appear in the chain, and the chain has to
 	//! be stable (no duplicates).

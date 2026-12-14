@@ -71,6 +71,10 @@ public:
 	void unload() override;
 	bool isLoaded() const override;
 
+	bool hasHostCrashed() const override;
+	QString hostCrashMessage() const override;
+	void clearHostCrash() override;
+
 	std::vector<PluginBusInfo> inputBuses() const override;
 	std::vector<PluginBusInfo> outputBuses() const override;
 
@@ -113,6 +117,10 @@ private:
 
 	PluginFactory m_factory;
 	std::unique_ptr<VstPlugin> m_plugin;
+	//! Crash state copied from the child-process signal so the GUI can read
+	//! it without touching m_plugin from another thread.
+	std::atomic<bool> m_crashed{false};
+	std::atomic<int> m_crashExitCode{0};
 	std::vector<PluginParameterInfo> m_parameters;
 	std::vector<std::atomic<double>> m_values;
 	QStringList m_programNames;

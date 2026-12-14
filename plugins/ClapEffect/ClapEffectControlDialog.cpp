@@ -9,6 +9,9 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFont>
 #include <QGridLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -18,14 +21,18 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
 
 #include "ClapEffect.h"
 #include "ClapPluginHost.h"
+#include "ClapPresetFile.h"
 #include "ClapRemoteHostClient.h"
 #include "ClapX11Editor.h"
+#include "ConfigManager.h"
+#include "HostedPluginPanel.h"
 #include "Knob.h"
 #include "Model.h"
 
@@ -45,6 +52,47 @@ ClapEffectControlDialog::ClapEffectControlDialog(ClapEffect* effect) :
 	const QString name = m_effect->displayName();
 	layout->addWidget(new QLabel(name.isEmpty()
 		? tr("No CLAP plugin loaded") : tr("Plugin: %1").arg(name), this));
+
+	auto* crashRow = new QHBoxLayout();
+	m_crashLabel = new QLabel(this);
+	m_crashLabel->setWordWrap(true);
+	{
+		QFont font = m_crashLabel->font();
+		font.setBold(true);
+		m_crashLabel->setFont(font);
+	}
+	m_crashLabel->setStyleSheet(QStringLiteral("color: #d9534f;"));
+	m_crashLabel->setText(tr(
+		"The plugin host crashed. Audio is silent until you reload it."));
+	m_crashLabel->setVisible(false);
+	crashRow->addWidget(m_crashLabel, 1);
+	m_crashReloadButton = new QPushButton(tr("Reload"), this);
+	m_crashReloadButton->setVisible(false);
+	crashRow->addWidget(m_crashReloadButton);
+	m_crashDetailsButton = new QPushButton(tr("Details..."), this);
+	m_crashDetailsButton->setVisible(false);
+	crashRow->addWidget(m_crashDetailsButton);
+	layout->addLayout(crashRow);
+	connect(m_crashReloadButton, &QPushButton::clicked, this, [this] {
+		if (m_effect == nullptr) { return; }
+		m_effect->reloadPlugin();
+		clearParameterWidgets();
+		rebuildParameters();
+		updateCrashStatus();
+	});
+	connect(m_crashDetailsButton, &QPushButton::clicked, this, [this] {
+		auto* host = m_effect != nullptr ? m_effect->host() : nullptr;
+		const QString details = host != nullptr ? host->hostCrashMessage() : QString();
+		QMessageBox::warning(this, tr("Plugin crashed"),
+			details.isEmpty()
+				? tr("The isolated plugin host process stopped unexpectedly.")
+				: details);
+	});
+	m_statusTimer = new QTimer(this);
+	m_statusTimer->setInterval(1000);
+	connect(m_statusTimer, &QTimer::timeout, this,
+		[this] { updateCrashStatus(); });
+	m_statusTimer->start();
 
 	auto* toolbar = new QHBoxLayout();
 	auto* snapshotA = new QPushButton(tr("A"), this);
@@ -97,6 +145,26 @@ ClapEffectControlDialog::ClapEffectControlDialog(ClapEffect* effect) :
 	connect(bypass, &QCheckBox::toggled, this,
 		[this](bool value) { m_effect->setBypassed(value); });
 	layout->addWidget(bypass);
+
+	auto* presetRow = new QHBoxLayout();
+	presetRow->addWidget(new QLabel(tr("Preset"), this));
+	auto* loadButton = new QPushButton(tr("Load..."), this);
+	auto* saveButton = new QPushButton(tr("Save..."), this);
+	auto* browseButton = new QPushButton(tr("Browse..."), this);
+	loadButton->setToolTip(tr("Load a CLAP preset file"));
+	saveButton->setToolTip(tr("Save the current state as a CLAP preset"));
+	browseButton->setToolTip(tr("Browse and load CLAP presets"));
+	presetRow->addWidget(loadButton);
+	presetRow->addWidget(saveButton);
+	presetRow->addWidget(browseButton);
+	presetRow->addStretch();
+	layout->addLayout(presetRow);
+	connect(loadButton, &QPushButton::clicked, this,
+		[this] { openPresetFile(); });
+	connect(saveButton, &QPushButton::clicked, this,
+		[this] { savePresetFile(); });
+	connect(browseButton, &QPushButton::clicked, this,
+		[this] { browsePresets(); });
 
 	if (host != nullptr && host->inputBuses().size() > 1)
 	{
@@ -246,6 +314,20 @@ ClapEffectControlDialog::ClapEffectControlDialog(ClapEffect* effect) :
 	{
 		remote->setParamsRescanCallback(rescan);
 	}
+	updateCrashStatus();
+}
+
+
+
+
+void ClapEffectControlDialog::updateCrashStatus()
+{
+	auto* host = m_effect != nullptr ? m_effect->host() : nullptr;
+	const bool crashed = host != nullptr && host->hasHostCrashed();
+	m_crashLabel->setVisible(crashed);
+	m_crashReloadButton->setVisible(crashed);
+	m_crashDetailsButton->setVisible(crashed);
+	m_crashLabel->setToolTip(crashed ? host->hostCrashMessage() : QString());
 }
 
 
@@ -262,6 +344,79 @@ ClapEffectControlDialog::~ClapEffectControlDialog()
 	if (auto* remote = dynamic_cast<ClapRemoteHostClient*>(host))
 	{
 		remote->setParamsRescanCallback({});
+	}
+}
+
+
+
+
+void ClapEffectControlDialog::openPresetFile()
+{
+	if (m_effect == nullptr) { return; }
+	const QString file = QFileDialog::getOpenFileName(this,
+		tr("Open CLAP preset"), ConfigManager::inst()->userPresetsDir(),
+		tr("CLAP presets (*.clapstate);;All files (*)"));
+	if (file.isEmpty()) { return; }
+
+	QString error;
+	if (!m_effect->loadPresetFile(file, &error))
+	{
+		QMessageBox::warning(this, tr("CLAP preset"),
+			error.isEmpty() ? tr("The preset could not be loaded.") : error);
+		return;
+	}
+	rebuildParameters();
+}
+
+
+
+
+void ClapEffectControlDialog::savePresetFile()
+{
+	if (m_effect == nullptr) { return; }
+	QString name = m_effect->displayName();
+	if (name.isEmpty()) { name = QStringLiteral("preset"); }
+	QString file = ConfigManager::inst()->userPresetsDir()
+		+ QLatin1Char('/') + name + QStringLiteral(".clapstate");
+	file = QFileDialog::getSaveFileName(this, tr("Save CLAP preset"), file,
+		tr("CLAP presets (*.clapstate)"));
+	if (file.isEmpty()) { return; }
+	if (!file.endsWith(QStringLiteral(".clapstate"), Qt::CaseInsensitive))
+	{
+		file += QStringLiteral(".clapstate");
+	}
+
+	QString error;
+	if (!m_effect->savePresetFile(file, &error))
+	{
+		QMessageBox::warning(this, tr("CLAP preset"),
+			error.isEmpty() ? tr("The preset could not be saved.") : error);
+	}
+}
+
+
+
+
+void ClapEffectControlDialog::browsePresets()
+{
+	if (m_effect == nullptr) { return; }
+	HostedPluginActions actions;
+	actions.presetSuffixes = QStringList{clapPreset::suffix()};
+	actions.presetDirectories = [this] {
+		QStringList dirs;
+		dirs << ConfigManager::inst()->userPresetsDir();
+		if (m_effect != nullptr && !m_effect->filePath().isEmpty())
+		{
+			dirs << QFileInfo(m_effect->filePath()).absolutePath();
+		}
+		return dirs;
+	};
+	actions.loadPresetAt = [this](const QString& path, QString* error) {
+		return m_effect != nullptr && m_effect->loadPresetFile(path, error);
+	};
+	if (HostedPluginPanel::showPresetBrowser(this, actions))
+	{
+		rebuildParameters();
 	}
 }
 

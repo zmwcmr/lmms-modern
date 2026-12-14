@@ -644,10 +644,18 @@ void RemotePlugin::processFinished( int exitCode,
 	if ( exitStatus == QProcess::CrashExit )
 	{
 		qCritical() << "Remote plugin crashed";
+		m_crashed.store(true, std::memory_order_relaxed);
+		m_exitCode.store(exitCode, std::memory_order_relaxed);
 	}
 	else if ( exitCode )
 	{
 		qCritical() << "Remote plugin exit code: " << exitCode;
+		m_crashed.store(true, std::memory_order_relaxed);
+		m_exitCode.store(exitCode, std::memory_order_relaxed);
+	}
+	if (m_crashed.load(std::memory_order_relaxed))
+	{
+		emit crashed(m_exitCode.load(std::memory_order_relaxed));
 	}
 #ifndef SYNC_WITH_SHM_FIFO
 	invalidate();
@@ -659,8 +667,10 @@ void RemotePlugin::processFinished( int exitCode,
 void RemotePlugin::processErrored( QProcess::ProcessError err )
 {
 	qCritical() << "Process error: " << err;
+	m_crashed.store(true, std::memory_order_relaxed);
 	m_failed = true;
 	m_processPending = false;
+	emit crashed(0);
 }
 
 

@@ -125,8 +125,15 @@ bool Vst2HostedInstrument::loadPresetFile(const QString& path, QString* error)
 		return false;
 	}
 
-	plugin->loadPresetFile(path);
+	// The remote side reports whether the file matched this plugin and could
+	// be applied; do not pretend a rejected preset was loaded.
+	if (!plugin->loadPresetFile(path, error))
+	{
+		return false;
+	}
 	parameterModels().refreshFromHost();
+	// The loaded file no longer corresponds to the listed program.
+	setCustomPresetState(true);
 	return true;
 }
 
@@ -142,8 +149,7 @@ bool Vst2HostedInstrument::savePresetFile(const QString& path, QString* error)
 		return false;
 	}
 
-	plugin->savePresetFile(path);
-	return true;
+	return plugin->savePresetFile(path, error);
 }
 
 
@@ -264,30 +270,18 @@ void Vst2HostedInstrument::closePlugin()
 
 
 
-bool Vst2HostedInstrument::openFile(const QString& file)
-{
-	if (file.isEmpty())
-	{
-		return false;
-	}
-	QMutexLocker locker(&m_mutex);
-	closePlugin();
-	return openPlugin(file);
-}
-
-
-
-
 bool Vst2HostedInstrument::reloadPlugin()
 {
 	QMutexLocker locker(&m_mutex);
 	auto* host = vst2Host();
-	if (host == nullptr || !host->isLoaded() || m_file.isEmpty())
+	if (host == nullptr || m_file.isEmpty())
 	{
 		return false;
 	}
 
 	const bool wasVisible = m_editorVisible;
+	// A crashed host cannot report its state; reopen with the project state
+	// (or the plugin default) instead of refusing to reload.
 	const auto state = host->saveState();
 	const QString file = m_file;
 	closePlugin();
@@ -390,6 +384,11 @@ void Vst2HostedInstrument::saveSettings(QDomDocument& doc, QDomElement& parent)
 {
 	QMutexLocker locker(&m_mutex);
 	parent.setAttribute(QStringLiteral("file"), m_file);
+	if (hasCustomPresetState())
+	{
+		parent.setAttribute(QStringLiteral("custompreset"),
+			QStringLiteral("1"));
+	}
 	HostedInstrument::saveSettings(doc, parent);
 }
 
@@ -409,6 +408,10 @@ void Vst2HostedInstrument::loadSettings(const QDomElement& parent)
 	}
 
 	HostedInstrument::loadSettings(parent);
+	// Keep an explicitly saved custom state, otherwise the restored state
+	// belongs to the live program list.
+	setCustomPresetState(
+		parent.attribute(QStringLiteral("custompreset")) == QLatin1String("1"));
 }
 
 
