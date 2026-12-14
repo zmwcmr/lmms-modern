@@ -897,7 +897,7 @@ void SongEditor::updatePositionLine()
 	if (x >= trackHeadWidth() - 1)
 	{
 		m_positionLine->show();
-		m_positionLine->move( x-( m_positionLine->width() - 1 ), m_timeLine->height() );
+		m_positionLine->moveTo(x, m_timeLine->height());
 	}
 	else
 	{

@@ -105,7 +105,7 @@ QColor styleColor(const char* key, const QColor& fallback)
 	return color.isValid() ? color : fallback;
 }
 
-constexpr int PopupRadius = 8;
+constexpr int PopupRadius = WindowCornerRadius;
 constexpr int OptionRadius = 4;
 constexpr int OptionLeadingSpace = 6;
 constexpr int OptionTrailingSpace = 24;

@@ -87,6 +87,30 @@ private slots:
 		}));
 	}
 
+	void fillsInteriorCornersWithTheSurfaceColour()
+	{
+		QWidget root;
+		root.resize(120, 120);
+		root.setObjectName("root");
+		root.setStyleSheet("#root { background: red; } #inner { background: #00ff00; }");
+		QWidget inner(&root);
+		inner.setObjectName("inner");
+		inner.setGeometry(16, 16, 88, 88);
+		const QColor surface("#123456");
+		lmms::gui::setRoundedCorners(inner, 8, {}, surface);
+		root.show();
+		QCoreApplication::processEvents();
+
+		const auto image = root.grab().toImage();
+		const auto scale = image.devicePixelRatio();
+		const auto pixels = QRectF(QPointF(16, 16) * scale,
+			QSizeF(88, 88) * scale).toAlignedRect();
+		// The first pixel of the inner widget sits outside the rounded outline.
+		// It must carry the surface colour instead of the red root showing
+		// through a transparent corner.
+		QCOMPARE(image.pixelColor(pixels.topLeft()).name(), surface.name());
+	}
+
 	void animatesActivation()
 	{
 		QMdiArea area;

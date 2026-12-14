@@ -62,8 +62,6 @@ namespace lmms::gui
 
 namespace
 {
-//! Window frame and workspace corner radius (ui-spec's 8 px panel scale).
-constexpr int WindowCornerRadius = 8;
 constexpr auto ActiveTitleMarkerColor = "_lmms_activeTitleMarkerColor";
 
 //! Plugin logos are artwork, not theme ink: they must not be tinted with the
@@ -202,8 +200,9 @@ void SubWindow::paintEvent( QPaintEvent * )
 	p.setRenderHint(QPainter::Antialiasing, true);
 	p.setPen(borderColor());
 	p.setBrush(Qt::NoBrush);
+	const auto radius = cornerRadius();
 	p.drawRoundedRect(QRectF(0, 0, width(), height()).adjusted(0.5, 0.5, -0.5, -0.5),
-		WindowCornerRadius, WindowCornerRadius);
+		radius, radius);
 
 	if (!widget()) { return; }
 
@@ -326,10 +325,22 @@ void SubWindow::animateActivation(bool active)
 
 void SubWindow::updateRoundedCorners()
 {
+	const auto radius = cornerRadius();
+	// The workspace canvas sits behind the window corners; fill them with that
+	// surface colour so a translucent main window does not show the desktop.
+	setRoundedCorners(*this, radius, {},
+		radius > 0 ? palette().color(QPalette::Base) : QColor{});
+}
+
+
+
+
+int SubWindow::cornerRadius() const
+{
 	// A detached window is drawn by the window manager, and a maximized one
 	// fills the workspace; both keep square corners.
 	const bool rounded = !isDetached() && !isMaximized() && !isFullScreen() && !m_workspaceMaximized;
-	setRoundedCorners(*this, rounded ? WindowCornerRadius : 0);
+	return rounded ? WindowCornerRadius : 0;
 }
 
 

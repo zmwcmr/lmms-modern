@@ -231,6 +231,9 @@ private:
 	public:
 		MovableQMdiArea(QWidget* parent = nullptr);
 		~MovableQMdiArea() {}
+		//! Keep the workspace corners rounded (it is an interior surface) and
+		//! fill the cut-away corners with the panel behind it.
+		void updateCornerShape();
 	protected:
 		void mousePressEvent(QMouseEvent* event) override;
 		void mouseMoveEvent(QMouseEvent* event) override;

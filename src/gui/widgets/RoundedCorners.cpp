@@ -30,13 +30,18 @@ class RoundedCornersEffect : public QGraphicsEffect
 public:
 	explicit RoundedCornersEffect(QWidget& widget) : QGraphicsEffect(&widget), m_widget(widget) {}
 
-	void configure(int radius, const QRect& viewport)
+	void configure(int radius, const QRect& viewport, const QColor& cornerColor)
 	{
 		const auto bounds = m_widget.rect();
-		if (m_radius == radius && m_bounds == bounds && m_viewport == viewport) { return; }
+		if (m_radius == radius && m_bounds == bounds && m_viewport == viewport
+			&& m_cornerColor == cornerColor)
+		{
+			return;
+		}
 		m_radius = radius;
 		m_bounds = bounds;
 		m_viewport = viewport;
+		m_cornerColor = cornerColor;
 		m_outline = roundedOutline(bounds, radius);
 		if (viewport.isValid() && viewport != bounds)
 		{
@@ -58,6 +63,14 @@ public:
 	}
 
 protected:
+	QRectF boundingRectFor(const QRectF& rect) const override
+	{
+		// Include the edge coverage and the surface fill's one-device-pixel
+		// extension in Qt's invalidation when the rounded widget moves.
+		const qreal margin = std::max(qreal(1), 1 / m_widget.devicePixelRatioF());
+		return rect.adjusted(-margin, -margin, margin, margin);
+	}
+
 	void draw(QPainter* painter) override
 	{
 		if (!painter->isActive()) { return; }
@@ -67,6 +80,16 @@ protected:
 		// Let Qt composite the widget subtree with a single origin before clipping it.
 		painter->save();
 		painter->setRenderHint(QPainter::Antialiasing);
+		// Lay the surface colour behind the whole widget first. The pixels the
+		// rounded outline takes away -- and any transparent pixel the widget
+		// itself paints -- must show that surface, never the desktop behind a
+		// translucent window. Grow the rect by one device pixel so fractional
+		// scaling cannot leave a hairline at the right and bottom edge.
+		if (m_cornerColor.isValid() && m_cornerColor.alpha() > 0)
+		{
+			const qreal edge = 1.0 / m_widget.devicePixelRatioF();
+			painter->fillRect(QRectF(m_bounds).adjusted(-edge, -edge, edge, edge), m_cornerColor);
+		}
 		painter->setClipPath(m_outline, Qt::IntersectClip);
 		painter->drawPixmap(offset, source);
 		painter->restore();
@@ -77,6 +100,7 @@ private:
 	int m_radius = 0;
 	QRect m_bounds;
 	QRect m_viewport;
+	QColor m_cornerColor;
 	QPainterPath m_outline;
 };
 
@@ -104,7 +128,8 @@ bool supportsTranslucentCorners()
 	return false;
 }
 
-void setRoundedCorners(QWidget& widget, int radius, const QRect& viewport)
+void setRoundedCorners(QWidget& widget, int radius, const QRect& viewport,
+	const QColor& cornerColor)
 {
 	auto* effect = dynamic_cast<RoundedCornersEffect*>(widget.graphicsEffect());
 	if (radius <= 0)
@@ -121,7 +146,7 @@ void setRoundedCorners(QWidget& widget, int radius, const QRect& viewport)
 		effect = new RoundedCornersEffect(widget);
 		widget.setGraphicsEffect(effect);
 	}
-	effect->configure(radius, viewport);
+	effect->configure(radius, viewport, cornerColor);
 }
 
 } // namespace lmms::gui

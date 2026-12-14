@@ -98,6 +98,16 @@ namespace lmms::gui
 
 namespace
 {
+//! Covers the fractional device-pixel edge of a translucent window. The fill
+//! path is grown by one device pixel so antialiasing cannot leave a hairline of
+//! the desktop along the right and bottom edges under fractional scaling.
+QRectF deviceAlignedRect(const QWidget& widget)
+{
+	const qreal edge = 1.0 / widget.devicePixelRatioF();
+	return QRectF(widget.rect()).adjusted(-edge, -edge, edge, edge);
+}
+
+
 //! Resize grip for the frameless main window: asks the window manager to run
 //! its own resize loop, so edge dragging behaves like a native frame.
 class WindowResizeHandle : public QWidget
@@ -878,47 +888,66 @@ void MainWindow::updateWindowFrameLayout()
 void MainWindow::paintTransparentFrame(QWidget* widget)
 {
 	const bool rounded = !isMaximized() && !isFullScreen();
-	const qreal radius = rounded ? 8.0 : 0.0;
-	const QRectF r = QRectF(widget->rect());
+	const qreal radius = rounded ? WindowCornerRadius : 0.0;
+	const QRectF bounds = QRectF(widget->rect());
+	const QRectF r = rounded ? deviceAlignedRect(*widget) : bounds;
 	const bool titleBar = widget == m_windowTitleBar;
+	const QColor surface = titleBar ? QColor("#2b3035") : QColor("#262b30");
 
 	QPainter painter(widget);
-	// Clear the styled background left underneath the rounded corners.
 	painter.setCompositionMode(QPainter::CompositionMode_Source);
-	painter.fillRect(r, Qt::transparent);
+	if (radius <= 0.0)
+	{
+		// Fill the whole bar without antialiasing. A translucent window whose
+		// maximized geometry lands on a fractional device pixel otherwise keeps
+		// a hairline of the desktop visible along the edge.
+		painter.fillRect(bounds, surface);
+		painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+		if (!titleBar)
+		{
+			painter.setPen(QColor("#2b3035"));
+			painter.drawLine(QPointF(bounds.left(), 0.5), QPointF(bounds.right(), 0.5));
+		}
+		return;
+	}
+
+	// Clear the styled background left underneath the rounded corners.
+	painter.fillRect(bounds, Qt::transparent);
 	painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
 	painter.setRenderHint(QPainter::Antialiasing, true);
 	painter.setPen(Qt::NoPen);
-	painter.setBrush(titleBar ? QColor("#2b3035") : QColor("#262b30"));
+	painter.setBrush(surface);
 
 	// Round only the outer corners: the title bar's bottom edge meets the menu
-	// bar, the status bar's top edge meets the window body.
+	// bar, the status bar's top edge meets the window body. Circular arcs keep
+	// these corners identical to the mask and the MDI window shapes.
+	const qreal d = 2.0 * radius;
 	QPainterPath path;
 	if (titleBar)
 	{
 		path.moveTo(r.left(), r.bottom());
 		path.lineTo(r.left(), r.top() + radius);
-		path.quadTo(r.left(), r.top(), r.left() + radius, r.top());
+		path.arcTo(QRectF(r.left(), r.top(), d, d), 180.0, -90.0);
 		path.lineTo(r.right() - radius, r.top());
-		path.quadTo(r.right(), r.top(), r.right(), r.top() + radius);
+		path.arcTo(QRectF(r.right() - d, r.top(), d, d), 90.0, -90.0);
 		path.lineTo(r.right(), r.bottom());
 	}
 	else
 	{
 		path.moveTo(r.left(), r.top());
 		path.lineTo(r.left(), r.bottom() - radius);
-		path.quadTo(r.left(), r.bottom(), r.left() + radius, r.bottom());
+		path.arcTo(QRectF(r.left(), r.bottom() - d, d, d), 180.0, 90.0);
 		path.lineTo(r.right() - radius, r.bottom());
-		path.quadTo(r.right(), r.bottom(), r.right(), r.bottom() - radius);
+		path.arcTo(QRectF(r.right() - d, r.bottom() - d, d, d), 270.0, 90.0);
 		path.lineTo(r.right(), r.top());
 	}
 	path.closeSubpath();
-	painter.fillPath(path, painter.brush());
+	painter.fillPath(path, surface);
 
 	if (!titleBar)
 	{
 		painter.setPen(QColor("#2b3035"));
-		painter.drawLine(QPointF(r.left(), 0.5), QPointF(r.right(), 0.5));
+		painter.drawLine(QPointF(bounds.left(), 0.5), QPointF(bounds.right(), 0.5));
 	}
 }
 
@@ -953,7 +982,7 @@ void MainWindow::updateWindowFrameMask()
 	}
 
 	QPainterPath shape;
-	shape.addRoundedRect(QRectF(rect()), 8.0, 8.0);
+	shape.addRoundedRect(QRectF(rect()), WindowCornerRadius, WindowCornerRadius);
 	setMask(QRegion(shape.toFillPolygon().toPolygon()));
 }
 
@@ -1847,11 +1876,20 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 	if (m_translucentFrame && watched == this && event->type() == QEvent::Paint)
 	{
 		const bool rounded = !isMaximized() && !isFullScreen();
+		const QColor surface = palette().color(QPalette::Window);
 		QPainter painter(this);
+		if (!rounded)
+		{
+			// Opaque, non-antialiased fill: the maximized window must cover
+			// every device pixel, including fractional-scale edges.
+			painter.setCompositionMode(QPainter::CompositionMode_Source);
+			painter.fillRect(rect(), surface);
+			return true;
+		}
 		painter.setRenderHint(QPainter::Antialiasing, true);
 		QPainterPath shape;
-		shape.addRoundedRect(QRectF(rect()), rounded ? 8.0 : 0.0, rounded ? 8.0 : 0.0);
-		painter.fillPath(shape, palette().color(QPalette::Window));
+		shape.addRoundedRect(deviceAlignedRect(*this), WindowCornerRadius, WindowCornerRadius);
+		painter.fillPath(shape, surface);
 		return true;
 	}
 
@@ -1895,6 +1933,7 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 			{
 				updateWindowMaximizeButton();
 				updateWindowFrameMask();
+				if (m_workspace) { m_workspace->updateCornerShape(); }
 				if (m_windowTitleBar) { m_windowTitleBar->setVisible(!isFullScreen()); }
 			}
 			break;
@@ -2300,8 +2339,19 @@ MainWindow::MovableQMdiArea::MovableQMdiArea(QWidget* parent) :
 void MainWindow::MovableQMdiArea::resizeEvent(QResizeEvent* event)
 {
 	QMdiArea::resizeEvent(event);
+	updateCornerShape();
+}
 
-	setRoundedCorners(*this, 8, viewport()->geometry());
+
+void MainWindow::MovableQMdiArea::updateCornerShape()
+{
+	// The workspace is an interior surface: its corners sit next to the sidebar
+	// and the status bar, not on the window outline, so they stay rounded even
+	// when the main window is maximized. Fill the pixels the rounded outline
+	// takes away with the panel colour behind it: a translucent main window
+	// would otherwise show the desktop through those corners.
+	setRoundedCorners(*this, WindowCornerRadius, viewport()->geometry(),
+		QApplication::palette().color(QPalette::Button));
 }
 
 
