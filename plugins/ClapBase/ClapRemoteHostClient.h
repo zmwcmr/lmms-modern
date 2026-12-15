@@ -20,6 +20,7 @@
 #include <QProcess>
 
 #include "PluginHost.h"
+#include "PluginProcessSupervisor.h"
 #include "RemoteAudioPipeline.h"
 
 class QJsonObject;
@@ -42,6 +43,7 @@ public:
 
 	PluginFormat format() const override;
 	PluginHostCapabilities capabilities() const override;
+	bool isProcessIsolated() const override { return true; }
 
 	bool load(const PluginLoadRequest& request,
 		QString* error = nullptr) override;
@@ -146,7 +148,7 @@ private:
 	bool m_deferredParamsRescan = false;
 
 	QTimer* m_watchdog = nullptr;
-	QProcess* m_process = nullptr;
+	PluginProcessSupervisor m_supervisor;
 	QLocalServer* m_server = nullptr;
 	QLocalSocket* m_socket = nullptr;
 	QSharedMemory* m_shared = nullptr;

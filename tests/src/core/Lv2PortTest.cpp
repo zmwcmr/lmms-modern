@@ -39,12 +39,15 @@ class Lv2PortTest : public QObject
 private slots:
 	void initTestCase()
 	{
+		// Port/model unit tests use the in-process path explicitly.
+		qputenv("LMMS_LV2_INPROCESS", "1");
 		Engine::init(true);
 	}
 
 	void cleanupTestCase()
 	{
 		Engine::destroy();
+		qunsetenv("LMMS_LV2_INPROCESS");
 	}
 
 	// sfizz declares lv2:enumeration on several ports but provides no scale

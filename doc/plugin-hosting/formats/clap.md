@@ -18,12 +18,17 @@ The build produces:
 
 - `libclapbase.a` – in-process host and shared CLAP code,
 - `lmms-clap-host` – out-of-process DSP and editor host,
+- `lmms-clap-scanner` – isolated bundle scanner,
 - `clapinstrument` and `clapeffect` – the LMMS plugins.
 
-`lmms-clap-host` is a helper executable installed in the plugin directory,
-like `RemoteVstPlugin`, `lmms-vst3-host` and `lmms-lv2-host`. The LMMS plugin
-modules stay `libclapinstrument.so` / `libclapeffect.so`; the host is only the
-isolation process and can be bypassed with `LMMS_CLAP_INPROCESS=1`.
+`lmms-clap-host` and `lmms-clap-scanner` are helper executables installed in
+the plugin directory next to the plugin modules and the
+`lmms-vst2-host`/`lmms-vst3-host`/`lmms-lv2-host` helpers (in the build tree
+that is `plugins/`). The LMMS plugin modules stay
+`libclapinstrument.so` / `libclapeffect.so`. Isolation is the default and a
+missing/failing helper is an error rather than an automatic in-process
+fallback; use `LMMS_CLAP_INPROCESS=1` or the shared
+`LMMS_PLUGIN_HOST_MODE=in-process` to opt into the in-process path explicitly.
 
 The CLAP 1.2 headers are vendored under `src/3rdparty/clap/include`; no
 external SDK is required. All CLAP targets link `Qt${QT_VERSION_MAJOR}`, so a
@@ -89,8 +94,7 @@ Raise/activate for those windows is best-effort.
 
 ## Out-of-process DSP
 
-When `lmms-clap-host` is installed, the default path runs DSP and the editor in
-that process:
+The default path runs DSP and the editor in `lmms-clap-host`:
 
 - audio, MIDI, parameter events and parameter feedback travel through the
   `vst3::SharedAudio` block,
@@ -108,13 +112,15 @@ that process:
 Environment switches:
 
 ```sh
-LMMS_CLAP_INPROCESS=1        # force the in-process DSP/editor path
-LMMS_CLAP_HOST=/path         # override lmms-clap-host
-LMMS_CLAP_REMOTE_RESTART=0   # disable the watchdog
-CLAP_PATH=/path:/path        # extra bundle directories for scanning
+LMMS_PLUGIN_HOST_MODE=in-process  # shared policy override for every format
+LMMS_CLAP_INPROCESS=1             # legacy: force the in-process DSP/editor path
+LMMS_CLAP_HOST=/path              # strict override for lmms-clap-host
+LMMS_CLAP_REMOTE_RESTART=0        # disable the watchdog
+CLAP_PATH=/path:/path             # extra bundle directories for scanning
 ```
 
-The host is Linux/X11 only.
+A missing or failing `lmms-clap-host` is reported and not replaced by an
+in-process load. The host is Linux/X11 only.
 
 ## Transport and rendering
 
@@ -232,6 +238,7 @@ installing it.
 - `plugins/ClapBase/ClapRemoteHostClient.*` – out-of-process client
 - `plugins/ClapBase/ClapX11Editor.*` – in-process X11 editor wrapper
 - `plugins/ClapBase/clap-host/` – `lmms-clap-host`
+- `plugins/ClapBase/clap-scanner/` – `lmms-clap-scanner`
 - `plugins/ClapInstrument/` – instrument wrapper and panel
 - `plugins/ClapEffect/` – effect wrapper and control dialog
 - `src/core/ClapScan.cpp` – bundle discovery

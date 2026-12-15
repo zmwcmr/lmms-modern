@@ -220,6 +220,10 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	infoRow->addWidget(m_title, 1);
 	m_vendor = new QLabel(this);
 	infoRow->addWidget(m_vendor);
+	m_hostMode = new QLabel(this);
+	m_hostMode->setObjectName(QStringLiteral("hostMode"));
+	m_hostMode->setVisible(false);
+	infoRow->addWidget(m_hostMode);
 	m_outerLayout->addLayout(infoRow);
 
 	m_scaleHint = new QLabel(this);
@@ -1062,6 +1066,15 @@ void HostedPluginPanel::updateInfo()
 	m_title->setToolTip(location);
 	m_vendor->setText(vendor.isEmpty() ? QString() : tr("by %1").arg(vendor));
 	m_vendor->setVisible(!vendor.isEmpty());
+
+	const bool hasMode = m_actions.isProcessIsolated != nullptr
+		&& !name.isEmpty();
+	const bool isolated = hasMode && m_actions.isProcessIsolated();
+	m_hostMode->setText(isolated ? tr("Isolated") : tr("In-process"));
+	m_hostMode->setToolTip(isolated
+		? tr("The plugin runs in an isolated helper process.")
+		: tr("The plugin runs inside LMMS and is not crash-isolated."));
+	m_hostMode->setVisible(hasMode);
 
 	const QString scaleHint = m_actions.editorScaleHint
 		? m_actions.editorScaleHint() : QString();

@@ -32,6 +32,8 @@
 #include <QThread>
 #include <QUuid>
 
+#include "PluginHostPolicy.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <iterator>
@@ -163,8 +165,18 @@ bool Lv2HostClient::start(const QString& hostExecutable, const QString& pluginUr
 	clearInvalid();
 #endif
 
-	QString exec = hostExecutable.isEmpty()
-		? QStringLiteral("lmms-lv2-host") : hostExecutable;
+	QString exec = hostExecutable;
+	if (exec.isEmpty())
+	{
+		exec = PluginHostPolicy::findHostExecutable(
+			PluginHostPolicy::hostExecutableName(PluginFormat::Lv2),
+			"LMMS_LV2_HOST");
+		if (exec.isEmpty())
+		{
+			markFailed(tr("LV2 host 'lmms-lv2-host' was not found"));
+			return false;
+		}
+	}
 	QString resolved = exec;
 	if (!QFileInfo(exec).isAbsolute() || !QFileInfo::exists(exec))
 	{

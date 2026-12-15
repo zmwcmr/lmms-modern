@@ -337,7 +337,7 @@ private:
 	Lv2Ports::Control* m_latencyPort = nullptr;
 	std::atomic<f_cnt_t> m_latency{0};
 
-	//! Isolated host process (LMMS_LV2_REMOTE=1), null in-process
+	//! Isolated host process (default on Linux), null in-process
 	std::unique_ptr<Lv2HostClient> m_remote;
 	//! Last control values sent to the child; NaN forces the first send
 	std::vector<float> m_lastRemoteControl;

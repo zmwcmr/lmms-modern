@@ -32,6 +32,7 @@
 
 #include <unistd.h>
 
+#include "ClapPluginHost.h"
 #include "ClapRemoteHostClient.h"
 #include "TestAudioBlock.h"
 
@@ -194,6 +195,34 @@ private slots:
 		client.clearHostCrash();
 		QVERIFY(!client.hasHostCrashed());
 		client.unload();
+	}
+
+	void policySelectsIsolatedUnlessExplicitlyInProcess()
+	{
+		const bool modeWasSet =
+			qEnvironmentVariableIsSet("LMMS_PLUGIN_HOST_MODE");
+		const QByteArray oldMode = qgetenv("LMMS_PLUGIN_HOST_MODE");
+		const bool hostWasSet = qEnvironmentVariableIsSet("LMMS_CLAP_HOST");
+		const QByteArray oldHost = qgetenv("LMMS_CLAP_HOST");
+		const auto restore = qScopeGuard([&] {
+			if (modeWasSet) { qputenv("LMMS_PLUGIN_HOST_MODE", oldMode); }
+			else { qunsetenv("LMMS_PLUGIN_HOST_MODE"); }
+			if (hostWasSet) { qputenv("LMMS_CLAP_HOST", oldHost); }
+			else { qunsetenv("LMMS_CLAP_HOST"); }
+		});
+
+		qputenv("LMMS_PLUGIN_HOST_MODE", "isolated");
+		qputenv("LMMS_CLAP_HOST", "/nonexistent/lmms-clap-host");
+		auto isolated = makeClapPluginHost(1);
+		QVERIFY(dynamic_cast<ClapRemoteHostClient*>(isolated.get()) != nullptr);
+		QString error;
+		QVERIFY(!isolated->load(effectRequest(), &error));
+		QVERIFY(!error.isEmpty());
+
+		qputenv("LMMS_PLUGIN_HOST_MODE", "inprocess");
+		auto local = makeClapPluginHost(1);
+		QVERIFY(dynamic_cast<ClapPluginHost*>(local.get()) != nullptr);
+		QVERIFY(dynamic_cast<ClapRemoteHostClient*>(local.get()) == nullptr);
 	}
 };
 

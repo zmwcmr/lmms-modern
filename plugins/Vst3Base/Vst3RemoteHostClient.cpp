@@ -52,17 +52,33 @@
 #include <semaphore.h>
 #include <time.h>
 
+#include "PluginHostPolicy.h"
 #include "Vst3SharedAudio.h"
 
 namespace lmms
 {
 
-Vst3RemoteHostClient::Vst3RemoteHostClient(int bufferedPeriods) : m_pipeline(bufferedPeriods)
+Vst3RemoteHostClient::Vst3RemoteHostClient(int bufferedPeriods) :
+	m_pipeline(bufferedPeriods),
+	m_supervisor(PluginProcessSupervisor::Mode::Direct, this)
 {
 	m_watchdog = new QTimer(this);
 	m_watchdog->setInterval(2000);
 	connect(m_watchdog, &QTimer::timeout, this,
 		&Vst3RemoteHostClient::onWatchdog);
+	connect(&m_supervisor, &PluginProcessSupervisor::crashed, this,
+		[this] {
+			const int exitCode = m_supervisor.exitCode();
+			const QProcess::ExitStatus exitStatus =
+				m_supervisor.exitStatus();
+			if (!m_stopping
+				&& (exitStatus == QProcess::CrashExit || exitCode != 0))
+			{
+				m_crashed.store(true, std::memory_order_relaxed);
+				recordCrash(exitCode, exitStatus);
+			}
+			m_running = false;
+		}, Qt::DirectConnection);
 }
 
 Vst3RemoteHostClient::~Vst3RemoteHostClient()
@@ -149,21 +165,6 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 		return false;
 	}
 
-	m_process = new QProcess(this);
-	connect(m_process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-		this, [this](int exitCode, QProcess::ExitStatus exitStatus) {
-			if (!m_stopping)
-			{
-				const bool crashed = exitStatus == QProcess::CrashExit
-					|| exitCode != 0;
-				if (crashed)
-				{
-					m_crashed.store(true, std::memory_order_relaxed);
-					recordCrash(exitCode, exitStatus);
-				}
-				m_running = false;
-			}
-		});
 	// The editor view is created in this child process, so it needs an X11
 	// platform; inherit offscreen (headless render) as is.
 	auto environment = QProcessEnvironment::systemEnvironment();
@@ -174,9 +175,8 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 		environment.insert(QStringLiteral("QT_QPA_PLATFORM"),
 			QStringLiteral("xcb"));
 	}
-	m_process->setProcessEnvironment(environment);
-	m_process->setProgram(host);
-	m_process->setArguments({
+	m_supervisor.process()->setProcessEnvironment(environment);
+	const QStringList arguments{
 		m_key,
 		m_key,
 		m_requestName,
@@ -185,9 +185,8 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 		classId,
 		QString::number(sampleRate),
 		QString::number(std::max(1, maxBlockSize)),
-	});
-	m_process->start();
-	if (!m_process->waitForStarted(5000))
+	};
+	if (!m_supervisor.start(host, arguments, 5000))
 	{
 		if (error != nullptr)
 		{
@@ -325,7 +324,7 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 
 	m_running = true;
 	m_started = true;
-	m_hostPid = m_process != nullptr ? m_process->processId() : 0;
+	m_hostPid = m_supervisor.processId();
 	setHostCrashPhase(PluginCrashPhase::Idle);
 	clearCrashReport();
 	if (m_autoRestart && m_watchdog != nullptr)
@@ -365,20 +364,7 @@ void Vst3RemoteHostClient::stop()
 		m_socket->deleteLater();
 		m_socket = nullptr;
 	}
-	if (m_process != nullptr)
-	{
-		if (m_process->state() != QProcess::NotRunning)
-		{
-			m_process->terminate();
-			if (!m_process->waitForFinished(1000))
-			{
-				m_process->kill();
-				m_process->waitForFinished(1000);
-			}
-		}
-		delete m_process;
-		m_process = nullptr;
-	}
+	m_supervisor.stop();
 	if (m_server != nullptr)
 	{
 		m_server->close();
@@ -880,12 +866,8 @@ void Vst3RemoteHostClient::processBusSpans(std::span<const ProcessInputBus> inpu
 
 qint64 Vst3RemoteHostClient::hostProcessId() const
 {
-	if (m_process != nullptr)
-	{
-		const qint64 pid = m_process->processId();
-		if (pid > 0) { return pid; }
-	}
-	return m_hostPid;
+	const qint64 pid = m_supervisor.processId();
+	return pid > 0 ? pid : m_hostPid;
 }
 
 
@@ -897,8 +879,7 @@ void Vst3RemoteHostClient::recordCrash(int exitCode,
 	PluginCrashReport report;
 	report.pluginName = m_name;
 	report.pluginPath = m_bundlePath;
-	report.hostExecutable = m_process != nullptr
-		? m_process->program() : QString();
+	report.hostExecutable = m_supervisor.process()->program();
 	report.hostPid = hostProcessId();
 	if (exitStatus == QProcess::CrashExit)
 	{
@@ -995,30 +976,9 @@ QString Vst3RemoteHostClient::hostCrashMessage() const
 
 QString Vst3RemoteHostClient::hostExecutable()
 {
-	const auto name = QStringLiteral("lmms-vst3-host");
-	const char* env = std::getenv("LMMS_VST3_HOST");
-	if (env != nullptr && QFileInfo::exists(QString::fromLocal8Bit(env)))
-	{
-		return QString::fromLocal8Bit(env);
-	}
-	QStringList candidates;
-	if (const QByteArray pluginDir = qgetenv("LMMS_PLUGIN_DIR");
-		!pluginDir.isEmpty())
-	{
-		candidates.append(QDir(QString::fromLocal8Bit(pluginDir)).filePath(name));
-	}
-	candidates << QFileInfo(QDir(QStringLiteral("plugins:")), name).absoluteFilePath()
-		<< QDir(QCoreApplication::applicationDirPath()).filePath(name)
-		<< QDir(QCoreApplication::applicationDirPath()).filePath(
-			QStringLiteral("plugins/") + name);
-	for (const auto& candidate : candidates)
-	{
-		if (!candidate.isEmpty() && QFileInfo::exists(candidate))
-		{
-			return candidate;
-		}
-	}
-	return {};
+	return PluginHostPolicy::findHostExecutable(
+		PluginHostPolicy::hostExecutableName(PluginFormat::Vst3),
+		"LMMS_VST3_HOST");
 }
 
 bool Vst3RemoteHostClient::requestState()

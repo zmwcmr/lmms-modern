@@ -42,6 +42,7 @@
 #include "Vst3Host.h"
 #include <span>
 
+#include "PluginProcessSupervisor.h"
 #include "RemoteAudioPipeline.h"
 #include "vst3base_export.h"
 
@@ -90,6 +91,7 @@ public:
 		QString* error = nullptr) override;
 	bool isLoaded() const override;
 	bool isInstrument() const override;
+	bool isProcessIsolated() const override { return true; }
 
 	bool hasHostCrashed() const override
 	{
@@ -212,7 +214,7 @@ private:
 	RemoteAudioPipeline m_pipeline;
 	QLocalServer* m_server = nullptr;
 	QLocalSocket* m_socket = nullptr;
-	QProcess* m_process = nullptr;
+	PluginProcessSupervisor m_supervisor;
 	void* m_request = nullptr;
 	void* m_done = nullptr;
 	QTimer* m_watchdog = nullptr;

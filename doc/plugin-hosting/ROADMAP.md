@@ -3,8 +3,8 @@
 - 快照：2026-12-15，`feature/plugin-improvements`（含 2026-12-14 的 develop 更新）
 - 状态：计划文档。2026-12-05 的 CLAP 编辑器缩放/定尺寸修复已并入 H4 与
   I1，跨设备回调缓冲与远程同步移出音频线程已并入 §8F；2026-12-13/14
-  完成了 D3/D4/D5、E5 与插件 UI 缩放接入；2026-12-15 完成了 F3、G4、
-  A5、B3、B4、B5 与跨格式面板统一。当前完成度见 §15。已完成项见
+  完成了 D3/D4/D5、E5 与插件 UI 缩放接入；2026-12-15 完成了 F2c、F3、
+  G4、A5、B3、B4、B5 与跨格式面板统一。当前完成度见 §15。已完成项见
   [`COMPATIBILITY.md`](COMPATIBILITY.md)。
 - 目标：与 Carla、Ardour 在插件托管上功能对等，并在若干方面超过；
   新增 **CLAP** 支持。
@@ -308,6 +308,23 @@ SysEx 的插件收到消息。
   - 空插件实例（reload、采样率切换或宿主启动失败）在 `Lv2Proc::run()`
     里清零输出并返回，不再把空实例交给 `lilv_instance_run`。
   - 仍缺：F4 资源限制、F5 长稳。
+- **F2c 统一宿主策略与监管**（已完成 2026-12-15）
+  - 新增 `PluginHostPolicy`（`include/PluginHostPolicy.h`）：四格式统一
+    按平台决定隔离模式。Linux 默认隔离；`LMMS_PLUGIN_HOST_MODE=auto|
+    isolated|in-process` 可统一覆盖，旧的 `LMMS_VST3_REMOTE_DSP`/
+    `LMMS_VST3_EDITOR_LOCAL`/`LMMS_CLAP_INPROCESS`/`LMMS_LV2_INPROCESS`/
+    `LMMS_LV2_REMOTE` 继续作为别名；VST2 无进程内路径，始终隔离。
+  - 取消静默回退：宿主程序缺失、启动失败或远程加载失败时返回错误，
+    不再自动转用进程内适配器；只有显式进程内模式才加载本地宿主。
+    显式 `LMMS_*_HOST` 覆盖也改为严格模式，无效路径不再回退搜索。
+  - VST3 与 CLAP 远程客户端改用共享 `PluginProcessSupervisor`（四格式
+    全部经过同一生命周期层）；`QProcess` 改为 supervisor 拥有的 QObject
+    子对象，修正随乐器从加载线程迁移到 GUI 线程时的线程归属。
+  - 辅助程序统一放在构建与安装的插件目录：VST2 为 `lmms-vst2-host`
+    （Linux Wine 桥为 `lmms-vst2-host-wine64`/`lmms-vst2-host-wine32`），
+    CLAP 的 `lmms-clap-host` 与 `lmms-clap-scanner` 从构建根目录移入
+    `plugins/`。
+  - `HostedPluginPanel` 显示插件隔离状态（`Isolated` / `In-process`）。
 - **F3 崩溃报告**（已完成 2026-12-15）
   - D5 已提供统一的崩溃横幅、Details 与 Reload；VST2 记录子进程退出码，
     VST3/CLAP 在 watchdog 重启失败时保留崩溃状态，LV2 沿用远程宿主状态。
@@ -322,8 +339,9 @@ SysEx 的插件收到消息。
   - 所有详情入口统一为 `gui::showPluginCrashDetails()`：只读多行文本、
     `Copy details` 按钮；`HostedPluginPanel`、VST3 乐器/效果、VST2 效果和
     LV2 面板都已接入。
-  - 已知限制：进程内 VST3/CLAP 回退没有隔离子进程，插件崩溃会带走主进程，
-    不在本报告的覆盖范围内。
+  - 已知限制：显式选择的进程内路径（或平台的进程内模式）没有隔离子进程，
+    插件崩溃会带走主进程，不在本报告的覆盖范围内；默认隔离路径不再自动
+    回退到进程内。
 - **F4 资源限制**
   - 每个宿主进程的内存/线程上限与提示（可选 cgroup/rlimit）。
 - **F5 长稳验证**
@@ -640,6 +658,22 @@ M5 约 87%；M6 约 11%。
 - 测试：`HostedInstrumentTest`、`HostedEffectTest`、`Vst3PluginHostTest`、
   `Vst3RemoteBusTest`、`ClapPluginHostTest`、`ClapRemoteHostClientTest`、
   `Lv2PluginHostTest` 覆盖信号触发、远程原地重配置与状态保留。
+
+### 2026-12-15 宿主策略与监管统一
+
+- 新增 `PluginHostPolicy`（`include/PluginHostPolicy.h`,
+  `src/core/PluginHostPolicy.cpp`）：统一四格式隔离决策、显式覆盖与
+  严格 helper 路径解析；默认隔离且不回退进程内，VST2 保持始终隔离。
+- VST3/CLAP 远程客户端迁移到 `PluginProcessSupervisor::Mode::Direct`；
+  VST2 使用 Watcher 模式、LV2 使用 Direct 模式，四格式共享进程生命周期
+  层。Supervisor 的 `QProcess` 作为 Direct 模式子对象随宿主迁移线程。
+- 辅助程序目录/命名统一：`lmms-vst2-host`（Wine 变体带 `-wine64`/
+  `-wine32` 后缀）、`lmms-vst3-host`、`lmms-clap-host`、`lmms-lv2-host`，
+  CLAP host/scanner 与 VST3/LV2 helper 同处 `PLUGIN_DIR`（构建树的
+  `plugins/`）。
+- `HostedPluginPanel` 增加隔离状态标签；VST2/VST3/CLAP/LV2 视图均接入。
+- 测试：新增 `PluginHostPolicyTest`，并在 VST3/CLAP/LV2 测试里覆盖
+  helper 缺失不回退进程内；刷新完整 ctest **76/76** 通过。
 
 ### 2026-12-15 F3 收尾
 

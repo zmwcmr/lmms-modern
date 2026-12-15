@@ -202,14 +202,14 @@ VstPlugin::VstPlugin( const QString & _plugin, bool skipInit,
 	switch(pluginType)
 	{
 	case ExecutableType::Win64:
-		tryLoad( REMOTE_VST_PLUGIN_FILEPATH_64, skipInit ); // Default: RemoteVstPlugin64
+		tryLoad( LMMS_VST2_HOST_FILEPATH_64, skipInit );
 		break;
 	case ExecutableType::Win32:
-		tryLoad( REMOTE_VST_PLUGIN_FILEPATH_32, skipInit ); // Default: 32/RemoteVstPlugin32
+		tryLoad( LMMS_VST2_HOST_FILEPATH_32, skipInit );
 		break;
 #ifdef LMMS_BUILD_LINUX
 	case ExecutableType::Linux64:
-		tryLoad( NATIVE_LINUX_REMOTE_VST_PLUGIN_FILEPATH_64, skipInit ); // Default: NativeLinuxRemoteVstPlugin32
+		tryLoad( LMMS_VST2_HOST_NATIVE_FILEPATH_64, skipInit );
 		break;
 #endif
 	default:

@@ -35,6 +35,7 @@
 #include "AudioEngine.h"
 #include "Engine.h"
 #include "Song.h"
+#include "PluginHostPolicy.h"
 #include "Vst3Host.h"
 #include "Vst3Preset.h"
 #include "Vst3RemoteHostClient.h"
@@ -114,41 +115,43 @@ bool Vst3Effect::openPlugin()
 		bufferedPeriods = remoteAudioBufferPeriods(engine->framesPerAudioBuffer(), engine->framesPerPeriod());
 	}
 
-	const bool remoteRequested = qEnvironmentVariableIsEmpty("LMMS_VST3_REMOTE_DSP")
-		|| qEnvironmentVariableIntValue("LMMS_VST3_REMOTE_DSP") != 0;
-	const bool remoteDsp = remoteRequested
-		&& qEnvironmentVariableIsEmpty("LMMS_VST3_EDITOR_LOCAL")
-		&& !Vst3RemoteHostClient::hostExecutable().isEmpty();
-
-	if (remoteDsp)
+	const PluginHostPolicyDecision hostPolicy =
+		PluginHostPolicy::resolve(PluginFormat::Vst3);
+	if (hostPolicy.mode == PluginHostMode::Isolated)
 	{
+		// Isolation is the default and is never silently replaced by an
+		// in-process load when the helper is missing or fails.
 		auto remote = std::make_unique<Vst3RemoteHostClient>(bufferedPeriods);
-		QString remoteError;
-		if (remote->load(file, classId, sampleRate, blockSize, &remoteError))
+		QString error;
+		if (remote->load(file, classId, sampleRate, blockSize, &error))
 		{
 			m_host = std::move(remote);
 		}
 		else
 		{
-			qWarning("VST3 remote DSP host failed: %s",
-				remoteError.toUtf8().constData());
+			qWarning("VST3 isolated host failed: %s",
+				error.toUtf8().constData());
+		}
+	}
+	else
+	{
+		auto local = std::make_unique<Vst3Host>();
+		QString error;
+		if (local->load(file, classId, sampleRate, blockSize, &error))
+		{
+			m_host = std::move(local);
+		}
+		else
+		{
+			qWarning("VST3 in-process host failed: %s",
+				error.toUtf8().constData());
 		}
 	}
 	if (m_host == nullptr)
 	{
-		if (remoteRequested)
-		{
-			qWarning("VST3 remote DSP unavailable, using the in-process fallback");
-		}
-		auto local = std::make_unique<Vst3Host>();
-		QString error;
-		if (!local->load(file, classId, sampleRate, blockSize, &error))
-		{
-			m_controls.initializeParameters();
-			static_cast<Vst3PluginHost*>(HostedEffect::host())->adopt(nullptr);
-			return false;
-		}
-		m_host = std::move(local);
+		m_controls.initializeParameters();
+		static_cast<Vst3PluginHost*>(HostedEffect::host())->adopt(nullptr);
+		return false;
 	}
 	static_cast<Vst3PluginHost*>(HostedEffect::host())->adopt(m_host.get());
 	m_controls.initializeParameters();

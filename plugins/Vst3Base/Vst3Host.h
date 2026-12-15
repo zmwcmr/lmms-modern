@@ -136,6 +136,7 @@ public:
 
 	//! True when the out-of-process DSP host died and could not be restarted.
 	//! In-process hosts never report a crash.
+	virtual bool isProcessIsolated() const { return false; }
 	virtual bool hasHostCrashed() const { return false; }
 	virtual QString hostCrashMessage() const { return {}; }
 	virtual PluginCrashReport crashReport() const { return {}; }

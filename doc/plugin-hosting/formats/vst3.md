@@ -112,16 +112,19 @@ On xcb and Wayland the default path runs DSP in `lmms-vst3-host`:
 Environment switches:
 
 ```sh
-LMMS_VST3_REMOTE_DSP=0     # force the in-process DSP path
+LMMS_PLUGIN_HOST_MODE=in-process  # shared policy override for every format
+LMMS_VST3_REMOTE_DSP=0     # legacy: force the in-process DSP path
 LMMS_VST3_REMOTE_RESTART=0 # disable automatic host restart
-LMMS_VST3_EDITOR_LOCAL=1   # use the in-process editor
-LMMS_VST3_HOST=/path       # override lmms-vst3-host
+LMMS_VST3_EDITOR_LOCAL=1   # legacy: use the in-process host/editor
+LMMS_VST3_HOST=/path       # strict override for lmms-vst3-host
 LMMS_VST3_EDITOR_HOST=/path
 LMMS_VST3_SCANNER=/path
 ```
 
-The in-process path remains as a fallback when a helper executable is not
-installed.
+Isolation is the default and a missing or failing `lmms-vst3-host` is
+reported instead of silently falling back to the in-process path. The
+in-process `Vst3Host` remains available only when explicitly selected (or on
+a platform without helper isolation).
 
 ## Diagnostics
 

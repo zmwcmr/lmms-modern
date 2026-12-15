@@ -19,6 +19,7 @@ set(LMMS_TESTS
 	src/core/HostedPluginModelsTest.cpp
 	src/core/ParameterCurveTest.cpp
 	src/core/PluginCrashReportTest.cpp
+	src/core/PluginHostPolicyTest.cpp
 	src/core/PluginProcessSupervisorTest.cpp
 	src/core/PluginCatalogTest.cpp
 	src/core/PluginScanCacheTest.cpp
@@ -370,7 +371,7 @@ if(TARGET vstbase AND TARGET FakeCrashVst)
 		LMMS_FAKE_CRASH_VST="$<TARGET_FILE:FakeCrashVst>"
 	)
 	set_target_properties(Vst2CrashTest PROPERTIES ENABLE_EXPORTS TRUE)
-	add_dependencies(Vst2CrashTest FakeCrashVst NativeLinuxRemoteVstPlugin64)
+	add_dependencies(Vst2CrashTest FakeCrashVst lmms-vst2-host)
 	add_test(NAME Vst2CrashTest COMMAND Vst2CrashTest)
 	set_tests_properties(Vst2CrashTest PROPERTIES
 		ENVIRONMENT "LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")
@@ -392,7 +393,7 @@ if(TARGET vstbase AND TARGET FakeCrashVst)
 		LMMS_FAKE_PROGRAM_VST="$<TARGET_FILE:FakeProgramVst>"
 	)
 	set_target_properties(Vst2ProgramTest PROPERTIES ENABLE_EXPORTS TRUE)
-	add_dependencies(Vst2ProgramTest FakeProgramVst NativeLinuxRemoteVstPlugin64)
+	add_dependencies(Vst2ProgramTest FakeProgramVst lmms-vst2-host)
 	add_test(NAME Vst2ProgramTest COMMAND Vst2ProgramTest)
 	set_tests_properties(Vst2ProgramTest PROPERTIES
 		ENVIRONMENT "LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")

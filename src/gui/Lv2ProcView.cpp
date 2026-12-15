@@ -397,6 +397,20 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 	actions.location = [this] {
 		return m_proc != nullptr ? m_proc->pluginUri() : QString();
 	};
+	actions.isProcessIsolated = [this] {
+		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
+		{
+			return instrument->host() != nullptr
+				&& instrument->host()->isProcessIsolated();
+		}
+		if (auto* controls = dynamic_cast<EffectControls*>(m_proc))
+		{
+			auto* effect = dynamic_cast<HostedEffect*>(controls->effect());
+			return effect != nullptr && effect->host() != nullptr
+				&& effect->host()->isProcessIsolated();
+		}
+		return m_proc != nullptr && m_proc->isRemote();
+	};
 	actions.hasEditor = [this] { return hasPluginUi(); };
 	actions.showEditor = [this] { setUiVisible(true); };
 	actions.hideEditor = [this] { setUiVisible(false); };

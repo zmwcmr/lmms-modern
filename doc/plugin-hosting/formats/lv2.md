@@ -23,9 +23,12 @@ RemoteLv2 will place both in a host child and keep the separate window. A saved
 `embedded` or `auto` value is treated as "open in a separate window".
 
 The plugin instance and its UI run in the `lmms-lv2-host` child process by
-default on Linux. `LMMS_LV2_INPROCESS=1` forces the old in-process path, and
-`LMMS_LV2_REMOTE=0` disables the isolated host (useful when the helper
-executable cannot be installed).
+default on Linux, found next to the other plugin hosts in the plugin
+directory. If the helper is missing or fails to start, loading fails rather
+than silently falling back to the in-process path. `LMMS_LV2_INPROCESS=1`
+(legacy) or the shared `LMMS_PLUGIN_HOST_MODE=in-process` explicitly selects
+the in-process path; `LMMS_LV2_REMOTE=0` is also accepted as an in-process
+alias. `LMMS_LV2_HOST=/path` is a strict helper override.
 
 Environment overrides:
 
@@ -101,10 +104,11 @@ window decorations are additional.
 - Qt5/GTK-only UIs are not supported by the current host.
 - Atom events are queued with a mutex; the audio-thread path is not fully
   real-time safe yet.
-- A UI crash runs in-process and can take LMMS down with it. The installed UIs
-  take `instance-access` (a raw DSP pointer), so the UI cannot move to a child
-  process on its own. P6.4 RemoteLv2 moves the DSP and the UI together into a
-  host child and keeps the separate window; see [`../design/lv2-isolation.md`](../design/lv2-isolation.md).
+- With the default isolated host the UI shares `lmms-lv2-host` with the DSP
+  instance, so a UI crash is contained in the child process. When the explicit
+  in-process path is selected, a UI crash can take LMMS down with it; the
+  installed UIs take `instance-access` (a raw DSP pointer), so the UI cannot
+  move to a child process on its own. See [`../design/lv2-isolation.md`](../design/lv2-isolation.md).
 - LV2 control ports are block-rate: a parameter change takes effect at the
   start of the next `run()` cycle, not at a sample offset inside the block.
   Sample-accurate plugin parameters are VST2-only for now; core LV2 has no

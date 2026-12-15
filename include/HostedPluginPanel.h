@@ -84,6 +84,8 @@ struct HostedPluginActions
 	std::function<QString()> name;
 	std::function<QString()> vendor;
 	std::function<QString()> location;
+	//! True when the adapter currently hosts the plugin out of process.
+	std::function<bool()> isProcessIsolated;
 	//! Optional VST3-style unit hierarchy selector.
 	std::function<std::vector<HostedPluginUnit>()> units;
 	std::function<int()> currentUnit;
@@ -217,6 +219,7 @@ private:
 	QVBoxLayout* m_outerLayout = nullptr;
 	QLabel* m_title = nullptr;
 	QLabel* m_vendor = nullptr;
+	QLabel* m_hostMode = nullptr;
 	QLabel* m_scaleHint = nullptr;
 	QLabel* m_crashLabel = nullptr;
 	QPushButton* m_crashDetailsButton = nullptr;

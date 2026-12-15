@@ -244,6 +244,10 @@ public:
 	virtual PluginFormat format() const = 0;
 	virtual PluginHostCapabilities capabilities() const = 0;
 
+	//! True when the adapter hosts the plugin in a separate process.
+	//! The default is false (in-process / unknown).
+	virtual bool isProcessIsolated() const { return false; }
+
 	//! Bus layout in plugin order. The default is one main stereo bus.
 	virtual std::vector<PluginBusInfo> inputBuses() const
 	{

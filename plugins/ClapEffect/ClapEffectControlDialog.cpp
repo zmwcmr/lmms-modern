@@ -44,6 +44,10 @@ ClapEffectControlDialog::ClapEffectControlDialog(ClapEffect* effect) :
 	actions.location = [this] {
 		return m_effect != nullptr ? m_effect->filePath() : QString();
 	};
+	actions.isProcessIsolated = [this] {
+		auto* host = m_effect != nullptr ? m_effect->host() : nullptr;
+		return host != nullptr && host->isProcessIsolated();
+	};
 	actions.hasEditor = [this] {
 		auto* host = m_effect != nullptr ? m_effect->host() : nullptr;
 		if (host == nullptr) { return false; }

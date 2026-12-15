@@ -42,6 +42,7 @@
 #include "MidiEvent.h"
 #include "PlayHandle.h"
 #include "Song.h"
+#include "PluginHostPolicy.h"
 #include "Vst3Host.h"
 #include "Vst3RemoteHostClient.h"
 #include "Vst3SubPluginFeatures.h"
@@ -131,43 +132,43 @@ bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 		bufferedPeriods = remoteAudioBufferPeriods(engine->framesPerAudioBuffer(), engine->framesPerPeriod());
 	}
 
-	const bool remoteRequested = qEnvironmentVariableIsEmpty("LMMS_VST3_REMOTE_DSP")
-		|| qEnvironmentVariableIntValue("LMMS_VST3_REMOTE_DSP") != 0;
-	const bool remoteDsp = remoteRequested
-		&& qEnvironmentVariableIsEmpty("LMMS_VST3_EDITOR_LOCAL")
-		&& !Vst3RemoteHostClient::hostExecutable().isEmpty();
-
-	if (remoteDsp)
+	const PluginHostPolicyDecision hostPolicy =
+		PluginHostPolicy::resolve(PluginFormat::Vst3);
+	if (hostPolicy.mode == PluginHostMode::Isolated)
 	{
 		auto remote = std::make_unique<Vst3RemoteHostClient>(bufferedPeriods);
 		// The loader thread moves the instrument and its children to the GUI thread.
 		remote->setParent(this);
-		QString remoteError;
-		if (remote->load(file, classId, sampleRate, blockSize, &remoteError))
+		QString error;
+		if (remote->load(file, classId, sampleRate, blockSize, &error))
 		{
 			m_host = std::move(remote);
 		}
 		else
 		{
-			qWarning("VST3 remote DSP host failed: %s",
-				remoteError.toUtf8().constData());
+			qWarning("VST3 isolated host failed: %s",
+				error.toUtf8().constData());
+		}
+	}
+	else
+	{
+		auto local = std::make_unique<Vst3Host>();
+		QString error;
+		if (local->load(file, classId, sampleRate, blockSize, &error))
+		{
+			m_host = std::move(local);
+		}
+		else
+		{
+			qWarning("VST3 in-process host failed: %s",
+				error.toUtf8().constData());
 		}
 	}
 	if (m_host == nullptr)
 	{
-		if (remoteRequested)
-		{
-			qWarning("VST3 remote DSP unavailable, using the in-process fallback");
-		}
-		auto local = std::make_unique<Vst3Host>();
-		QString error;
-		if (!local->load(file, classId, sampleRate, blockSize, &error))
-		{
-			m_parameterModels.initialize(this, nullptr);
-			static_cast<Vst3PluginHost*>(HostedInstrument::host())->adopt(nullptr);
-			return false;
-		}
-		m_host = std::move(local);
+		m_parameterModels.initialize(this, nullptr);
+		static_cast<Vst3PluginHost*>(HostedInstrument::host())->adopt(nullptr);
+		return false;
 	}
 	static_cast<Vst3PluginHost*>(HostedInstrument::host())->adopt(m_host.get());
 	m_parameterModels.initialize(this, m_host.get());

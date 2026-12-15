@@ -59,6 +59,7 @@ public:
 
 	PluginFormat format() const override;
 	PluginHostCapabilities capabilities() const override;
+	bool isProcessIsolated() const override { return true; }
 
 	//! Optional factory for subclasses of VstPlugin (Vestige uses one to
 	//! provide its MDI subwindow editor).

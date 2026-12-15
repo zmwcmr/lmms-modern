@@ -1048,6 +1048,10 @@ if(WANT_CLAP)
 	target_include_directories(lmms-clap-scanner PRIVATE
 		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include")
 	target_link_libraries(lmms-clap-scanner PRIVATE Qt${QT_VERSION_MAJOR}::Core ${CMAKE_DL_LIBS})
+	# Keep helper executables next to the other plugin hosts/scanners in the
+	# build tree, matching the installed layout in PLUGIN_DIR.
+	set_target_properties(lmms-clap-host lmms-clap-scanner PROPERTIES
+		RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins")
 	install(TARGETS lmms-clap-scanner RUNTIME DESTINATION "${PLUGIN_DIR}")
 	# The remote-client test lives in tests/, which is configured before this
 	# target; attach the build dependency now that the executable exists.

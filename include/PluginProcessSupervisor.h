@@ -84,7 +84,7 @@ public:
 	QString errorString() const;
 
 	//! The QProcess, for callers that need to configure it before start().
-	QProcess* process() { return &m_process; }
+	QProcess* process() { return m_process; }
 
 signals:
 	//! The process finished without stop() being called.
@@ -98,7 +98,10 @@ private:
 	bool startOnWatcher(const QString& executable, const QStringList& arguments);
 
 	Mode m_mode;
-	QProcess m_process;
+	//! Owned QObject child so moving the supervisor between threads (for
+	//! example when a loader thread hands an instrument to the GUI thread)
+	//! also moves the QProcess and its socket notifiers.
+	QProcess* m_process = nullptr;
 	Watcher* m_watcher = nullptr;
 	std::function<bool()> m_hasPendingMessages;
 	std::atomic<bool> m_stopping{false};

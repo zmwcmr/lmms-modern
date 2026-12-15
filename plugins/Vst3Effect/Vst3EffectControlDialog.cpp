@@ -68,6 +68,10 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 	actions.location = [this] {
 		return m_effect != nullptr ? m_effect->filePath() : QString();
 	};
+	actions.isProcessIsolated = [this] {
+		auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+		return host != nullptr && host->isProcessIsolated();
+	};
 	actions.hasEditor = [this] {
 		auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
 		return host != nullptr && host->hasEditor()

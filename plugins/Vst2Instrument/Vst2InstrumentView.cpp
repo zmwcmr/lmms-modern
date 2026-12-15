@@ -65,6 +65,11 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.location = [this] {
 		return m_instrument != nullptr ? m_instrument->file() : QString();
 	};
+	actions.isProcessIsolated = [this] {
+		auto* host = m_instrument != nullptr
+			? m_instrument->HostedInstrument::host() : nullptr;
+		return host != nullptr && host->isProcessIsolated();
+	};
 	actions.hasEditor = [this] {
 		auto* p = plugin();
 		return p != nullptr && p->hasEditorSupport();

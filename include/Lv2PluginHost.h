@@ -66,6 +66,10 @@ public:
 
 	PluginFormat format() const override;
 	PluginHostCapabilities capabilities() const override;
+	bool isProcessIsolated() const override
+	{
+		return m_proc != nullptr && m_proc->isRemote();
+	}
 
 	std::vector<PluginBusInfo> inputBuses() const override;
 	std::vector<PluginBusInfo> outputBuses() const override;

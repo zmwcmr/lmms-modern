@@ -33,7 +33,9 @@
 | 崩溃恢复（横幅/Reload） | 完成 2026-12-13 | `HostedPluginPanel`, `Vst2PluginHost::hasHostCrashed`, VST3/CLAP watchdog |
 | 结构化崩溃报告与日志 | 完成 2026-12-15 | `PluginCrashReport`、`PluginCrashReport.cpp`、`showPluginCrashDetails` |
 | 插件 UI 缩放 | 完成 2026-12-13（固定尺寸/不配合插件保持 1x） | `UiScale`, `Vst2PluginHost`, `Vst3EditorWidget`, `Lv2ProcView`, `ClapPluginHost` |
-| 扫描子进程 | 完成 | `plugins/Vst3Base/scanner`, `src/core/PluginProcessSupervisor.cpp` |
+| 扫描子进程 | 完成 | `plugins/ClapBase/clap-scanner`, `plugins/Vst3Base/scanner`, `src/core/PluginProcessSupervisor.cpp` |
+| 统一宿主隔离策略 | 完成 2026-12-15 | `PluginHostPolicy`（`include/PluginHostPolicy.h`）：默认隔离、显式进程内、严格 helper 覆盖、不回退进程内 |
+| 统一宿主进程监管 | 完成 2026-12-15 | VST2/VST3/CLAP/LV2 全部经 `PluginProcessSupervisor`；helper 同名风格并同处插件目录 |
 | MIDI：音符/CC/弯音/通道触后/poly 触后/程序变更 | 完成 | `HostedInstrument::handleMidiEvent` |
 | 采样精确参数变化 | 完成 | `HostedPluginModels::queueChanges(frames)` |
 | 采样精确 MIDI 偏移 | 完成 | `Vst3Host`（`sampleOffset`）, `Vst2` (`sendMidi`) |
@@ -79,7 +81,7 @@
 | 程序/单元与预设同步 | 预设文件/状态后取消选择（`custompreset`） | 同左 + Unit | **有**（按 preset URI 随工程保存） | **无**（CLAP 无 program 元数据） | — |
 | MIDI Program Change 与程序下拉同步 | **有**（映射为宿主程序选择，越界回退 MIDI） | **有**（映射到程序参数） | 转发 MIDI | 转发 MIDI | —（A5 完成） |
 | 程序列表插件侧刷新 | **有**（`IdVstProgramChanged` + `audioMasterUpdateDisplay`） | **有**（`restartComponent` + 远程 `get-programs`） | — | — | —（A5 完成） |
-| 默认进程隔离 | 有 | 有 | **有** | **有**（DSP 与编辑器都在 `lmms-clap-host`） | — |
+| 默认进程隔离 | 有 | 有 | **有**（统一策略，helper 缺失/失败不回退进程内） | **有**（DSP 与编辑器都在 `lmms-clap-host`） | —（F2c 完成） |
 | DSP 看门狗 | 子进程监控 + 崩溃横幅/Reload | **有**（超时重启 + 崩溃横幅/Reload） | **有**（远程宿主崩溃检测 + 崩溃横幅/Reload） | **有**（2s 超时 + 2s 看门狗重启，失败时崩溃横幅/Reload） | — |
 | 崩溃报告/日志 | **有**（PID/退出码/阶段/日志） | **有**（远程宿主 PID/信号/阶段/日志） | **有**（远程宿主 PID/退出状态/阶段/日志） | **有**（远程宿主 PID/信号/阶段/日志） | —（F3 完成） |
 | 插件 bypass | **有**（乐器） | **有**（乐器 + 效果） | **有**（乐器 + 效果） | **有**（Hosted 通用） | — |
@@ -153,14 +155,26 @@ begin/end。`Vst3Instrument` 绑定到 `Vst3ParameterModels`：
 - 写入不产生逐步骤 journal 条目
 - 手势开始添加一次撤销检查点
 
-### 3.7 隔离默认值
+### 3.7 隔离默认值（统一策略，2026-12-15）
 
-- VST3：`Vst3Instrument::openPlugin` 默认请求远程 DSP
-  （`LMMS_VST3_REMOTE_DSP` 可用 `0` 关闭）。
-- LV2：Linux 上默认隔离；`LMMS_LV2_INPROCESS=1` 或
-  `LMMS_LV2_REMOTE=0` 可回退到进程内。
-- CLAP：存在 `lmms-clap-host` 时默认隔离（DSP 与编辑器都在宿主进程）；
-  `LMMS_CLAP_INPROCESS=1` 可回退到进程内。
+`PluginHostPolicy` 为 VST2/VST3/CLAP/LV2 统一决定宿主模式：
+
+- Linux 上默认隔离；VST2 没有进程内适配器，始终隔离。
+- 统一开关 `LMMS_PLUGIN_HOST_MODE=auto|isolated|in-process`；旧开关
+  `LMMS_VST3_REMOTE_DSP=0`、`LMMS_VST3_EDITOR_LOCAL`、
+  `LMMS_CLAP_INPROCESS`、`LMMS_LV2_INPROCESS`、`LMMS_LV2_REMOTE=0`
+  继续映射到统一模式（旧开关在 `auto`/未设置时生效，统一开关优先）。
+- 默认隔离模式下，helper 缺失、启动失败或加载失败会报错，不再自动
+  回退到进程内；只有显式请求进程内（或平台本身不支持隔离）才使用
+  本地适配器。`LMMS_VST3_HOST`/`LMMS_CLAP_HOST`/`LMMS_LV2_HOST` 覆盖为
+  严格模式，指向不存在的路径时报错而不是另找 helper。
+- 四个宿主帮助程序统一位于构建树 `plugins/` 与安装目录 `PLUGIN_DIR`：
+  `lmms-vst2-host`（Linux Wine 变体为 `lmms-vst2-host-wine64` /
+  `lmms-vst2-host-wine32`）、`lmms-vst3-host`、`lmms-clap-host`、
+  `lmms-lv2-host`；`lmms-clap-scanner` 也随 host 放在同一目录。
+- `HostedPluginPanel` 显示 `Isolated` 或 `In-process` 状态。
+- VST2 使用 `PluginProcessSupervisor::Mode::WatcherThread`，LV2/VST3/CLAP
+  使用 `Mode::Direct`；四格式的启动、停止、崩溃通知都经过同一监管层。
 
 ### 3.8 多输出与侧链（已实现）
 

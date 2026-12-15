@@ -34,7 +34,7 @@ format a plugin uses.
 | --- | --- | --- | --- |
 | Model wrapper | `Vst2HostedInstrument` (new default), `VestigeInstrument` (legacy), `VstEffect` | `Vst3Instrument`, `Vst3Effect` | `Lv2Instrument`, `Lv2Effect` |
 | Host object | `VstPlugin` (`RemotePlugin`) | `Vst3HostBase` (`Vst3Host` / `Vst3RemoteHostClient`) | `Lv2Proc` + `Lv2HostClient` |
-| Child process | `NativeLinuxRemoteVstPlugin64`, `RemoteVstPlugin64`, `32/RemoteVstPlugin32` | `lmms-vst3-host` (DSP), `lmms-vst3-editor-host` (editor) | `lmms-lv2-host` (DSP + UI) |
+| Child process | `lmms-vst2-host` (Linux native), `lmms-vst2-host-wine64`/`lmms-vst2-host-wine32` (Wine) | `lmms-vst3-host` (DSP), `lmms-vst3-editor-host` (editor) | `lmms-lv2-host` (DSP + UI) |
 | Transport | shared audio + socket / shmFifo messages, block handshake | `Vst3SharedAudio` + POSIX semaphores, then JSON socket for the editor | shared audio + `RemotePluginBase` socket / shmFifo |
 | Scanning | `VstList` probes each file in a child, JSON cache | `lmms-vst3-scanner` per bundle, JSON cache, per class | lilv metadata in process, no separate cache |
 | Parameters | flat index, `parameterDump()` strings, chunk state | `IEditController` IDs, normalised values, component + controller state | ports with min/max/def, `state:interface` bundle |
@@ -328,7 +328,7 @@ path.
       `Lv2Proc::check` while still loading the lilv world needed for
       instantiation.
 - [x] Scanner boundary: VST2 probing already runs through
-      `NativeLinuxRemoteVstPlugin64`, VST3 through `lmms-vst3-scanner`, and
+      `lmms-vst2-host`, VST3 through `lmms-vst3-scanner`, and
       LV2 metadata is cached around the in-process lilv scan (lilv is also
       required later to instantiate the plugin, so a separate LV2 metadata
       process would not replace that work).

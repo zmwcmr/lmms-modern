@@ -53,6 +53,10 @@ public:
 
 	PluginFormat format() const override;
 	PluginHostCapabilities capabilities() const override;
+	bool isProcessIsolated() const override
+	{
+		return m_host != nullptr && m_host->isProcessIsolated();
+	}
 
 	bool load(const PluginLoadRequest& request,
 		QString* error = nullptr) override;

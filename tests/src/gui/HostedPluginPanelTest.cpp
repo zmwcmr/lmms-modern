@@ -732,6 +732,26 @@ private slots:
 		QVERIFY(panel->height() <= compactHeight + 20);
 	}
 
+	void showsHostIsolationState()
+	{
+		bool isolated = true;
+		HostedPluginActions actions;
+		actions.name = [] { return QStringLiteral("Hosted plugin"); };
+		actions.isProcessIsolated = [&isolated] { return isolated; };
+		HostedPluginPanel panel(actions, [] { return std::vector<HostedParameterEntry>{}; });
+		panel.show();
+		QApplication::processEvents();
+		auto* const mode = panel.findChild<QLabel*>(QStringLiteral("hostMode"));
+		QVERIFY(mode != nullptr);
+		QVERIFY(mode->isVisible());
+		QCOMPARE(mode->text(), QStringLiteral("Isolated"));
+
+		isolated = false;
+		panel.refresh();
+		QCOMPARE(mode->text(), QStringLiteral("In-process"));
+		QVERIFY(mode->isVisible());
+	}
+
 	void controllerConnectionUpdatesAutomatedMarker()
 	{
 		FloatModel model(0.5f, 0.0f, 1.0f, 0.01f);

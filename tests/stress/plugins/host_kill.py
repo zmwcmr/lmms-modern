@@ -23,7 +23,7 @@ from plugins import fixtures, inventory  # noqa: E402
 
 HOST_NAMES = {
     "vst3": ("lmms-vst3-host",),
-    "vst2": ("NativeLinuxRemoteVstPlugin64", "RemoteVstPlugin64"),
+    "vst2": ("lmms-vst2-host", "lmms-vst2-host-wine64"),
     "lv2": ("lmms-lv2-host",),
 }
 

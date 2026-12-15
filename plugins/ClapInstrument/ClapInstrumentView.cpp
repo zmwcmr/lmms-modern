@@ -41,6 +41,10 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.location = [this] {
 		return m_instrument != nullptr ? m_instrument->filePath() : QString();
 	};
+	actions.isProcessIsolated = [this] {
+		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
+		return host != nullptr && host->isProcessIsolated();
+	};
 	actions.hasEditor = [this] {
 		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
 		if (host == nullptr) { return false; }

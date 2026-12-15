@@ -63,6 +63,10 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.location = [this] {
 		return m_instrument != nullptr ? m_instrument->file() : QString();
 	};
+	actions.isProcessIsolated = [this] {
+		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
+		return host != nullptr && host->isProcessIsolated();
+	};
 	actions.hasEditor = [this] {
 		// Only offer the editor when one of the backends can host it
 		return m_instrument != nullptr && m_instrument->canShowEditor();
