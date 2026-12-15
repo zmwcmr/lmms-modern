@@ -26,6 +26,9 @@
 
 #include "AutomationClip.h"
 
+#include <cmath>
+#include <limits>
+
 #include "AutomationNode.h"
 #include "AutomationClipView.h"
 #include "AutomationTrack.h"
@@ -53,7 +56,7 @@ AutomationClip::AutomationClip( AutomationTrack * _auto_track ) :
 	m_progressionType( ProgressionType::Discrete ),
 	m_dragging( false ),
 	m_isRecording( false ),
-	m_lastRecordedValue( 0 )
+	m_lastRecordedValue( std::numeric_limits<float>::quiet_NaN() )
 {
 	changeLength( TimePos( 1, 0 ) );
 }
@@ -69,7 +72,7 @@ AutomationClip::AutomationClip( const AutomationClip & _clip_to_copy ) :
 	m_progressionType(_clip_to_copy.m_progressionType),
 	m_dragging(false),
 	m_isRecording(_clip_to_copy.m_isRecording),
-	m_lastRecordedValue(0)
+	m_lastRecordedValue(std::numeric_limits<float>::quiet_NaN())
 {
 	// Locks the mutex of the copied AutomationClip to make sure it
 	// doesn't change while it's being copied
@@ -404,18 +407,37 @@ void AutomationClip::resetTangents(const int tick0, const int tick1)
 
 
 
+void AutomationClip::setRecording(const bool recording)
+{
+	if (recording)
+	{
+		// Start each recording pass with a clean sentinel so the first value
+		// is written even if it matches the previous pass's last value.
+		m_lastRecordedValue = std::numeric_limits<float>::quiet_NaN();
+	}
+	m_isRecording = recording;
+}
+
+
+
+
 void AutomationClip::recordValue(TimePos time, float value)
 {
 	QMutexLocker m(&m_clipMutex);
 
-	if( value != m_lastRecordedValue )
+	if (!std::isfinite(value))
 	{
-		putValue(time - startTimeOffset(), value, true);
+		return;
+	}
+	const TimePos clipTime = time - startTimeOffset();
+	if (value != m_lastRecordedValue)
+	{
+		putValue(clipTime, value, true);
 		m_lastRecordedValue = value;
 	}
-	else if( valueAt(time - startTimeOffset()) != value )
+	else if (valueAt(clipTime) != value)
 	{
-		removeNode(time - startTimeOffset());
+		removeNode(clipTime);
 	}
 }
 
@@ -1041,6 +1063,7 @@ void AutomationClip::clear()
 {
 	QMutexLocker m(&m_clipMutex);
 
+	m_lastRecordedValue = std::numeric_limits<float>::quiet_NaN();
 	m_timeMap.clear();
 
 	emit dataChanged();

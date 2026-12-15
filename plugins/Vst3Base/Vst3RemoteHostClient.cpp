@@ -258,6 +258,7 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 			object.value(QStringLiteral("id")).toDouble());
 		parameter.name = object.value(QStringLiteral("name")).toString();
 		parameter.unit = object.value(QStringLiteral("unit")).toString();
+		parameter.unitId = object.value(QStringLiteral("unitId")).toInt(-1);
 		parameter.stepCount = object.value(QStringLiteral("stepCount")).toInt();
 		parameter.flags = object.value(QStringLiteral("flags")).toInt();
 		parameter.defaultNormalised = object.value(QStringLiteral("default")).toDouble();
@@ -275,6 +276,9 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 	m_version = ready.value(QStringLiteral("version")).toString();
 	m_isInstrument = ready.value(QStringLiteral("isInstrument")).toBool();
 	m_hasEditor = ready.value(QStringLiteral("hasEditor")).toBool();
+	m_editorResizable = ready.value(QStringLiteral("resizable")).toBool();
+	m_editorContentScale =
+		ready.value(QStringLiteral("contentScale")).toBool();
 	m_programNames.clear();
 	for (const auto& value : ready.value(QStringLiteral("programs")).toArray())
 	{
@@ -418,6 +422,8 @@ void Vst3RemoteHostClient::stop()
 	m_version.clear();
 	m_isInstrument = false;
 	m_hasEditor = false;
+	m_editorResizable = false;
+	m_editorContentScale = false;
 	m_started = false;
 	m_stopping = false;
 }

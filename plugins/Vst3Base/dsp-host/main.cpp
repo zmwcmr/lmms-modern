@@ -259,6 +259,7 @@ int main(int argc, char* argv[])
 		object.insert(QStringLiteral("id"), static_cast<double>(parameter.id));
 		object.insert(QStringLiteral("name"), parameter.name);
 		object.insert(QStringLiteral("unit"), parameter.unit);
+		object.insert(QStringLiteral("unitId"), parameter.unitId);
 		object.insert(QStringLiteral("stepCount"), parameter.stepCount);
 		object.insert(QStringLiteral("flags"), parameter.flags);
 		object.insert(QStringLiteral("default"), parameter.defaultNormalised);
@@ -286,6 +287,9 @@ int main(int argc, char* argv[])
 	readyMessage.insert(QStringLiteral("version"), host.version());
 	readyMessage.insert(QStringLiteral("isInstrument"), host.isInstrument());
 	readyMessage.insert(QStringLiteral("hasEditor"), host.hasEditor());
+	readyMessage.insert(QStringLiteral("resizable"), host.canResizeEditor());
+	readyMessage.insert(QStringLiteral("contentScale"),
+		host.editorUsesContentScale());
 	readyMessage.insert(QStringLiteral("latency"), host.latencySamples());
 	readyMessage.insert(QStringLiteral("parameters"), parameters);
 	readyMessage.insert(QStringLiteral("programs"), programs);

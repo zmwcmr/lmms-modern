@@ -79,6 +79,7 @@
 #include <QRect>
 #include <QString>
 #include <utility>
+#include <vector>
 
 
 namespace lmms::gui
@@ -256,6 +257,13 @@ int ControlLayout::doLayout(const QRect &rect, bool testOnly) const
 	int y = effectiveRect.y();
 	int lineHeight = 0;
 
+	struct FullWidthPlacement
+	{
+		QWidget* widget = nullptr;
+		QRect rect;
+	};
+	std::vector<FullWidthPlacement> fullWidthWidgets;
+	bool lastVisibleIsExpandingFullWidth = false;
 	const QString filterText = m_searchBar->text();
 	bool first = true;
 
@@ -288,11 +296,12 @@ int ControlLayout::doLayout(const QRect &rect, bool testOnly) const
 					lineHeight = 0;
 				}
 				const int height = wid->sizeHint().height();
-				if (!testOnly)
-				{
-					wid->setGeometry(QRect(effectiveRect.x(), y,
-						effectiveRect.width(), height));
-				}
+				fullWidthWidgets.push_back({ wid,
+					QRect(effectiveRect.x(), y, effectiveRect.width(),
+						height) });
+				lastVisibleIsExpandingFullWidth =
+					(wid->sizePolicy().verticalPolicy()
+						& QSizePolicy::ExpandFlag) != 0;
 				y += height;
 				x = effectiveRect.x();
 				first = false;
@@ -308,7 +317,12 @@ int ControlLayout::doLayout(const QRect &rect, bool testOnly) const
 					// for the search bar, only show it if there are at least
 					// five control widgets (i.e. at least 6 widgets)
 					if (m_itemMap.size() > 5) { wid->show(); }
-					else { wid->hide(); }
+					else
+					{
+						wid->hide();
+						first = false;
+						continue;
+					}
 				}
 				else { wid->show(); }
 
@@ -328,6 +342,7 @@ int ControlLayout::doLayout(const QRect &rect, bool testOnly) const
 
 				x = nextX;
 				lineHeight = qMax(lineHeight, item->sizeHint().height());
+				lastVisibleIsExpandingFullWidth = false;
 				first = false;
 			}
 			else
@@ -336,7 +351,25 @@ int ControlLayout::doLayout(const QRect &rect, bool testOnly) const
 			}
 		}
 	}
-	return y + lineHeight - rect.y() + bottom;
+
+	const int contentHeight = y + lineHeight - rect.y() + bottom;
+	if (!testOnly)
+	{
+		if (lastVisibleIsExpandingFullWidth && !fullWidthWidgets.empty())
+		{
+			const int extra = rect.height() - contentHeight;
+			if (extra > 0)
+			{
+				fullWidthWidgets.back().rect.setHeight(
+					fullWidthWidgets.back().rect.height() + extra);
+			}
+		}
+		for (auto& placement : fullWidthWidgets)
+		{
+			placement.widget->setGeometry(placement.rect);
+		}
+	}
+	return contentHeight;
 }
 
 int ControlLayout::smartSpacing(QStyle::PixelMetric pm) const

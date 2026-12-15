@@ -110,6 +110,45 @@ private slots:
 		// Also make sure stopping works after the model is gone.
 		song->stop();
 	}
+
+	void automationTicksKeepFrameOffsetsWithinPeriod()
+	{
+		using namespace lmms;
+
+		auto* song = Engine::getSong();
+		QVERIFY(song);
+		song->stop();
+		song->setPlayPos(0);
+		const int oldTempo = song->getTempo();
+		song->tempoModel().setValue(999);
+
+		FloatModel model(0.25f, 0.0f, 1.0f, 0.001f);
+		AutomationTrack track(song);
+		AutomationClip clip(&track);
+		clip.setProgressionType(AutomationClip::ProgressionType::Linear);
+		QVERIFY(clip.addObject(&model));
+		clip.putValue(TimePos(0), 0.0f, false);
+		clip.putValue(TimePos(1), 1.0f, false);
+
+		const int period = Engine::audioEngine()->framesPerPeriod();
+		const int tickFrames =
+			static_cast<int>(std::ceil(Engine::framesPerTick()));
+		if (period <= tickFrames)
+		{
+			song->stop();
+			song->tempoModel().setValue(oldTempo);
+			QSKIP("Audio period too short for two automation ticks");
+		}
+
+		song->playSong();
+		song->processNextBuffer();
+		ValueBuffer* buffer = model.valueBuffer();
+		QVERIFY(buffer != nullptr);
+		QVERIFY(std::abs(buffer->value(0) - 0.0f) < 0.01f);
+		QVERIFY(std::abs(buffer->value(tickFrames) - 1.0f) < 0.01f);
+		song->stop();
+		song->tempoModel().setValue(oldTempo);
+	}
 };
 
 QTEST_MAIN(SongAutomationTest)

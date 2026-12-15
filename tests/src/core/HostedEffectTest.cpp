@@ -230,6 +230,37 @@ private slots:
 			static_cast<int>(engine->framesPerPeriod()));
 	}
 
+	void snapshotsAndPortableState()
+	{
+		static const Plugin::Descriptor descriptor{
+			"hostedeffecttest", "Hosted Effect Test", "test", "LMMS", 1,
+			Plugin::Type::Effect, nullptr, ""
+		};
+
+		auto host = std::make_unique<FakePluginHost>();
+		auto* const hostPtr = host.get();
+		hostPtr->m_stateData = QByteArrayLiteral("/missing/sample.wav");
+		HostedEffect effect(&descriptor, nullptr, nullptr, std::move(host));
+		effect.initializeModels();
+
+		QVERIFY(effect.missingExternalResources().contains(
+			QStringLiteral("/missing/sample.wav")));
+		QString error;
+		QVERIFY(effect.relocateExternalResource(
+			QStringLiteral("/missing/sample.wav"),
+			QStringLiteral("/found/sample.wav"), &error));
+		QVERIFY(hostPtr->m_loadedState.contains("/found/sample.wav"));
+
+		hostPtr->m_stateData = QByteArrayLiteral("snapshot");
+		QVERIFY(effect.storeSnapshot(0));
+		QVERIFY(effect.hasSnapshot(0));
+		hostPtr->m_stateData = QByteArrayLiteral("changed");
+		QVERIFY(effect.recallSnapshot(0));
+		QCOMPARE(hostPtr->m_loadedState, QByteArrayLiteral("snapshot"));
+		effect.setCustomPresetState(true);
+		QVERIFY(effect.hasCustomPresetState());
+	}
+
 	void roundTripsState()
 	{
 		static const Plugin::Descriptor descriptor{

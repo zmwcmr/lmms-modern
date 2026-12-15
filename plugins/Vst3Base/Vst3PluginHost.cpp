@@ -284,6 +284,7 @@ void Vst3PluginHost::refreshParameters()
 		info.id = parameter.id;
 		info.name = parameter.name;
 		info.unit = parameter.unit;
+		info.groupPath = m_host->unitPath(parameter.unitId);
 		info.min = 0.0;
 		info.max = 1.0;
 		info.defaultValue = parameter.defaultNormalised;

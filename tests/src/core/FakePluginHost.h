@@ -199,7 +199,7 @@ public:
 	PluginStateBlob saveState(QString*) override
 	{
 		PluginStateBlob state;
-		state.primary = QByteArrayLiteral("fake-state");
+		state.primary = m_stateData;
 		return state;
 	}
 
@@ -218,6 +218,7 @@ public:
 	std::vector<ReconfigureCall> m_reconfigurations;
 	std::vector<PluginMidiEvent> m_midi;
 	QByteArray m_loadedState;
+	QByteArray m_stateData = QByteArrayLiteral("fake-state");
 	double m_outputValue = 0.5;
 	double m_secondOutputValue = 0.25;
 	double m_tempo = 0.0;

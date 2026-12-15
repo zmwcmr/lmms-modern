@@ -3,8 +3,8 @@
 - 快照：2026-12-15，`feature/plugin-improvements`（含 2026-12-14 的 develop 更新）
 - 状态：计划文档。2026-12-05 的 CLAP 编辑器缩放/定尺寸修复已并入 H4 与
   I1，跨设备回调缓冲与远程同步移出音频线程已并入 §8F；2026-12-13/14
-  完成了 D3/D4/D5、E5 与插件 UI 缩放接入；2026-12-15 完成了 F3、G4 与
-  A5。当前完成度见 §15。已完成项见
+  完成了 D3/D4/D5、E5 与插件 UI 缩放接入；2026-12-15 完成了 F3、G4、
+  A5、B3、B4 与跨格式面板统一。当前完成度见 §15。已完成项见
   [`COMPATIBILITY.md`](COMPATIBILITY.md)。
 - 目标：与 Carla、Ardour 在插件托管上功能对等，并在若干方面超过；
   新增 **CLAP** 支持。
@@ -114,11 +114,29 @@ SysEx 的插件收到消息。
     scale point 标签显示。
   - `HostedParameterEntry::format` 让面板显示 `"Hall"`、`"250 ms"`
     而不是归一化数字。
-- **B3 参数分组**
-  - VST3 unit 层级进入面板树；VST2 无分组时按名称排序。
-- **B4 自动化质量**
-  - 自动化写入精度（VST3/VST2 采样偏移已支持）、曲线缩放类型、
-    录制模式。
+- **B3 参数分组**（已完成 2026-12-15）
+  - `Vst3HostBase::Parameter` 新增 `unitId`，`Vst3PluginHost` 与 VST3 乐器
+    视图通过 `unitPath()` 把包含当前参数的单位层级转换为通用
+    `PluginParameterInfo::groupPath` / `HostedParameterEntry::groupPath`；
+    远程 DSP 宿主通过 `ready` 消息同步 `unitId`。
+  - `HostedPluginPanel` 按分组路径生成嵌套的可折叠参数区段（每个单位一层
+    标题，带展开箭头），无分组的参数保持顶层；VST2/CLAP/LV2 等没有分组
+    元数据的格式按名称（不区分大小写）排序。
+  - 搜索与 “Automated only” 过滤继续生效：过滤时自动展开包含匹配项的
+    分组、隐藏没有匹配的分组，清除过滤后恢复用户之前的折叠状态。
+  - VST3 效果对话框保留已有的 Unit 下拉框。
+- **B4 自动化质量**（已完成 2026-12-15）
+  - `AutomatableModel::setValueAtFrame` 按当前音频周期记录逐 tick 的
+    帧偏移；`valueBuffer()` 输出逐帧台阶时间线。`Song::processAutomations`
+    不再让 `HostedPluginModels`/`Vst3ParameterModels` 把同一块内多个
+    automation tick 用整块插值抹平，VST3/VST2/CLAP 宿主收到正确的采样
+    偏移参数事件。
+  - 曲线缩放：线性/对数模型的 `inverseScaledValue`/`scaledValue` 与
+    normalized 映射保持 round-trip；自动化编辑器提示统一使用模型
+    `displayValue()`。
+  - 录制模式：`AutomationClip` 开始录制/清空/复制时重置录制哨兵，首个
+    录制值即使为 0 也会写入；Song 录制路径检查 clip 偏移区间并跳过无目标
+    模型的剪贴。VST2/VST3 自动化 round-trip 与帧偏移测试补齐。
 - **B5 MIDI learn 复核**
   - 确认三格式参数模型都能通过控制器连接对话框绑定。
 - **B6 插件 bypass**（已完成 2026-12-01）
@@ -500,13 +518,13 @@ E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 
 ## 15. 当前进度（2026-12-15）
 
-按 50 个路线图子项粗算，整体约完成 **72%**。阶段完成度（已完成 /
+按 50 个路线图子项粗算，整体约完成 **76%**。阶段完成度（已完成 /
 总数）：
 
 | 阶段 | 完成度 | 主要剩余 |
 |---|---|---|
 | A 宿主信息 | 5/5 = 100% | — |
-| B 参数与自动化 | 3/6 = 50% | B3 参数分组、B4 自动化质量、B5 MIDI learn 复核 |
+| B 参数与自动化 | 5/6 ≈ 83% | B5 MIDI learn 复核 |
 | C 路由 | 6/6 = 100% | — |
 | D 插件管理 | 5/5 = 100% | — |
 | E 预设与状态 | 5/5 = 100% | — |
@@ -515,7 +533,7 @@ E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 | H CLAP | 6.1/7 ≈ 87%（H1–H6 功能完成，H7 待验收） | H6 真实音频路由验收、H7 插件矩阵 |
 | I 体验/性能 | 0.8/7 ≈ 11% | I1 独立窗口 DPI 统一；I2–I7 |
 
-里程碑：**M2 已完成，M3（D+E）已完成**；M1 约 73%；M4 约 72%；
+里程碑：**M2 已完成，M3（D+E）已完成**；M1 约 91%；M4 约 72%；
 M5 约 87%；M6 约 11%。
 
 ### 2026-12-02 本轮进展
@@ -598,7 +616,7 @@ M5 约 87%；M6 约 11%。
 
 ### 建议的下一步
 
-1. **B3/B4/B5**：参数分组、自动化录制与 MIDI learn。
+1. **B5**：MIDI learn 复核。
 2. **F4/F5、H6/H7**：资源限制、长稳与真实插件矩阵验收。
 
 ### 2026-12-15 G4 收尾
@@ -628,6 +646,56 @@ M5 约 87%；M6 约 11%。
   旧消息框；LV2 面板优先显示结构化报告。
 - 新增 `PluginCrashReportTest`，并扩展 VST2/VST3/CLAP/LV2 崩溃用例与
   `HostedPluginPanelTest`，覆盖字段、日志落盘、首次报告保留和复制按钮。
+
+### 2026-12-15 B3 收尾
+
+- VST3 参数携带 `unitId`，`Vst3HostBase::unitPath()` 生成单位层级路径
+  （隐藏单一合成根单位）；`Vst3PluginHost` 写入
+  `PluginParameterInfo::groupPath`，VST3 乐器视图直接传给共享面板；
+  远程 DSP 宿主同步 `unitId`。
+- `HostedPluginPanel` 将参数按 `groupPath` 渲染为嵌套可折叠分组，保留
+  搜索与仅自动化过滤：过滤时自动展开包含匹配的分组并在清除后恢复折叠
+  状态；没有分组元数据的参数按名称排序。
+- 同时修正面板布局与缩放提示：VST3/VST2/CLAP 乐器视图改为尾部 stretch
+  与参数展开信号联动（收起时贴顶，展开时占满剩余高度）；LV2 的
+  `ControlLayout` 会把剩余高度分配给末尾垂直 `Expanding` 的全宽控件
+  （共享面板），参数列表因此同样展开；VST3 编辑器可用性、
+  可缩放与 content-scale 能力在打开 editor 前通过临时 `IPlugView` 探测
+  并缓存（远程宿主随 `ready` 同步），面板状态定时器也会刷新标题与缩放
+  提示，替换插件后不会残留旧的固定尺寸警告。
+- 测试：扩展 `fake-vst3` 支持 unit 树与可选 editor；`Vst3PluginHostTest`
+  与 `Vst3RemoteBusTest` 验证 unit 层级路径（进程内与远程）及打开前能力
+  探测，`HostedPluginPanelTest` 验证嵌套分组折叠、搜索/自动化过滤、
+  无分组排序、缩放提示自动消失，以及 VST/LV2 布局中面板的贴顶/占满
+  高度切换。
+
+### 2026-12-15 B4 收尾
+
+- `AutomatableModel` 新增按帧记录自动化更新的时间线；`Song` 在 tick
+  边界通过 `setValueAtFrame` 写入当前周期帧偏移，`valueBuffer()` 输出
+  逐帧台阶，托管插件的参数队列因此保留同一音频块内多个 tick 的正确
+  采样位置（不再整块线性插值）。
+- 录制修复：`AutomationClip` 用 NaN 哨兵并支持开始录制/清空时重置，
+  首个值为 0 也会写入；Song 录制按 clip 偏移区间判断并跳过无目标
+  模型的剪贴。
+- 自动化编辑器提示统一为模型 `displayValue()`；补充对数缩放 round-trip。
+- 测试：`HostedPluginModelsTest`、`Vst3AutomationTest` 验证帧偏移事件，
+  `SongAutomationTest` 验证同一周期内多个 automation tick 的 `ValueBuffer`
+  时间线，`AutomationTrackTest` 验证录制哨兵重置与缩放往返。
+
+### 2026-12-15 面板统一
+
+- `HostedPluginPanel` 新增 Unit 下拉（VST3 unit 选择）并继续作为共享面板：
+  VST2/VST3/CLAP/LV2 乐器与 VST3/CLAP/LV2 效果使用同一套标题、Bypass、
+  Routing、参数抽屉、Reload、A/B、Portability、Default、预设和崩溃横幅。
+- VST3 乐器补齐此前缺失的 Bypass、额外输出、A/B、Portability、Default、
+  缺失文件重定位与 Unit 选择，与 VST2/CLAP/LV2 乐器一致。
+- `HostedEffect` 补齐 A/B 快照、默认状态、状态可移植性与缺失文件重定位；
+  VST3/CLAP 效果对话框改为 `HostedPluginPanel` 的薄包装，LV2 效果继续
+  复用 `Lv2ProcView`。VST2 旧效果（`VstEffect`）保留历史嵌入编辑器，
+  尚未迁移。
+- 测试：扩展 `HostedPluginPanelTest` 的 Unit 下拉同步用例；`HostedEffectTest`
+  覆盖快照、默认状态所需的通用状态接口；完整 ctest 通过。
 
 ### 2026-12-15 A5 收尾
 

@@ -939,7 +939,9 @@ inline void AutomationEditor::drawCross( QPainter & p )
 	tt_pos.ry() -= 51;
 	tt_pos.rx() += 26;
 
-	float scaledLevel = m_clip->firstObject()->scaledValue( level );
+	const AutomatableModel* model = m_clip->firstObject();
+	const QString scaledText = model != nullptr
+		? model->displayValue(level) : QString();
 
 	// Limit the scaled-level tooltip to the grid
 	if( mouse_pos.x() >= 0 &&
@@ -947,7 +949,7 @@ inline void AutomationEditor::drawCross( QPainter & p )
 		mouse_pos.y() >= 0 &&
 		mouse_pos.y() <= height() - SCROLLBAR_SIZE )
 	{
-		QToolTip::showText( tt_pos, QString::number( scaledLevel ), this );
+		QToolTip::showText( tt_pos, scaledText, this );
 	}
 }
 

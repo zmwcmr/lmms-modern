@@ -222,6 +222,53 @@ private slots:
 		adapter.unload();
 	}
 
+	void parametersCarryUnitHierarchyOverRemoteHost()
+	{
+		qputenv("LMMS_FAKE_VST3_UNITS", "1");
+		const auto restore = qScopeGuard([] {
+			qunsetenv("LMMS_FAKE_VST3_UNITS");
+		});
+
+		Vst3RemoteHostClient host;
+		Vst3PluginHost adapter(host);
+		PluginLoadRequest request;
+		request.path = QStringLiteral(VST3_FAKE_BUNDLE);
+		request.classId = QStringLiteral(VST3_FAKE_EFFECT_CLASS);
+		request.sampleRate = 48000.0;
+		request.maxBlockSize = 512;
+		QString error;
+		QVERIFY2(adapter.load(request, &error), qPrintable(error));
+		const auto& parameters = adapter.parameters();
+		QCOMPARE(parameters.size(), std::size_t(4));
+		QCOMPARE(parameters[0].groupPath,
+			QStringList{QStringLiteral("Oscillator")});
+		QCOMPARE(parameters[3].groupPath, (QStringList{
+			QStringLiteral("Filter"), QStringLiteral("Envelope")}));
+		adapter.unload();
+	}
+
+	void editorCapabilitiesOverRemoteHost()
+	{
+		qputenv("LMMS_FAKE_VST3_EDITOR", "resizable");
+		const auto restore = qScopeGuard([] {
+			qunsetenv("LMMS_FAKE_VST3_EDITOR");
+		});
+
+		Vst3RemoteHostClient host;
+		Vst3PluginHost adapter(host);
+		PluginLoadRequest request;
+		request.path = QStringLiteral(VST3_FAKE_BUNDLE);
+		request.classId = QStringLiteral(VST3_FAKE_EFFECT_CLASS);
+		request.sampleRate = 48000.0;
+		request.maxBlockSize = 512;
+		QString error;
+		QVERIFY2(adapter.load(request, &error), qPrintable(error));
+		QVERIFY(host.hasEditor());
+		QVERIFY(host.canResizeEditor());
+		QVERIFY(!host.editorUsesContentScale());
+		adapter.unload();
+	}
+
 	void fetchesDisplayValuesInOneBatch()
 	{
 		Vst3RemoteHostClient host;

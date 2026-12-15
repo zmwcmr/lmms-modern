@@ -32,6 +32,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 
 #include "PluginCrashInfo.h"
 #include "PluginTransportInfo.h"
@@ -99,6 +100,9 @@ struct PluginParameterInfo
 	bool automatable = true;
 	bool readOnly = false;
 	bool hidden = false;
+	//! Path of enclosing display groups, e.g. the VST3 unit hierarchy.
+	//! Empty for flat parameter lists.
+	QStringList groupPath;
 };
 
 struct PluginLoadRequest

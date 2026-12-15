@@ -33,6 +33,7 @@
 #include <QByteArray>
 #include <QHash>
 #include <QString>
+#include <QStringList>
 
 #include "PluginCrashInfo.h"
 #include "vst3base_export.h"
@@ -71,6 +72,8 @@ public:
 		uint32_t id = 0;
 		QString name;
 		QString unit;
+		//! VST3 unit id reported by the controller, -1 when unavailable.
+		int unitId = -1;
 		double defaultNormalised = 0.0;
 		int stepCount = 0;
 		int flags = 0;
@@ -170,6 +173,9 @@ public:
 	virtual const std::vector<Unit>& units() const = 0;
 	virtual int currentUnit() const = 0;
 	virtual bool selectUnit(int unitId) = 0;
+	//! Display path for a unit id, from top-level unit down to the unit.
+	//! A single synthetic root unit is omitted; unknown ids return empty.
+	QStringList unitPath(int unitId) const;
 
 	virtual void queueParameter(uint32_t id, double value, int sampleOffset) = 0;
 	virtual void queueMidi(const MidiEvent& event) = 0;

@@ -257,6 +257,7 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 			HostedParameterEntry entry;
 			entry.name = info.name;
 			entry.unit = info.unit;
+			entry.groupPath = info.groupPath;
 			entry.model = model;
 			entry.automated = model->isAutomatedOrControlled();
 			const auto id = info.id;
@@ -307,7 +308,12 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 		return entries;
 	}, this);
 	layout->addWidget(m_panel);
-	layout->addStretch();
+	layout->addStretch(1);
+	connect(m_panel, &HostedPluginPanel::parametersVisibleChanged, this,
+		[layout, panel = m_panel](bool visible) {
+			layout->setStretch(layout->indexOf(panel), visible ? 1 : 0);
+			layout->setStretch(1, visible ? 0 : 1);
+		});
 	m_panel->refresh();
 }
 

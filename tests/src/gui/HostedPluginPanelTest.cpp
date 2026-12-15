@@ -14,6 +14,7 @@
 #include <functional>
 #include <memory>
 
+#include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
@@ -21,14 +22,19 @@
 #include <QDir>
 #include <QFile>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QToolButton>
+#include <QVBoxLayout>
 #include <QtTest>
 
+#include "AutomatableModel.h"
 #include "ConfigManager.h"
+#include "ControlLayout.h"
 #include "Effect.h"
 #include "EffectControlDialog.h"
 #include "EffectControls.h"
@@ -107,6 +113,33 @@ private slots:
 		browse->click();
 		pump.stop();
 		return handled;
+	}
+
+	static QToolButton* parameterGroup(HostedPluginPanel& panel,
+		const QStringList& path)
+	{
+		for (auto* header : panel.findChildren<QToolButton*>(
+				QStringLiteral("parameterGroup")))
+		{
+			if (header->property("groupPath").toStringList() == path)
+			{
+				return header;
+			}
+		}
+		return nullptr;
+	}
+
+	static QWidget* parameterRow(HostedPluginPanel& panel, const QString& name)
+	{
+		for (auto* row : panel.findChildren<QWidget*>(
+				QStringLiteral("parameterRow")))
+		{
+			if (row->property("parameterName").toString() == name)
+			{
+				return row;
+			}
+		}
+		return nullptr;
 	}
 
 	static QListWidgetItem* findItem(QListWidget* list, const QVariant& data)
@@ -559,6 +592,410 @@ private slots:
 		QTest::qWait(150);
 		QVERIFY(panel.grab().save(QDir(dir).filePath(
 			QStringLiteral("preset-panel.png"))));
+	}
+
+	void panelHeightTracksParameterVisibility()
+	{
+		FloatModel model(0.5f, 0.0f, 1.0f, 0.01f);
+		HostedPluginActions actions;
+		actions.name = [] { return QStringLiteral("Height test"); };
+
+		QWidget container;
+		auto* layout = new QVBoxLayout(&container);
+		layout->setContentsMargins(0, 0, 0, 0);
+		auto* panel = new HostedPluginPanel(actions, [&] {
+			HostedParameterEntry entry;
+			entry.name = QStringLiteral("Gain");
+			entry.model = &model;
+			return std::vector<HostedParameterEntry>{entry};
+		}, &container);
+		layout->addWidget(panel);
+		layout->addStretch(1);
+		connect(panel, &HostedPluginPanel::parametersVisibleChanged,
+			&container, [layout, panel](bool visible) {
+				layout->setStretch(layout->indexOf(panel),
+					visible ? 1 : 0);
+				layout->setStretch(1, visible ? 0 : 1);
+			});
+		container.resize(520, 640);
+		container.show();
+		QApplication::processEvents();
+
+		// Collapsed parameters keep the panel compact at the top instead of
+		// stretching its header row or centering it inside the instrument tab.
+		const int compactHeight = panel->height();
+		QCOMPARE(panel->y(), 0);
+		QVERIFY(compactHeight < container.height() / 2);
+
+		panel->setParametersVisible(true);
+		layout->activate();
+		QApplication::processEvents();
+		QCOMPARE(panel->y(), 0);
+		QVERIFY(panel->height() > compactHeight + 100);
+		QVERIFY(panel->height() >= container.height() - 20);
+
+		panel->setParametersVisible(false);
+		layout->activate();
+		QApplication::processEvents();
+		QCOMPARE(panel->y(), 0);
+		QVERIFY(panel->height() <= compactHeight + 20);
+	}
+
+	void unitDropdownFollowsHost()
+	{
+		std::vector<HostedPluginUnit> units = {
+			{QStringLiteral("Root"), 0},
+			{QStringLiteral("Oscillator"), 1},
+			{QStringLiteral("Filter"), 2},
+		};
+		int current = 0;
+		int selected = -1;
+		HostedPluginActions actions;
+		actions.name = [] { return QStringLiteral("VST3 synth"); };
+		actions.units = [&units] { return units; };
+		actions.currentUnit = [&current] { return current; };
+		actions.selectUnit = [&selected, &current](int id) {
+			selected = id;
+			current = id;
+		};
+
+		HostedPluginPanel panel(actions, nullptr);
+		auto* box = panel.findChild<QComboBox*>(
+			QStringLiteral("unitCombo"));
+		QVERIFY(box != nullptr);
+		QVERIFY(!box->isHidden());
+		QCOMPARE(box->count(), 3);
+		QCOMPARE(box->currentIndex(), 0);
+
+		box->setCurrentIndex(2);
+		QCOMPARE(selected, 2);
+		current = 1;
+		QTRY_COMPARE_WITH_TIMEOUT(box->currentIndex(), 1, 2000);
+
+		units = {
+			{QStringLiteral("Root"), 0},
+			{QStringLiteral("Lead"), 1},
+		};
+		QTRY_VERIFY_WITH_TIMEOUT(box->count() == 2, 2000);
+		QCOMPARE(box->itemText(1), QStringLiteral("Lead"));
+	}
+
+	void lv2ControlLayoutExpandsParameterPanel()
+	{
+		FloatModel model(0.5f, 0.0f, 1.0f, 0.01f);
+		HostedPluginActions actions;
+		actions.name = [] { return QStringLiteral("LV2 synth"); };
+
+		QWidget container;
+		auto* layout = new ControlLayout(&container);
+		layout->setContentsMargins(0, 0, 0, 0);
+		auto* panel = new HostedPluginPanel(actions, [&] {
+			HostedParameterEntry entry;
+			entry.name = QStringLiteral("Gain");
+			entry.model = &model;
+			return std::vector<HostedParameterEntry>{entry};
+		}, &container);
+		panel->setProperty("lmmsControlLayoutFullWidth", true);
+		layout->addWidget(panel);
+		layout->setControlsVisible(false);
+		connect(panel, &HostedPluginPanel::parametersVisibleChanged,
+			&container, [layout] { layout->invalidate(); });
+		container.resize(520, 640);
+		container.show();
+		QApplication::processEvents();
+		layout->activate();
+		QApplication::processEvents();
+
+		const int compactHeight = panel->height();
+		QCOMPARE(panel->y(), 0);
+		QVERIFY(compactHeight < container.height() / 2);
+
+		panel->setParametersVisible(true);
+		layout->activate();
+		QApplication::processEvents();
+		QCOMPARE(panel->y(), 0);
+		QVERIFY(panel->height() > compactHeight + 100);
+		QVERIFY(panel->height() >= container.height() - 20);
+
+		panel->setParametersVisible(false);
+		layout->activate();
+		QApplication::processEvents();
+		QCOMPARE(panel->y(), 0);
+		QVERIFY(panel->height() <= compactHeight + 20);
+	}
+
+	void scaleHintFollowsHostCapabilities()
+	{
+		bool fixedSize = true;
+		HostedPluginActions actions;
+		actions.name = [] { return QStringLiteral("Numa Player"); };
+		actions.hasEditor = [] { return true; };
+		actions.editorScaleHint = [&fixedSize] {
+			return fixedSize
+				? QStringLiteral("This plugin's GUI has a fixed pixel size "
+					"and cannot follow the interface scale.")
+				: QString();
+		};
+
+		HostedPluginPanel panel(actions, nullptr);
+		panel.show();
+		QApplication::processEvents();
+		auto* hint = panel.findChild<QLabel*>(
+			QStringLiteral("editorScaleHint"));
+		QVERIFY(hint != nullptr);
+		QVERIFY(!hint->isHidden());
+		QVERIFY(!hint->text().isEmpty());
+
+		// Replacing the plugin clears the capability; the panel timer must
+		// remove the stale warning without requiring a manual refresh.
+		fixedSize = false;
+		QTRY_VERIFY_WITH_TIMEOUT(hint->isHidden(), 2500);
+		QVERIFY(hint->text().isEmpty());
+	}
+
+	void parametersGroupByUnitHierarchy()
+	{
+		FloatModel gainModel(0.5f, 0.0f, 1.0f, 0.01f);
+		FloatModel cutoffModel(0.5f, 0.0f, 1.0f, 0.01f);
+		FloatModel resonanceModel(0.25f, 0.0f, 1.0f, 0.01f);
+		FloatModel attackModel(0.1f, 0.0f, 1.0f, 0.01f);
+		HostedPluginActions actions;
+		actions.name = [] { return QStringLiteral("Grouped VST3"); };
+
+		HostedPluginPanel panel(actions, [&] {
+			std::vector<HostedParameterEntry> entries;
+			auto add = [&entries](const QString& name, FloatModel* model,
+				const QStringList& path, bool automated) {
+				HostedParameterEntry entry;
+				entry.name = name;
+				entry.model = model;
+				entry.groupPath = path;
+				entry.automated = automated;
+				entries.push_back(std::move(entry));
+			};
+			add(QStringLiteral("Gain"), &gainModel,
+				{QStringLiteral("Oscillator")}, true);
+			add(QStringLiteral("Cutoff"), &cutoffModel,
+				{QStringLiteral("Filter")}, false);
+			add(QStringLiteral("Resonance"), &resonanceModel,
+				{QStringLiteral("Filter")}, true);
+			add(QStringLiteral("Attack"), &attackModel,
+				{QStringLiteral("Filter"), QStringLiteral("Envelope")}, false);
+			return entries;
+		});
+		panel.setParametersVisible(true);
+		panel.show();
+		QApplication::processEvents();
+
+		QCOMPARE(panel.findChildren<QToolButton*>(
+			QStringLiteral("parameterGroup")).size(), 3);
+		auto* oscillator = parameterGroup(panel,
+			{QStringLiteral("Oscillator")});
+		auto* filter = parameterGroup(panel, {QStringLiteral("Filter")});
+		auto* envelope = parameterGroup(panel,
+			{QStringLiteral("Filter"), QStringLiteral("Envelope")});
+		QVERIFY(oscillator != nullptr);
+		QVERIFY(filter != nullptr);
+		QVERIFY(envelope != nullptr);
+		// The nested Envelope section lives inside the Filter section.
+		QVERIFY(filter->parentWidget()->isAncestorOf(envelope));
+
+		auto* gainRow = parameterRow(panel, QStringLiteral("Gain"));
+		auto* cutoffRow = parameterRow(panel, QStringLiteral("Cutoff"));
+		auto* resonanceRow = parameterRow(panel, QStringLiteral("Resonance"));
+		auto* attackRow = parameterRow(panel, QStringLiteral("Attack"));
+		QVERIFY(gainRow != nullptr);
+		QVERIFY(cutoffRow != nullptr);
+		QVERIFY(resonanceRow != nullptr);
+		QVERIFY(attackRow != nullptr);
+		QVERIFY(gainRow->isVisible());
+		QVERIFY(cutoffRow->isVisible());
+		QVERIFY(attackRow->isVisible());
+
+		// Collapsing a parent also hides its nested child section.
+		filter->click();
+		QApplication::processEvents();
+		QVERIFY(!filter->isChecked());
+		QVERIFY(gainRow->isVisible());
+		QVERIFY(!cutoffRow->isVisible());
+		QVERIFY(!resonanceRow->isVisible());
+		QVERIFY(!attackRow->isVisible());
+		filter->click();
+		QApplication::processEvents();
+		QVERIFY(cutoffRow->isVisible());
+		QVERIFY(attackRow->isVisible());
+
+		// Searching expands matching groups even when previously collapsed,
+		// hides sections without matches, and restores the collapse state.
+		filter->click();
+		QVERIFY(!filter->isChecked());
+		auto* search = panel.findChild<QLineEdit*>();
+		QVERIFY(search != nullptr);
+		search->setText(QStringLiteral("Attack"));
+		QApplication::processEvents();
+		QVERIFY(attackRow->isVisible());
+		QVERIFY(!gainRow->isVisible());
+		QVERIFY(!oscillator->isVisible());
+		QVERIFY(filter->isChecked());
+		QVERIFY(envelope->isChecked());
+		search->clear();
+		QApplication::processEvents();
+		QVERIFY(!filter->isChecked());
+		QVERIFY(!attackRow->isVisible());
+		QVERIFY(gainRow->isVisible());
+
+		// Automated-only filtering keeps sections with at least one match and
+		// hides sections that contain none.
+		QCheckBox* automatedOnly = nullptr;
+		for (auto* box : panel.findChildren<QCheckBox*>())
+		{
+			if (box->text() == QLatin1String("Automated only"))
+			{
+				automatedOnly = box;
+				break;
+			}
+		}
+		QVERIFY(automatedOnly != nullptr);
+		filter->click();
+		automatedOnly->setChecked(true);
+		QApplication::processEvents();
+		QVERIFY(gainRow->isVisible());
+		QVERIFY(resonanceRow->isVisible());
+		QVERIFY(!cutoffRow->isVisible());
+		QVERIFY(!attackRow->isVisible());
+		QVERIFY(!envelope->isVisible());
+	}
+
+	void ungroupedParametersSortByName()
+	{
+		FloatModel zetaModel(0.5f, 0.0f, 1.0f, 0.01f);
+		FloatModel alphaModel(0.5f, 0.0f, 1.0f, 0.01f);
+		FloatModel betaModel(0.5f, 0.0f, 1.0f, 0.01f);
+		HostedPluginActions actions;
+		actions.name = [] { return QStringLiteral("VST2"); };
+
+		HostedPluginPanel panel(actions, [&] {
+			std::vector<HostedParameterEntry> entries;
+			for (const auto& item : {
+					std::pair{QStringLiteral("Zeta"), &zetaModel},
+					std::pair{QStringLiteral("alpha"), &alphaModel},
+					std::pair{QStringLiteral("Beta"), &betaModel}})
+			{
+				HostedParameterEntry entry;
+				entry.name = item.first;
+				entry.model = item.second;
+				entries.push_back(std::move(entry));
+			}
+			return entries;
+		});
+		panel.setParametersVisible(true);
+		panel.show();
+		QApplication::processEvents();
+
+		QStringList order;
+		for (auto* row : panel.findChildren<QWidget*>(
+				QStringLiteral("parameterRow")))
+		{
+			order << row->property("parameterName").toString();
+		}
+		// Ungrouped formats (VST2 and others without grouping metadata) are
+		// sorted case-insensitively by parameter name.
+		QCOMPARE(order, (QStringList{QStringLiteral("alpha"),
+			QStringLiteral("Beta"), QStringLiteral("Zeta")}));
+	}
+
+	void parameterGroupsScreenshot()
+	{
+		const auto dir = screenshotDir();
+		if (dir.isEmpty()) { QSKIP("Screenshots not requested"); }
+
+		struct DemoParameter
+		{
+			QString name;
+			QStringList groupPath;
+			bool automated = false;
+			float value = 0.5f;
+			QString suffix;
+		};
+		const std::vector<DemoParameter> demo = {
+			{ QStringLiteral("Gain"), {QStringLiteral("Oscillator")},
+				false, 0.45f, QStringLiteral(" %") },
+			{ QStringLiteral("Detune"), {QStringLiteral("Oscillator")},
+				false, 0.50f, QStringLiteral(" ct") },
+			{ QStringLiteral("Cutoff"), {QStringLiteral("Filter")},
+				true, 0.62f, QStringLiteral(" Hz") },
+			{ QStringLiteral("Resonance"), {QStringLiteral("Filter")},
+				true, 0.30f, QStringLiteral(" %") },
+			{ QStringLiteral("Attack"), {QStringLiteral("Filter"),
+				QStringLiteral("Envelope")}, false, 0.20f, QStringLiteral(" ms") },
+			{ QStringLiteral("Decay"), {QStringLiteral("Filter"),
+				QStringLiteral("Envelope")}, false, 0.40f, QStringLiteral(" ms") },
+			{ QStringLiteral("Sustain"), {QStringLiteral("Filter"),
+				QStringLiteral("Envelope")}, false, 0.70f, QStringLiteral(" %") },
+			{ QStringLiteral("Release"), {QStringLiteral("Filter"),
+				QStringLiteral("Envelope")}, true, 0.55f, QStringLiteral(" ms") },
+			{ QStringLiteral("Rate"), {QStringLiteral("LFO")},
+				true, 0.35f, QStringLiteral(" %") },
+			{ QStringLiteral("Depth"), {QStringLiteral("LFO")},
+				false, 0.50f, QStringLiteral(" %") },
+		};
+		std::vector<std::unique_ptr<FloatModel>> models;
+		for (const auto& parameter : demo)
+		{
+			models.push_back(std::make_unique<FloatModel>(
+				parameter.value, 0.0f, 1.0f, 0.001f));
+		}
+
+		HostedPluginActions actions;
+		actions.name = [] { return QStringLiteral("Grouped VST3 Synth"); };
+		actions.vendor = [] { return QStringLiteral("LMMS Test"); };
+		actions.hasEditor = [] { return true; };
+		actions.presetCount = [] { return 3; };
+		actions.presetName = [](int index) {
+			return QStringList{QStringLiteral("Init"),
+				QStringLiteral("Warm pad"), QStringLiteral("Bright lead")}
+				.value(index);
+		};
+		actions.currentPreset = [] { return 1; };
+		actions.selectPreset = [](int) {};
+
+		HostedPluginPanel panel(actions, [&] {
+			std::vector<HostedParameterEntry> entries;
+			for (std::size_t index = 0; index < demo.size(); ++index)
+			{
+				const auto& parameter = demo[index];
+				HostedParameterEntry entry;
+				entry.name = parameter.name;
+				entry.groupPath = parameter.groupPath;
+				entry.model = models[index].get();
+				entry.automated = parameter.automated;
+				const QString suffix = parameter.suffix;
+				entry.format = [suffix](double value) {
+					return QString::number(value * 100.0, 'f', 0) + suffix;
+				};
+				entries.push_back(std::move(entry));
+			}
+			return entries;
+		});
+		panel.setParametersVisible(true);
+		panel.resize(680, 780);
+		panel.show();
+		QTest::qWait(200);
+		QVERIFY(panel.grab().save(QDir(dir).filePath(
+			QStringLiteral("parameter-groups.png"))));
+
+		// A second view shows filtering revealing a match inside a collapsed
+		// nested group.
+		auto* filter = parameterGroup(panel, {QStringLiteral("Filter")});
+		QVERIFY(filter != nullptr);
+		filter->click();
+		auto* search = panel.findChild<QLineEdit*>();
+		QVERIFY(search != nullptr);
+		search->setText(QStringLiteral("Attack"));
+		panel.resize(680, 320);
+		QTest::qWait(100);
+		QVERIFY(panel.grab().save(QDir(dir).filePath(
+			QStringLiteral("parameter-groups-filtered.png"))));
 	}
 
 	void vst3EffectPresetRowScreenshot()

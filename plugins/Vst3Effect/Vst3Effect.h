@@ -81,10 +81,7 @@ public:
 	//! Recreate a dead DSP host, restoring its last known state when possible.
 	bool reloadPlugin();
 
-	//! True when the current state came from a preset file or a project
-	//! state, i.e. it does not correspond to the listed program.
-	bool hasCustomPresetState() const { return m_customPresetState; }
-	void setCustomPresetState(bool custom) { m_customPresetState = custom; }
+	void refreshParametersFromHost() override;
 
 private:
 	bool openPlugin();
@@ -93,7 +90,6 @@ private:
 		QMutex m_mutex;
 	EffectKey m_key;
 	Vst3EffectControls m_controls;
-	bool m_customPresetState = false;
 
 	friend class Vst3EffectControls;
 };

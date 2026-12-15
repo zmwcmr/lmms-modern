@@ -24,14 +24,19 @@
 
 #include <QtTest>
 
+#include <cmath>
+
 #include <QDomDocument>
 #include <QDomElement>
 
 #include "AutomatableModel.h"
+#include "AutomationClip.h"
+#include "AutomationTrack.h"
 #include "Engine.h"
 #include "FakePluginHost.h"
 #include "HostedPluginModels.h"
 #include "Model.h"
+#include "Song.h"
 
 using namespace lmms;
 
@@ -78,6 +83,35 @@ private slots:
 		QCOMPARE(host.m_calls[0].id, 7u);
 		QCOMPARE(host.m_calls[0].value, 0.75);
 		QCOMPARE(host.m_calls[0].sampleOffset, 0);
+	}
+
+	void queuesAutomationAtFrameOffsets()
+	{
+		Model parent(nullptr);
+		FakePluginHost host;
+		HostedPluginModels models;
+		models.initialize(&parent, &host);
+
+		auto* const model = models.model(0);
+		QVERIFY(model != nullptr);
+		AutomationTrack track(Engine::getSong());
+		AutomationClip clip(&track);
+		QVERIFY(clip.addObject(model));
+		QVERIFY(model->isAutomated());
+
+		// Two automation ticks inside the same audio period keep their frame
+		// positions instead of collapsing into one block-start change.
+		model->setValueAtFrame(0.2f, 0);
+		model->setValueAtFrame(0.8f, 32);
+		models.queueChanges(64);
+
+		QCOMPARE(host.m_calls.size(), 2u);
+		QCOMPARE(host.m_calls[0].id, 7u);
+		QCOMPARE(host.m_calls[0].sampleOffset, 0);
+		QVERIFY(std::abs(host.m_calls[0].value - 0.2) < 0.01);
+		QCOMPARE(host.m_calls[1].id, 7u);
+		QCOMPARE(host.m_calls[1].sampleOffset, 32);
+		QVERIFY(std::abs(host.m_calls[1].value - 0.8) < 0.01);
 	}
 
 	void refreshesFromHost()

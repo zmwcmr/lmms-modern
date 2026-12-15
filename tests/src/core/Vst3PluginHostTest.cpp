@@ -198,6 +198,89 @@ private slots:
 		QCOMPARE(adapter.currentProgram(), 1);
 	}
 
+	void parametersCarryUnitHierarchy()
+	{
+		qputenv("LMMS_FAKE_VST3_UNITS", "1");
+		const auto restore = qScopeGuard([] {
+			qunsetenv("LMMS_FAKE_VST3_UNITS");
+		});
+
+		Vst3Host host;
+		Vst3PluginHost adapter(host);
+		PluginLoadRequest request;
+		request.path = QStringLiteral(VST3_FAKE_BUNDLE);
+		request.classId = QStringLiteral(VST3_FAKE_CLASS);
+		request.sampleRate = 48000.0;
+		request.maxBlockSize = 512;
+		QString error;
+		QVERIFY2(adapter.load(request, &error), qPrintable(error));
+		QCOMPARE(host.units().size(), std::size_t(4));
+		// The synthetic root unit is hidden from display paths.
+		QVERIFY(host.unitPath(0).isEmpty());
+		QCOMPARE(host.unitPath(1), QStringList{QStringLiteral("Oscillator")});
+		QCOMPARE(host.unitPath(3), (QStringList{
+			QStringLiteral("Filter"), QStringLiteral("Envelope")}));
+		QVERIFY(host.unitPath(99).isEmpty());
+
+		const auto& parameters = adapter.parameters();
+		QCOMPARE(parameters.size(), std::size_t(4));
+		QCOMPARE(parameters[0].id, 1u);
+		QCOMPARE(parameters[0].groupPath,
+			QStringList{QStringLiteral("Oscillator")});
+		QCOMPARE(parameters[1].groupPath,
+			QStringList{QStringLiteral("Filter")});
+		QCOMPARE(parameters[2].groupPath,
+			QStringList{QStringLiteral("Filter")});
+		QCOMPARE(parameters[3].groupPath, (QStringList{
+			QStringLiteral("Filter"), QStringLiteral("Envelope")}));
+	}
+
+	void editorCapabilitiesProbeBeforeOpening()
+	{
+		qputenv("LMMS_FAKE_VST3_EDITOR", "resizable");
+		const auto restore = qScopeGuard([] {
+			qunsetenv("LMMS_FAKE_VST3_EDITOR");
+		});
+
+		PluginLoadRequest request;
+		request.path = QStringLiteral(VST3_FAKE_BUNDLE);
+		request.classId = QStringLiteral(VST3_FAKE_CLASS);
+		request.sampleRate = 48000.0;
+		request.maxBlockSize = 512;
+		QString error;
+
+		{
+			Vst3Host host;
+			Vst3PluginHost adapter(host);
+			QVERIFY2(adapter.load(request, &error), qPrintable(error));
+			// Capabilities are queried from the panel before the editor is
+			// opened, so they must not depend on an active editor view.
+			QVERIFY(host.hasEditor());
+			QVERIFY(host.canResizeEditor());
+			QVERIFY(!host.editorUsesContentScale());
+		}
+
+		qputenv("LMMS_FAKE_VST3_EDITOR", "scale");
+		{
+			Vst3Host host;
+			Vst3PluginHost adapter(host);
+			QVERIFY2(adapter.load(request, &error), qPrintable(error));
+			QVERIFY(host.hasEditor());
+			QVERIFY(!host.canResizeEditor());
+			QVERIFY(host.editorUsesContentScale());
+		}
+
+		qunsetenv("LMMS_FAKE_VST3_EDITOR");
+		{
+			Vst3Host host;
+			Vst3PluginHost adapter(host);
+			QVERIFY2(adapter.load(request, &error), qPrintable(error));
+			QVERIFY(!host.hasEditor());
+			QVERIFY(!host.canResizeEditor());
+			QVERIFY(!host.editorUsesContentScale());
+		}
+	}
+
 	void reportsEffectBuses()
 	{
 		Vst3Host host;

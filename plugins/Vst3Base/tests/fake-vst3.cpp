@@ -37,6 +37,7 @@
 #include "travesty/host.h"
 #include "travesty/message.h"
 #include "travesty/unit.h"
+#include "travesty/view.h"
 
 namespace
 {
@@ -75,17 +76,106 @@ void setString(char* out, size_t size, const char* text)
 	out[size - 1] = 0;
 }
 
+struct FakePluginView : v3_plugin_view_cpp
+{
+	v3_plugin_view* exposedPointer = nullptr;
+	bool resizable = false;
+	bool contentScale = false;
+
+	FakePluginView(bool canResize, bool supportsContentScale) :
+		resizable(canResize),
+		contentScale(supportsContentScale)
+	{
+		std::memset(static_cast<void*>(&view), 0, sizeof(view));
+		exposedPointer = reinterpret_cast<v3_plugin_view*>(this);
+		query_interface = queryInterface;
+		ref = refStatic;
+		unref = unrefStatic;
+		view.is_platform_type_supported = isPlatformSupported;
+		view.attached = attached;
+		view.removed = removed;
+		view.get_size = getSize;
+		view.set_frame = setFrame;
+		view.can_resize = canResizeTrampoline;
+	}
+
+private:
+	static FakePluginView* item(void* self)
+	{
+		return *static_cast<FakePluginView**>(self);
+	}
+
+	static v3_result V3_API queryInterface(void* self, const v3_tuid iid,
+		void** iface)
+	{
+		auto* const view = item(self);
+		if (v3_tuid_match(iid, v3_funknown_iid)
+			|| v3_tuid_match(iid, v3_plugin_view_iid)
+			|| (view->contentScale && v3_tuid_match(iid,
+				v3_plugin_view_content_scale_iid)))
+		{
+			*iface = &view->exposedPointer;
+			return V3_OK;
+		}
+		*iface = nullptr;
+		return V3_NO_INTERFACE;
+	}
+
+	static uint32_t V3_API refStatic(void*) { return 1; }
+	static uint32_t V3_API unrefStatic(void*) { return 0; }
+
+	static v3_result V3_API isPlatformSupported(void*, const char*)
+	{
+		return V3_OK;
+	}
+
+	static v3_result V3_API attached(void*, void*, const char*)
+	{
+		return V3_OK;
+	}
+
+	static v3_result V3_API removed(void*) { return V3_OK; }
+
+	static v3_result V3_API getSize(void*, v3_view_rect* out)
+	{
+		if (out == nullptr)
+		{
+			return V3_INVALID_ARG;
+		}
+		out->left = 0;
+		out->top = 0;
+		out->right = 640;
+		out->bottom = 480;
+		return V3_OK;
+	}
+
+	static v3_result V3_API setFrame(void*, v3_plugin_frame**) { return V3_OK; }
+
+	static v3_result V3_API canResizeTrampoline(void* self)
+	{
+		return item(self)->resizable ? V3_TRUE : V3_FALSE;
+	}
+};
+
 struct FakeState
 {
 	bool instrument = true;
 	bool programs = false;
+	bool units = false;
 	double gain = 0.5;
+	double cutoff = 0.5;
+	double resonance = 0.25;
+	double attack = 0.1;
 	double sampleRate = 48000.0;
 	bool active = false;
 	double phase = 0.0;
 	double program = 0.0;
 	int programRevision = 0;
+	int selectedUnit = 0;
 	v3_component_handler** handler = nullptr;
+	FakePluginView* pluginView = nullptr;
+
+	~FakeState() { delete pluginView; }
 };
 
 struct FakeProcessor : v3_audio_processor_cpp
@@ -274,13 +364,45 @@ private:
 
 	static int32_t V3_API getUnitCount(void* self)
 	{
-		return info(self)->state->programs ? 1 : 0;
+		const auto* const state = info(self)->state;
+		if (state->units) { return 4; }
+		return state->programs ? 1 : 0;
 	}
 
 	static v3_result V3_API getUnitInfo(void* self, int32_t index,
 		v3_unit_info* out)
 	{
-		if (out == nullptr || index != 0 || !info(self)->state->programs)
+		const auto* const state = info(self)->state;
+		if (out == nullptr)
+		{
+			return V3_INVALID_ARG;
+		}
+		if (state->units)
+		{
+			struct UnitEntry
+			{
+				int32_t id;
+				int32_t parent;
+				const char* name;
+			};
+			static const UnitEntry entries[] = {
+				{ 0, -1, "Root" },
+				{ 1, 0, "Oscillator" },
+				{ 2, 0, "Filter" },
+				{ 3, 2, "Envelope" },
+			};
+			if (index < 0 || index >= 4)
+			{
+				return V3_INVALID_ARG;
+			}
+			std::memset(out, 0, sizeof(*out));
+			out->id = entries[index].id;
+			out->parent_unit_id = entries[index].parent;
+			setUtf16(out->name, entries[index].name);
+			out->program_list_id = -1;
+			return V3_OK;
+		}
+		if (index != 0 || !state->programs)
 		{
 			return V3_INVALID_ARG;
 		}
@@ -330,8 +452,16 @@ private:
 		return V3_OK;
 	}
 
-	static int32_t V3_API getSelectedUnit(void*) { return 0; }
-	static v3_result V3_API selectUnit(void*, int32_t) { return V3_OK; }
+	static int32_t V3_API getSelectedUnit(void* self)
+	{
+		return info(self)->state->selectedUnit;
+	}
+
+	static v3_result V3_API selectUnit(void* self, int32_t unitId)
+	{
+		info(self)->state->selectedUnit = unitId;
+		return V3_OK;
+	}
 };
 
 struct FakeController : v3_edit_controller_cpp
@@ -427,15 +557,53 @@ private:
 
 	static int32_t V3_API getParameterCount(void* self)
 	{
-		return controller(self)->state->programs ? 2 : 1;
+		const auto* const state = controller(self)->state;
+		if (state->units) { return 4; }
+		return state->programs ? 2 : 1;
 	}
 
 	static v3_result V3_API getParameterInfo(void* self, int32_t index,
 		v3_param_info* info)
 	{
 		const auto* const state = controller(self)->state;
+		if (info == nullptr)
+		{
+			return V3_INVALID_ARG;
+		}
+		if (state->units)
+		{
+			struct ParameterEntry
+			{
+				v3_param_id id;
+				const char* name;
+				const char* unit;
+				int32_t unitId;
+				double defaultNormalised;
+			};
+			static const ParameterEntry entries[] = {
+				{ 1, "Gain", "%", 1, 0.5 },
+				{ 3, "Cutoff", "Hz", 2, 0.5 },
+				{ 4, "Resonance", "", 2, 0.25 },
+				{ 5, "Attack", "ms", 3, 0.1 },
+			};
+			if (index < 0 || index >= 4)
+			{
+				return V3_INVALID_ARG;
+			}
+			std::memset(info, 0, sizeof(*info));
+			const auto& entry = entries[index];
+			info->param_id = entry.id;
+			setUtf16(info->title, entry.name);
+			setUtf16(info->short_title, entry.name);
+			setUtf16(info->units, entry.unit);
+			info->step_count = 0;
+			info->default_normalised_value = entry.defaultNormalised;
+			info->unit_id = entry.unitId;
+			info->flags = V3_PARAM_CAN_AUTOMATE;
+			return V3_OK;
+		}
 		const int count = state->programs ? 2 : 1;
-		if (index < 0 || index >= count || info == nullptr)
+		if (index < 0 || index >= count)
 		{
 			return V3_INVALID_ARG;
 		}
@@ -465,12 +633,13 @@ private:
 	static v3_result V3_API getParameterString(
 		void* self, v3_param_id id, double normalised, v3_str_128 output)
 	{
-		if (id == 2 && controller(self)->state->programs)
+		const auto* const state = controller(self)->state;
+		if (id == 2 && state->programs)
 		{
 			setUtf16(output, "Program");
 			return V3_OK;
 		}
-		if (id != 1)
+		if (id != 1 && !(state->units && (id == 3 || id == 4 || id == 5)))
 		{
 			return V3_INVALID_ARG;
 		}
@@ -500,6 +669,12 @@ private:
 		auto* const state = controller(self)->state;
 		if (id == 1) { return state->gain; }
 		if (id == 2 && state->programs) { return state->program; }
+		if (state->units)
+		{
+			if (id == 3) { return state->cutoff; }
+			if (id == 4) { return state->resonance; }
+			if (id == 5) { return state->attack; }
+		}
 		return 0.0;
 	}
 
@@ -507,10 +682,17 @@ private:
 		void* self, v3_param_id id, double normalised)
 	{
 		auto* const state = controller(self)->state;
+		const double value = std::clamp(normalised, 0.0, 1.0);
 		if (id == 1)
 		{
-			state->gain = std::clamp(normalised, 0.0, 1.0);
+			state->gain = value;
 			return V3_OK;
+		}
+		if (state->units)
+		{
+			if (id == 3) { state->cutoff = value; return V3_OK; }
+			if (id == 4) { state->resonance = value; return V3_OK; }
+			if (id == 5) { state->attack = value; return V3_OK; }
 		}
 		if (id != 2 || !state->programs)
 		{
@@ -539,9 +721,22 @@ private:
 		return V3_OK;
 	}
 
-	static v3_plugin_view** createView(void*, const char*)
+	static v3_plugin_view** createView(void* self, const char*)
 	{
-		return nullptr;
+		auto* const state = controller(self)->state;
+		const char* const mode = std::getenv("LMMS_FAKE_VST3_EDITOR");
+		if (mode == nullptr || *mode == '\0'
+			|| std::strcmp(mode, "none") == 0)
+		{
+			return nullptr;
+		}
+		if (state->pluginView == nullptr)
+		{
+			state->pluginView = new FakePluginView(
+				std::strcmp(mode, "resizable") == 0,
+				std::strcmp(mode, "scale") == 0);
+		}
+		return reinterpret_cast<v3_plugin_view**>(&state->pluginView);
 	}
 };
 
@@ -561,6 +756,7 @@ struct FakeComponent : v3_component_cpp
 	{
 		state.instrument = instrument;
 		state.programs = std::getenv("LMMS_FAKE_VST3_PROGRAMS") != nullptr;
+		state.units = std::getenv("LMMS_FAKE_VST3_UNITS") != nullptr;
 		componentPointer = reinterpret_cast<v3_component*>(this);
 		processorPointer = reinterpret_cast<v3_audio_processor*>(&processor);
 		controllerPointer = reinterpret_cast<v3_edit_controller*>(&controller);

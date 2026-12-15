@@ -152,6 +152,10 @@ bool Vst3Effect::openPlugin()
 	}
 	static_cast<Vst3PluginHost*>(HostedEffect::host())->adopt(m_host.get());
 	m_controls.initializeParameters();
+	if (applyDefaultState())
+	{
+		refreshParametersFromHost();
+	}
 
 	QStringList parameterNames;
 	for (const auto& parameter : m_host->parameters())
@@ -218,7 +222,7 @@ void Vst3Effect::saveSettings(QDomDocument& doc, QDomElement& parent)
 
 	if (m_host != nullptr)
 	{
-		if (m_customPresetState)
+		if (hasCustomPresetState())
 		{
 			parent.setAttribute(QStringLiteral("custompreset"),
 				QStringLiteral("1"));
@@ -291,6 +295,14 @@ void Vst3Effect::loadSettings(const QDomElement& parent)
 		parent.attribute(QStringLiteral("custompreset")) == QLatin1String("1")
 		|| !parent.hasAttribute(QStringLiteral("program")));
 }
+
+void Vst3Effect::refreshParametersFromHost()
+{
+	m_controls.refreshParameters();
+}
+
+
+
 
 bool Vst3Effect::canUsePresetFiles() const
 {

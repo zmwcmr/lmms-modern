@@ -12,8 +12,8 @@
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
- * General Public License for more details.
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public
  * License along with this program (see COPYING); if not, write to the
@@ -24,30 +24,20 @@
 
 #include "Vst3EffectControlDialog.h"
 
-#include <QCheckBox>
-#include <QComboBox>
-#include <QDialog>
-#include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QFont>
-#include <QGridLayout>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QListWidget>
 #include <QMessageBox>
-#include <QPushButton>
-#include <QScrollArea>
-#include <QSignalBlocker>
-#include <QTimer>
 #include <QVBoxLayout>
 
-#include <algorithm>
+#include <utility>
+#include <vector>
 
-#include "AutomatableModel.h"
+#include "AudioEngine.h"
 #include "ConfigManager.h"
+#include "Engine.h"
+#include "FileDialog.h"
+#include "FontHelper.h"
 #include "HostedPluginPanel.h"
-#include "Knob.h"
 #include "Vst3Effect.h"
 #include "Vst3EffectControls.h"
 #include "Vst3EditorWindow.h"
@@ -58,410 +48,361 @@ namespace lmms::gui
 
 Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 	EffectControlDialog(controls),
-	m_controls(controls)
+	m_controls(controls),
+	m_effect(controls != nullptr ? controls->effect() : nullptr)
 {
 	setMinimumSize(QSize(480, 360));
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
 	auto* layout = new QVBoxLayout(this);
+	layout->setContentsMargins(0, 0, 0, 0);
 
-	const auto name = controls->pluginName().isEmpty()
-		? tr("No VST3 plugin loaded")
-		: controls->pluginName();
-	layout->addWidget(new QLabel(tr("Plugin: %1").arg(name), this));
-
-	if (!controls->pluginVendor().isEmpty())
-	{
-		layout->addWidget(new QLabel(tr("Vendor: %1").arg(controls->pluginVendor()), this));
-	}
-
-	auto* crashRow = new QHBoxLayout();
-	m_crashLabel = new QLabel(this);
-	m_crashLabel->setWordWrap(true);
-	{
-		QFont font = m_crashLabel->font();
-		font.setBold(true);
-		m_crashLabel->setFont(font);
-	}
-	m_crashLabel->setStyleSheet(QStringLiteral("color: #d9534f;"));
-	m_crashLabel->setText(tr(
-		"The plugin host crashed. Audio is silent until you reload it."));
-	m_crashLabel->setVisible(false);
-	crashRow->addWidget(m_crashLabel, 1);
-	m_crashReloadButton = new QPushButton(tr("Reload"), this);
-	m_crashReloadButton->setVisible(false);
-	crashRow->addWidget(m_crashReloadButton);
-	m_crashDetailsButton = new QPushButton(tr("Details..."), this);
-	m_crashDetailsButton->setVisible(false);
-	crashRow->addWidget(m_crashDetailsButton);
-	layout->addLayout(crashRow);
-	connect(m_crashReloadButton, &QPushButton::clicked, this, [this] {
-		auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
-		if (effect == nullptr) { return; }
-		effect->reloadPlugin();
-		m_controls->refreshParameters();
-		refreshProgramUnit();
-		updateCrashStatus();
-	});
-	connect(m_crashDetailsButton, &QPushButton::clicked, this, [this] {
-		auto* effect = m_controls != nullptr
-			? m_controls->effect() : nullptr;
-		const QString details = effect != nullptr
-			? effect->crashDetails() : QString();
-		showPluginCrashDetails(this, details);
-	});
-	m_statusTimer = new QTimer(this);
-	m_statusTimer->setInterval(1000);
-	connect(m_statusTimer, &QTimer::timeout, this, [this] {
-		updateCrashStatus();
-		refreshProgramUnit();
-	});
-	m_statusTimer->start();
-
-	auto* presetRow = new QHBoxLayout();
-	presetRow->addWidget(new QLabel(tr("Preset"), this));
-	auto* loadButton = new QPushButton(tr("Load..."), this);
-	auto* saveButton = new QPushButton(tr("Save..."), this);
-	auto* browseButton = new QPushButton(tr("Browse..."), this);
-	loadButton->setToolTip(tr("Load a VST3 preset file"));
-	saveButton->setToolTip(tr("Save the current state as a VST3 preset"));
-	browseButton->setToolTip(tr("Browse and load VST3 presets"));
-	presetRow->addWidget(loadButton);
-	presetRow->addWidget(saveButton);
-	presetRow->addWidget(browseButton);
-	presetRow->addStretch();
-	layout->addLayout(presetRow);
-	connect(loadButton, &QPushButton::clicked, this,
-		[this] { openPresetFile(); });
-	connect(saveButton, &QPushButton::clicked, this,
-		[this] { savePresetFile(); });
-	connect(browseButton, &QPushButton::clicked, this,
-		[this] { browsePresets(); });
-
-	if (controls->host() != nullptr && controls->host()->inputBuses().size() > 1)
-	{
-		layout->addWidget(new QLabel(tr("Sidechain input bus"), this));
-		auto* sidechainBox = new QComboBox(this);
-		for (int bus = 1;
-			bus < static_cast<int>(controls->host()->inputBuses().size()); ++bus)
+	HostedPluginActions actions;
+	actions.name = [this] {
+		auto* effect = m_effect;
+		return effect != nullptr ? effect->displayName() : QString();
+	};
+	actions.vendor = [this] {
+		return m_controls != nullptr ? m_controls->pluginVendor() : QString();
+	};
+	actions.location = [this] {
+		return m_effect != nullptr ? m_effect->filePath() : QString();
+	};
+	actions.hasEditor = [this] {
+		auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+		return host != nullptr && host->hasEditor()
+			&& Vst3EditorWindow::isSupported(host);
+	};
+	actions.editorHint = [this] {
+		auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+		if (host == nullptr || !host->hasEditor()
+			|| Vst3EditorWindow::isSupported(host))
 		{
-			sidechainBox->addItem(tr("Input %1").arg(bus + 1), bus);
+			return QString();
 		}
-		sidechainBox->setCurrentIndex(std::max(0,
-			sidechainBox->findData(controls->sidechainBus())));
-		connect(sidechainBox,
-			QOverload<int>::of(&QComboBox::currentIndexChanged),
-			controls, [controls, sidechainBox](int) {
-				controls->setSidechainBus(
-					sidechainBox->currentData().toInt());
-			});
-		layout->addWidget(sidechainBox);
-	}
-
-	auto* bypass = new QCheckBox(tr("Bypass"), this);
-	bypass->setToolTip(tr(
-		"Skip the plugin's DSP while keeping it and its state loaded."));
-	bypass->setChecked(controls->isBypassed());
-	connect(bypass, &QCheckBox::toggled, controls,
-		&Vst3EffectControls::setBypassed);
-	layout->addWidget(bypass);
-
-	if (auto* host = controls->host(); host != nullptr && host->hasEditor())
-	{
-		m_guiButton = new QPushButton(tr("Show GUI"), this);
-		m_guiButton->setCheckable(true);
-		const bool editorSupported = Vst3EditorWindow::isSupported(host);
-		m_guiButton->setEnabled(editorSupported);
-		if (!editorSupported)
+		return tr("The VST3 editor requires X11 or an XWayland display.");
+	};
+	actions.editorScaleHint = [this] {
+		auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+		if (host == nullptr || !host->hasEditor()
+			|| gui::pluginUiScale() <= 1.0)
 		{
-			m_guiButton->setToolTip(
-				tr("The VST3 editor requires X11 or an XWayland display."));
+			return QString();
 		}
-		connect(m_guiButton, &QPushButton::toggled, this,
-			[this, controls](bool show) {
-			if (!show)
-			{
-				if (m_editorWindow != nullptr)
-				{
-					m_editorWindow->close();
-				}
-				return;
-			}
-			if (m_editorWindow != nullptr)
-			{
-				m_editorWindow->raiseEditor();
-				m_editorWindow->activateEditor();
-				return;
-			}
-			auto* window = Vst3EditorWindow::open(
-				controls->host(), this, controls->pluginName());
-			m_editorWindow = window;
-			connect(window, &QObject::destroyed, this, [this] {
-				if (m_guiButton != nullptr)
-				{
-					QSignalBlocker blocker(m_guiButton);
-					m_guiButton->setChecked(false);
-				}
-			});
-		});
-		layout->addWidget(m_guiButton);
-	}
-	else
-	{
-		layout->addWidget(new QLabel(tr("This VST3 plugin has no editor."), this));
-	}
-
-	const auto& models = controls->parameterModels();
-	if (models.count() == 0)
-	{
-		layout->addWidget(new QLabel(tr("No automatable parameters reported."), this));
-	}
-	else
-	{
-		layout->addWidget(new QLabel(tr("Parameters: %1")
-			.arg(models.count()), this));
-
-		auto* scrollArea = new QScrollArea(this);
-		scrollArea->setWidgetResizable(true);
-		auto* parameterWidget = new QWidget(scrollArea);
-		auto* grid = new QGridLayout(parameterWidget);
-		const int shown = std::min(models.count(), 64);
-		for (int index = 0; index < shown; ++index)
+		if (host->editorUsesContentScale() || host->canResizeEditor())
 		{
-			auto* const parameter = models.model(index);
-			if (parameter == nullptr)
+			return QString();
+		}
+		return tr("This plugin's GUI has a fixed pixel size and cannot "
+			"follow the interface scale.");
+	};
+	actions.showEditor = [this] {
+		auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+		if (host == nullptr || !host->hasEditor()
+			|| !Vst3EditorWindow::isSupported(host))
+		{
+			return;
+		}
+		if (!m_editorWindow.isNull())
+		{
+			m_editorWindow->raiseEditor();
+			m_editorWindow->activateEditor();
+			return;
+		}
+		m_editorWindow = Vst3EditorWindow::open(host, this,
+			m_controls->pluginName());
+	};
+	actions.hideEditor = [this] {
+		if (!m_editorWindow.isNull()) { m_editorWindow->close(); }
+	};
+	actions.isEditorVisible = [this] {
+		return !m_editorWindow.isNull() && m_editorWindow->isVisible();
+	};
+	actions.canReload = [this] { return m_effect != nullptr; };
+	actions.reload = [this] {
+		if (m_effect == nullptr) { return; }
+		if (m_panel != nullptr) { m_panel->clearParameters(); }
+		m_effect->reloadPlugin();
+		if (m_controls != nullptr) { m_controls->refreshParameters(); }
+		if (m_panel != nullptr) { m_panel->refresh(); }
+	};
+	actions.hasHostCrash = [this] {
+		auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+		return host != nullptr && host->hasHostCrashed();
+	};
+	actions.hostCrashDetails = [this] {
+		return m_effect != nullptr ? m_effect->crashDetails() : QString();
+	};
+	actions.isBypassed = [this] {
+		return m_controls != nullptr && m_controls->isBypassed();
+	};
+	actions.setBypassed = [this](bool bypassed) {
+		if (m_controls != nullptr) { m_controls->setBypassed(bypassed); }
+	};
+	actions.inputBuses = [this] {
+		std::vector<HostedOutputBus> result;
+		auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+		if (host != nullptr)
+		{
+			for (const auto& bus : host->inputBuses())
 			{
-				continue;
+				result.push_back({bus.name, bus.channels, bus.isMain});
 			}
+		}
+		return result;
+	};
+	actions.sidechainBus = [this] {
+		return m_controls != nullptr ? m_controls->sidechainBus() : 1;
+	};
+	actions.setSidechainBus = [this](int bus) {
+		if (m_controls != nullptr) { m_controls->setSidechainBus(bus); }
+	};
+	actions.outputBuses = [this] {
+		std::vector<HostedOutputBus> result;
+		auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+		if (host != nullptr)
+		{
+			for (const auto& bus : host->outputBuses())
+			{
+				result.push_back({bus.name, bus.channels, bus.isMain});
+			}
+		}
+		return result;
+	};
+	actions.secondaryOutputBus = [this] {
+		return m_effect != nullptr ? m_effect->secondaryOutputBus() : 1;
+	};
+	actions.setSecondaryOutputBus = [this](int bus) {
+		if (m_effect != nullptr) { m_effect->setSecondaryOutputBus(bus); }
+	};
+	actions.secondaryOutputGain = [this] {
+		return m_effect != nullptr ? m_effect->secondaryOutputGain() : 1.0;
+	};
+	actions.setSecondaryOutputGain = [this](double gain) {
+		if (m_effect != nullptr) { m_effect->setSecondaryOutputGain(gain); }
+	};
+	actions.missingResources = [this] {
+		return m_effect != nullptr
+			? m_effect->missingExternalResources() : QStringList();
+	};
+	actions.relocateResource = [this](const QString& oldPath,
+		const QString& newPath, QString* error) {
+		return m_effect != nullptr
+			&& m_effect->relocateExternalResource(oldPath, newPath, error);
+	};
+	actions.portabilityReport = [this] {
+		QString text;
+		auto* host = m_effect != nullptr
+			? m_effect->HostedEffect::host() : nullptr;
+		if (host == nullptr || m_effect == nullptr) { return text; }
+		const auto state = host->saveState();
+		const auto size = state.primary.size() + state.secondary.size();
+		text = tr("Plugin: %1\nLocation: %2\nState size: %3 KiB")
+			.arg(m_effect->displayName())
+			.arg(m_effect->filePath())
+			.arg(QString::number(size / 1024.0, 'f', 1));
+		if (size > 4 * 1024 * 1024)
+		{
+			text += tr("\n\nWarning: the embedded state is large.");
+		}
+		const auto missing = m_effect->missingExternalResources();
+		if (!missing.isEmpty())
+		{
+			text += tr("\n\nMissing external files:");
+			for (const auto& path : missing) { text += "\n  " + path; }
+		}
+		return text;
+	};
+	actions.saveAsDefault = [this](QString* error) {
+		return m_effect != nullptr && m_effect->saveAsDefault(error);
+	};
+	actions.storeSnapshot = [this](int slot) {
+		return m_effect != nullptr && m_effect->storeSnapshot(slot);
+	};
+	actions.recallSnapshot = [this](int slot) {
+		return m_effect != nullptr && m_effect->recallSnapshot(slot);
+	};
+	actions.hasSnapshot = [this](int slot) {
+		return m_effect != nullptr && m_effect->hasSnapshot(slot);
+	};
+	actions.presetCount = [this] {
+		auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+		return host != nullptr ? host->programCount() : 0;
+	};
+	actions.presetName = [this](int index) {
+		auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+		if (host == nullptr || index < 0 || index >= host->programCount())
+		{
+			return QString();
+		}
+		return host->programName(index);
+	};
+	actions.currentPreset = [this] {
+		if (m_effect != nullptr && m_effect->hasCustomPresetState())
+		{
+			return -1;
+		}
+		auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+		return host != nullptr ? host->currentProgram() : -1;
+	};
+	actions.selectPreset = [this](int index) {
+		if (m_controls != nullptr) { m_controls->setProgram(index); }
+	};
+	actions.units = [this] {
+		std::vector<HostedPluginUnit> result;
+		auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+		if (host != nullptr)
+		{
+			for (const auto& unit : host->units())
+			{
+				result.push_back({unit.name, unit.id});
+			}
+		}
+		return result;
+	};
+	actions.currentUnit = [this] {
+		auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
+		return host != nullptr ? host->currentUnit() : -1;
+	};
+	actions.selectUnit = [this](int unitId) {
+		if (m_controls != nullptr) { m_controls->setUnit(unitId); }
+	};
+	actions.canOpenPreset = [this] {
+		return m_effect != nullptr && m_effect->canUsePresetFiles();
+	};
+	actions.canSavePreset = [this] {
+		return m_effect != nullptr && m_effect->canUsePresetFiles();
+	};
+	actions.presetSuffixes = QStringList{QStringLiteral("vstpreset")};
+	actions.presetDirectories = [this] {
+		QStringList dirs;
+		dirs << ConfigManager::inst()->userPresetsDir();
+		if (m_effect != nullptr && !m_effect->filePath().isEmpty())
+		{
+			dirs << QFileInfo(m_effect->filePath()).absolutePath();
+		}
+		return dirs;
+	};
+	actions.loadPresetAt = [this](const QString& path, QString* error) {
+		return m_effect != nullptr
+			&& m_effect->loadPresetFile(path, error);
+	};
+	actions.openPreset = [this](QWidget* parent) { openPresetFile(parent); };
+	actions.savePreset = [this](QWidget* parent) { savePresetFile(parent); };
+	actions.hasHelp = [] { return false; };
+
+	m_panel = new HostedPluginPanel(actions, [this] {
+		std::vector<HostedParameterEntry> entries;
+		if (m_controls == nullptr) { return entries; }
+		auto* host = m_controls->host();
+		const auto& models = m_controls->parameterModels();
+		std::vector<std::pair<uint32_t, double>> displayValues;
+		for (int index = 0; index < models.count(); ++index)
+		{
+			auto* model = models.model(index);
+			if (model == nullptr) { continue; }
 			const auto& info = models.parameter(index);
-			auto* knob = new Knob(KnobType::Bright26, info.name, parameterWidget);
-			knob->setModel(parameter);
-			knob->setHintText(info.name, info.unit);
-			constexpr int columns = 3;
-			grid->addWidget(knob, index / columns, index % columns, Qt::AlignHCenter);
-		}
-		if (models.count() > shown)
-		{
-			grid->addWidget(new QLabel(tr("Showing the first %1 parameters.")
-				.arg(shown), parameterWidget), (shown + 2) / 3, 0, 1, 3);
-		}
-		scrollArea->setWidget(parameterWidget);
-		scrollArea->setMinimumSize(420, 300);
-		layout->addWidget(scrollArea);
-	}
-
-	if (auto* host = controls->host(); host != nullptr && host->programCount() > 1)
-	{
-		layout->addWidget(new QLabel(tr("Program"), this));
-		auto* programBox = new QComboBox(this);
-		for (int index = 0; index < host->programCount(); ++index)
-		{
-			programBox->addItem(host->programName(index));
-		}
-		programBox->setCurrentIndex(std::max(0, host->currentProgram()));
-		m_programBox = programBox;
-		connect(programBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
-			this, [controls](int index) { controls->setProgram(index); });
-		layout->addWidget(programBox);
-
-		auto* browse = new QPushButton(tr("Browse programs..."), this);
-		connect(browse, &QPushButton::clicked, this, [this, controls, host] {
-			QDialog dialog(this);
-			dialog.setWindowTitle(tr("Preset browser"));
-			dialog.resize(420, 360);
-			auto* dialogLayout = new QVBoxLayout(&dialog);
-			auto* list = new QListWidget(&dialog);
-			for (int index = 0; index < host->programCount(); ++index)
+			HostedParameterEntry entry;
+			entry.name = info.name;
+			entry.unit = info.unit;
+			if (host != nullptr)
 			{
-				new QListWidgetItem(host->programName(index), list);
+				entry.groupPath = host->unitPath(info.unitId);
 			}
-			dialogLayout->addWidget(list, 1);
-			auto* buttons = new QDialogButtonBox(QDialogButtonBox::Open
-				| QDialogButtonBox::Close, &dialog);
-			dialogLayout->addWidget(buttons);
-			auto load = [controls, list, &dialog] {
-				const int index = list->currentRow();
-				if (index < 0) { return; }
-				controls->setProgram(index);
-				dialog.accept();
+			entry.model = model;
+			entry.automated = model->isAutomatedOrControlled();
+			const auto id = info.id;
+			entry.format = [host, id](double value) {
+				return host != nullptr
+					? host->parameterDisplayValue(id, value) : QString();
 			};
-			connect(buttons, &QDialogButtonBox::accepted, this, load);
-			connect(buttons, &QDialogButtonBox::rejected, &dialog,
-				&QDialog::reject);
-			connect(list, &QListWidget::itemDoubleClicked, this,
-				[load](QListWidgetItem*) { load(); });
-			dialog.exec();
-			refreshProgramUnit();
+			displayValues.emplace_back(id, model->value());
+			entries.push_back(std::move(entry));
+		}
+		if (host != nullptr)
+		{
+			host->parameterDisplayValues(displayValues);
+		}
+		return entries;
+	}, this);
+	layout->addWidget(m_panel);
+	layout->addStretch(1);
+	connect(m_panel, &HostedPluginPanel::parametersVisibleChanged, this,
+		[layout, panel = m_panel](bool visible) {
+			layout->setStretch(layout->indexOf(panel), visible ? 1 : 0);
+			layout->setStretch(1, visible ? 0 : 1);
 		});
-		layout->addWidget(browse);
-	}
-
-	if (auto* host = controls->host(); host != nullptr && host->units().size() > 1)
-	{
-		layout->addWidget(new QLabel(tr("Unit"), this));
-		auto* unitBox = new QComboBox(this);
-		for (const auto& unit : host->units())
-		{
-			unitBox->addItem(unit.name, unit.id);
-		}
-		unitBox->setCurrentIndex(std::max(0,
-			unitBox->findData(host->currentUnit())));
-		m_unitBox = unitBox;
-		connect(unitBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
-			this, [controls, unitBox](int index) {
-				controls->setUnit(unitBox->itemData(index).toInt());
-			});
-		layout->addWidget(unitBox);
-	}
-
-	refreshProgramUnit();
-	updateCrashStatus();
+	m_panel->refresh();
 }
 
 
 
 
-void Vst3EffectControlDialog::updateCrashStatus()
+void Vst3EffectControlDialog::openPresetFile(QWidget* parent)
 {
-	auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
-	const bool crashed = host != nullptr && host->hasHostCrashed();
-	m_crashLabel->setVisible(crashed);
-	m_crashReloadButton->setVisible(crashed);
-	m_crashDetailsButton->setVisible(crashed);
-	m_crashLabel->setToolTip(crashed ? host->hostCrashMessage() : QString());
-}
-
-
-
-
-void Vst3EffectControlDialog::refreshProgramUnit()
-{
-	auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
-	auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
-	if (effect == nullptr || host == nullptr)
+	if (m_effect == nullptr) { return; }
+	QString directory = ConfigManager::inst()->vstDir();
+	if (!m_effect->filePath().isEmpty())
 	{
-		return;
+		directory = QFileInfo(m_effect->filePath()).absolutePath();
 	}
-	// A custom preset state (loaded file or project state) matches no
-	// listed program, so show the boxes as unselected.
-	const bool custom = effect->hasCustomPresetState();
-	if (m_programBox != nullptr)
-	{
-		QSignalBlocker blocker(m_programBox);
-		const int count = host->programCount();
-		QStringList names;
-		for (int index = 0; index < count; ++index)
-		{
-			names.push_back(host->programName(index));
-		}
-		bool rebuild = m_programBox->count() != count;
-		if (!rebuild)
-		{
-			for (int index = 0; index < count; ++index)
-			{
-				if (m_programBox->itemText(index) != names[index])
-				{
-					rebuild = true;
-					break;
-				}
-			}
-		}
-		if (rebuild)
-		{
-			m_programBox->clear();
-			m_programBox->addItems(names);
-		}
-		const int current = host->currentProgram();
-		m_programBox->setCurrentIndex(custom || current < 0 || current >= count
-			? -1 : current);
-	}
-	if (m_unitBox != nullptr)
-	{
-		QSignalBlocker blocker(m_unitBox);
-		m_unitBox->setCurrentIndex(custom ? -1
-			: std::max(0, m_unitBox->findData(host->currentUnit())));
-	}
-}
-
-
-
-
-void Vst3EffectControlDialog::openPresetFile()
-{
-	auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
-	if (effect == nullptr) { return; }
-	const QString file = QFileDialog::getOpenFileName(this,
-		tr("Open VST3 preset"), ConfigManager::inst()->userPresetsDir(),
-		tr("VST3 presets (*.vstpreset);;All files (*)"));
+	const QString file = FileDialog::getOpenFileName(
+		parent != nullptr ? parent : this, tr("Open VST3 preset"),
+		directory, tr("VST3 presets (*.vstpreset);;All files (*)"));
 	if (file.isEmpty()) { return; }
 
 	QString error;
-	if (!effect->loadPresetFile(file, &error))
 	{
-		QMessageBox::warning(this, tr("VST3 preset"),
-			error.isEmpty() ? tr("The preset could not be loaded.") : error);
-		return;
+		auto* engine = Engine::audioEngine();
+		if (engine != nullptr) { engine->requestChangeInModel(); }
+		const bool loaded = m_effect->loadPresetFile(file, &error);
+		if (engine != nullptr) { engine->doneChangeInModel(); }
+		if (!loaded)
+		{
+			QMessageBox::warning(this, tr("VST3 preset"),
+				error.isEmpty()
+					? tr("The preset could not be loaded.") : error);
+			return;
+		}
 	}
-	m_controls->refreshParameters();
-	refreshProgramUnit();
+	if (m_panel != nullptr) { m_panel->refresh(); }
 }
 
 
 
 
-void Vst3EffectControlDialog::savePresetFile()
+void Vst3EffectControlDialog::savePresetFile(QWidget* parent)
 {
-	auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
-	if (effect == nullptr) { return; }
-	QString name = m_controls->pluginName();
-	if (name.isEmpty()) { name = QStringLiteral("preset"); }
-	QString file = ConfigManager::inst()->userPresetsDir()
-		+ QLatin1Char('/') + name + QStringLiteral(".vstpreset");
-	file = QFileDialog::getSaveFileName(this, tr("Save VST3 preset"), file,
-		tr("VST3 presets (*.vstpreset)"));
+	if (m_effect == nullptr) { return; }
+	QString directory = ConfigManager::inst()->vstDir();
+	QString name = m_effect->displayName();
+	if (!m_effect->filePath().isEmpty())
+	{
+		directory = QFileInfo(m_effect->filePath()).absolutePath();
+		if (name.isEmpty())
+		{
+			name = QFileInfo(m_effect->filePath()).completeBaseName();
+		}
+	}
+	if (!name.isEmpty())
+	{
+		directory += QLatin1Char('/') + name + QStringLiteral(".vstpreset");
+	}
+	QString file = QFileDialog::getSaveFileName(
+		parent != nullptr ? parent : this, tr("Save VST3 preset"),
+		directory, tr("VST3 presets (*.vstpreset)"));
 	if (file.isEmpty()) { return; }
 	if (!file.endsWith(QStringLiteral(".vstpreset"), Qt::CaseInsensitive))
 	{
 		file += QStringLiteral(".vstpreset");
 	}
-
 	QString error;
-	if (!effect->savePresetFile(file, &error))
+	if (!m_effect->savePresetFile(file, &error))
 	{
 		QMessageBox::warning(this, tr("VST3 preset"),
-			error.isEmpty() ? tr("The preset could not be saved.") : error);
+			error.isEmpty()
+				? tr("The preset could not be saved.") : error);
 	}
 }
-
-
-
-
-void Vst3EffectControlDialog::browsePresets()
-{
-	auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
-	if (effect == nullptr) { return; }
-	HostedPluginActions actions;
-	actions.presetSuffixes = QStringList{QStringLiteral("vstpreset")};
-	actions.presetDirectories = [effect] {
-		QStringList dirs;
-		dirs << ConfigManager::inst()->userPresetsDir();
-		if (!effect->filePath().isEmpty())
-		{
-			dirs << QFileInfo(effect->filePath()).absolutePath();
-		}
-		return dirs;
-	};
-	actions.loadPresetAt = [effect](const QString& path, QString* error) {
-		return effect->loadPresetFile(path, error);
-	};
-	if (HostedPluginPanel::showPresetBrowser(this, actions))
-	{
-		m_controls->refreshParameters();
-		refreshProgramUnit();
-	}
-}
-
-
-
 
 } // namespace lmms::gui

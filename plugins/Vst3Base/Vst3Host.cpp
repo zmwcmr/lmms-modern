@@ -1181,6 +1181,11 @@ struct Vst3Host::Impl
 	int selectedUnit = -1;
 	v3_unit_information** unitInformation = nullptr;
 
+	bool editorCapabilitiesProbed = false;
+	bool editorAvailable = false;
+	bool editorCanResize = false;
+	bool editorSupportsContentScale = false;
+
 	std::vector<int> inputBusChannels;
 	std::vector<int> outputBusChannels;
 	const std::vector<Vst3HostBase::ProcessInputBus>* externalInputs = nullptr;
@@ -1226,6 +1231,7 @@ struct Vst3Host::Impl
 	void unload();
 	bool reconfigure(double newSampleRate, int newMaxBlockSize);
 	void applyPendingRestart();
+	void probeEditorCapabilities();
 
 	void queryClassInfo(const v3_tuid classId);
 	void setupParameters();
@@ -1438,7 +1444,8 @@ void Vst3Host::Impl::applyPendingRestart()
 	{
 		return;
 	}
-	if ((flags & V3_RESTART_MIDI_CC_ASSIGNMENT_CHANGED) != 0)
+	if ((flags & (V3_RESTART_MIDI_CC_ASSIGNMENT_CHANGED
+			| V3_RESTART_PARAM_TITLES_CHANGED)) != 0)
 	{
 		setupParameters();
 	}
@@ -1486,6 +1493,10 @@ void Vst3Host::Impl::unload()
 		v3_cpp_obj_unref(editorView);
 		editorView = nullptr;
 	}
+	editorCapabilitiesProbed = false;
+	editorAvailable = false;
+	editorCanResize = false;
+	editorSupportsContentScale = false;
 	if (processor != nullptr && component != nullptr && active)
 	{
 		v3_cpp_obj(processor)->set_processing(processor, false);
@@ -1691,6 +1702,7 @@ void Vst3Host::Impl::setupParameters()
 			parameter.name = QStringLiteral("Parameter %1").arg(index + 1);
 		}
 		parameter.unit = fromStr128(info.units);
+		parameter.unitId = info.unit_id;
 		parameter.defaultNormalised = info.default_normalised_value;
 		parameter.stepCount = info.step_count;
 		parameter.flags = info.flags;
@@ -2333,6 +2345,105 @@ void Vst3Host::setParameterChangeCallback(
 	m_impl->parameterChangeCallback = std::move(callback);
 }
 
+QStringList Vst3HostBase::unitPath(int unitId) const
+{
+	const auto& allUnits = units();
+	if (unitId < 0 || allUnits.empty())
+	{
+		return {};
+	}
+
+	const Unit* current = nullptr;
+	for (const auto& unit : allUnits)
+	{
+		if (unit.id == unitId)
+		{
+			current = &unit;
+			break;
+		}
+	}
+	if (current == nullptr)
+	{
+		return {};
+	}
+
+	QStringList path;
+	std::vector<int> visited;
+	while (current != nullptr && !std::count(visited.begin(), visited.end(),
+			current->id))
+	{
+		visited.push_back(current->id);
+		if (!current->name.isEmpty())
+		{
+			path.prepend(current->name);
+		}
+		if (current->parentId < 0)
+		{
+			break;
+		}
+		const Unit* parent = nullptr;
+		for (const auto& unit : allUnits)
+		{
+			if (unit.id == current->parentId)
+			{
+				parent = &unit;
+				break;
+			}
+		}
+		current = parent;
+	}
+
+	if (allUnits.size() <= 1)
+	{
+		return {};
+	}
+
+	// Most plugins expose one synthetic root unit ("Root" / id 0). Hide that
+	// wrapper when it is the sole root and has child units; parameters on the
+	// root itself stay ungrouped.
+	int rootCount = 0;
+	const Unit* singleRoot = nullptr;
+	for (const auto& unit : allUnits)
+	{
+		bool hasParent = false;
+		for (const auto& candidate : allUnits)
+		{
+			if (candidate.id == unit.parentId)
+			{
+				hasParent = true;
+				break;
+			}
+		}
+		if (!hasParent)
+		{
+			++rootCount;
+			singleRoot = &unit;
+		}
+	}
+	if (rootCount == 1 && singleRoot != nullptr
+		&& singleRoot->parentId < 0
+		&& !path.isEmpty() && path.first() == singleRoot->name)
+	{
+		bool rootHasChildren = false;
+		for (const auto& unit : allUnits)
+		{
+			if (unit.parentId == singleRoot->id)
+			{
+				rootHasChildren = true;
+				break;
+			}
+		}
+		if (rootHasChildren)
+		{
+			path.removeFirst();
+		}
+	}
+	return path;
+}
+
+
+
+
 const std::vector<Vst3Host::Parameter>& Vst3Host::parameters() const
 {
 	return m_impl->parameters;
@@ -2816,9 +2927,50 @@ int Vst3Host::latencySamples() const
 		m_impl->processor));
 }
 
+void Vst3Host::Impl::probeEditorCapabilities()
+{
+	editorCapabilitiesProbed = true;
+	editorAvailable = false;
+	editorCanResize = false;
+	editorSupportsContentScale = false;
+	if (controller == nullptr)
+	{
+		return;
+	}
+	auto* const view = v3_cpp_obj(controller)->create_view(
+		controller, "editor");
+	if (view == nullptr)
+	{
+		return;
+	}
+	editorAvailable = true;
+	editorCanResize = v3_cpp_obj(view)->can_resize(view) == V3_TRUE;
+	v3_plugin_view_content_scale** contentScale = nullptr;
+	const bool supportsContentScale =
+		v3_cpp_obj_query_interface(view, v3_plugin_view_content_scale_iid,
+			&contentScale) == V3_OK && contentScale != nullptr;
+	if (supportsContentScale)
+	{
+		v3_cpp_obj_unref(contentScale);
+	}
+	editorSupportsContentScale = supportsContentScale;
+	v3_cpp_obj_unref(view);
+}
+
+
+
+
 bool Vst3Host::hasEditor() const
 {
-	return m_impl->controller != nullptr;
+	if (m_impl->editorView != nullptr)
+	{
+		return true;
+	}
+	if (!m_impl->editorCapabilitiesProbed)
+	{
+		m_impl->probeEditorCapabilities();
+	}
+	return m_impl->editorAvailable;
 }
 
 bool Vst3Host::openEditor(void* parentWindow, QString* error)
@@ -2901,28 +3053,38 @@ bool Vst3Host::editorSize(int& width, int& height) const
 
 bool Vst3Host::canResizeEditor() const
 {
-	if (m_impl->editorView == nullptr)
+	if (m_impl->editorView != nullptr)
 	{
-		return false;
+		return v3_cpp_obj(m_impl->editorView)->can_resize(
+			m_impl->editorView) == V3_TRUE;
 	}
-	return v3_cpp_obj(m_impl->editorView)->can_resize(
-		m_impl->editorView) == V3_TRUE;
+	if (!m_impl->editorCapabilitiesProbed)
+	{
+		m_impl->probeEditorCapabilities();
+	}
+	return m_impl->editorCanResize;
 }
 
 bool Vst3Host::editorUsesContentScale() const
 {
-	if (m_impl->editorView == nullptr)
+	if (m_impl->editorView != nullptr)
 	{
-		return false;
+		v3_plugin_view_content_scale** scale = nullptr;
+		const bool supported =
+			v3_cpp_obj_query_interface(m_impl->editorView,
+				v3_plugin_view_content_scale_iid, &scale) == V3_OK
+			&& scale != nullptr;
+		if (supported)
+		{
+			v3_cpp_obj_unref(scale);
+		}
+		return supported;
 	}
-	v3_plugin_view_content_scale** scale = nullptr;
-	const bool supported = v3_cpp_obj_query_interface(m_impl->editorView,
-		v3_plugin_view_content_scale_iid, &scale) == V3_OK && scale != nullptr;
-	if (supported)
+	if (!m_impl->editorCapabilitiesProbed)
 	{
-		v3_cpp_obj_unref(scale);
+		m_impl->probeEditorCapabilities();
 	}
-	return supported;
+	return m_impl->editorSupportsContentScale;
 }
 
 void Vst3Host::resizeEditor(int width, int height)

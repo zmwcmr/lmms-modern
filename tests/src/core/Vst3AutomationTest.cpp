@@ -52,6 +52,48 @@ private slots:
 		lmms::Engine::destroy();
 	}
 
+	void parameterAutomationUsesFrameOffsets()
+	{
+		lmms::Vst3Host host;
+		QString error;
+		QVERIFY2(host.load(QStringLiteral(VST3_FAKE_BUNDLE),
+			QStringLiteral(VST3_FAKE_CLASS), 48000.0, 512, &error),
+			qPrintable(error));
+		lmms::Model parent(nullptr);
+		lmms::Vst3ParameterModels models;
+		models.initialize(&parent, &host);
+		QCOMPARE(models.count(), 1);
+		auto* const model = models.model(0);
+		QVERIFY(model != nullptr);
+
+		lmms::AutomationTrack automationTrack(lmms::Engine::getSong());
+		lmms::AutomationClip clip(&automationTrack);
+		QVERIFY(clip.addObject(model));
+
+		struct QueuedEvent
+		{
+			uint32_t id;
+			double value;
+			int frame;
+		};
+		std::vector<QueuedEvent> events;
+		models.setQueueCallback([&events](uint32_t id, double value,
+			int frame) {
+			events.push_back({id, value, frame});
+		});
+		model->setValueAtFrame(0.2f, 0);
+		model->setValueAtFrame(0.75f, 24);
+		models.queueChanges(64);
+
+		QCOMPARE(events.size(), std::size_t(2));
+		QCOMPARE(events[0].id, 1u);
+		QCOMPARE(events[0].frame, 0);
+		QVERIFY(std::abs(events[0].value - 0.2) < 0.01);
+		QCOMPARE(events[1].id, 1u);
+		QCOMPARE(events[1].frame, 24);
+		QVERIFY(std::abs(events[1].value - 0.75) < 0.01);
+	}
+
 	void parameterAutomationRoundTrip()
 	{
 		lmms::Vst3Host host;
