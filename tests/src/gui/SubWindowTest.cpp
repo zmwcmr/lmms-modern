@@ -44,6 +44,39 @@ private slots:
 
 	void cleanupTestCase() { lmms::Engine::destroy(); }
 
+	void clipsWorkspaceAndFrameWithoutSubtreeEffects()
+	{
+		QWidget root;
+		root.resize(800, 600);
+		QMdiArea area(&root);
+		area.setGeometry(root.rect());
+		area.setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+		auto* window = new lmms::gui::SubWindow(&area);
+		window->setWidget(new QWidget);
+		area.addSubWindow(window);
+		window->setGeometry(20, 20, 300, 200);
+		window->show();
+		root.show();
+		QCoreApplication::processEvents();
+
+		const auto viewport = area.viewport()->geometry();
+		lmms::gui::setRoundedCorners(area, 8, viewport);
+		QVERIFY(!area.graphicsEffect());
+		QVERIFY(!area.mask().contains(area.rect().topRight()));
+		QVERIFY(!area.mask().contains(viewport.topRight()));
+		QVERIFY(area.mask().contains(area.rect().center()));
+		QVERIFY(area.mask().contains(QPoint(area.width() - 1, area.height() / 2)));
+
+		QVERIFY(!window->graphicsEffect());
+		QVERIFY(!window->mask().contains(window->rect().topLeft()));
+		QVERIFY(window->mask().contains(window->rect().center()));
+		window->setWorkspaceMaximized(true);
+		QVERIFY(window->mask().isEmpty());
+		window->setWorkspaceMaximized(false);
+		QVERIFY(!window->mask().isEmpty());
+		QVERIFY(!window->graphicsEffect());
+	}
+
 	void animatesActivation()
 	{
 		QMdiArea area;

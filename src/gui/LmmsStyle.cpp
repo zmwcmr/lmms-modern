@@ -340,7 +340,7 @@ bool LmmsStyle::eventFilter(QObject* watched, QEvent* event)
 			{
 				if (type == QEvent::Show || type == QEvent::Resize)
 				{
-					setRoundedCorners(*widget, PopupRadius);
+					setRoundedPopupCorners(*widget, PopupRadius);
 				}
 			}
 			else if (type == QEvent::Show)

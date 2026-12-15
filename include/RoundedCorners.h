@@ -10,8 +10,12 @@ namespace lmms::gui
 
 bool supportsTranslucentCorners();
 
-// The optional viewport has its own corners inside the surrounding scroll area.
+// Mask the workspace or MDI frame, optionally rounding the viewport inside it.
+// Pass zero to restore square corners.
 void setRoundedCorners(QWidget& widget, int radius, const QRect& viewport = {});
+
+// For translucent top-level combo popups only.
+void setRoundedPopupCorners(QWidget& popup, int radius);
 
 } // namespace lmms::gui
 
