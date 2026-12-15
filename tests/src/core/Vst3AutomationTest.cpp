@@ -31,7 +31,9 @@
 
 #include "AutomationClip.h"
 #include "AutomationTrack.h"
+#include "ControllerConnection.h"
 #include "Engine.h"
+#include "MidiController.h"
 #include "Model.h"
 #include "TimePos.h"
 #include "Song.h"
@@ -92,6 +94,58 @@ private slots:
 		QCOMPARE(events[1].id, 1u);
 		QCOMPARE(events[1].frame, 24);
 		QVERIFY(std::abs(events[1].value - 0.75) < 0.01);
+	}
+
+	void hostFeedbackRespectsAutomation()
+	{
+		lmms::Vst3Host host;
+		QString error;
+		QVERIFY2(host.load(QStringLiteral(VST3_FAKE_BUNDLE),
+			QStringLiteral(VST3_FAKE_CLASS), 48000.0, 512, &error),
+			qPrintable(error));
+		lmms::Model parent(nullptr);
+		lmms::Vst3ParameterModels models;
+		models.initialize(&parent, &host);
+		auto* const model = models.model(0);
+		QVERIFY(model != nullptr);
+		lmms::AutomationTrack track(lmms::Engine::getSong());
+		lmms::AutomationClip clip(&track);
+		QVERIFY(clip.addObject(model));
+		model->setValueAtFrame(0.75f, 0);
+
+		models.setValueFromHost(1, 0.1);
+		QVERIFY(std::abs(model->value() - 0.75f) < 0.01f);
+	}
+
+	void controllerConnectionRoundTrips()
+	{
+		lmms::Vst3Host host;
+		QString error;
+		QVERIFY2(host.load(QStringLiteral(VST3_FAKE_BUNDLE),
+			QStringLiteral(VST3_FAKE_CLASS), 48000.0, 512, &error),
+			qPrintable(error));
+		lmms::Model parent(nullptr);
+		lmms::Vst3ParameterModels models;
+		models.initialize(&parent, &host);
+		auto* const model = models.model(0);
+		QVERIFY(model != nullptr);
+		model->setControllerConnection(new lmms::ControllerConnection(
+			new lmms::MidiController(lmms::Engine::getSong())));
+
+		QDomDocument document;
+		QDomElement root = document.createElement(QStringLiteral("root"));
+		document.appendChild(root);
+		models.saveSettings(document, root);
+
+		lmms::Model restoredParent(nullptr);
+		lmms::Vst3ParameterModels restored;
+		restored.initialize(&restoredParent, &host);
+		restored.loadSettings(root);
+		auto* const restoredModel = restored.model(0);
+		QVERIFY(restoredModel != nullptr);
+		QVERIFY(restoredModel->controllerConnection() != nullptr);
+		QVERIFY(dynamic_cast<lmms::MidiController*>(
+			restoredModel->controllerConnection()->getController()) != nullptr);
 	}
 
 	void parameterAutomationRoundTrip()

@@ -1374,6 +1374,7 @@ void HostedPluginPanel::rebuildParameters()
 
 		auto* automatedLabel = new QLabel(entry.automated ? tr("A") : QString(),
 			row);
+		automatedLabel->setObjectName(QStringLiteral("parameterAutomated"));
 		automatedLabel->setToolTip(tr("Parameter is automated or controlled"));
 		automatedLabel->setMinimumWidth(12);
 		rowLayout->addWidget(automatedLabel);
@@ -1381,6 +1382,24 @@ void HostedPluginPanel::rebuildParameters()
 		layout->addWidget(row);
 		m_rows.push_back({row, entry.name, entry.automated, entry.groupPath});
 		m_controls.push_back(std::move(control));
+		connect(entry.model, &Model::dataChanged, row,
+			[this, model = entry.model, automatedLabel, rowWidget = row] {
+				const bool controlled = model->isAutomatedOrControlled();
+				automatedLabel->setText(controlled ? tr("A") : QString());
+				for (auto& candidate : m_rows)
+				{
+					if (candidate.widget != rowWidget) { continue; }
+					if (candidate.automated != controlled)
+					{
+						candidate.automated = controlled;
+						if (m_automatedOnly->isChecked())
+						{
+							filterParameters();
+						}
+					}
+					break;
+				}
+			});
 	};
 
 	for (const auto& entry : entries)

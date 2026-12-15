@@ -18,6 +18,8 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
+#include <QDomDocument>
+#include <QDomElement>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
@@ -35,6 +37,12 @@
 #include "AutomatableModel.h"
 #include "ConfigManager.h"
 #include "ControlLayout.h"
+#include "ControllerConnection.h"
+#include "ControllerConnectionDialog.h"
+#include "Engine.h"
+#include "MidiController.h"
+#include "MidiEvent.h"
+#include "Song.h"
 #include "Effect.h"
 #include "EffectControlDialog.h"
 #include "EffectControls.h"
@@ -722,6 +730,82 @@ private slots:
 		QApplication::processEvents();
 		QCOMPARE(panel->y(), 0);
 		QVERIFY(panel->height() <= compactHeight + 20);
+	}
+
+	void controllerConnectionUpdatesAutomatedMarker()
+	{
+		FloatModel model(0.5f, 0.0f, 1.0f, 0.01f);
+		HostedPluginActions actions;
+		actions.name = [] { return QStringLiteral("MIDI learn"); };
+		HostedPluginPanel panel(actions, [&] {
+			HostedParameterEntry entry;
+			entry.name = QStringLiteral("Gain");
+			entry.model = &model;
+			entry.automated = false;
+			return std::vector<HostedParameterEntry>{entry};
+		});
+		panel.setParametersVisible(true);
+		panel.show();
+		QApplication::processEvents();
+		auto* marker = panel.findChild<QLabel*>(
+			QStringLiteral("parameterAutomated"));
+		QVERIFY(marker != nullptr);
+		QVERIFY(marker->text().isEmpty());
+
+		model.setControllerConnection(new ControllerConnection(nullptr));
+		QCOMPARE(marker->text(), QStringLiteral("A"));
+		delete model.controllerConnection();
+		model.setControllerConnection(nullptr);
+		QVERIFY(marker->text().isEmpty());
+	}
+
+	void midiLearnBindsZeroControllerAndPersists()
+	{
+		FloatModel model(0.5f, 0.0f, 1.0f, 0.01f);
+		QSet<QObject*> before;
+		for (auto* child : Engine::getSong()->findChildren<QObject*>())
+		{
+			before.insert(child);
+		}
+		ControllerConnectionDialog dialog(nullptr, &model);
+		MidiController* autoDetect = nullptr;
+		for (auto* child : Engine::getSong()->findChildren<QObject*>())
+		{
+			if (before.contains(child)) { continue; }
+			if (auto* midi = dynamic_cast<MidiController*>(child))
+			{
+				autoDetect = midi;
+				break;
+			}
+		}
+		QVERIFY(autoDetect != nullptr);
+
+		// Before a CC arrives, auto-detect must not bind a default CC.
+		dialog.selectController();
+		QVERIFY(dialog.chosenController() == nullptr);
+
+		// Controller 0 is a valid MIDI CC and must survive the binding check.
+		autoDetect->processInEvent(
+			MidiEvent(MidiControlChange, 3, 0, 100), TimePos(), 0);
+		dialog.selectController();
+		auto* chosen = dynamic_cast<MidiController*>(dialog.chosenController());
+		QVERIFY(chosen != nullptr);
+		QCOMPARE(chosen->name(), QStringLiteral("MIDI ch4 ctrl0"));
+
+		model.setControllerConnection(new ControllerConnection(chosen));
+		QDomDocument document;
+		QDomElement root = document.createElement(QStringLiteral("root"));
+		document.appendChild(root);
+		model.saveSettings(document, root, QStringLiteral("param"));
+		QVERIFY(!root.firstChildElement(QStringLiteral("connection")).isNull());
+
+		FloatModel restored(0.0f, 0.0f, 1.0f, 0.01f);
+		restored.loadSettings(root, QStringLiteral("param"));
+		QVERIFY(restored.controllerConnection() != nullptr);
+		auto* restoredMidi = dynamic_cast<MidiController*>(
+			restored.controllerConnection()->getController());
+		QVERIFY(restoredMidi != nullptr);
+		QCOMPARE(restoredMidi->name(), QStringLiteral("MIDI ch4 ctrl0"));
 	}
 
 	void scaleHintFollowsHostCapabilities()

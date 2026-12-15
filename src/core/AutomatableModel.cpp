@@ -583,9 +583,9 @@ void AutomatableModel::setControllerConnection( ControllerConnection* c )
 		QObject::connect( m_controllerConnection, SIGNAL(valueChanged()),
 				this, SIGNAL(dataChanged()), Qt::DirectConnection );
 		QObject::connect( m_controllerConnection, SIGNAL(destroyed()), this, SLOT(unlinkControllerConnection()));
-		m_valueChanged = true;
-		emit dataChanged();
 	}
+	m_valueChanged = true;
+	emit dataChanged();
 }
 
 
