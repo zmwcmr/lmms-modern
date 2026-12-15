@@ -103,7 +103,7 @@ void Vst3ParameterModels::queueChanges(int frames)
 		auto* const model = m_models[index];
 		const auto parameterId = m_parameters[index].id;
 
-		if (model->isAutomated())
+		if (model->isAutomatedOrControlled())
 		{
 			if (auto* const buffer = model->valueBuffer())
 			{
@@ -184,6 +184,11 @@ void Vst3ParameterModels::setValueFromHost(uint32_t id, double value)
 		if (m_parameters[index].id != id)
 		{
 			continue;
+		}
+		if (m_models[index]->isAutomatedOrControlled())
+		{
+			// Automation playback and controller connections own the value.
+			return;
 		}
 		const float normalised = static_cast<float>(value);
 		m_models[index]->setValue(normalised);

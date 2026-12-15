@@ -27,6 +27,7 @@
 #include <QDomDocument>
 #include <QDomElement>
 
+#include <thread>
 #include <vector>
 
 #include "AudioEngine.h"
@@ -117,6 +118,50 @@ private slots:
 		hostPtr->m_values[7] = 0.25;
 		instrument.loadSettings(root);
 		QCOMPARE(instrument.parameterModels().model(0)->value(), 0.25f);
+	}
+
+	void syncsProgramFromMidiProgramChange()
+	{
+		static const Plugin::Descriptor descriptor{
+			"hostedtest", "Hosted Test", "test", "LMMS", 1,
+			Plugin::Type::Instrument, nullptr, ""
+		};
+
+		auto host = std::make_unique<FakePluginHost>();
+		auto* const hostPtr = host.get();
+		hostPtr->m_programs = { QStringLiteral("Init"),
+			QStringLiteral("Bass"), QStringLiteral("Pad") };
+		hostPtr->m_currentProgram = 0;
+		HostedInstrument instrument(nullptr, &descriptor, nullptr,
+			std::move(host));
+		instrument.initializeModels();
+		instrument.setCustomPresetState(true);
+
+		QVERIFY(instrument.handleMidiEvent(
+			MidiEvent(MidiProgramChange, 0, 2, 0), TimePos(0), 0));
+		QCOMPARE(hostPtr->m_currentProgram, 2);
+		QCOMPARE(hostPtr->m_programSetCalls, 1);
+		QVERIFY(hostPtr->m_midi.empty());
+		QVERIFY(!instrument.hasCustomPresetState());
+
+		// An out-of-range program falls back to the MIDI event path.
+		QVERIFY(instrument.handleMidiEvent(
+			MidiEvent(MidiProgramChange, 0, 9, 0), TimePos(0), 0));
+		QCOMPARE(hostPtr->m_programSetCalls, 1);
+		QCOMPARE(hostPtr->m_midi.size(), 1u);
+		QCOMPARE(hostPtr->m_midi[0].type,
+			PluginMidiEvent::Type::ProgramChange);
+		QCOMPARE(hostPtr->m_midi[0].data1, 9);
+
+		// A program change arriving from the audio thread is applied on the
+		// object's thread instead of calling the host directly there.
+		std::thread worker([&] {
+			instrument.handleMidiEvent(
+				MidiEvent(MidiProgramChange, 0, 1, 0), TimePos(0), 0);
+		});
+		worker.join();
+		QTRY_COMPARE_WITH_TIMEOUT(hostPtr->m_currentProgram, 1, 2000);
+		QCOMPARE(hostPtr->m_programSetCalls, 2);
 	}
 
 	void reconfiguresOnAudioDeviceChange()

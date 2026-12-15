@@ -42,6 +42,7 @@
 #include "Vst3Host.h"
 #include <span>
 
+#include "PluginProcessSupervisor.h"
 #include "RemoteAudioPipeline.h"
 #include "vst3base_export.h"
 
@@ -90,6 +91,7 @@ public:
 		QString* error = nullptr) override;
 	bool isLoaded() const override;
 	bool isInstrument() const override;
+	bool isProcessIsolated() const override { return true; }
 
 	bool hasHostCrashed() const override
 	{
@@ -192,6 +194,7 @@ private:
 	bool appendSocketData();
 	bool waitForMessage(const QString& type, QJsonObject& out, int timeoutMs);
 	bool requestState();
+	void ensureProgramsFresh();
 	void onWatchdog();
 	void startWatchdog();
 	void recordCrash(int exitCode, QProcess::ExitStatus exitStatus,
@@ -211,7 +214,7 @@ private:
 	RemoteAudioPipeline m_pipeline;
 	QLocalServer* m_server = nullptr;
 	QLocalSocket* m_socket = nullptr;
-	QProcess* m_process = nullptr;
+	PluginProcessSupervisor m_supervisor;
 	void* m_request = nullptr;
 	void* m_done = nullptr;
 	QTimer* m_watchdog = nullptr;
@@ -228,9 +231,10 @@ private:
 	std::vector<Parameter> m_parameters;
 	std::map<uint32_t, double> m_parameterValues;
 	std::map<uint32_t, std::pair<double, QString>> m_displayCache;
-	std::vector<QString> m_programNames;
+	mutable std::vector<QString> m_programNames;
 	std::vector<Unit> m_units;
-	int m_currentProgram = -1;
+	mutable int m_currentProgram = -1;
+	mutable bool m_programsDirty = false;
 	int m_currentUnit = -1;
 	int m_latency = 0;
 	std::atomic<int> m_blockDelay{0};

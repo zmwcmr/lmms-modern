@@ -4,12 +4,12 @@ ELSEIF(LMMS_BUILD_LINUX)
 	if(LMMS_HOST_X86_64)
 		set(CXX_FLAGS -m64)
 	endif()
-	ExternalProject_Add(RemoteVstPlugin64
+	ExternalProject_Add(lmms-vst2-host-wine64
 		"${EXTERNALPROJECT_ARGS}"
 		CMAKE_ARGS
 			"${EXTERNALPROJECT_CMAKE_ARGS}"
 			"-DCMAKE_CXX_COMPILER=${WINEGCC}"
 			"-DCMAKE_CXX_FLAGS=${CXX_FLAGS}"
 	)
-	INSTALL(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/../RemoteVstPlugin64" "${CMAKE_CURRENT_BINARY_DIR}/../RemoteVstPlugin64.exe.so" DESTINATION "${PLUGIN_DIR}")
+	INSTALL(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/../lmms-vst2-host-wine64" "${CMAKE_CURRENT_BINARY_DIR}/../lmms-vst2-host-wine64.exe.so" DESTINATION "${PLUGIN_DIR}")
 ENDIF()

@@ -64,6 +64,7 @@ set(LMMS_SRCS
 	core/HostedEffect.cpp
 	core/HostedInstrument.cpp
 	core/HostedPluginModels.cpp
+	core/PluginHostPolicy.cpp
 	core/PluginProcessSupervisor.cpp
 	core/ClapScan.cpp
 	core/PluginScanCache.cpp

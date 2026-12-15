@@ -28,14 +28,19 @@
 
 #include <algorithm>
 
+#include <QCryptographicHash>
 #include <QDebug>
+#include <QDir>
 #include <QDomElement>
+#include <QFile>
+#include <QFileInfo>
 
 #include <array>
 #include <algorithm>
 
 #include "AudioBuffer.h"
 #include "AudioEngine.h"
+#include "ConfigManager.h"
 #include "Engine.h"
 
 namespace lmms
@@ -58,6 +63,16 @@ QByteArray stateAttribute(const QDomElement& element, const char* name)
 {
 	return QByteArray::fromBase64(
 		element.attribute(QString::fromLatin1(name)).toLatin1());
+}
+
+QString defaultStateFilePath(const QString& id)
+{
+	const auto base = ConfigManager::inst()->workingDir()
+		+ QStringLiteral("plugin-defaults/");
+	QDir().mkpath(base);
+	const auto hash = QCryptographicHash::hash(id.toUtf8(),
+		QCryptographicHash::Sha1).toHex();
+	return base + QString::fromLatin1(hash) + QStringLiteral(".state");
 }
 
 } // namespace
@@ -232,6 +247,166 @@ void HostedEffect::initializeModels()
 	}
 	m_inputBusBlocks.resize(static_cast<std::size_t>(
 		std::max(2, static_cast<int>(m_inputBusInfo.size()))));
+	if (applyDefaultState())
+	{
+		refreshParametersFromHost();
+	}
+}
+
+
+
+
+bool HostedEffect::storeSnapshot(int slot)
+{
+	if (m_host == nullptr || !m_host->isLoaded() || slot < 0 || slot > 1)
+	{
+		return false;
+	}
+	m_snapshots[static_cast<std::size_t>(slot)] = m_host->saveState();
+	m_hasSnapshot[static_cast<std::size_t>(slot)] = true;
+	return true;
+}
+
+
+
+
+bool HostedEffect::recallSnapshot(int slot)
+{
+	if (m_host == nullptr || !m_host->isLoaded() || slot < 0 || slot > 1
+		|| !m_hasSnapshot[static_cast<std::size_t>(slot)])
+	{
+		return false;
+	}
+	const bool loaded = m_host->loadState(
+		m_snapshots[static_cast<std::size_t>(slot)]);
+	if (loaded) { refreshParametersFromHost(); }
+	return loaded;
+}
+
+
+
+
+bool HostedEffect::hasSnapshot(int slot) const
+{
+	return slot >= 0 && slot <= 1
+		&& m_hasSnapshot[static_cast<std::size_t>(slot)];
+}
+
+
+
+
+bool HostedEffect::saveAsDefault(QString* error)
+{
+	if (m_host == nullptr || !m_host->isLoaded())
+	{
+		if (error) { *error = tr("No plugin loaded."); }
+		return false;
+	}
+	const auto state = m_host->saveState();
+	QFile file(defaultStateFilePath(displayName()));
+	if (!file.open(QFile::WriteOnly))
+	{
+		if (error) { *error = file.errorString(); }
+		return false;
+	}
+	file.write(state.primary.toBase64());
+	file.write("\n");
+	file.write(state.secondary.toBase64());
+	return true;
+}
+
+
+
+
+bool HostedEffect::applyDefaultState()
+{
+	if (m_host == nullptr || !m_host->isLoaded())
+	{
+		return false;
+	}
+	QFile file(defaultStateFilePath(displayName()));
+	if (!file.open(QFile::ReadOnly))
+	{
+		return false;
+	}
+	const auto lines = file.readAll().split('\n');
+	PluginStateBlob state;
+	if (!lines.isEmpty()) { state.primary = QByteArray::fromBase64(lines[0]); }
+	if (lines.size() > 1) { state.secondary = QByteArray::fromBase64(lines[1]); }
+	if (state.primary.isEmpty() && state.secondary.isEmpty())
+	{
+		return false;
+	}
+	return m_host->loadState(state);
+}
+
+
+
+
+QStringList HostedEffect::missingExternalResources() const
+{
+	QStringList missing;
+	if (m_host == nullptr || !m_host->isLoaded()) { return missing; }
+	const auto state = m_host->saveState();
+	const QByteArray data = state.primary + state.secondary;
+	QByteArray candidate;
+	auto flush = [&] {
+		if (candidate.size() >= 4 && candidate.startsWith('/')
+			&& !QFileInfo::exists(QString::fromUtf8(candidate))
+			&& !missing.contains(QString::fromUtf8(candidate)))
+		{
+			missing << QString::fromUtf8(candidate);
+		}
+		candidate.clear();
+	};
+	for (const char byte : data)
+	{
+		const auto value = static_cast<unsigned char>(byte);
+		if (value >= 0x20 && value < 0x7f)
+		{
+			candidate.append(byte);
+		}
+		else
+		{
+			flush();
+		}
+	}
+	flush();
+	return missing;
+}
+
+
+
+
+bool HostedEffect::relocateExternalResource(const QString& oldPath,
+	const QString& newPath, QString* error)
+{
+	if (m_host == nullptr || !m_host->isLoaded() || oldPath.isEmpty()
+		|| newPath.isEmpty())
+	{
+		return false;
+	}
+	auto state = m_host->saveState();
+	state.primary.replace(oldPath.toUtf8(), newPath.toUtf8());
+	state.secondary.replace(oldPath.toUtf8(), newPath.toUtf8());
+	if (!m_host->loadState(state))
+	{
+		if (error)
+		{
+			*error = tr("The plugin could not load the relocated state.");
+		}
+		return false;
+	}
+	refreshParametersFromHost();
+	return true;
+}
+
+
+
+
+void HostedEffect::refreshParametersFromHost()
+{
+	m_controls.parameterModels().refreshFromHost();
 }
 
 

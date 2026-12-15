@@ -89,7 +89,7 @@ scan cache. Successful WAVs are deleted; failures are copied to
 The harness can kill plugin host processes while LMMS is rendering:
 
 - VST3 remote DSP: `LMMS_VST3_REMOTE_DSP=1`, kill `lmms-vst3-host`
-- VST2: kill `NativeLinuxRemoteVstPlugin64`
+- VST2: kill `lmms-vst2-host`
 - LV2 remote: `LMMS_LV2_REMOTE=1`, kill `lmms-lv2-host`
 
 LMMS must exit 0 (possibly with a partial output file) and must not crash or

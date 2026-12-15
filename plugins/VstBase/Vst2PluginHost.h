@@ -59,6 +59,7 @@ public:
 
 	PluginFormat format() const override;
 	PluginHostCapabilities capabilities() const override;
+	bool isProcessIsolated() const override { return true; }
 
 	//! Optional factory for subclasses of VstPlugin (Vestige uses one to
 	//! provide its MDI subwindow editor).
@@ -113,6 +114,7 @@ public:
 private:
 	void rebuildParameters();
 	void refreshValues();
+	void refreshProgramList() const;
 	void ensureBuffers(int frames);
 
 	PluginFactory m_factory;
@@ -123,7 +125,8 @@ private:
 	std::atomic<int> m_crashExitCode{0};
 	std::vector<PluginParameterInfo> m_parameters;
 	std::vector<std::atomic<double>> m_values;
-	QStringList m_programNames;
+	mutable QStringList m_programNames;
+	mutable QString m_programNamesRaw;
 	std::vector<SampleFrame> m_inputFrames;
 	std::vector<float*> m_outputPointers;
 	double m_lastTempo = -1.0;

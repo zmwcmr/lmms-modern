@@ -40,12 +40,16 @@ class Lv2PresetTest : public QObject
 private slots:
 	void initTestCase()
 	{
+		// Unit tests for the Lv2Proc model layer; exercise the explicit
+		// in-process path instead of starting an isolated host.
+		qputenv("LMMS_LV2_INPROCESS", "1");
 		Engine::init(true);
 	}
 
 	void cleanupTestCase()
 	{
 		Engine::destroy();
+		qunsetenv("LMMS_LV2_INPROCESS");
 	}
 
 	void testFactoryPresets()

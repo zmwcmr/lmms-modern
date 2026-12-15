@@ -39,6 +39,7 @@
 #include "Engine.h"
 #include "HostedInstrument.h"
 #include "Instrument.h"
+#include "PluginProcessSupervisor.h"
 #include "InstrumentTrack.h"
 #include "Song.h"
 #include "Track.h"
@@ -302,9 +303,11 @@ private slots:
 
 		auto* const instrument = track->instrument();
 		QVERIFY(instrument != nullptr);
-		auto* const process = instrument->findChild<QProcess*>();
-		QVERIFY(process != nullptr);
-		QCOMPARE(process->thread(), QThread::currentThread());
+		auto* const supervisor =
+			instrument->findChild<PluginProcessSupervisor*>();
+		QVERIFY(supervisor != nullptr);
+		QVERIFY(supervisor->process() != nullptr);
+		QCOMPARE(supervisor->process()->thread(), QThread::currentThread());
 
 		auto plugin = savedVst3Element(element);
 		plugin.setAttribute(QStringLiteral("componentstate"), encodeGain(kTestGain));
@@ -316,6 +319,44 @@ private slots:
 		float gain = 0.0f;
 		QVERIFY(readStateGain(savedTrack, gain));
 		QVERIFY(std::abs(gain - kTestGain) < 0.001f);
+	}
+
+	void missingHostDoesNotFallBackToInProcess()
+	{
+		using namespace lmms;
+
+		const bool modeWasSet =
+			qEnvironmentVariableIsSet("LMMS_PLUGIN_HOST_MODE");
+		const QByteArray oldMode = qgetenv("LMMS_PLUGIN_HOST_MODE");
+		const bool hostWasSet = qEnvironmentVariableIsSet("LMMS_VST3_HOST");
+		const QByteArray oldHost = qgetenv("LMMS_VST3_HOST");
+		const auto restore = qScopeGuard([&] {
+			if (modeWasSet) { qputenv("LMMS_PLUGIN_HOST_MODE", oldMode); }
+			else { qunsetenv("LMMS_PLUGIN_HOST_MODE"); }
+			if (hostWasSet) { qputenv("LMMS_VST3_HOST", oldHost); }
+			else { qunsetenv("LMMS_VST3_HOST"); }
+		});
+
+		// Isolation is selected explicitly but its helper path is invalid.
+		// The plugin must fail to load instead of silently using Vst3Host.
+		qputenv("LMMS_PLUGIN_HOST_MODE", "isolated");
+		qputenv("LMMS_VST3_HOST", "/nonexistent/lmms-vst3-host");
+		Song* const song = Engine::getSong();
+		QVERIFY(song != nullptr);
+		song->clearProject();
+
+		auto* const track = new InstrumentTrack(song);
+		QDomDocument document;
+		const QDomElement trackElement = makeInstrumentTrackElement(document);
+		track->loadTrackSpecificSettings(trackElement);
+
+		auto* const instrument =
+			dynamic_cast<HostedInstrument*>(track->instrument());
+		QVERIFY(instrument != nullptr);
+		QVERIFY(instrument->host() != nullptr);
+		QVERIFY(!instrument->host()->isLoaded());
+		QCOMPARE(instrument->host()->format(), PluginFormat::Vst3);
+		song->clearProject();
 	}
 };
 

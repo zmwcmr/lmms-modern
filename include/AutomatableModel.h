@@ -25,6 +25,7 @@
 #ifndef LMMS_AUTOMATABLE_MODEL_H
 #define LMMS_AUTOMATABLE_MODEL_H
 
+#include <array>
 #include <cmath>
 #include <QMap>
 #include <QMutex>
@@ -222,6 +223,9 @@ public:
 	void setInitValue( const float value );
 
 	void setValue(const float value, const bool isAutomated = false);
+	//! Apply an automation-clip value at a frame offset in the current audio
+	//! period. Multiple calls in one period are kept as a frame timeline.
+	void setValueAtFrame(const float value, const int frameOffset);
 
 	void incValue( int steps )
 	{
@@ -375,6 +379,15 @@ private:
 
 	static bool mustQuoteName(const QString &name);
 
+	struct AutomationValueUpdate
+	{
+		int frame = 0;
+		float value = 0.0f;
+	};
+	static constexpr int maxAutomationUpdates = 64;
+	void recordAutomationUpdate(int frameOffset, float previousValue,
+		float value);
+
 	void saveSettings( QDomDocument& doc, QDomElement& element ) override
 	{
 		saveSettings( doc, element, "value" );
@@ -432,6 +445,11 @@ private:
 
 	ValueBuffer m_valueBuffer;
 	long m_lastUpdatedPeriod;
+	long m_automationUpdatePeriod = -1;
+	int m_automationUpdateCount = 0;
+	float m_automationPeriodStartValue = 0.0f;
+	std::array<AutomationValueUpdate, maxAutomationUpdates>
+		m_automationUpdates{};
 	static long s_periodCounter;
 
 	bool m_hasSampleExactData;

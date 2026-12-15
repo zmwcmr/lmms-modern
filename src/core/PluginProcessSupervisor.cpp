@@ -58,10 +58,10 @@ public:
 protected:
 	void run() override
 	{
-		auto& process = m_owner->m_process;
-		process.start(m_exec, m_args);
+		QProcess* const process = m_owner->m_process;
+		process->start(m_exec, m_args);
 		exec();
-		process.moveToThread(m_owner->thread());
+		process->moveToThread(m_owner->thread());
 
 		// Give queued protocol messages a chance to drain before the client
 		// declares the transport dead; bounded so a half-closed socket cannot
@@ -91,13 +91,17 @@ private:
 
 PluginProcessSupervisor::PluginProcessSupervisor(Mode mode, QObject* parent) :
 	QObject(parent),
-	m_mode(mode)
+	m_mode(mode),
+	// Direct-mode processes are QObject children so they move with the
+	// supervision object between threads. Watcher-mode processes are moved
+	// to the watcher thread themselves and therefore must have no parent.
+	m_process(new QProcess(mode == Mode::Direct ? this : nullptr))
 {
-	m_process.setProcessChannelMode(QProcess::ForwardedChannels);
+	m_process->setProcessChannelMode(QProcess::ForwardedChannels);
 	if (m_mode == Mode::Direct)
 	{
 		// In watcher mode the watcher emits crashed() after draining messages.
-		connect(&m_process,
+		connect(m_process,
 			QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
 			this,
 			[this](int, QProcess::ExitStatus) {
@@ -108,7 +112,7 @@ PluginProcessSupervisor::PluginProcessSupervisor(Mode mode, QObject* parent) :
 	}
 	else
 	{
-		connect(&m_process,
+		connect(m_process,
 			QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
 			this,
 			[this](int, QProcess::ExitStatus) {
@@ -116,7 +120,7 @@ PluginProcessSupervisor::PluginProcessSupervisor(Mode mode, QObject* parent) :
 			},
 			Qt::DirectConnection);
 	}
-	connect(&m_process, &QProcess::errorOccurred, this,
+	connect(m_process, &QProcess::errorOccurred, this,
 		[this](QProcess::ProcessError error) {
 			if (error == QProcess::FailedToStart)
 			{
@@ -132,6 +136,8 @@ PluginProcessSupervisor::PluginProcessSupervisor(Mode mode, QObject* parent) :
 PluginProcessSupervisor::~PluginProcessSupervisor()
 {
 	stop();
+	delete m_process;
+	m_process = nullptr;
 }
 
 
@@ -163,8 +169,8 @@ bool PluginProcessSupervisor::startDirect(const QString& executable,
 	const QStringList& arguments, int timeoutMs)
 {
 	m_stopping = false;
-	m_process.start(executable, arguments);
-	if (!m_process.waitForStarted(timeoutMs))
+	m_process->start(executable, arguments);
+	if (!m_process->waitForStarted(timeoutMs))
 	{
 		m_running.store(false, std::memory_order_release);
 		return false;
@@ -181,22 +187,22 @@ bool PluginProcessSupervisor::startOnWatcher(const QString& executable,
 {
 	// A previous instance may still be alive (32-bit VST reloads); stop it
 	// before handing the process to a new watcher thread.
-	if (m_watcher || m_process.state() != QProcess::NotRunning)
+	if (m_watcher || m_process->state() != QProcess::NotRunning)
 	{
 		stop();
 	}
 
 	m_watcher = new Watcher(this);
 	m_watcher->setCommand(executable, arguments);
-	connect(&m_process,
+	connect(m_process,
 		QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
 		m_watcher, &QThread::quit, Qt::DirectConnection);
-	connect(&m_process, &QProcess::errorOccurred,
+	connect(m_process, &QProcess::errorOccurred,
 		m_watcher, &QThread::quit, Qt::DirectConnection);
 
 	m_stopping = false;
 	// The process object must live on the watcher thread while it runs.
-	m_process.moveToThread(m_watcher);
+	m_process->moveToThread(m_watcher);
 	m_watcher->start(QThread::LowestPriority);
 	m_running.store(true, std::memory_order_release);
 	return true;
@@ -221,23 +227,23 @@ void PluginProcessSupervisor::stop(const std::function<void()>& sendQuit)
 		m_watcher = nullptr;
 	}
 
-	if (m_process.state() != QProcess::NotRunning)
+	if (m_process->state() != QProcess::NotRunning)
 	{
 		if (sendQuit)
 		{
 			sendQuit();
 		}
 
-		m_process.waitForFinished(1000);
-		if (m_process.state() != QProcess::NotRunning)
+		m_process->waitForFinished(1000);
+		if (m_process->state() != QProcess::NotRunning)
 		{
-			m_process.terminate();
-			m_process.waitForFinished(500);
+			m_process->terminate();
+			m_process->waitForFinished(500);
 		}
-		if (m_process.state() != QProcess::NotRunning)
+		if (m_process->state() != QProcess::NotRunning)
 		{
-			m_process.kill();
-			m_process.waitForFinished(500);
+			m_process->kill();
+			m_process->waitForFinished(500);
 		}
 	}
 
@@ -257,7 +263,7 @@ bool PluginProcessSupervisor::isRunning() const
 
 qint64 PluginProcessSupervisor::processId() const
 {
-	return m_process.processId();
+	return m_process->processId();
 }
 
 
@@ -265,7 +271,7 @@ qint64 PluginProcessSupervisor::processId() const
 
 int PluginProcessSupervisor::exitCode() const
 {
-	return m_process.exitCode();
+	return m_process->exitCode();
 }
 
 
@@ -273,7 +279,7 @@ int PluginProcessSupervisor::exitCode() const
 
 QProcess::ExitStatus PluginProcessSupervisor::exitStatus() const
 {
-	return m_process.exitStatus();
+	return m_process->exitStatus();
 }
 
 
@@ -281,7 +287,7 @@ QProcess::ExitStatus PluginProcessSupervisor::exitStatus() const
 
 QString PluginProcessSupervisor::errorString() const
 {
-	return m_process.errorString();
+	return m_process->errorString();
 }
 
 } // namespace lmms

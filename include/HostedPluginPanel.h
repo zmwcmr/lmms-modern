@@ -29,6 +29,7 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 class QTimer;
+class QToolButton;
 class QVBoxLayout;
 
 namespace lmms
@@ -47,6 +48,9 @@ struct HostedParameterEntry
 {
 	QString name;
 	QString unit;
+	//! Enclosing group names, e.g. the VST3 unit hierarchy. Empty entries are
+	//! top-level; a non-empty path nests one collapsible section per name.
+	QStringList groupPath;
 	AutomatableModel* model = nullptr;
 	bool automated = false;
 	//! Formats the model value the way the plugin displays it; empty falls
@@ -63,6 +67,13 @@ struct HostedOutputBus
 	bool main = false;
 };
 
+//! One selectable program/unit group exposed by the plugin.
+struct HostedPluginUnit
+{
+	QString name;
+	int id = -1;
+};
+
 struct HostedPluginActions
 {
 	//! Layout note: plugin modules pass this struct to HostedPluginPanel in
@@ -73,6 +84,12 @@ struct HostedPluginActions
 	std::function<QString()> name;
 	std::function<QString()> vendor;
 	std::function<QString()> location;
+	//! True when the adapter currently hosts the plugin out of process.
+	std::function<bool()> isProcessIsolated;
+	//! Optional VST3-style unit hierarchy selector.
+	std::function<std::vector<HostedPluginUnit>()> units;
+	std::function<int()> currentUnit;
+	std::function<void(int)> selectUnit;
 	std::function<bool()> hasEditor;
 	//! Explanation when an editor exists but cannot be presented here
 	std::function<QString()> editorHint;
@@ -166,17 +183,33 @@ public:
 	static bool showPresetBrowser(QWidget* parent,
 		const HostedPluginActions& actions);
 
+signals:
+	void parametersVisibleChanged(bool visible);
+
 private:
 	struct ParameterRow
 	{
 		QWidget* widget = nullptr;
 		QString name;
 		bool automated = false;
+		QStringList groupPath;
+	};
+
+	struct ParameterSection
+	{
+		QWidget* widget = nullptr;
+		QWidget* content = nullptr;
+		QVBoxLayout* contentLayout = nullptr;
+		QToolButton* toggle = nullptr;
+		QStringList path;
+		bool expanded = true;
+		bool expandedBeforeFilter = true;
 	};
 
 	void rebuildParameters();
 	void filterParameters();
 	void updatePresets();
+	void updateUnits();
 	void updateInfo();
 	bool updateCrashStatus();
 
@@ -186,6 +219,7 @@ private:
 	QVBoxLayout* m_outerLayout = nullptr;
 	QLabel* m_title = nullptr;
 	QLabel* m_vendor = nullptr;
+	QLabel* m_hostMode = nullptr;
 	QLabel* m_scaleHint = nullptr;
 	QLabel* m_crashLabel = nullptr;
 	QPushButton* m_crashDetailsButton = nullptr;
@@ -205,12 +239,16 @@ private:
 	QPushButton* m_helpButton = nullptr;
 	QLabel* m_presetLabel = nullptr;
 	QComboBox* m_presetBox = nullptr;
+	QLabel* m_unitLabel = nullptr;
+	QComboBox* m_unitBox = nullptr;
 	QWidget* m_parametersWidget = nullptr;
 	QLineEdit* m_search = nullptr;
 	QCheckBox* m_automatedOnly = nullptr;
 	QVBoxLayout* m_parameterLayout = nullptr;
 	std::vector<ParameterRow> m_rows;
+	std::vector<std::unique_ptr<ParameterSection>> m_sections;
 	std::vector<std::unique_ptr<Control>> m_controls;
+	bool m_filterActive = false;
 };
 
 } // namespace gui

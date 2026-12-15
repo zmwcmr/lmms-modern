@@ -22,6 +22,7 @@
  *
  */
 
+#include <cmath>
 #include <limits>
 
 #include <QtTest>
@@ -238,6 +239,47 @@ private slots:
 		QCOMPARE(song->automatedValuesAt(0)[&model], 0.0f);
 		QCOMPARE(song->automatedValuesAt(5)[&model], 0.5f);
 		QCOMPARE(song->automatedValuesAt(TimePos::ticksPerBar() + 5)[&model], 0.5f);
+	}
+
+	void testRecordingResetsSentinel()
+	{
+		using namespace lmms;
+
+		AutomationClip clip(nullptr);
+		clip.setProgressionType(AutomationClip::ProgressionType::Linear);
+		clip.setRecording(true);
+		// The first recorded value is zero: this used to equal the old
+		// sentinel and write no node at all.
+		clip.recordValue(TimePos(0), 0.0f);
+		QCOMPARE(clip.getTimeMap().size(), 1);
+		QCOMPARE(clip.valueAt(TimePos(0)), 0.0f);
+
+		clip.recordValue(TimePos(4), 1.0f);
+		QVERIFY(clip.getTimeMap().contains(TimePos(4)));
+		QCOMPARE(clip.valueAt(TimePos(4)), 1.0f);
+
+		// Restarting a recording pass must write its first value even if it
+		// equals the previous pass's last value.
+		clip.setRecording(false);
+		clip.setRecording(true);
+		clip.recordValue(TimePos(8), 1.0f);
+		QVERIFY(clip.getTimeMap().contains(TimePos(8)));
+	}
+
+	void testLogarithmicScaleRoundTrip()
+	{
+		using namespace lmms;
+
+		FloatModel model(1.0f, 1.0f, 100.0f, 0.01f);
+		model.setScaleLogarithmic(true);
+		for (const float value : { 1.0f, 5.0f, 10.0f, 50.0f, 100.0f })
+		{
+			const float stored = model.inverseScaledValue(value);
+			QVERIFY(std::abs(model.scaledValue(stored) - value) < 1e-3f);
+			const float normalised = model.normValue(value);
+			QVERIFY(std::abs(model.inverseNormValue(normalised) - value)
+				< 1e-3f);
+		}
 	}
 
 	void testGlobalAutomation()

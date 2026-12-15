@@ -32,6 +32,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 
 #include "PluginCrashInfo.h"
 #include "PluginTransportInfo.h"
@@ -99,6 +100,9 @@ struct PluginParameterInfo
 	bool automatable = true;
 	bool readOnly = false;
 	bool hidden = false;
+	//! Path of enclosing display groups, e.g. the VST3 unit hierarchy.
+	//! Empty for flat parameter lists.
+	QStringList groupPath;
 };
 
 struct PluginLoadRequest
@@ -239,6 +243,10 @@ public:
 
 	virtual PluginFormat format() const = 0;
 	virtual PluginHostCapabilities capabilities() const = 0;
+
+	//! True when the adapter hosts the plugin in a separate process.
+	//! The default is false (in-process / unknown).
+	virtual bool isProcessIsolated() const { return false; }
 
 	//! Bus layout in plugin order. The default is one main stereo bus.
 	virtual std::vector<PluginBusInfo> inputBuses() const

@@ -359,6 +359,39 @@ private slots:
 		QVERIFY(!error.isEmpty());
 		QVERIFY(!host.isLoaded());
 	}
+
+	void missingHostDoesNotFallBackToInProcess()
+	{
+		const bool modeWasSet =
+			qEnvironmentVariableIsSet("LMMS_PLUGIN_HOST_MODE");
+		const QByteArray oldMode = qgetenv("LMMS_PLUGIN_HOST_MODE");
+		const bool hostWasSet = qEnvironmentVariableIsSet("LMMS_LV2_HOST");
+		const QByteArray oldHost = qgetenv("LMMS_LV2_HOST");
+		const auto restore = [&] {
+			if (modeWasSet) { qputenv("LMMS_PLUGIN_HOST_MODE", oldMode); }
+			else { qunsetenv("LMMS_PLUGIN_HOST_MODE"); }
+			if (hostWasSet) { qputenv("LMMS_LV2_HOST", oldHost); }
+			else { qunsetenv("LMMS_LV2_HOST"); }
+		};
+
+		qputenv("LMMS_PLUGIN_HOST_MODE", "isolated");
+		qputenv("LMMS_LV2_HOST", "/nonexistent/lmms-lv2-host");
+
+		Model parent(nullptr);
+		Lv2PluginHost host(&parent);
+		PluginLoadRequest request;
+		request.pluginUri = QStringLiteral("http://lmms.io/lv2/fake-gain");
+		request.sampleRate = 44100.0;
+		request.maxBlockSize = 256;
+
+		QString error;
+		const bool loaded = host.load(request, &error);
+		restore();
+		QVERIFY(!loaded);
+		QVERIFY(!error.isEmpty());
+		QVERIFY(!host.isLoaded());
+		QVERIFY(!host.isProcessIsolated());
+	}
 };
 
 QTEST_GUILESS_MAIN(Lv2PluginHostTest)

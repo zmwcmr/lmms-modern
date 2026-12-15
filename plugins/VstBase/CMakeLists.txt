@@ -11,12 +11,25 @@ IF(POLICY CMP0225)
 	CMAKE_POLICY(SET CMP0225 NEW)
 ENDIF()
 
-# These variables are not meant to be used normally, except packaging
-SET(REMOTE_VST_PLUGIN_FILEPATH_32 "32/RemoteVstPlugin32" CACHE STRING "Relative file path to RemoteVstPlugin32")
-SET(REMOTE_VST_PLUGIN_FILEPATH_64 "RemoteVstPlugin64" CACHE STRING "Relative file path to RemoteVstPlugin64")
+# These variables are not meant to be used normally, except packaging.
+# Keep the VST2 host naming consistent with lmms-vst3-host / lmms-clap-host
+# / lmms-lv2-host. Wine builds use distinct suffixes on Linux so the PE
+# helpers can live beside the native Linux host in PLUGIN_DIR.
 IF(LMMS_BUILD_LINUX)
-	SET(NATIVE_LINUX_REMOTE_VST_PLUGIN_FILEPATH_64 "NativeLinuxRemoteVstPlugin64"
-		CACHE STRING "Relative file path to NativeLinuxRemoteVstPlugin64")
+	SET(_VST2_HOST_DEFAULT_32 "32/lmms-vst2-host-wine32")
+	SET(_VST2_HOST_DEFAULT_64 "lmms-vst2-host-wine64")
+	SET(_VST2_HOST_DEFAULT_NATIVE_64 "lmms-vst2-host")
+ELSE()
+	SET(_VST2_HOST_DEFAULT_32 "32/lmms-vst2-host")
+	SET(_VST2_HOST_DEFAULT_64 "lmms-vst2-host")
+ENDIF()
+SET(LMMS_VST2_HOST_FILEPATH_32 "${_VST2_HOST_DEFAULT_32}"
+	CACHE STRING "Relative file path to the 32-bit VST2 host")
+SET(LMMS_VST2_HOST_FILEPATH_64 "${_VST2_HOST_DEFAULT_64}"
+	CACHE STRING "Relative file path to the 64-bit VST2 host")
+IF(LMMS_BUILD_LINUX)
+	SET(LMMS_VST2_HOST_NATIVE_FILEPATH_64 "${_VST2_HOST_DEFAULT_NATIVE_64}"
+		CACHE STRING "Relative file path to the native Linux VST2 host")
 ENDIF()
 
 ADD_SUBDIRECTORY(vstbase)

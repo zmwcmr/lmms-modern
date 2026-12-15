@@ -31,7 +31,9 @@
 namespace lmms
 {
 
-Vst3RemoteHostClient::Vst3RemoteHostClient(int bufferedPeriods) : m_pipeline(bufferedPeriods) {}
+Vst3RemoteHostClient::Vst3RemoteHostClient(int bufferedPeriods) :
+	m_pipeline(bufferedPeriods),
+	m_supervisor(PluginProcessSupervisor::Mode::Direct, this) {}
 Vst3RemoteHostClient::~Vst3RemoteHostClient() = default;
 
 bool Vst3RemoteHostClient::start(const QString&, const QString&, double, int,

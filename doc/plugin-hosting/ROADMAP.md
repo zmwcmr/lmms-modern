@@ -3,8 +3,8 @@
 - 快照：2026-12-15，`feature/plugin-improvements`（含 2026-12-14 的 develop 更新）
 - 状态：计划文档。2026-12-05 的 CLAP 编辑器缩放/定尺寸修复已并入 H4 与
   I1，跨设备回调缓冲与远程同步移出音频线程已并入 §8F；2026-12-13/14
-  完成了 D3/D4/D5、E5 与插件 UI 缩放接入；2026-12-15 完成了 F3 与 G4。
-  当前完成度见 §15。已完成项见
+  完成了 D3/D4/D5、E5 与插件 UI 缩放接入；2026-12-15 完成了 F2c、F3、
+  G4、A5、B3、B4、B5 与跨格式面板统一。当前完成度见 §15。已完成项见
   [`COMPATIBILITY.md`](COMPATIBILITY.md)。
 - 目标：与 Carla、Ardour 在插件托管上功能对等，并在若干方面超过；
   新增 **CLAP** 支持。
@@ -77,9 +77,21 @@ note expression、可复现扫描。
     `VstMidiSysexEvent` 并与普通 MIDI 事件按采样偏移合并排序。
   - LV2：`writeToByteSeq` 写原始字节，进程内 evbuf 与隔离宿主事件
     列表都会带上完整消息。
-- **A5 程序/库变更一致性**
-  - 轨道上的 MIDI Program Change 与面板程序下拉保持一致；
-    VST2/VST3 程序列表在插件侧变化时刷新。
+- **A5 程序/库变更一致性**（已完成 2026-12-15）
+  - 轨道上的 MIDI Program Change 不再只作为原始 MIDI 事件转发：VST2/VST3
+    宿主按程序列表把它映射为程序选择（`HostedInstrument` 在音频线程只登记
+    并排队到 GUI 线程，不阻塞音频回调）；越界或非 VST2/VST3 格式仍走原有
+    MIDI 转发路径。
+  - `HostedPluginPanel` 与 VST3 效果对话框定时同步当前程序，只有列表内容
+    或当前索引变化时才改控件；下拉框选择、MIDI Program Change 和插件侧
+    变化保持一致。
+  - VST3：MIDI Program Change 映射到 `kIsProgramChange` 参数（没有该参数
+    时保留 MIDI 事件）；处理 `restartComponent` 的参数值/标题/MIDI 映射
+    变化，重新读取参数并在 GUI 线程刷新程序列表；远程 DSP 宿主通过
+    `host-restart` / `get-programs` 控制消息同步。
+  - VST2：子进程在程序变化时上报程序索引，在 `audioMasterUpdateDisplay`
+    后通过 idle 更新重新上报程序名；宿主缓存当前程序并只在程序名变化时
+    重建列表，不再每秒阻塞查询子进程。
 
 **验收**：使用 tempo-sync 插件（延迟、合唱、琶音器、LFO 同步）实测与
 Ardour 对齐；导出文件中 offline 标志可见（插件日志或参数行为）；带
@@ -102,13 +114,38 @@ SysEx 的插件收到消息。
     scale point 标签显示。
   - `HostedParameterEntry::format` 让面板显示 `"Hall"`、`"250 ms"`
     而不是归一化数字。
-- **B3 参数分组**
-  - VST3 unit 层级进入面板树；VST2 无分组时按名称排序。
-- **B4 自动化质量**
-  - 自动化写入精度（VST3/VST2 采样偏移已支持）、曲线缩放类型、
-    录制模式。
-- **B5 MIDI learn 复核**
-  - 确认三格式参数模型都能通过控制器连接对话框绑定。
+- **B3 参数分组**（已完成 2026-12-15）
+  - `Vst3HostBase::Parameter` 新增 `unitId`，`Vst3PluginHost` 与 VST3 乐器
+    视图通过 `unitPath()` 把包含当前参数的单位层级转换为通用
+    `PluginParameterInfo::groupPath` / `HostedParameterEntry::groupPath`；
+    远程 DSP 宿主通过 `ready` 消息同步 `unitId`。
+  - `HostedPluginPanel` 按分组路径生成嵌套的可折叠参数区段（每个单位一层
+    标题，带展开箭头），无分组的参数保持顶层；VST2/CLAP/LV2 等没有分组
+    元数据的格式按名称（不区分大小写）排序。
+  - 搜索与 “Automated only” 过滤继续生效：过滤时自动展开包含匹配项的
+    分组、隐藏没有匹配的分组，清除过滤后恢复用户之前的折叠状态。
+  - VST3 效果对话框保留已有的 Unit 下拉框。
+- **B4 自动化质量**（已完成 2026-12-15）
+  - `AutomatableModel::setValueAtFrame` 按当前音频周期记录逐 tick 的
+    帧偏移；`valueBuffer()` 输出逐帧台阶时间线。`Song::processAutomations`
+    不再让 `HostedPluginModels`/`Vst3ParameterModels` 把同一块内多个
+    automation tick 用整块插值抹平，VST3/VST2/CLAP 宿主收到正确的采样
+    偏移参数事件。
+  - 曲线缩放：线性/对数模型的 `inverseScaledValue`/`scaledValue` 与
+    normalized 映射保持 round-trip；自动化编辑器提示统一使用模型
+    `displayValue()`。
+  - 录制模式：`AutomationClip` 开始录制/清空/复制时重置录制哨兵，首个
+    录制值即使为 0 也会写入；Song 录制路径检查 clip 偏移区间并跳过无目标
+    模型的剪贴。VST2/VST3 自动化 round-trip 与帧偏移测试补齐。
+- **B5 MIDI learn 复核**（已完成 2026-12-15）
+  - 控制器连接对话框修正 MIDI CC 0 被当作未选择的问题，自动检测复位
+    改为 NONE 避免未学习时误绑定 CC 0；保留自动检测提示。
+  - `HostedPluginModels` 与 `Vst3ParameterModels` 在模型已自动化或已连接
+    控制器时忽略插件侧参数回传，避免覆盖 MIDI learn 绑定值；controller
+    曲线通过 `valueBuffer()` 按帧偏移送达宿主。
+  - `HostedPluginPanel` 参数行的自动化/控制器标记随连接变化即时刷新；
+    VST2/VST3/CLAP/LV2 参数模型通过上下文菜单进入同一控制器连接对话框，
+    控制器连接与插件参数一起在工程 XML 中保存/恢复。
 - **B6 插件 bypass**（已完成 2026-12-01）
   - `HostedInstrument`/`HostedEffect` 跳过 DSP 但保留插件与状态；延迟
     按 0 计算。面板新增 Bypass 开关，状态随工程保存/恢复。
@@ -271,6 +308,23 @@ SysEx 的插件收到消息。
   - 空插件实例（reload、采样率切换或宿主启动失败）在 `Lv2Proc::run()`
     里清零输出并返回，不再把空实例交给 `lilv_instance_run`。
   - 仍缺：F4 资源限制、F5 长稳。
+- **F2c 统一宿主策略与监管**（已完成 2026-12-15）
+  - 新增 `PluginHostPolicy`（`include/PluginHostPolicy.h`）：四格式统一
+    按平台决定隔离模式。Linux 默认隔离；`LMMS_PLUGIN_HOST_MODE=auto|
+    isolated|in-process` 可统一覆盖，旧的 `LMMS_VST3_REMOTE_DSP`/
+    `LMMS_VST3_EDITOR_LOCAL`/`LMMS_CLAP_INPROCESS`/`LMMS_LV2_INPROCESS`/
+    `LMMS_LV2_REMOTE` 继续作为别名；VST2 无进程内路径，始终隔离。
+  - 取消静默回退：宿主程序缺失、启动失败或远程加载失败时返回错误，
+    不再自动转用进程内适配器；只有显式进程内模式才加载本地宿主。
+    显式 `LMMS_*_HOST` 覆盖也改为严格模式，无效路径不再回退搜索。
+  - VST3 与 CLAP 远程客户端改用共享 `PluginProcessSupervisor`（四格式
+    全部经过同一生命周期层）；`QProcess` 改为 supervisor 拥有的 QObject
+    子对象，修正随乐器从加载线程迁移到 GUI 线程时的线程归属。
+  - 辅助程序统一放在构建与安装的插件目录：VST2 为 `lmms-vst2-host`
+    （Linux Wine 桥为 `lmms-vst2-host-wine64`/`lmms-vst2-host-wine32`），
+    CLAP 的 `lmms-clap-host` 与 `lmms-clap-scanner` 从构建根目录移入
+    `plugins/`。
+  - `HostedPluginPanel` 显示插件隔离状态（`Isolated` / `In-process`）。
 - **F3 崩溃报告**（已完成 2026-12-15）
   - D5 已提供统一的崩溃横幅、Details 与 Reload；VST2 记录子进程退出码，
     VST3/CLAP 在 watchdog 重启失败时保留崩溃状态，LV2 沿用远程宿主状态。
@@ -285,8 +339,9 @@ SysEx 的插件收到消息。
   - 所有详情入口统一为 `gui::showPluginCrashDetails()`：只读多行文本、
     `Copy details` 按钮；`HostedPluginPanel`、VST3 乐器/效果、VST2 效果和
     LV2 面板都已接入。
-  - 已知限制：进程内 VST3/CLAP 回退没有隔离子进程，插件崩溃会带走主进程，
-    不在本报告的覆盖范围内。
+  - 已知限制：显式选择的进程内路径（或平台的进程内模式）没有隔离子进程，
+    插件崩溃会带走主进程，不在本报告的覆盖范围内；默认隔离路径不再自动
+    回退到进程内。
 - **F4 资源限制**
   - 每个宿主进程的内存/线程上限与提示（可选 cgroup/rlimit）。
 - **F5 长稳验证**
@@ -488,13 +543,13 @@ E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 
 ## 15. 当前进度（2026-12-15）
 
-按 50 个路线图子项粗算，整体约完成 **70%**。阶段完成度（已完成 /
+按 50 个路线图子项粗算，整体约完成 **78%**。阶段完成度（已完成 /
 总数）：
 
 | 阶段 | 完成度 | 主要剩余 |
 |---|---|---|
-| A 宿主信息 | 4/5 ≈ 80% | A5 程序/库变更一致性 |
-| B 参数与自动化 | 3/6 = 50% | B3 参数分组、B4 自动化质量、B5 MIDI learn 复核 |
+| A 宿主信息 | 5/5 = 100% | — |
+| B 参数与自动化 | 6/6 = 100% | — |
 | C 路由 | 6/6 = 100% | — |
 | D 插件管理 | 5/5 = 100% | — |
 | E 预设与状态 | 5/5 = 100% | — |
@@ -503,7 +558,7 @@ E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 | H CLAP | 6.1/7 ≈ 87%（H1–H6 功能完成，H7 待验收） | H6 真实音频路由验收、H7 插件矩阵 |
 | I 体验/性能 | 0.8/7 ≈ 11% | I1 独立窗口 DPI 统一；I2–I7 |
 
-里程碑：**M2 已完成，M3（D+E）已完成**；M1 约 64%；M4 约 72%；
+里程碑：**M1（A+B）已完成，M2 已完成，M3（D+E）已完成**；M4 约 72%；
 M5 约 87%；M6 约 11%。
 
 ### 2026-12-02 本轮进展
@@ -586,8 +641,8 @@ M5 约 87%；M6 约 11%。
 
 ### 建议的下一步
 
-1. **A5/B3/B4/B5**：程序列表同步、参数分组、自动化录制与 MIDI learn。
-2. **F4/F5、H6/H7**：资源限制、长稳与真实插件矩阵验收。
+1. **F4/F5**：插件资源限制与长稳稳定性验收。
+2. **H6/H7**：CLAP 真实多输出/侧链插件与插件矩阵验收。
 
 ### 2026-12-15 G4 收尾
 
@@ -604,6 +659,22 @@ M5 约 87%；M6 约 11%。
   `Vst3RemoteBusTest`、`ClapPluginHostTest`、`ClapRemoteHostClientTest`、
   `Lv2PluginHostTest` 覆盖信号触发、远程原地重配置与状态保留。
 
+### 2026-12-15 宿主策略与监管统一
+
+- 新增 `PluginHostPolicy`（`include/PluginHostPolicy.h`,
+  `src/core/PluginHostPolicy.cpp`）：统一四格式隔离决策、显式覆盖与
+  严格 helper 路径解析；默认隔离且不回退进程内，VST2 保持始终隔离。
+- VST3/CLAP 远程客户端迁移到 `PluginProcessSupervisor::Mode::Direct`；
+  VST2 使用 Watcher 模式、LV2 使用 Direct 模式，四格式共享进程生命周期
+  层。Supervisor 的 `QProcess` 作为 Direct 模式子对象随宿主迁移线程。
+- 辅助程序目录/命名统一：`lmms-vst2-host`（Wine 变体带 `-wine64`/
+  `-wine32` 后缀）、`lmms-vst3-host`、`lmms-clap-host`、`lmms-lv2-host`，
+  CLAP host/scanner 与 VST3/LV2 helper 同处 `PLUGIN_DIR`（构建树的
+  `plugins/`）。
+- `HostedPluginPanel` 增加隔离状态标签；VST2/VST3/CLAP/LV2 视图均接入。
+- 测试：新增 `PluginHostPolicyTest`，并在 VST3/CLAP/LV2 测试里覆盖
+  helper 缺失不回退进程内；刷新完整 ctest **76/76** 通过。
+
 ### 2026-12-15 F3 收尾
 
 - 新增 `include/PluginCrashInfo.h` 与 `src/core/PluginCrashReport.cpp`：
@@ -616,3 +687,83 @@ M5 约 87%；M6 约 11%。
   旧消息框；LV2 面板优先显示结构化报告。
 - 新增 `PluginCrashReportTest`，并扩展 VST2/VST3/CLAP/LV2 崩溃用例与
   `HostedPluginPanelTest`，覆盖字段、日志落盘、首次报告保留和复制按钮。
+
+### 2026-12-15 B3 收尾
+
+- VST3 参数携带 `unitId`，`Vst3HostBase::unitPath()` 生成单位层级路径
+  （隐藏单一合成根单位）；`Vst3PluginHost` 写入
+  `PluginParameterInfo::groupPath`，VST3 乐器视图直接传给共享面板；
+  远程 DSP 宿主同步 `unitId`。
+- `HostedPluginPanel` 将参数按 `groupPath` 渲染为嵌套可折叠分组，保留
+  搜索与仅自动化过滤：过滤时自动展开包含匹配的分组并在清除后恢复折叠
+  状态；没有分组元数据的参数按名称排序。
+- 同时修正面板布局与缩放提示：VST3/VST2/CLAP 乐器视图改为尾部 stretch
+  与参数展开信号联动（收起时贴顶，展开时占满剩余高度）；LV2 的
+  `ControlLayout` 会把剩余高度分配给末尾垂直 `Expanding` 的全宽控件
+  （共享面板），参数列表因此同样展开；VST3 编辑器可用性、
+  可缩放与 content-scale 能力在打开 editor 前通过临时 `IPlugView` 探测
+  并缓存（远程宿主随 `ready` 同步），面板状态定时器也会刷新标题与缩放
+  提示，替换插件后不会残留旧的固定尺寸警告。
+- 测试：扩展 `fake-vst3` 支持 unit 树与可选 editor；`Vst3PluginHostTest`
+  与 `Vst3RemoteBusTest` 验证 unit 层级路径（进程内与远程）及打开前能力
+  探测，`HostedPluginPanelTest` 验证嵌套分组折叠、搜索/自动化过滤、
+  无分组排序、缩放提示自动消失，以及 VST/LV2 布局中面板的贴顶/占满
+  高度切换。
+
+### 2026-12-15 B5 收尾
+
+- 控制器连接对话框：MIDI learn 支持 CC 0；自动检测复位使用 NONE，
+  避免未发送 CC 时创建默认 CC 0 连接；补充 auto-detect 的 MIDI learn
+  提示。
+- 插件参数模型：`HostedPluginModels`/`Vst3ParameterModels` 对已自动化或
+  已连接控制器的参数忽略宿主回传，避免覆盖控制器值；sample-exact
+  控制器曲线走逐帧事件偏移。`HostedPluginPanel` 的自动化/控制器标记
+  随连接变化更新。
+- 测试：`HostedPluginPanelTest` 覆盖 CC 0 MIDI learn、连接持久化与
+  面板标记刷新；`HostedPluginModelsTest`/`Vst3AutomationTest` 覆盖
+  控制器曲线和控制器连接 XML round-trip。
+
+### 2026-12-15 B4 收尾
+
+- `AutomatableModel` 新增按帧记录自动化更新的时间线；`Song` 在 tick
+  边界通过 `setValueAtFrame` 写入当前周期帧偏移，`valueBuffer()` 输出
+  逐帧台阶，托管插件的参数队列因此保留同一音频块内多个 tick 的正确
+  采样位置（不再整块线性插值）。
+- 录制修复：`AutomationClip` 用 NaN 哨兵并支持开始录制/清空时重置，
+  首个值为 0 也会写入；Song 录制按 clip 偏移区间判断并跳过无目标
+  模型的剪贴。
+- 自动化编辑器提示统一为模型 `displayValue()`；补充对数缩放 round-trip。
+- 测试：`HostedPluginModelsTest`、`Vst3AutomationTest` 验证帧偏移事件，
+  `SongAutomationTest` 验证同一周期内多个 automation tick 的 `ValueBuffer`
+  时间线，`AutomationTrackTest` 验证录制哨兵重置与缩放往返。
+
+### 2026-12-15 面板统一
+
+- `HostedPluginPanel` 新增 Unit 下拉（VST3 unit 选择）并继续作为共享面板：
+  VST2/VST3/CLAP/LV2 乐器与 VST3/CLAP/LV2 效果使用同一套标题、Bypass、
+  Routing、参数抽屉、Reload、A/B、Portability、Default、预设和崩溃横幅。
+- VST3 乐器补齐此前缺失的 Bypass、额外输出、A/B、Portability、Default、
+  缺失文件重定位与 Unit 选择，与 VST2/CLAP/LV2 乐器一致。
+- `HostedEffect` 补齐 A/B 快照、默认状态、状态可移植性与缺失文件重定位；
+  VST3/CLAP 效果对话框改为 `HostedPluginPanel` 的薄包装，LV2 效果继续
+  复用 `Lv2ProcView`。VST2 旧效果（`VstEffect`）保留历史嵌入编辑器，
+  尚未迁移。
+- 测试：扩展 `HostedPluginPanelTest` 的 Unit 下拉同步用例；`HostedEffectTest`
+  覆盖快照、默认状态所需的通用状态接口；完整 ctest 通过。
+
+### 2026-12-15 A5 收尾
+
+- `HostedInstrument::handleMidiEvent` 处理 `MidiProgramChange` 时优先调用
+  宿主程序选择（VST2/VST3），从非 GUI 线程到达时使用排队调用；无效/越界
+  程序号继续转发原 MIDI 事件。
+- `HostedPluginPanel` 状态定时器同时同步程序下拉，`updatePresets()` 只在
+  程序名或数量变化时重建列表；VST3 效果对话框也同步程序列表和当前索引。
+- VST3：`Vst3Host` 将 MIDI Program Change 转为程序参数事件，处理
+  `restartComponent` 的参数值/标题/MIDI 映射变化并在查询时刷新程序列表；
+  `Vst3RemoteHostClient` 通过控制通道拉取刷新后的程序列表。
+- VST2：新增 `IdVstProgramChanged` 消息，`RemoteVstPlugin` 在 idle 时上报
+  程序变化并响应 `audioMasterUpdateDisplay` 重新上报程序名；
+  `Vst2PluginHost` 缓存当前程序并按需刷新程序名列表。
+- 测试：新增 `Vst2ProgramTest` 与 `fake-program-vst` 假插件；扩展
+  `HostedInstrumentTest`、`HostedPluginPanelTest`、`Vst3PluginHostTest`、
+  `Vst3RemoteBusTest` 覆盖 MIDI Program Change、插件侧列表变化与下拉同步。

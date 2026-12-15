@@ -152,6 +152,29 @@ public:
 		m_bypassed.store(bypassed, std::memory_order_relaxed);
 	}
 
+	//! A/B state snapshots for the current session.
+	bool storeSnapshot(int slot);
+	bool recallSnapshot(int slot);
+	bool hasSnapshot(int slot) const;
+
+	//! True when the current state came from a preset file or a project
+	//! state, i.e. it does not correspond to the listed program.
+	bool hasCustomPresetState() const { return m_customPresetState; }
+	void setCustomPresetState(bool custom) { m_customPresetState = custom; }
+
+	//! Save the current state as the default for new instances.
+	bool saveAsDefault(QString* error = nullptr);
+	//! Load the default state if one was saved (call after loading the plugin).
+	bool applyDefaultState();
+	//! Absolute paths found in the state that no longer exist (heuristic).
+	QStringList missingExternalResources() const;
+	//! Replace an absolute path in the saved state and reload it.
+	bool relocateExternalResource(const QString& oldPath,
+		const QString& newPath, QString* error = nullptr);
+
+	//! Re-read parameter models after loading host state.
+	virtual void refreshParametersFromHost();
+
 	PluginHost* host() const { return m_host.get(); }
 	HostedEffectControls& hostedControls() { return m_controls; }
 
@@ -179,6 +202,9 @@ private:
 	PluginTransportInfo m_lastTransport;
 	bool m_transportKnown = false;
 	std::atomic<bool> m_bypassed{false};
+	std::array<PluginStateBlob, 2> m_snapshots;
+	std::array<bool, 2> m_hasSnapshot{};
+	bool m_customPresetState = false;
 };
 
 } // namespace lmms

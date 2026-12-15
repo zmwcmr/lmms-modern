@@ -31,7 +31,9 @@
 
 #include "AutomationClip.h"
 #include "AutomationTrack.h"
+#include "ControllerConnection.h"
 #include "Engine.h"
+#include "MidiController.h"
 #include "Model.h"
 #include "TimePos.h"
 #include "Song.h"
@@ -50,6 +52,100 @@ private slots:
 	void cleanupTestCase()
 	{
 		lmms::Engine::destroy();
+	}
+
+	void parameterAutomationUsesFrameOffsets()
+	{
+		lmms::Vst3Host host;
+		QString error;
+		QVERIFY2(host.load(QStringLiteral(VST3_FAKE_BUNDLE),
+			QStringLiteral(VST3_FAKE_CLASS), 48000.0, 512, &error),
+			qPrintable(error));
+		lmms::Model parent(nullptr);
+		lmms::Vst3ParameterModels models;
+		models.initialize(&parent, &host);
+		QCOMPARE(models.count(), 1);
+		auto* const model = models.model(0);
+		QVERIFY(model != nullptr);
+
+		lmms::AutomationTrack automationTrack(lmms::Engine::getSong());
+		lmms::AutomationClip clip(&automationTrack);
+		QVERIFY(clip.addObject(model));
+
+		struct QueuedEvent
+		{
+			uint32_t id;
+			double value;
+			int frame;
+		};
+		std::vector<QueuedEvent> events;
+		models.setQueueCallback([&events](uint32_t id, double value,
+			int frame) {
+			events.push_back({id, value, frame});
+		});
+		model->setValueAtFrame(0.2f, 0);
+		model->setValueAtFrame(0.75f, 24);
+		models.queueChanges(64);
+
+		QCOMPARE(events.size(), std::size_t(2));
+		QCOMPARE(events[0].id, 1u);
+		QCOMPARE(events[0].frame, 0);
+		QVERIFY(std::abs(events[0].value - 0.2) < 0.01);
+		QCOMPARE(events[1].id, 1u);
+		QCOMPARE(events[1].frame, 24);
+		QVERIFY(std::abs(events[1].value - 0.75) < 0.01);
+	}
+
+	void hostFeedbackRespectsAutomation()
+	{
+		lmms::Vst3Host host;
+		QString error;
+		QVERIFY2(host.load(QStringLiteral(VST3_FAKE_BUNDLE),
+			QStringLiteral(VST3_FAKE_CLASS), 48000.0, 512, &error),
+			qPrintable(error));
+		lmms::Model parent(nullptr);
+		lmms::Vst3ParameterModels models;
+		models.initialize(&parent, &host);
+		auto* const model = models.model(0);
+		QVERIFY(model != nullptr);
+		lmms::AutomationTrack track(lmms::Engine::getSong());
+		lmms::AutomationClip clip(&track);
+		QVERIFY(clip.addObject(model));
+		model->setValueAtFrame(0.75f, 0);
+
+		models.setValueFromHost(1, 0.1);
+		QVERIFY(std::abs(model->value() - 0.75f) < 0.01f);
+	}
+
+	void controllerConnectionRoundTrips()
+	{
+		lmms::Vst3Host host;
+		QString error;
+		QVERIFY2(host.load(QStringLiteral(VST3_FAKE_BUNDLE),
+			QStringLiteral(VST3_FAKE_CLASS), 48000.0, 512, &error),
+			qPrintable(error));
+		lmms::Model parent(nullptr);
+		lmms::Vst3ParameterModels models;
+		models.initialize(&parent, &host);
+		auto* const model = models.model(0);
+		QVERIFY(model != nullptr);
+		model->setControllerConnection(new lmms::ControllerConnection(
+			new lmms::MidiController(lmms::Engine::getSong())));
+
+		QDomDocument document;
+		QDomElement root = document.createElement(QStringLiteral("root"));
+		document.appendChild(root);
+		models.saveSettings(document, root);
+
+		lmms::Model restoredParent(nullptr);
+		lmms::Vst3ParameterModels restored;
+		restored.initialize(&restoredParent, &host);
+		restored.loadSettings(root);
+		auto* const restoredModel = restored.model(0);
+		QVERIFY(restoredModel != nullptr);
+		QVERIFY(restoredModel->controllerConnection() != nullptr);
+		QVERIFY(dynamic_cast<lmms::MidiController*>(
+			restoredModel->controllerConnection()->getController()) != nullptr);
 	}
 
 	void parameterAutomationRoundTrip()

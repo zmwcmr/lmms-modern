@@ -179,9 +179,9 @@ bool Vst2PluginHost::load(const PluginLoadRequest& request, QString* error)
 	m_plugin->loadParameterNames();
 	m_plugin->loadParameterDisplays();
 	m_plugin->loadProgramNames();
-	const QStringList names = m_plugin->allProgramNames().split('|',
-		Qt::SkipEmptyParts);
-	m_programNames = names;
+	m_programNamesRaw = m_plugin->allProgramNames();
+	m_programNames = m_programNamesRaw.split('|', Qt::SkipEmptyParts);
+	m_plugin->currentProgram();
 	rebuildParameters();
 	setCrashPhase(PluginCrashPhase::Idle);
 	return true;
@@ -198,6 +198,7 @@ void Vst2PluginHost::unload()
 	m_parameters.clear();
 	m_values.clear();
 	m_programNames.clear();
+	m_programNamesRaw.clear();
 	m_inputFrames.clear();
 	m_outputPointers.clear();
 	m_lastTempo = -1.0;
@@ -585,8 +586,27 @@ void Vst2PluginHost::noteParameterValue(uint32_t id, double value)
 
 
 
+void Vst2PluginHost::refreshProgramList() const
+{
+	if (!isLoaded())
+	{
+		return;
+	}
+	const QString raw = m_plugin->allProgramNames();
+	if (raw == m_programNamesRaw)
+	{
+		return;
+	}
+	m_programNamesRaw = raw;
+	m_programNames = raw.split('|', Qt::SkipEmptyParts);
+}
+
+
+
+
 int Vst2PluginHost::programCount() const
 {
+	refreshProgramList();
 	return static_cast<int>(m_programNames.size());
 }
 
@@ -595,7 +615,7 @@ int Vst2PluginHost::programCount() const
 
 int Vst2PluginHost::currentProgram() const
 {
-	return isLoaded() ? m_plugin->currentProgram() : -1;
+	return isLoaded() ? m_plugin->cachedProgram() : -1;
 }
 
 
@@ -603,6 +623,7 @@ int Vst2PluginHost::currentProgram() const
 
 QString Vst2PluginHost::programName(int index) const
 {
+	refreshProgramList();
 	if (index < 0 || index >= m_programNames.size())
 	{
 		return {};
@@ -615,6 +636,7 @@ QString Vst2PluginHost::programName(int index) const
 
 bool Vst2PluginHost::setProgram(int index)
 {
+	refreshProgramList();
 	if (!isLoaded() || index < 0 || index >= m_programNames.size())
 	{
 		return false;

@@ -67,40 +67,12 @@
 #include "MidiEventToByteSeq.h"
 #include "ModelVisitor.h"
 #include "NoCopyNoMove.h"
+#include "PluginHostPolicy.h"
 #include "Song.h"
 
 
 namespace lmms
 {
-
-namespace
-{
-bool lv2RemoteMode()
-{
-	// The isolated host is the default on Linux; the old in-process path
-	// stays available for debugging and as an escape hatch.
-	if (qEnvironmentVariableIsSet("LMMS_LV2_INPROCESS"))
-	{
-		return false;
-	}
-	const QByteArray value = qgetenv("LMMS_LV2_REMOTE");
-	if (!value.isEmpty())
-	{
-		return value != "0";
-	}
-#ifdef LMMS_BUILD_LINUX
-	return true;
-#else
-	return false;
-#endif
-}
-
-bool lv2RemoteExplicitlyRequested()
-{
-	const QByteArray value = qgetenv("LMMS_LV2_REMOTE");
-	return !value.isEmpty() && value != "0";
-}
-} // namespace
 
 
 
@@ -1623,17 +1595,18 @@ AutomatableModel *Lv2Proc::modelAtPort(const QString &uri)
 
 void Lv2Proc::initPlugin()
 {
-	if (lv2RemoteMode())
+	const PluginHostPolicyDecision hostPolicy =
+		PluginHostPolicy::resolve(PluginFormat::Lv2);
+	if (hostPolicy.mode == PluginHostMode::Isolated)
 	{
 		if (startRemote())
 		{
 			return;
 		}
-		if (lv2RemoteExplicitlyRequested())
-		{
-			throw std::runtime_error("Failed to create remote Lv2 processor");
-		}
-		qWarning() << "Falling back to the in-process LV2 host";
+		// Do not silently host the plugin in-process after an isolated load
+		// failure: that would remove crash containment without telling the
+		// user.
+		throw std::runtime_error("Failed to create remote Lv2 processor");
 	}
 
 	m_features.initCommon();
@@ -1690,6 +1663,14 @@ void Lv2Proc::initPlugin()
 
 bool Lv2Proc::startRemote()
 {
+	const QString hostExecutable = PluginHostPolicy::findHostExecutable(
+		PluginHostPolicy::hostExecutableName(PluginFormat::Lv2),
+		"LMMS_LV2_HOST");
+	if (hostExecutable.isEmpty())
+	{
+		qCritical() << "Isolated LV2 host was not found";
+		return false;
+	}
 	m_remote = std::make_unique<Lv2HostClient>();
 	m_pendingRemoteMidi.clear();
 	const QString uri = QString::fromUtf8(pluginUri());
@@ -1699,7 +1680,7 @@ bool Lv2Proc::startRemote()
 	// Device callbacks can render several engine periods consecutively.
 	// Buffer those periods together so the child has a device cycle to run.
 	const auto bufferedBlocks = static_cast<int>((engine->framesPerAudioBuffer() + frames - 1) / frames);
-	if (!m_remote->start(QString(), uri, sampleRate, frames, 10000, bufferedBlocks))
+	if (!m_remote->start(hostExecutable, uri, sampleRate, frames, 10000, bufferedBlocks))
 	{
 		qCritical() << "Could not start the isolated LV2 host for" << uri
 			<< ":" << m_remote->errorString();

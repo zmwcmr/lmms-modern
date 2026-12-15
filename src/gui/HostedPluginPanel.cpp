@@ -31,6 +31,7 @@
 #include <QDoubleSpinBox>
 #include <QFont>
 #include <QComboBox>
+#include <QHash>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
@@ -43,6 +44,7 @@
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include "AutomatableModel.h"
@@ -205,7 +207,7 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	m_parameterProvider(std::move(parameters))
 {
 	setMinimumWidth(360);
-	setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+	setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 	m_outerLayout = new QVBoxLayout(this);
 	m_outerLayout->setContentsMargins(0, 0, 0, 0);
 	m_outerLayout->setSpacing(4);
@@ -218,9 +220,14 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	infoRow->addWidget(m_title, 1);
 	m_vendor = new QLabel(this);
 	infoRow->addWidget(m_vendor);
+	m_hostMode = new QLabel(this);
+	m_hostMode->setObjectName(QStringLiteral("hostMode"));
+	m_hostMode->setVisible(false);
+	infoRow->addWidget(m_hostMode);
 	m_outerLayout->addLayout(infoRow);
 
 	m_scaleHint = new QLabel(this);
+	m_scaleHint->setObjectName(QStringLiteral("editorScaleHint"));
 	m_scaleHint->setWordWrap(true);
 	m_scaleHint->setVisible(false);
 	{
@@ -260,14 +267,14 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 			? m_actions.hostCrashDetails().trimmed() : QString();
 		showPluginCrashDetails(this, details);
 	});
-	if (m_actions.hasHostCrash)
-	{
-		m_statusTimer = new QTimer(this);
-		m_statusTimer->setInterval(1000);
-		connect(m_statusTimer, &QTimer::timeout, this,
-			[this] { updateCrashStatus(); });
-		m_statusTimer->start();
-	}
+	m_statusTimer = new QTimer(this);
+	m_statusTimer->setInterval(500);
+	connect(m_statusTimer, &QTimer::timeout, this, [this] {
+		updateInfo();
+		updatePresets();
+		updateUnits();
+	});
+	m_statusTimer->start();
 
 	// The toolbar holds a lot of short controls; wrap them instead of
 	// squashing the labels when the panel is narrow (plugin windows and the
@@ -331,6 +338,27 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	m_browsePresetButton->setToolTip(tr("Browse and load plugin presets"));
 	presetRow->addWidget(m_browsePresetButton);
 	m_outerLayout->addLayout(presetRow);
+
+	auto* unitRow = new QHBoxLayout();
+	m_unitLabel = new QLabel(tr("Unit"), this);
+	unitRow->addWidget(m_unitLabel);
+	m_unitBox = new QComboBox(this);
+	m_unitBox->setObjectName(QStringLiteral("unitCombo"));
+	m_unitBox->setMinimumContentsLength(18);
+	m_unitBox->setSizeAdjustPolicy(
+		QComboBox::AdjustToMinimumContentsLengthWithIcon);
+	m_unitBox->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	unitRow->addWidget(m_unitBox, 1);
+	m_unitLabel->setVisible(false);
+	m_unitBox->setVisible(false);
+	m_outerLayout->addLayout(unitRow);
+	connect(m_unitBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
+		this, [this](int index) {
+			if (index >= 0 && m_actions.selectUnit)
+			{
+				m_actions.selectUnit(m_unitBox->itemData(index).toInt());
+			}
+		});
 
 	m_parametersWidget = new QWidget(this);
 	auto* parameterLayout = new QVBoxLayout(m_parametersWidget);
@@ -582,6 +610,7 @@ void HostedPluginPanel::refresh()
 {
 	updateInfo();
 	updatePresets();
+	updateUnits();
 	if (m_parametersWidget->isVisible())
 	{
 		rebuildParameters();
@@ -1038,6 +1067,15 @@ void HostedPluginPanel::updateInfo()
 	m_vendor->setText(vendor.isEmpty() ? QString() : tr("by %1").arg(vendor));
 	m_vendor->setVisible(!vendor.isEmpty());
 
+	const bool hasMode = m_actions.isProcessIsolated != nullptr
+		&& !name.isEmpty();
+	const bool isolated = hasMode && m_actions.isProcessIsolated();
+	m_hostMode->setText(isolated ? tr("Isolated") : tr("In-process"));
+	m_hostMode->setToolTip(isolated
+		? tr("The plugin runs in an isolated helper process.")
+		: tr("The plugin runs inside LMMS and is not crash-isolated."));
+	m_hostMode->setVisible(hasMode);
+
 	const QString scaleHint = m_actions.editorScaleHint
 		? m_actions.editorScaleHint() : QString();
 	m_scaleHint->setText(scaleHint);
@@ -1111,24 +1149,94 @@ void HostedPluginPanel::updatePresets()
 {
 	const int count = m_actions.presetCount ? m_actions.presetCount() : 0;
 	QSignalBlocker blocker(m_presetBox);
-	m_presetBox->clear();
 	m_presetBox->setVisible(count > 0);
 	m_presetLabel->setVisible(count > 0);
 	if (count <= 0)
 	{
+		if (m_presetBox->count() != 0) { m_presetBox->clear(); }
+		m_presetBox->setCurrentIndex(-1);
 		return;
 	}
+	QStringList names;
+	names.reserve(count);
 	for (int index = 0; index < count; ++index)
 	{
-		m_presetBox->addItem(m_actions.presetName
+		names.push_back(m_actions.presetName
 			? m_actions.presetName(index) : QString::number(index + 1));
+	}
+	bool rebuild = m_presetBox->count() != count;
+	if (!rebuild)
+	{
+		for (int index = 0; index < count; ++index)
+		{
+			if (m_presetBox->itemText(index) != names[index])
+			{
+				rebuild = true;
+				break;
+			}
+		}
+	}
+	if (rebuild)
+	{
+		m_presetBox->clear();
+		m_presetBox->addItems(names);
 	}
 	const int current = m_actions.currentPreset ? m_actions.currentPreset() : -1;
 	// A negative/out-of-range index means the plugin holds a state that does
 	// not match any listed preset (for example an LV2 project state). Show no
 	// selection rather than pretending the first preset is active.
-	m_presetBox->setCurrentIndex(
-		current >= 0 && current < count ? current : -1);
+	const int target = current >= 0 && current < count ? current : -1;
+	if (m_presetBox->currentIndex() != target)
+	{
+		m_presetBox->setCurrentIndex(target);
+	}
+}
+
+
+
+
+void HostedPluginPanel::updateUnits()
+{
+	const auto units = m_actions.units ? m_actions.units()
+		: std::vector<HostedPluginUnit>{};
+	const bool show = units.size() > 1 && m_actions.selectUnit != nullptr;
+	m_unitLabel->setVisible(show);
+	m_unitBox->setVisible(show);
+	if (!show)
+	{
+		if (m_unitBox->count() != 0) { m_unitBox->clear(); }
+		return;
+	}
+	QSignalBlocker blocker(m_unitBox);
+	bool rebuild = m_unitBox->count() != static_cast<int>(units.size());
+	if (!rebuild)
+	{
+		for (int index = 0; index < m_unitBox->count(); ++index)
+		{
+			const auto& unit = units[static_cast<std::size_t>(index)];
+			if (m_unitBox->itemText(index) != unit.name
+				|| m_unitBox->itemData(index).toInt() != unit.id)
+			{
+				rebuild = true;
+				break;
+			}
+		}
+	}
+	if (rebuild)
+	{
+		m_unitBox->clear();
+		for (const auto& unit : units)
+		{
+			m_unitBox->addItem(unit.name, unit.id);
+		}
+	}
+	const int current = m_actions.currentUnit ? m_actions.currentUnit() : -1;
+	const int target = current >= 0
+		? m_unitBox->findData(current) : -1;
+	if (m_unitBox->currentIndex() != target)
+	{
+		m_unitBox->setCurrentIndex(target);
+	}
 }
 
 
@@ -1147,6 +1255,7 @@ void HostedPluginPanel::setParametersVisible(bool visible)
 		visible ? QSizePolicy::Expanding : QSizePolicy::Fixed);
 	updateGeometry();
 	if (visible) { rebuildParameters(); }
+	emit parametersVisibleChanged(visible);
 }
 
 
@@ -1168,6 +1277,7 @@ void HostedPluginPanel::clearParameters()
 		delete item;
 	}
 	m_rows.clear();
+	m_sections.clear();
 	m_controls.clear();
 }
 
@@ -1183,14 +1293,41 @@ void HostedPluginPanel::rebuildParameters()
 		return;
 	}
 
-	for (const auto& entry : m_parameterProvider())
+	std::vector<HostedParameterEntry> entries;
+	for (auto& entry : m_parameterProvider())
 	{
-		if (entry.model == nullptr)
+		if (entry.model != nullptr)
 		{
-			continue;
+			entries.push_back(std::move(entry));
 		}
+	}
+	const bool grouped = std::any_of(entries.begin(), entries.end(),
+		[](const HostedParameterEntry& entry)
+		{
+			return !entry.groupPath.isEmpty();
+		});
+	if (!grouped)
+	{
+		std::stable_sort(entries.begin(), entries.end(),
+			[](const HostedParameterEntry& a, const HostedParameterEntry& b)
+			{
+				const int insensitive = QString::compare(
+					a.name, b.name, Qt::CaseInsensitive);
+				if (insensitive != 0)
+				{
+					return insensitive < 0;
+				}
+				return QString::compare(a.name, b.name, Qt::CaseSensitive) < 0;
+			});
+	}
 
+	QHash<QString, ParameterSection*> sectionsByPath;
+	const auto addRow = [this](const HostedParameterEntry& entry,
+		QVBoxLayout* layout)
+	{
 		auto* row = new QWidget;
+		row->setObjectName(QStringLiteral("parameterRow"));
+		row->setProperty("parameterName", entry.name);
 		auto* rowLayout = new QHBoxLayout(row);
 		rowLayout->setContentsMargins(0, 0, 0, 0);
 
@@ -1224,7 +1361,7 @@ void HostedPluginPanel::rebuildParameters()
 		if (!control)
 		{
 			delete row;
-			continue;
+			return;
 		}
 		control->setText(QString());
 		control->setModel(entry.model);
@@ -1250,13 +1387,96 @@ void HostedPluginPanel::rebuildParameters()
 
 		auto* automatedLabel = new QLabel(entry.automated ? tr("A") : QString(),
 			row);
+		automatedLabel->setObjectName(QStringLiteral("parameterAutomated"));
 		automatedLabel->setToolTip(tr("Parameter is automated or controlled"));
 		automatedLabel->setMinimumWidth(12);
 		rowLayout->addWidget(automatedLabel);
 
-		m_parameterLayout->addWidget(row);
-		m_rows.push_back({row, entry.name, entry.automated});
+		layout->addWidget(row);
+		m_rows.push_back({row, entry.name, entry.automated, entry.groupPath});
 		m_controls.push_back(std::move(control));
+		connect(entry.model, &Model::dataChanged, row,
+			[this, model = entry.model, automatedLabel, rowWidget = row] {
+				const bool controlled = model->isAutomatedOrControlled();
+				automatedLabel->setText(controlled ? tr("A") : QString());
+				for (auto& candidate : m_rows)
+				{
+					if (candidate.widget != rowWidget) { continue; }
+					if (candidate.automated != controlled)
+					{
+						candidate.automated = controlled;
+						if (m_automatedOnly->isChecked())
+						{
+							filterParameters();
+						}
+					}
+					break;
+				}
+			});
+	};
+
+	for (const auto& entry : entries)
+	{
+		QVBoxLayout* layout = m_parameterLayout;
+		QStringList prefix;
+		for (const QString& group : entry.groupPath)
+		{
+			prefix.append(group);
+			const QString key = prefix.join(QChar(0x1f));
+			auto it = sectionsByPath.constFind(key);
+			ParameterSection* section = nullptr;
+			if (it == sectionsByPath.constEnd())
+			{
+				auto created = std::make_unique<ParameterSection>();
+				created->path = prefix;
+				created->widget = new QWidget;
+				auto* sectionLayout = new QVBoxLayout(created->widget);
+				sectionLayout->setContentsMargins(0, 0, 0, 0);
+				sectionLayout->setSpacing(2);
+
+				auto* toggle = new QToolButton(created->widget);
+				toggle->setObjectName(QStringLiteral("parameterGroup"));
+				toggle->setProperty("groupName", prefix.last());
+				toggle->setProperty("groupPath", prefix);
+				toggle->setText(prefix.last());
+				toggle->setToolTip(prefix.join(QStringLiteral(" / ")));
+				toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+				toggle->setArrowType(Qt::DownArrow);
+				toggle->setCheckable(true);
+				toggle->setChecked(true);
+				toggle->setAutoRaise(true);
+				toggle->setSizePolicy(
+					QSizePolicy::Expanding, QSizePolicy::Fixed);
+				sectionLayout->addWidget(toggle);
+				created->toggle = toggle;
+
+				created->content = new QWidget(created->widget);
+				created->contentLayout =
+					new QVBoxLayout(created->content);
+				created->contentLayout->setContentsMargins(
+					12, 0, 0, 0);
+				created->contentLayout->setSpacing(2);
+				sectionLayout->addWidget(created->content);
+
+				layout->addWidget(created->widget);
+				section = created.get();
+				m_sections.push_back(std::move(created));
+				sectionsByPath.insert(key, section);
+				connect(toggle, &QToolButton::toggled, this,
+					[this, section](bool expanded) {
+						section->expanded = expanded;
+						section->toggle->setArrowType(expanded
+							? Qt::DownArrow : Qt::RightArrow);
+						filterParameters();
+					});
+			}
+			else
+			{
+				section = it.value();
+			}
+			layout = section->contentLayout;
+		}
+		addRow(entry, layout);
 	}
 
 	m_parameterLayout->addStretch();
@@ -1270,12 +1490,71 @@ void HostedPluginPanel::filterParameters()
 {
 	const QString filter = m_search->text();
 	const bool automatedOnly = m_automatedOnly->isChecked();
-	for (const auto& row : m_rows)
+	const bool filterActive = !filter.isEmpty() || automatedOnly;
+	const auto setExpanded = [](ParameterSection* section, bool expanded)
 	{
-		const bool visible = (filter.isEmpty()
+		section->expanded = expanded;
+		QSignalBlocker blocker(section->toggle);
+		section->toggle->setChecked(expanded);
+		section->toggle->setArrowType(
+			expanded ? Qt::DownArrow : Qt::RightArrow);
+	};
+	if (filterActive && !m_filterActive)
+	{
+		// Searching should reveal matching parameters even inside sections the
+		// user had collapsed; restore that state when the filter is cleared.
+		for (auto& section : m_sections)
+		{
+			section->expandedBeforeFilter = section->expanded;
+			setExpanded(section.get(), true);
+		}
+	}
+	else if (!filterActive && m_filterActive)
+	{
+		for (auto& section : m_sections)
+		{
+			setExpanded(section.get(), section->expandedBeforeFilter);
+		}
+	}
+	m_filterActive = filterActive;
+
+	const auto matches = [&](const ParameterRow& row)
+	{
+		return (filter.isEmpty()
 			|| row.name.contains(filter, Qt::CaseInsensitive))
 			&& (!automatedOnly || row.automated);
-		row.widget->setVisible(visible);
+	};
+	for (const auto& row : m_rows)
+	{
+		row.widget->setVisible(matches(row));
+	}
+	for (auto& section : m_sections)
+	{
+		bool hasMatch = false;
+		for (const auto& row : m_rows)
+		{
+			if (!matches(row)
+				|| row.groupPath.size() < section->path.size())
+			{
+				continue;
+			}
+			bool prefixMatch = true;
+			for (int index = 0; index < section->path.size(); ++index)
+			{
+				if (row.groupPath.at(index) != section->path.at(index))
+				{
+					prefixMatch = false;
+					break;
+				}
+			}
+			if (prefixMatch)
+			{
+				hasMatch = true;
+				break;
+			}
+		}
+		section->widget->setVisible(hasMatch);
+		section->content->setVisible(hasMatch && section->expanded);
 	}
 }
 

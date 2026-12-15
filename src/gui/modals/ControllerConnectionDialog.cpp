@@ -112,7 +112,7 @@ public slots:
 	void reset()
 	{
 		m_midiPort.setInputChannel( 0 );
-		m_midiPort.setInputController( 0 );
+		m_midiPort.setInputController( MidiController::NONE );
 	}
 
 
@@ -184,6 +184,8 @@ ControllerConnectionDialog::ControllerConnectionDialog( QWidget * _parent,
 	m_midiAutoDetectCheckBox =
 			new LedCheckBox( tr("Auto detect"),
 				m_midiGroupBox, tr("Auto detect"), LedCheckBox::LedColor::Yellow, false );
+	m_midiAutoDetectCheckBox->setToolTip(tr(
+		"MIDI learn: move a controller to bind its channel and CC number."));
 	m_midiAutoDetectCheckBox->setModel( &m_midiAutoDetect );
 	m_midiGroupBox->layout()->addWidget(m_midiAutoDetectCheckBox);
 	connect( &m_midiAutoDetect, SIGNAL(dataChanged()),
@@ -313,7 +315,7 @@ void ControllerConnectionDialog::selectController()
 	// Midi
 	if (m_midiGroupBox->model()->value())
 	{
-		if( m_midiControllerSpinBox->model()->value() > 0 )
+		if( m_midiControllerSpinBox->model()->value() >= 0 )
 		{
 			auto mc = m_midiController->copyToMidiController(Engine::getSong());
 

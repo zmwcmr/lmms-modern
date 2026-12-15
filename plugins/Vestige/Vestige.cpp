@@ -690,6 +690,11 @@ f_cnt_t Vst2Instrument::latency() const
 
 bool Vst2Instrument::handleMidiEvent( const MidiEvent& event, const TimePos& time, f_cnt_t offset )
 {
+	if (event.type() == MidiProgramChange
+		&& handleHostedProgramChange(event.program()))
+	{
+		return true;
+	}
 	m_pluginMutex.lock();
 	if( m_plugin != nullptr )
 	{

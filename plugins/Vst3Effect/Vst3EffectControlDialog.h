@@ -12,8 +12,8 @@
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
- * General Public License for more details.
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public
  * License along with this program (see COPYING); if not, write to the
@@ -29,19 +29,17 @@
 
 #include "EffectControlDialog.h"
 
-class QComboBox;
-class QLabel;
-class QPushButton;
-class QTimer;
-
 namespace lmms
 {
 
+class Vst3Effect;
 class Vst3EffectControls;
 class Vst3EditorWindow;
 
 namespace gui
 {
+
+class HostedPluginPanel;
 
 class Vst3EffectControlDialog : public EffectControlDialog
 {
@@ -51,21 +49,13 @@ public:
 	~Vst3EffectControlDialog() override = default;
 
 private:
-	void openPresetFile();
-	void savePresetFile();
-	void browsePresets();
-	void refreshProgramUnit();
-	void updateCrashStatus();
+	void openPresetFile(QWidget* parent);
+	void savePresetFile(QWidget* parent);
 
 	QPointer<Vst3EditorWindow> m_editorWindow;
-	QPushButton* m_guiButton = nullptr;
-	QComboBox* m_programBox = nullptr;
-	QComboBox* m_unitBox = nullptr;
-	QLabel* m_crashLabel = nullptr;
-	QPushButton* m_crashReloadButton = nullptr;
-	QPushButton* m_crashDetailsButton = nullptr;
-	QTimer* m_statusTimer = nullptr;
+	HostedPluginPanel* m_panel = nullptr;
 	Vst3EffectControls* m_controls = nullptr;
+	Vst3Effect* m_effect = nullptr;
 };
 
 } // namespace gui

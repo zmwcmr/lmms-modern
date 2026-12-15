@@ -31,6 +31,11 @@ IF(LMMS_BUILD_LINUX)
 ELSE()
 	SET(VST3_REMOTE_HOST_SRC ../Vst3RemoteHostClientStub.cpp)
 ENDIF()
+SET(VST3_HOST_SUPPORT_SRC
+	${CMAKE_SOURCE_DIR}/src/core/PluginHostPolicy.cpp
+	${CMAKE_SOURCE_DIR}/src/core/PluginProcessSupervisor.cpp
+	${CMAKE_SOURCE_DIR}/include/PluginProcessSupervisor.h
+)
 
 ADD_EXECUTABLE(vst3-editor-test
 	editor_test.cpp
@@ -41,6 +46,7 @@ ADD_EXECUTABLE(vst3-editor-test
 	../Vst3X11Editor.cpp
 	${CMAKE_SOURCE_DIR}/src/gui/X11EditorWindow.cpp
 	${VST3_REMOTE_HOST_SRC}
+	${VST3_HOST_SUPPORT_SRC}
 )
 
 TARGET_INCLUDE_DIRECTORIES(vst3-editor-test
@@ -49,6 +55,7 @@ TARGET_INCLUDE_DIRECTORIES(vst3-editor-test
 		../travesty
 		"${CMAKE_CURRENT_BINARY_DIR}/../vst3base"
 		"${CMAKE_SOURCE_DIR}/include"
+		"${CMAKE_BINARY_DIR}"
 )
 
 TARGET_COMPILE_DEFINITIONS(vst3-editor-test PRIVATE VST3BASE_STATIC_DEFINE)
@@ -66,6 +73,7 @@ ENDIF()
 
 SET_TARGET_PROPERTIES(vst3-editor-test PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins"
+	AUTOMOC ON
 )
 
 IF(LMMS_BUILD_LINUX)
@@ -74,6 +82,7 @@ ADD_EXECUTABLE(vst3-remote-host-test
 	../Vst3RemoteHostClient.cpp
 	../Vst3Host.cpp
 	../Vst3Module.cpp
+	${VST3_HOST_SUPPORT_SRC}
 )
 
 TARGET_INCLUDE_DIRECTORIES(vst3-remote-host-test
@@ -82,6 +91,7 @@ TARGET_INCLUDE_DIRECTORIES(vst3-remote-host-test
 		../travesty
 		"${CMAKE_CURRENT_BINARY_DIR}/../vst3base"
 		"${CMAKE_SOURCE_DIR}/include"
+		"${CMAKE_BINARY_DIR}"
 )
 
 TARGET_COMPILE_DEFINITIONS(vst3-remote-host-test PRIVATE VST3BASE_STATIC_DEFINE)
@@ -95,6 +105,7 @@ ADD_DEPENDENCIES(vst3-remote-host-test lmms-vst3-host)
 
 SET_TARGET_PROPERTIES(vst3-remote-host-test PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins"
+	AUTOMOC ON
 )
 ENDIF()
 

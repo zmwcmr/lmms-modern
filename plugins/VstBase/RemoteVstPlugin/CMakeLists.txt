@@ -36,10 +36,13 @@ add_definitions(-DNOMINMAX)
 ADD_SUBDIRECTORY("${LMMS_SOURCE_DIR}/src/common" common)
 
 if(NOT IS_WIN)
-set(EXE_NAME NativeLinuxRemoteVstPlugin${BITNESS})
+set(EXE_NAME lmms-vst2-host)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/")
+elseif(LMMS_BUILD_LINUX)
+# Wine bridges live beside the native host; keep a distinct filename.
+set(EXE_NAME lmms-vst2-host-wine${BITNESS})
 else()
-set(EXE_NAME RemoteVstPlugin${BITNESS})
+set(EXE_NAME lmms-vst2-host)
 endif()
 add_executable(${EXE_NAME} WIN32
 	../RemoteVstPlugin.cpp

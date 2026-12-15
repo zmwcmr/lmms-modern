@@ -52,17 +52,33 @@
 #include <semaphore.h>
 #include <time.h>
 
+#include "PluginHostPolicy.h"
 #include "Vst3SharedAudio.h"
 
 namespace lmms
 {
 
-Vst3RemoteHostClient::Vst3RemoteHostClient(int bufferedPeriods) : m_pipeline(bufferedPeriods)
+Vst3RemoteHostClient::Vst3RemoteHostClient(int bufferedPeriods) :
+	m_pipeline(bufferedPeriods),
+	m_supervisor(PluginProcessSupervisor::Mode::Direct, this)
 {
 	m_watchdog = new QTimer(this);
 	m_watchdog->setInterval(2000);
 	connect(m_watchdog, &QTimer::timeout, this,
 		&Vst3RemoteHostClient::onWatchdog);
+	connect(&m_supervisor, &PluginProcessSupervisor::crashed, this,
+		[this] {
+			const int exitCode = m_supervisor.exitCode();
+			const QProcess::ExitStatus exitStatus =
+				m_supervisor.exitStatus();
+			if (!m_stopping
+				&& (exitStatus == QProcess::CrashExit || exitCode != 0))
+			{
+				m_crashed.store(true, std::memory_order_relaxed);
+				recordCrash(exitCode, exitStatus);
+			}
+			m_running = false;
+		}, Qt::DirectConnection);
 }
 
 Vst3RemoteHostClient::~Vst3RemoteHostClient()
@@ -149,21 +165,6 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 		return false;
 	}
 
-	m_process = new QProcess(this);
-	connect(m_process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-		this, [this](int exitCode, QProcess::ExitStatus exitStatus) {
-			if (!m_stopping)
-			{
-				const bool crashed = exitStatus == QProcess::CrashExit
-					|| exitCode != 0;
-				if (crashed)
-				{
-					m_crashed.store(true, std::memory_order_relaxed);
-					recordCrash(exitCode, exitStatus);
-				}
-				m_running = false;
-			}
-		});
 	// The editor view is created in this child process, so it needs an X11
 	// platform; inherit offscreen (headless render) as is.
 	auto environment = QProcessEnvironment::systemEnvironment();
@@ -174,9 +175,8 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 		environment.insert(QStringLiteral("QT_QPA_PLATFORM"),
 			QStringLiteral("xcb"));
 	}
-	m_process->setProcessEnvironment(environment);
-	m_process->setProgram(host);
-	m_process->setArguments({
+	m_supervisor.process()->setProcessEnvironment(environment);
+	const QStringList arguments{
 		m_key,
 		m_key,
 		m_requestName,
@@ -185,9 +185,8 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 		classId,
 		QString::number(sampleRate),
 		QString::number(std::max(1, maxBlockSize)),
-	});
-	m_process->start();
-	if (!m_process->waitForStarted(5000))
+	};
+	if (!m_supervisor.start(host, arguments, 5000))
 	{
 		if (error != nullptr)
 		{
@@ -258,6 +257,7 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 			object.value(QStringLiteral("id")).toDouble());
 		parameter.name = object.value(QStringLiteral("name")).toString();
 		parameter.unit = object.value(QStringLiteral("unit")).toString();
+		parameter.unitId = object.value(QStringLiteral("unitId")).toInt(-1);
 		parameter.stepCount = object.value(QStringLiteral("stepCount")).toInt();
 		parameter.flags = object.value(QStringLiteral("flags")).toInt();
 		parameter.defaultNormalised = object.value(QStringLiteral("default")).toDouble();
@@ -275,12 +275,16 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 	m_version = ready.value(QStringLiteral("version")).toString();
 	m_isInstrument = ready.value(QStringLiteral("isInstrument")).toBool();
 	m_hasEditor = ready.value(QStringLiteral("hasEditor")).toBool();
+	m_editorResizable = ready.value(QStringLiteral("resizable")).toBool();
+	m_editorContentScale =
+		ready.value(QStringLiteral("contentScale")).toBool();
 	m_programNames.clear();
 	for (const auto& value : ready.value(QStringLiteral("programs")).toArray())
 	{
 		m_programNames.push_back(value.toString());
 	}
 	m_currentProgram = ready.value(QStringLiteral("currentProgram")).toInt(-1);
+	m_programsDirty = false;
 	m_units.clear();
 	for (const auto& value : ready.value(QStringLiteral("units")).toArray())
 	{
@@ -320,7 +324,7 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 
 	m_running = true;
 	m_started = true;
-	m_hostPid = m_process != nullptr ? m_process->processId() : 0;
+	m_hostPid = m_supervisor.processId();
 	setHostCrashPhase(PluginCrashPhase::Idle);
 	clearCrashReport();
 	if (m_autoRestart && m_watchdog != nullptr)
@@ -360,20 +364,7 @@ void Vst3RemoteHostClient::stop()
 		m_socket->deleteLater();
 		m_socket = nullptr;
 	}
-	if (m_process != nullptr)
-	{
-		if (m_process->state() != QProcess::NotRunning)
-		{
-			m_process->terminate();
-			if (!m_process->waitForFinished(1000))
-			{
-				m_process->kill();
-				m_process->waitForFinished(1000);
-			}
-		}
-		delete m_process;
-		m_process = nullptr;
-	}
+	m_supervisor.stop();
 	if (m_server != nullptr)
 	{
 		m_server->close();
@@ -403,6 +394,7 @@ void Vst3RemoteHostClient::stop()
 	m_parameterValues.clear();
 	m_displayCache.clear();
 	m_programNames.clear();
+	m_programsDirty = false;
 	m_units.clear();
 	m_readBuffer.clear();
 	m_stateComponent.clear();
@@ -416,6 +408,8 @@ void Vst3RemoteHostClient::stop()
 	m_version.clear();
 	m_isInstrument = false;
 	m_hasEditor = false;
+	m_editorResizable = false;
+	m_editorContentScale = false;
 	m_started = false;
 	m_stopping = false;
 }
@@ -538,13 +532,46 @@ double Vst3RemoteHostClient::parameterNormalised(uint32_t id) const
 	return it != m_parameterValues.end() ? it->second : 0.0;
 }
 
+void Vst3RemoteHostClient::ensureProgramsFresh()
+{
+	if (!m_programsDirty)
+	{
+		return;
+	}
+	m_programsDirty = false;
+	if (!m_running || m_socket == nullptr)
+	{
+		return;
+	}
+	std::lock_guard<std::mutex> transportLock(m_transportMutex);
+	QJsonObject request;
+	request.insert(QStringLiteral("type"), QStringLiteral("get-programs"));
+	sendMessage(request);
+	QJsonObject reply;
+	if (!waitForMessage(QStringLiteral("programs"), reply, 5000))
+	{
+		return;
+	}
+	m_programNames.clear();
+	for (const auto& value : reply.value(QStringLiteral("programs")).toArray())
+	{
+		m_programNames.push_back(value.toString());
+	}
+	m_currentProgram = reply.value(QStringLiteral("currentProgram")).toInt(-1);
+}
+
+
+
+
 int Vst3RemoteHostClient::programCount() const
 {
+	const_cast<Vst3RemoteHostClient*>(this)->ensureProgramsFresh();
 	return static_cast<int>(m_programNames.size());
 }
 
 QString Vst3RemoteHostClient::programName(int index) const
 {
+	const_cast<Vst3RemoteHostClient*>(this)->ensureProgramsFresh();
 	if (index < 0 || static_cast<size_t>(index) >= m_programNames.size())
 	{
 		return {};
@@ -554,6 +581,7 @@ QString Vst3RemoteHostClient::programName(int index) const
 
 int Vst3RemoteHostClient::currentProgram() const
 {
+	const_cast<Vst3RemoteHostClient*>(this)->ensureProgramsFresh();
 	return m_currentProgram;
 }
 
@@ -838,12 +866,8 @@ void Vst3RemoteHostClient::processBusSpans(std::span<const ProcessInputBus> inpu
 
 qint64 Vst3RemoteHostClient::hostProcessId() const
 {
-	if (m_process != nullptr)
-	{
-		const qint64 pid = m_process->processId();
-		if (pid > 0) { return pid; }
-	}
-	return m_hostPid;
+	const qint64 pid = m_supervisor.processId();
+	return pid > 0 ? pid : m_hostPid;
 }
 
 
@@ -855,8 +879,7 @@ void Vst3RemoteHostClient::recordCrash(int exitCode,
 	PluginCrashReport report;
 	report.pluginName = m_name;
 	report.pluginPath = m_bundlePath;
-	report.hostExecutable = m_process != nullptr
-		? m_process->program() : QString();
+	report.hostExecutable = m_supervisor.process()->program();
 	report.hostPid = hostProcessId();
 	if (exitStatus == QProcess::CrashExit)
 	{
@@ -953,30 +976,9 @@ QString Vst3RemoteHostClient::hostCrashMessage() const
 
 QString Vst3RemoteHostClient::hostExecutable()
 {
-	const auto name = QStringLiteral("lmms-vst3-host");
-	const char* env = std::getenv("LMMS_VST3_HOST");
-	if (env != nullptr && QFileInfo::exists(QString::fromLocal8Bit(env)))
-	{
-		return QString::fromLocal8Bit(env);
-	}
-	QStringList candidates;
-	if (const QByteArray pluginDir = qgetenv("LMMS_PLUGIN_DIR");
-		!pluginDir.isEmpty())
-	{
-		candidates.append(QDir(QString::fromLocal8Bit(pluginDir)).filePath(name));
-	}
-	candidates << QFileInfo(QDir(QStringLiteral("plugins:")), name).absoluteFilePath()
-		<< QDir(QCoreApplication::applicationDirPath()).filePath(name)
-		<< QDir(QCoreApplication::applicationDirPath()).filePath(
-			QStringLiteral("plugins/") + name);
-	for (const auto& candidate : candidates)
-	{
-		if (!candidate.isEmpty() && QFileInfo::exists(candidate))
-		{
-			return candidate;
-		}
-	}
-	return {};
+	return PluginHostPolicy::findHostExecutable(
+		PluginHostPolicy::hostExecutableName(PluginFormat::Vst3),
+		"LMMS_VST3_HOST");
 }
 
 bool Vst3RemoteHostClient::requestState()
@@ -1040,6 +1042,7 @@ void Vst3RemoteHostClient::processIncoming()
 		const auto type = message.value(QStringLiteral("type")).toString();
 		if (type == QLatin1String("ready") || type == QLatin1String("state")
 			|| type == QLatin1String("reconfigured")
+			|| type == QLatin1String("programs")
 			|| type == QLatin1String("error") || type == QLatin1String("editor")
 			|| (type == QLatin1String("parameter-strings")
 				&& !m_displayRequestId.isEmpty()
@@ -1083,11 +1086,20 @@ void Vst3RemoteHostClient::processIncoming()
 				message.value(QStringLiteral("id")).toDouble());
 			const double value = message.value(QStringLiteral("value")).toDouble();
 			m_parameterValues[id] = value;
+			if (message.contains(QStringLiteral("program")))
+			{
+				m_currentProgram =
+					message.value(QStringLiteral("program")).toInt(-1);
+			}
 			m_stateValid = false;
 			if (m_parameterChangeCallback)
 			{
 				m_parameterChangeCallback(id, value);
 			}
+		}
+		else if (type == QLatin1String("host-restart"))
+		{
+			m_programsDirty = true;
 		}
 	}
 }

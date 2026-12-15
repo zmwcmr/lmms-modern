@@ -88,7 +88,7 @@ Alternatives considered:
 - **Shared plugin host for all LV2 instances.** Same crash-radius problem and
   a much more complex protocol. Rejected.
 
-The executable is installed next to `RemoteVstPlugin64` and found through the
+The executable is installed next to `lmms-vst2-host` and found through the
 same `plugins:` search path, with `LMMS_PLUGIN_DIR` honored for development
 builds.
 

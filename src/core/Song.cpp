@@ -410,19 +410,18 @@ void Song::processAutomations(const TrackList &tracklist, TimePos timeStart, f_c
 	for (Clip* clip : clips)
 	{
 		auto p = dynamic_cast<AutomationClip *>(clip);
-		TimePos relTime = timeStart - p->startPosition();
-		if (p->isRecording() && relTime >= 0 && relTime < p->length())
+		if (p == nullptr) { continue; }
+		const AutomatableModel* recordedModel = p->firstObject();
+		if (recordedModel == nullptr) { continue; }
+		const TimePos relTime = timeStart - p->startPosition();
+		const TimePos clipTime = relTime - p->startTimeOffset();
+		if (p->isRecording() && clipTime >= 0 && clipTime < p->length())
 		{
-			const AutomatableModel* recordedModel = p->firstObject();
-			// The automation system really needs to be reworked.
-			// For whatever reason, the values in an automation clip are stored in un-un-scaled format, so if you
-			// are automating a log knob, when you draw an curve, the values being stored are not the actual values the
-			// knob will take, but instead the unscaled version of the unscaled numbers. The tooltip shows the number you expect, but if you double-click,
-			// you can see that the true values are stored by their inverse scaled value....which is wrong, since they weren't scaled in the first place...?
-			// Anyhow, in the meantime before we redo the automation system, when recording automations, we have to get the inverseScaledValue
-			// and store that so that when playing it back, it scales the value correctly.
-			p->recordValue(relTime, recordedModel->inverseScaledValue(recordedModel->value<float>()));
-
+			// Automation clips store values in the model's inverse-scaled
+			// representation; recording uses the same representation so
+			// playback through scaledValue() stays consistent.
+			p->recordValue(relTime,
+				recordedModel->inverseScaledValue(recordedModel->value<float>()));
 			recordedModels << recordedModel;
 		}
 	}
@@ -448,12 +447,10 @@ void Song::processAutomations(const TrackList &tracklist, TimePos timeStart, f_c
 
 		if (!isRecording)
 		{
-			/* TODO
-			 * Remove scaleValue() from here when automation editor's
-			 * Y axis can be set to logarithmic, and automation clips store
-			 * the actual values, and not the invertedScaledValue.
-			 */
-			model->setValue(model->scaledValue(it.value()), true);
+			const int frameOffset = static_cast<int>(
+				m_currentFrameOffsetInPeriod.load(std::memory_order_relaxed));
+			model->setValueAtFrame(model->scaledValue(it.value()),
+				frameOffset);
 		}
 	}
 }

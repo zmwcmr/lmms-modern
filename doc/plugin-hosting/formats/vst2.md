@@ -30,9 +30,13 @@ restarting LMMS.
 
 ## How plugins are loaded
 
-Native Linux 64-bit ELF plugins are loaded by `NativeLinuxRemoteVstPlugin64`,
-a separate host process. 32-bit plugins use the matching Wine bridge when it is
-built. Windows uses `RemoteVstPlugin32` / `RemoteVstPlugin64`.
+Native Linux 64-bit ELF plugins are loaded by `lmms-vst2-host`, a separate
+host process. 32-bit plugins use the matching Wine bridge when it is built;
+on Linux the Wine helpers are `lmms-vst2-host-wine32` (under `32/`) and
+`lmms-vst2-host-wine64`. Windows uses `lmms-vst2-host.exe` (32-bit under
+`32/`). Helper names follow the `lmms-<format>-host` convention and are
+installed in the plugin directory next to the other hosts; there is no
+in-process VST2 path or fallback.
 
 Running the plugin out of process means a crashing plugin does not take LMMS
 down. The remote host is started with `PR_SET_PDEATHSIG(SIGTERM)` on Linux, so

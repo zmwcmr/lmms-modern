@@ -143,7 +143,7 @@ void HostedPluginModels::queueChanges(int frames)
 		auto* const model = m_models[index];
 		const uint32_t parameterId = m_parameters[index].id;
 
-		if (model->isAutomated())
+		if (model->isAutomatedOrControlled())
 		{
 			if (auto* const buffer = model->valueBuffer())
 			{
@@ -196,6 +196,11 @@ void HostedPluginModels::setValueFromHost(uint32_t id, double value)
 		if (m_parameters[index].id != id)
 		{
 			continue;
+		}
+		if (m_models[index]->isAutomatedOrControlled())
+		{
+			// Automation playback and controller connections own the value.
+			return;
 		}
 		const float clamped = std::clamp(static_cast<float>(value),
 			static_cast<float>(m_parameters[index].min),

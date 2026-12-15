@@ -1142,7 +1142,7 @@ struct Vst3Host::Impl
 	bool terminateController = false;
 	bool active = false;
 
-	std::recursive_mutex hostMutex;
+	mutable std::recursive_mutex hostMutex;
 
 	bool isInstrument = false;
 	QString pluginName;
@@ -1151,6 +1151,8 @@ struct Vst3Host::Impl
 	QString classId;
 	std::function<void(uint32_t, double)> parameterChangeCallback;
 	std::function<void(uint32_t, bool)> parameterGestureCallback;
+	std::function<void(int32_t)> restartComponentCallback;
+	std::atomic<int32_t> pendingRestartFlags{0};
 
 	double sampleRate = 44100.0;
 	int maxBlockSize = 512;
@@ -1178,6 +1180,11 @@ struct Vst3Host::Impl
 	std::vector<Unit> units;
 	int selectedUnit = -1;
 	v3_unit_information** unitInformation = nullptr;
+
+	bool editorCapabilitiesProbed = false;
+	bool editorAvailable = false;
+	bool editorCanResize = false;
+	bool editorSupportsContentScale = false;
 
 	std::vector<int> inputBusChannels;
 	std::vector<int> outputBusChannels;
@@ -1223,6 +1230,8 @@ struct Vst3Host::Impl
 		QString* error);
 	void unload();
 	bool reconfigure(double newSampleRate, int newMaxBlockSize);
+	void applyPendingRestart();
+	void probeEditorCapabilities();
 
 	void queryClassInfo(const v3_tuid classId);
 	void setupParameters();
@@ -1392,7 +1401,13 @@ bool Vst3Host::Impl::load(const QString& bundlePath,
 			parameterGestureCallback(id, false);
 		}
 	};
-	componentHandler.restartComponent = [](int32_t) {};
+	componentHandler.restartComponent = [this](int32_t flags) {
+		pendingRestartFlags.fetch_or(flags, std::memory_order_relaxed);
+		if (restartComponentCallback)
+		{
+			restartComponentCallback(flags);
+		}
+	};
 	editorFrame.resizeView = [this](int width, int height) {
 		if (editorResizeCallback)
 		{
@@ -1421,8 +1436,56 @@ bool Vst3Host::Impl::load(const QString& bundlePath,
 	return true;
 }
 
+void Vst3Host::Impl::applyPendingRestart()
+{
+	const int32_t flags = pendingRestartFlags.exchange(
+		0, std::memory_order_acq_rel);
+	if (flags == 0)
+	{
+		return;
+	}
+	if ((flags & (V3_RESTART_MIDI_CC_ASSIGNMENT_CHANGED
+			| V3_RESTART_PARAM_TITLES_CHANGED)) != 0)
+	{
+		setupParameters();
+	}
+	if ((flags & V3_RESTART_PARAM_VALUES_CHANGED) != 0
+		&& controller != nullptr)
+	{
+		for (const auto& parameter : parameters)
+		{
+			double value = v3_cpp_obj(controller)->get_parameter_normalised(
+				controller, parameter.id);
+			if (!std::isfinite(value))
+			{
+				continue;
+			}
+			value = std::clamp(value, 0.0, 1.0);
+			auto it = parameterValues.find(parameter.id);
+			if (it == parameterValues.end() || it->second != value)
+			{
+				parameterValues[parameter.id] = value;
+				if (parameterChangeCallback)
+				{
+					parameterChangeCallback(parameter.id, value);
+				}
+			}
+		}
+	}
+	if ((flags & (V3_RESTART_MIDI_CC_ASSIGNMENT_CHANGED
+			| V3_RESTART_PARAM_VALUES_CHANGED
+			| V3_RESTART_PARAM_TITLES_CHANGED)) != 0)
+	{
+		setupPrograms();
+	}
+}
+
+
+
+
 void Vst3Host::Impl::unload()
 {
+	pendingRestartFlags.store(0, std::memory_order_relaxed);
 	if (editorView != nullptr)
 	{
 		v3_cpp_obj(editorView)->set_frame(editorView, nullptr);
@@ -1430,6 +1493,10 @@ void Vst3Host::Impl::unload()
 		v3_cpp_obj_unref(editorView);
 		editorView = nullptr;
 	}
+	editorCapabilitiesProbed = false;
+	editorAvailable = false;
+	editorCanResize = false;
+	editorSupportsContentScale = false;
 	if (processor != nullptr && component != nullptr && active)
 	{
 		v3_cpp_obj(processor)->set_processing(processor, false);
@@ -1635,6 +1702,7 @@ void Vst3Host::Impl::setupParameters()
 			parameter.name = QStringLiteral("Parameter %1").arg(index + 1);
 		}
 		parameter.unit = fromStr128(info.units);
+		parameter.unitId = info.unit_id;
 		parameter.defaultNormalised = info.default_normalised_value;
 		parameter.stepCount = info.step_count;
 		parameter.flags = info.flags;
@@ -2261,11 +2329,120 @@ void Vst3Host::setParameterGestureCallback(
 
 
 
+void Vst3Host::setRestartComponentCallback(
+	std::function<void(int32_t)> callback)
+{
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->restartComponentCallback = std::move(callback);
+}
+
+
+
+
 void Vst3Host::setParameterChangeCallback(
 	std::function<void(uint32_t, double)> callback)
 {
 	m_impl->parameterChangeCallback = std::move(callback);
 }
+
+QStringList Vst3HostBase::unitPath(int unitId) const
+{
+	const auto& allUnits = units();
+	if (unitId < 0 || allUnits.empty())
+	{
+		return {};
+	}
+
+	const Unit* current = nullptr;
+	for (const auto& unit : allUnits)
+	{
+		if (unit.id == unitId)
+		{
+			current = &unit;
+			break;
+		}
+	}
+	if (current == nullptr)
+	{
+		return {};
+	}
+
+	QStringList path;
+	std::vector<int> visited;
+	while (current != nullptr && !std::count(visited.begin(), visited.end(),
+			current->id))
+	{
+		visited.push_back(current->id);
+		if (!current->name.isEmpty())
+		{
+			path.prepend(current->name);
+		}
+		if (current->parentId < 0)
+		{
+			break;
+		}
+		const Unit* parent = nullptr;
+		for (const auto& unit : allUnits)
+		{
+			if (unit.id == current->parentId)
+			{
+				parent = &unit;
+				break;
+			}
+		}
+		current = parent;
+	}
+
+	if (allUnits.size() <= 1)
+	{
+		return {};
+	}
+
+	// Most plugins expose one synthetic root unit ("Root" / id 0). Hide that
+	// wrapper when it is the sole root and has child units; parameters on the
+	// root itself stay ungrouped.
+	int rootCount = 0;
+	const Unit* singleRoot = nullptr;
+	for (const auto& unit : allUnits)
+	{
+		bool hasParent = false;
+		for (const auto& candidate : allUnits)
+		{
+			if (candidate.id == unit.parentId)
+			{
+				hasParent = true;
+				break;
+			}
+		}
+		if (!hasParent)
+		{
+			++rootCount;
+			singleRoot = &unit;
+		}
+	}
+	if (rootCount == 1 && singleRoot != nullptr
+		&& singleRoot->parentId < 0
+		&& !path.isEmpty() && path.first() == singleRoot->name)
+	{
+		bool rootHasChildren = false;
+		for (const auto& unit : allUnits)
+		{
+			if (unit.parentId == singleRoot->id)
+			{
+				rootHasChildren = true;
+				break;
+			}
+		}
+		if (rootHasChildren)
+		{
+			path.removeFirst();
+		}
+	}
+	return path;
+}
+
+
+
 
 const std::vector<Vst3Host::Parameter>& Vst3Host::parameters() const
 {
@@ -2317,11 +2494,15 @@ double Vst3Host::parameterNormalised(uint32_t id) const
 
 int Vst3Host::programCount() const
 {
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->applyPendingRestart();
 	return static_cast<int>(m_impl->programNames.size());
 }
 
 QString Vst3Host::programName(int index) const
 {
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->applyPendingRestart();
 	if (index < 0 || static_cast<size_t>(index) >= m_impl->programNames.size())
 	{
 		return {};
@@ -2331,6 +2512,8 @@ QString Vst3Host::programName(int index) const
 
 int Vst3Host::currentProgram() const
 {
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->applyPendingRestart();
 	if (!m_impl->hasProgramParameter || m_impl->programStepCount <= 0)
 	{
 		return -1;
@@ -2340,9 +2523,10 @@ int Vst3Host::currentProgram() const
 	{
 		return -1;
 	}
+	const auto count = static_cast<int>(m_impl->programNames.size());
 	return std::clamp(static_cast<int>(std::lround(it->second
 		* static_cast<double>(m_impl->programStepCount))),
-		0, std::max(0, programCount() - 1));
+		0, std::max(0, count - 1));
 }
 
 bool Vst3Host::setProgram(int index)
@@ -2359,11 +2543,15 @@ bool Vst3Host::setProgram(int index)
 
 const std::vector<Vst3Host::Unit>& Vst3Host::units() const
 {
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->applyPendingRestart();
 	return m_impl->units;
 }
 
 int Vst3Host::currentUnit() const
 {
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->applyPendingRestart();
 	return m_impl->selectedUnit;
 }
 
@@ -2566,6 +2754,22 @@ void Vst3Host::process(const float* leftIn,
 		}
 		case MidiType::ProgramChange:
 		{
+			const int programCount = static_cast<int>(
+				m_impl->programNames.size());
+			if (m_impl->hasProgramParameter
+				&& m_impl->programStepCount > 0 && programCount > 0
+				&& midi.data1 >= 0 && midi.data1 < programCount)
+			{
+				const double normalised = std::clamp(
+					static_cast<double>(midi.data1)
+						/ static_cast<double>(m_impl->programStepCount),
+					0.0, 1.0);
+				m_impl->inputParams.addPoint(m_impl->programParameterId,
+					offset, normalised);
+				m_impl->parameterValues[m_impl->programParameterId] =
+					normalised;
+				break;
+			}
 			const uint8_t bytes[2] = {
 				static_cast<uint8_t>(0xC0 | channel),
 				static_cast<uint8_t>(std::clamp(midi.data1, 0, 127)),
@@ -2723,9 +2927,50 @@ int Vst3Host::latencySamples() const
 		m_impl->processor));
 }
 
+void Vst3Host::Impl::probeEditorCapabilities()
+{
+	editorCapabilitiesProbed = true;
+	editorAvailable = false;
+	editorCanResize = false;
+	editorSupportsContentScale = false;
+	if (controller == nullptr)
+	{
+		return;
+	}
+	auto* const view = v3_cpp_obj(controller)->create_view(
+		controller, "editor");
+	if (view == nullptr)
+	{
+		return;
+	}
+	editorAvailable = true;
+	editorCanResize = v3_cpp_obj(view)->can_resize(view) == V3_TRUE;
+	v3_plugin_view_content_scale** contentScale = nullptr;
+	const bool supportsContentScale =
+		v3_cpp_obj_query_interface(view, v3_plugin_view_content_scale_iid,
+			&contentScale) == V3_OK && contentScale != nullptr;
+	if (supportsContentScale)
+	{
+		v3_cpp_obj_unref(contentScale);
+	}
+	editorSupportsContentScale = supportsContentScale;
+	v3_cpp_obj_unref(view);
+}
+
+
+
+
 bool Vst3Host::hasEditor() const
 {
-	return m_impl->controller != nullptr;
+	if (m_impl->editorView != nullptr)
+	{
+		return true;
+	}
+	if (!m_impl->editorCapabilitiesProbed)
+	{
+		m_impl->probeEditorCapabilities();
+	}
+	return m_impl->editorAvailable;
 }
 
 bool Vst3Host::openEditor(void* parentWindow, QString* error)
@@ -2808,28 +3053,38 @@ bool Vst3Host::editorSize(int& width, int& height) const
 
 bool Vst3Host::canResizeEditor() const
 {
-	if (m_impl->editorView == nullptr)
+	if (m_impl->editorView != nullptr)
 	{
-		return false;
+		return v3_cpp_obj(m_impl->editorView)->can_resize(
+			m_impl->editorView) == V3_TRUE;
 	}
-	return v3_cpp_obj(m_impl->editorView)->can_resize(
-		m_impl->editorView) == V3_TRUE;
+	if (!m_impl->editorCapabilitiesProbed)
+	{
+		m_impl->probeEditorCapabilities();
+	}
+	return m_impl->editorCanResize;
 }
 
 bool Vst3Host::editorUsesContentScale() const
 {
-	if (m_impl->editorView == nullptr)
+	if (m_impl->editorView != nullptr)
 	{
-		return false;
+		v3_plugin_view_content_scale** scale = nullptr;
+		const bool supported =
+			v3_cpp_obj_query_interface(m_impl->editorView,
+				v3_plugin_view_content_scale_iid, &scale) == V3_OK
+			&& scale != nullptr;
+		if (supported)
+		{
+			v3_cpp_obj_unref(scale);
+		}
+		return supported;
 	}
-	v3_plugin_view_content_scale** scale = nullptr;
-	const bool supported = v3_cpp_obj_query_interface(m_impl->editorView,
-		v3_plugin_view_content_scale_iid, &scale) == V3_OK && scale != nullptr;
-	if (supported)
+	if (!m_impl->editorCapabilitiesProbed)
 	{
-		v3_cpp_obj_unref(scale);
+		m_impl->probeEditorCapabilities();
 	}
-	return supported;
+	return m_impl->editorSupportsContentScale;
 }
 
 void Vst3Host::resizeEditor(int width, int height)

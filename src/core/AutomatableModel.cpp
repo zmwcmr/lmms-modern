@@ -336,6 +336,70 @@ void AutomatableModel::setValueInternal(const float value)
 
 
 
+
+void AutomatableModel::recordAutomationUpdate(
+	const int frameOffset, const float previousValue, const float value)
+{
+	const long period = s_periodCounter;
+	if (m_automationUpdatePeriod != period)
+	{
+		m_automationUpdatePeriod = period;
+		m_automationUpdateCount = 0;
+		m_automationPeriodStartValue = previousValue;
+	}
+	const int frame = std::max(0, frameOffset);
+	if (m_automationUpdateCount > 0
+		&& m_automationUpdates[static_cast<std::size_t>(
+			m_automationUpdateCount - 1)].frame == frame)
+	{
+		m_automationUpdates[static_cast<std::size_t>(
+			m_automationUpdateCount - 1)].value = value;
+	}
+	else if (m_automationUpdateCount < maxAutomationUpdates)
+	{
+		m_automationUpdates[static_cast<std::size_t>(
+			m_automationUpdateCount++)] = { frame, value };
+	}
+	else
+	{
+		// Keep the timeline bounded on the audio thread. The latest value is
+		// still delivered, only intermediate dense points are coalesced.
+		m_automationUpdates.back() = { frame, value };
+	}
+	// Invalidate a buffer computed before this update in the same period.
+	m_lastUpdatedPeriod = -1;
+}
+
+
+
+
+void AutomatableModel::setValueAtFrame(
+	const float value, const int frameOffset)
+{
+	if (fittedValue(value) == m_value)
+	{
+		return;
+	}
+	auto apply = [&](AutomatableModel* model)
+	{
+		if (model->fittedValue(value) == model->m_value)
+		{
+			return;
+		}
+		const float previous = model->m_value;
+		model->setValueInternal(value);
+		model->recordAutomationUpdate(frameOffset, previous,
+			model->fittedValue(value));
+	};
+	apply(this);
+	for (auto model = m_nextLink; model != this; model = model->m_nextLink)
+	{
+		apply(model);
+	}
+}
+
+
+
 template<class T> T AutomatableModel::logToLinearScale( T value ) const
 {
 	return castValue<T>( lmms::logToLinearScale( minValue<float>(), maxValue<float>(), static_cast<float>( value ) ) );
@@ -519,9 +583,9 @@ void AutomatableModel::setControllerConnection( ControllerConnection* c )
 		QObject::connect( m_controllerConnection, SIGNAL(valueChanged()),
 				this, SIGNAL(dataChanged()), Qt::DirectConnection );
 		QObject::connect( m_controllerConnection, SIGNAL(destroyed()), this, SLOT(unlinkControllerConnection()));
-		m_valueChanged = true;
-		emit dataChanged();
 	}
+	m_valueChanged = true;
+	emit dataChanged();
 }
 
 
@@ -625,6 +689,33 @@ ValueBuffer * AutomatableModel::valueBuffer()
 		}
 	}
 
+	// Automation clips update models at tick boundaries. Keep every update of
+	// the current audio period as a frame timeline so hosts can deliver the
+	// exact sub-block events instead of smearing the last change over a block.
+	if (m_automationUpdatePeriod == s_periodCounter
+		&& m_automationUpdateCount > 0)
+	{
+		const int length = m_valueBuffer.length();
+		float current = m_automationPeriodStartValue;
+		int next = 0;
+		for (int frame = 0; frame < length; ++frame)
+		{
+			while (next < m_automationUpdateCount
+				&& m_automationUpdates[static_cast<std::size_t>(next)].frame
+					<= frame)
+			{
+				current = m_automationUpdates[
+					static_cast<std::size_t>(next)].value;
+				++next;
+			}
+			m_valueBuffer[frame] = current;
+		}
+		m_oldValue = val;
+		m_lastUpdatedPeriod = s_periodCounter;
+		m_hasSampleExactData = true;
+		return &m_valueBuffer;
+	}
+
 	// Note: if there are linked models but no controller, `setValue()` will have
 	// updated `m_value` and `m_oldValue` across all linked models, so the `valueBuffer()`
 	// will be the same (even if it is calculated separatly for each model).
@@ -675,6 +766,8 @@ void AutomatableModel::setInitValue( const float value )
 
 void AutomatableModel::reset()
 {
+	m_automationUpdatePeriod = -1;
+	m_automationUpdateCount = 0;
 	setValue( initValue<float>() );
 }
 

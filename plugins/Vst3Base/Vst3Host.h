@@ -33,6 +33,7 @@
 #include <QByteArray>
 #include <QHash>
 #include <QString>
+#include <QStringList>
 
 #include "PluginCrashInfo.h"
 #include "vst3base_export.h"
@@ -71,6 +72,8 @@ public:
 		uint32_t id = 0;
 		QString name;
 		QString unit;
+		//! VST3 unit id reported by the controller, -1 when unavailable.
+		int unitId = -1;
 		double defaultNormalised = 0.0;
 		int stepCount = 0;
 		int flags = 0;
@@ -133,10 +136,15 @@ public:
 
 	//! True when the out-of-process DSP host died and could not be restarted.
 	//! In-process hosts never report a crash.
+	virtual bool isProcessIsolated() const { return false; }
 	virtual bool hasHostCrashed() const { return false; }
 	virtual QString hostCrashMessage() const { return {}; }
 	virtual PluginCrashReport crashReport() const { return {}; }
 	virtual void clearHostCrash() {}
+	//! Notified when the plugin requests a host display refresh, for example
+	//! after changing its program list. May be called from any thread.
+	virtual void setRestartComponentCallback(
+		std::function<void(int32_t)> /* callback */) {}
 
 	virtual QString name() const = 0;
 	virtual QString vendor() const = 0;
@@ -166,6 +174,9 @@ public:
 	virtual const std::vector<Unit>& units() const = 0;
 	virtual int currentUnit() const = 0;
 	virtual bool selectUnit(int unitId) = 0;
+	//! Display path for a unit id, from top-level unit down to the unit.
+	//! A single synthetic root unit is omitted; unknown ids return empty.
+	QStringList unitPath(int unitId) const;
 
 	virtual void queueParameter(uint32_t id, double value, int sampleOffset) = 0;
 	virtual void queueMidi(const MidiEvent& event) = 0;
@@ -295,6 +306,8 @@ public:
 
 	void queueMidi(const MidiEvent& event) override;
 	void clearMidi();
+	void setRestartComponentCallback(
+		std::function<void(int32_t)> callback) override;
 
 	void setTempo(double bpm) override;
 	void setPlaying(bool playing) override;

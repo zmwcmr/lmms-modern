@@ -501,6 +501,8 @@ private:
 	bpm_t m_bpm;
 	double m_currentSamplePos;
 	int m_currentProgram;
+	//! Set by audioMasterUpdateDisplay; refreshed on the next idle update.
+	std::atomic<bool> m_programListDirty{false};
 	//! Last latency value reported to the host, in samples
 	int m_lastReportedLatency = -1;
 
@@ -770,7 +772,13 @@ bool RemoteVstPlugin::processMessage( const message & _m )
 			if( newCurrentProgram != m_currentProgram )
 			{
 				m_currentProgram = newCurrentProgram;
+				sendMessage( message( IdVstProgramChanged ).
+					addInt( m_currentProgram ) );
 				sendCurrentProgramName();
+			}
+			if (m_programListDirty.exchange(false, std::memory_order_acq_rel))
+			{
+				getProgramNames();
 			}
 
 			break;
@@ -830,6 +838,8 @@ void RemoteVstPlugin::init( const std::string & _plugin_file, float ui_scale )
 	// request rate and blocksize
 
 	setResumed( true );
+	m_currentProgram = pluginDispatch( effGetProgram );
+	sendCurrentProgramName();
 
 	if( !m_skipInit )
 	{
@@ -1761,6 +1771,8 @@ void RemoteVstPlugin::setProgram( int program )
 		program = m_plugin->numPrograms - 1;
 	}
 	pluginDispatch( effSetProgram, 0, program );
+	m_currentProgram = pluginDispatch( effGetProgram );
+	sendMessage( message( IdVstProgramChanged ).addInt( m_currentProgram ) );
 
 	sendCurrentProgramName();
 }
@@ -1786,6 +1798,8 @@ void RemoteVstPlugin::rotateProgram( int offset )
 		newProgram = m_plugin->numPrograms - 1;
 	}
 	pluginDispatch( effSetProgram, 0, newProgram );
+	m_currentProgram = pluginDispatch( effGetProgram );
+	sendMessage( message( IdVstProgramChanged ).addInt( m_currentProgram ) );
 
 	sendCurrentProgramName();
 }
@@ -2688,6 +2702,11 @@ intptr_t RemoteVstPlugin::hostCallback( AEffect * _effect, int32_t _opcode,
 
 		case audioMasterUpdateDisplay:
 			SHOW_CALLBACK( "amc: audioMasterUpdateDisplay\n" );
+			if (__plugin)
+			{
+				__plugin->m_programListDirty.store(true,
+					std::memory_order_release);
+			}
 			// something has changed, update 'multi-fx' display
 #ifndef NATIVE_LINUX_VST
 			PostMessage( __MessageHwnd, WM_USER, static_cast<WPARAM>(GuiThreadMessage::GiveIdle), 0 );

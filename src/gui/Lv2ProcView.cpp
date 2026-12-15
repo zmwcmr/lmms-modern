@@ -397,6 +397,20 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 	actions.location = [this] {
 		return m_proc != nullptr ? m_proc->pluginUri() : QString();
 	};
+	actions.isProcessIsolated = [this] {
+		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
+		{
+			return instrument->host() != nullptr
+				&& instrument->host()->isProcessIsolated();
+		}
+		if (auto* controls = dynamic_cast<EffectControls*>(m_proc))
+		{
+			auto* effect = dynamic_cast<HostedEffect*>(controls->effect());
+			return effect != nullptr && effect->host() != nullptr
+				&& effect->host()->isProcessIsolated();
+		}
+		return m_proc != nullptr && m_proc->isRemote();
+	};
 	actions.hasEditor = [this] { return hasPluginUi(); };
 	actions.showEditor = [this] { setUiVisible(true); };
 	actions.hideEditor = [this] { setUiVisible(false); };
@@ -404,10 +418,22 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 	actions.isBypassed = [this] {
 		return m_proc != nullptr && m_proc->hostedPluginBypassed();
 	};
-	actions.outputBuses = [this] {
+	auto hostedEffect = [this]() -> HostedEffect* {
+		auto* controls = dynamic_cast<EffectControls*>(m_proc);
+		return controls != nullptr
+			? dynamic_cast<HostedEffect*>(controls->effect()) : nullptr;
+	};
+	auto outputBuses = [this, hostedEffect] {
 		std::vector<HostedOutputBus> result;
-		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
-		auto* host = instrument != nullptr ? instrument->host() : nullptr;
+		PluginHost* host = nullptr;
+		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
+		{
+			host = instrument->host();
+		}
+		else if (auto* effect = hostedEffect())
+		{
+			host = effect->host();
+		}
 		if (host != nullptr)
 		{
 			for (const auto& bus : host->outputBuses())
@@ -418,57 +444,99 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 		}
 		return result;
 	};
-	actions.secondaryOutputBus = [this] {
-		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
-		return instrument != nullptr ? instrument->secondaryOutputBus() : -1;
+	actions.outputBuses = outputBuses;
+	actions.secondaryOutputBus = [this, hostedEffect] {
+		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
+		{
+			return instrument->secondaryOutputBus();
+		}
+		if (auto* effect = hostedEffect())
+		{
+			return effect->secondaryOutputBus();
+		}
+		return -1;
 	};
-	actions.setSecondaryOutputBus = [this](int bus) {
+	actions.setSecondaryOutputBus = [this, hostedEffect](int bus) {
 		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
 		{
 			instrument->setSecondaryOutputBus(bus);
 		}
+		else if (auto* effect = hostedEffect())
+		{
+			effect->setSecondaryOutputBus(bus);
+		}
 	};
-	actions.secondaryOutputGain = [this] {
-		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
-		return instrument != nullptr ? instrument->secondaryOutputGain() : 1.0;
+	actions.secondaryOutputGain = [this, hostedEffect] {
+		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
+		{
+			return instrument->secondaryOutputGain();
+		}
+		if (auto* effect = hostedEffect())
+		{
+			return effect->secondaryOutputGain();
+		}
+		return 1.0;
 	};
-	actions.setSecondaryOutputGain = [this](double gain) {
+	actions.setSecondaryOutputGain = [this, hostedEffect](double gain) {
 		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
 		{
 			instrument->setSecondaryOutputGain(gain);
 		}
+		else if (auto* effect = hostedEffect())
+		{
+			effect->setSecondaryOutputGain(gain);
+		}
 	};
-	auto hostedEffect = [this]() -> HostedEffect* {
-		auto* controls = dynamic_cast<EffectControls*>(m_proc);
-		return controls != nullptr
-			? dynamic_cast<HostedEffect*>(controls->effect()) : nullptr;
+	auto missingResources = [this, hostedEffect] {
+		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
+		{
+			return instrument->missingExternalResources();
+		}
+		if (auto* effect = hostedEffect())
+		{
+			return effect->missingExternalResources();
+		}
+		return QStringList();
 	};
-	actions.missingResources = [this] {
-		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
-		return instrument != nullptr
-			? instrument->missingExternalResources() : QStringList();
-	};
-	actions.relocateResource = [this](const QString& oldPath,
+	actions.missingResources = missingResources;
+	actions.relocateResource = [this, hostedEffect](const QString& oldPath,
 		const QString& newPath, QString* error) {
-		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
-		return instrument != nullptr
-			&& instrument->relocateExternalResource(oldPath, newPath, error);
+		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
+		{
+			return instrument->relocateExternalResource(oldPath, newPath,
+				error);
+		}
+		if (auto* effect = hostedEffect())
+		{
+			return effect->relocateExternalResource(oldPath, newPath, error);
+		}
+		return false;
 	};
-	actions.portabilityReport = [this] {
-		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
-		auto* host = instrument != nullptr ? instrument->host() : nullptr;
+	actions.portabilityReport = [this, hostedEffect, missingResources] {
+		PluginHost* host = nullptr;
+		QString displayName;
+		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
+		{
+			host = instrument->host();
+			displayName = instrument->displayName();
+		}
+		else if (auto* effect = hostedEffect())
+		{
+			host = effect->host();
+			displayName = effect->displayName();
+		}
 		if (host == nullptr) { return QString(); }
 		const auto state = host->saveState();
 		const auto size = state.primary.size() + state.secondary.size();
 		auto text = QObject::tr("Plugin: %1\nLocation: %2\nState size: %3 KiB")
-			.arg(instrument->displayName())
+			.arg(displayName)
 			.arg(m_proc->pluginUri())
 			.arg(QString::number(size / 1024.0, 'f', 1));
 		if (size > 4 * 1024 * 1024)
 		{
 			text += QObject::tr("\n\nWarning: the embedded state is large.");
 		}
-		const auto missing = instrument->missingExternalResources();
+		const auto missing = missingResources();
 		if (!missing.isEmpty())
 		{
 			text += QObject::tr("\n\nMissing external files:");
@@ -476,21 +544,49 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 		}
 		return text;
 	};
-	actions.saveAsDefault = [this](QString* error) {
-		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
-		return instrument != nullptr && instrument->saveAsDefault(error);
+	actions.saveAsDefault = [this, hostedEffect](QString* error) {
+		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
+		{
+			return instrument->saveAsDefault(error);
+		}
+		if (auto* effect = hostedEffect())
+		{
+			return effect->saveAsDefault(error);
+		}
+		return false;
 	};
-	actions.storeSnapshot = [this](int slot) {
-		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
-		return instrument != nullptr && instrument->storeSnapshot(slot);
+	actions.storeSnapshot = [this, hostedEffect](int slot) {
+		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
+		{
+			return instrument->storeSnapshot(slot);
+		}
+		if (auto* effect = hostedEffect())
+		{
+			return effect->storeSnapshot(slot);
+		}
+		return false;
 	};
-	actions.recallSnapshot = [this](int slot) {
-		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
-		return instrument != nullptr && instrument->recallSnapshot(slot);
+	actions.recallSnapshot = [this, hostedEffect](int slot) {
+		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
+		{
+			return instrument->recallSnapshot(slot);
+		}
+		if (auto* effect = hostedEffect())
+		{
+			return effect->recallSnapshot(slot);
+		}
+		return false;
 	};
-	actions.hasSnapshot = [this](int slot) {
-		auto* instrument = dynamic_cast<HostedInstrument*>(m_proc);
-		return instrument != nullptr && instrument->hasSnapshot(slot);
+	actions.hasSnapshot = [this, hostedEffect](int slot) {
+		if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
+		{
+			return instrument->hasSnapshot(slot);
+		}
+		if (auto* effect = hostedEffect())
+		{
+			return effect->hasSnapshot(slot);
+		}
+		return false;
 	};
 	actions.inputBuses = [this, hostedEffect] {
 		std::vector<HostedOutputBus> result;
@@ -638,6 +734,14 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 		return entries;
 	}, meAsWidget);
 	addFullWidthWidget(m_panel);
+	QObject::connect(m_panel, &HostedPluginPanel::parametersVisibleChanged,
+		meAsWidget, [meAsWidget] {
+			if (auto* layout = meAsWidget->layout())
+			{
+				layout->invalidate();
+			}
+			meAsWidget->updateGeometry();
+		});
 	setControlsVisible(false);
 	m_panel->refresh();
 }

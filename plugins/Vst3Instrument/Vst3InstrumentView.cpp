@@ -63,6 +63,10 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 	actions.location = [this] {
 		return m_instrument != nullptr ? m_instrument->file() : QString();
 	};
+	actions.isProcessIsolated = [this] {
+		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
+		return host != nullptr && host->isProcessIsolated();
+	};
 	actions.hasEditor = [this] {
 		// Only offer the editor when one of the backends can host it
 		return m_instrument != nullptr && m_instrument->canShowEditor();
@@ -98,6 +102,104 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 	};
 	actions.isEditorVisible = [this] {
 		return m_instrument != nullptr && m_instrument->isEditorVisible();
+	};
+	actions.isBypassed = [this] {
+		return m_instrument != nullptr && m_instrument->isBypassed();
+	};
+	actions.setBypassed = [this](bool bypassed) {
+		if (m_instrument != nullptr) { m_instrument->setBypassed(bypassed); }
+	};
+	actions.outputBuses = [this] {
+		std::vector<HostedOutputBus> result;
+		auto* host = m_instrument != nullptr
+			? m_instrument->HostedInstrument::host() : nullptr;
+		if (host != nullptr)
+		{
+			for (const auto& bus : host->outputBuses())
+			{
+				result.push_back(
+					{bus.name, bus.channels, bus.role == PluginBusRole::Main});
+			}
+		}
+		return result;
+	};
+	actions.secondaryOutputBus = [this] {
+		return m_instrument != nullptr
+			? m_instrument->secondaryOutputBus() : -1;
+	};
+	actions.setSecondaryOutputBus = [this](int bus) {
+		if (m_instrument != nullptr) { m_instrument->setSecondaryOutputBus(bus); }
+	};
+	actions.secondaryOutputGain = [this] {
+		return m_instrument != nullptr
+			? m_instrument->secondaryOutputGain() : 1.0;
+	};
+	actions.setSecondaryOutputGain = [this](double gain) {
+		if (m_instrument != nullptr) { m_instrument->setSecondaryOutputGain(gain); }
+	};
+	actions.missingResources = [this] {
+		return m_instrument != nullptr
+			? m_instrument->missingExternalResources() : QStringList();
+	};
+	actions.relocateResource = [this](const QString& oldPath,
+		const QString& newPath, QString* error) {
+		return m_instrument != nullptr
+			&& m_instrument->relocateExternalResource(oldPath, newPath, error);
+	};
+	actions.portabilityReport = [this] {
+		QString text;
+		auto* pluginHost = m_instrument != nullptr
+			? m_instrument->HostedInstrument::host() : nullptr;
+		if (pluginHost == nullptr) { return text; }
+		const auto state = pluginHost->saveState();
+		const auto size = state.primary.size() + state.secondary.size();
+		text = tr("Plugin: %1\nLocation: %2\nState size: %3 KiB")
+			.arg(m_instrument->displayName())
+			.arg(m_instrument->file())
+			.arg(QString::number(size / 1024.0, 'f', 1));
+		if (size > 4 * 1024 * 1024)
+		{
+			text += tr("\n\nWarning: the embedded state is large.");
+		}
+		const auto missing = m_instrument->missingExternalResources();
+		if (!missing.isEmpty())
+		{
+			text += tr("\n\nMissing external files:");
+			for (const auto& path : missing) { text += "\n  " + path; }
+		}
+		return text;
+	};
+	actions.saveAsDefault = [this](QString* error) {
+		return m_instrument != nullptr
+			&& m_instrument->saveAsDefault(error);
+	};
+	actions.storeSnapshot = [this](int slot) {
+		return m_instrument != nullptr && m_instrument->storeSnapshot(slot);
+	};
+	actions.recallSnapshot = [this](int slot) {
+		return m_instrument != nullptr && m_instrument->recallSnapshot(slot);
+	};
+	actions.hasSnapshot = [this](int slot) {
+		return m_instrument != nullptr && m_instrument->hasSnapshot(slot);
+	};
+	actions.units = [this] {
+		std::vector<HostedPluginUnit> result;
+		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
+		if (host != nullptr)
+		{
+			for (const auto& unit : host->units())
+			{
+				result.push_back({unit.name, unit.id});
+			}
+		}
+		return result;
+	};
+	actions.currentUnit = [this] {
+		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
+		return host != nullptr ? host->currentUnit() : -1;
+	};
+	actions.selectUnit = [this](int unitId) {
+		if (m_instrument != nullptr) { m_instrument->setUnit(unitId); }
 	};
 	actions.canReload = [this] {
 		return m_instrument != nullptr && !m_instrument->file().isEmpty();
@@ -184,6 +286,10 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 			HostedParameterEntry entry;
 			entry.name = info.name;
 			entry.unit = info.unit;
+			if (auto* host = m_instrument->host())
+			{
+				entry.groupPath = host->unitPath(info.unitId);
+			}
 			entry.model = model;
 			entry.automated = model->isAutomatedOrControlled();
 			const auto id = info.id;
@@ -200,7 +306,12 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 		return entries;
 	}, this);
 	layout->addWidget(m_panel);
-	layout->addStretch();
+	layout->addStretch(1);
+	connect(m_panel, &HostedPluginPanel::parametersVisibleChanged, this,
+		[layout, panel = m_panel](bool visible) {
+			layout->setStretch(layout->indexOf(panel), visible ? 1 : 0);
+			layout->setStretch(1, visible ? 0 : 1);
+		});
 	m_panel->refresh();
 }
 

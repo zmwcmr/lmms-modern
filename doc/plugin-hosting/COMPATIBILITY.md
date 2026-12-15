@@ -14,6 +14,7 @@
 | 统一宿主接口 | 完成 | `include/PluginHost.h`（`PluginHost`, `PluginProcessBlock`, `PluginParameterInfo`） |
 | 参数模型与自动化 | 完成 | `src/core/HostedPluginModels.cpp` |
 | 参数面板（过滤/仅自动化） | 完成 | `src/gui/HostedPluginPanel.cpp` |
+| 统一插件面板 | 完成 2026-12-15 | VST2/VST3/CLAP/LV2 乐器与 VST3/CLAP/LV2 效果共用 `HostedPluginPanel`；`Vst3EffectControlDialog`、`ClapEffectControlDialog` 改为薄包装 |
 | 预设：VST2 `.fxp/.fxb` | 完成 | `plugins/VstBase/VstPlugin.cpp` (`loadPresetFile`/`savePresetFile`) |
 | 预设：VST3 `.vstpreset` | 完成 | `plugins/Vst3Base/Vst3Preset.cpp`（乐器与效果） |
 | 预设：LV2 lilv 预设 | 完成 | `plugins/Lv2Instrument`, `tests/src/core/Lv2PresetTest.cpp` |
@@ -32,14 +33,16 @@
 | 崩溃恢复（横幅/Reload） | 完成 2026-12-13 | `HostedPluginPanel`, `Vst2PluginHost::hasHostCrashed`, VST3/CLAP watchdog |
 | 结构化崩溃报告与日志 | 完成 2026-12-15 | `PluginCrashReport`、`PluginCrashReport.cpp`、`showPluginCrashDetails` |
 | 插件 UI 缩放 | 完成 2026-12-13（固定尺寸/不配合插件保持 1x） | `UiScale`, `Vst2PluginHost`, `Vst3EditorWidget`, `Lv2ProcView`, `ClapPluginHost` |
-| 扫描子进程 | 完成 | `plugins/Vst3Base/scanner`, `src/core/PluginProcessSupervisor.cpp` |
+| 扫描子进程 | 完成 | `plugins/ClapBase/clap-scanner`, `plugins/Vst3Base/scanner`, `src/core/PluginProcessSupervisor.cpp` |
+| 统一宿主隔离策略 | 完成 2026-12-15 | `PluginHostPolicy`（`include/PluginHostPolicy.h`）：默认隔离、显式进程内、严格 helper 覆盖、不回退进程内 |
+| 统一宿主进程监管 | 完成 2026-12-15 | VST2/VST3/CLAP/LV2 全部经 `PluginProcessSupervisor`；helper 同名风格并同处插件目录 |
 | MIDI：音符/CC/弯音/通道触后/poly 触后/程序变更 | 完成 | `HostedInstrument::handleMidiEvent` |
 | 采样精确参数变化 | 完成 | `HostedPluginModels::queueChanges(frames)` |
 | 采样精确 MIDI 偏移 | 完成 | `Vst3Host`（`sampleOffset`）, `Vst2` (`sendMidi`) |
 | LV2 worker / options / state | 完成 | `src/core/lv2/Lv2Worker.cpp`, `Lv2Options.cpp` |
 | CLAP 乐器托管 | 完成 | `plugins/ClapBase/ClapPluginHost.cpp`, `plugins/ClapInstrument` |
 | CLAP 效果托管 | 完成（含编辑/参数面板） | `plugins/ClapEffect` |
-| CLAP 效果面板 | 完成 2026-12-02 | `ClapEffectControlDialog.cpp`（Bypass、Show GUI、参数、侧链） |
+| CLAP 效果面板 | 完成 2026-12-02，2026-12-15 统一 | `ClapEffectControlDialog.cpp` 使用共享 `HostedPluginPanel`（Bypass、GUI、参数、预设、A/B、Routing） |
 | CLAP 扫描与缓存 | 完成 | `src/core/ClapScan.cpp`, `PluginScanManagerDialog.cpp` |
 | CLAP 参数枚举与状态 chunk | 完成 | `ClapPluginHost::refreshParameters/saveState/loadState` |
 | CLAP 乐器编辑器（进程内 + 隔离宿主） | 完成 2026-12-02 | `ClapX11Editor.cpp`, `clap-host/main.cpp`, `X11EditorWindow.cpp` |
@@ -62,8 +65,10 @@
 | SysEx | **有** | **有**（单宿主进程） | **有** | **有** | — |
 | 参数回传（插件 UI → 模型） | 有 | **有**（编辑器 + DSP） | 有（UI 事件） | **有**（输出事件 → 模型） | — |
 | 参数手势/触摸录制 | 部分 | **有**（撤销检查点） | 部分 | **有**（撤销检查点） | — |
+| MIDI 控制器/MIDI learn 绑定 | **有**（CC 0 可用；回传不覆盖绑定） | **有**（CC 0 可用；回传不覆盖绑定） | **有**（模型级绑定） | **有**（回传不覆盖绑定） | —（B5 完成） |
 | 参数显示值（枚举/单位） | **有** | **有**（单宿主） | **有** | **有**（`value_to_text`，批量请求） | — |
-| 参数分组/单元树 | — | 部分（效果 Unit 下拉；面板树待做） | — | —（CLAP 无分组元数据） | B3 |
+| 参数分组/单元树 | **有**（无分组参数按名称排序） | **有**（unit 层级折叠分组；乐器与效果共用 Unit 下拉） | —（按名称排序） | —（CLAP 无分组元数据，按名称排序） | —（B3 完成） |
+| 自动化时序/曲线/录制 | **有**（tick 帧偏移 + 子块参数事件；Log 缩放、录制哨兵修复） | **有**（逐帧参数事件队列；Log 缩放、录制哨兵修复） | 部分（控制端口 block-rate；模型缩放/录制修复） | **有**（逐帧参数事件队列） | —（B4 完成） |
 | 多输出（多条额外总线） | **有**（通道对） | **有**（乐器 + 效果） | **有**（乐器 + 效果） | **有**（最多 4 条，效果面板可选总线/增益） | H6 |
 | 侧链输入 | 无 | **有**（可选总线） | **有**（可选总线） | **有**（效果面板可选） | H6 |
 | 通道/端口映射 UI | 额外输出总线 + 增益 | 额外输出总线 + 增益 | 额外输出总线 + 增益 | 有（乐器面板；效果待接） | C4 剩余 |
@@ -74,13 +79,15 @@
 | 用户预设管理 | 重命名/删除/拖入 | 重命名/删除/拖入 | 重命名/删除/拖入 | **无** | E3/H |
 | 状态可移植性 | 大小 + 缺失文件 + 重定位 | 大小 + 缺失文件 + 重定位 | 大小 + 缺失文件 + 重定位 | 有（乐器面板 + 效果对话框） | — |
 | 程序/单元与预设同步 | 预设文件/状态后取消选择（`custompreset`） | 同左 + Unit | **有**（按 preset URI 随工程保存） | **无**（CLAP 无 program 元数据） | — |
-| 默认进程隔离 | 有 | 有 | **有** | **有**（DSP 与编辑器都在 `lmms-clap-host`） | — |
+| MIDI Program Change 与程序下拉同步 | **有**（映射为宿主程序选择，越界回退 MIDI） | **有**（映射到程序参数） | 转发 MIDI | 转发 MIDI | —（A5 完成） |
+| 程序列表插件侧刷新 | **有**（`IdVstProgramChanged` + `audioMasterUpdateDisplay`） | **有**（`restartComponent` + 远程 `get-programs`） | — | — | —（A5 完成） |
+| 默认进程隔离 | 有 | 有 | **有**（统一策略，helper 缺失/失败不回退进程内） | **有**（DSP 与编辑器都在 `lmms-clap-host`） | —（F2c 完成） |
 | DSP 看门狗 | 子进程监控 + 崩溃横幅/Reload | **有**（超时重启 + 崩溃横幅/Reload） | **有**（远程宿主崩溃检测 + 崩溃横幅/Reload） | **有**（2s 超时 + 2s 看门狗重启，失败时崩溃横幅/Reload） | — |
 | 崩溃报告/日志 | **有**（PID/退出码/阶段/日志） | **有**（远程宿主 PID/信号/阶段/日志） | **有**（远程宿主 PID/退出状态/阶段/日志） | **有**（远程宿主 PID/信号/阶段/日志） | —（F3 完成） |
 | 插件 bypass | **有**（乐器） | **有**（乐器 + 效果） | **有**（乐器 + 效果） | **有**（Hosted 通用） | — |
 | 导出尾部渲染 | **有** | **有** | **有** | **有**（固定 10s + 静音提前结束） | — |
 | 导出采样率/块大小一致性 | 有（`updateSampleRate`） | **有**（宿主重新 `setupProcessing`，远程原地重配置） | **有**（options 或 `reload()`） | **有**（重新 `activate`，远程原地重配置） | —（G4 完成） |
-| 编辑器 DPI/缩放统一 | **有**（PreSonus 缩放，固定尺寸除外） | **有**（content scale） | **有**（`ui:scaleFactor`/`opts:interface`） | **有**（`clap.gui.set_scale`） | I1（独立窗口 DPI 待统一） |
+| 编辑器 DPI/缩放统一 | **有**（PreSonus 缩放，固定尺寸除外） | **有**（content scale；能力在打开前探测并同步到远程宿主） | **有**（`ui:scaleFactor`/`opts:interface`） | **有**（`clap.gui.set_scale`） | I1（独立窗口 DPI 待统一） |
 | CLAP 支持 | — | — | — | **有**（H1–H5 完成，H6 基本完成，H7 部分） | H |
 
 ## 3. 具体证据
@@ -148,14 +155,26 @@ begin/end。`Vst3Instrument` 绑定到 `Vst3ParameterModels`：
 - 写入不产生逐步骤 journal 条目
 - 手势开始添加一次撤销检查点
 
-### 3.7 隔离默认值
+### 3.7 隔离默认值（统一策略，2026-12-15）
 
-- VST3：`Vst3Instrument::openPlugin` 默认请求远程 DSP
-  （`LMMS_VST3_REMOTE_DSP` 可用 `0` 关闭）。
-- LV2：Linux 上默认隔离；`LMMS_LV2_INPROCESS=1` 或
-  `LMMS_LV2_REMOTE=0` 可回退到进程内。
-- CLAP：存在 `lmms-clap-host` 时默认隔离（DSP 与编辑器都在宿主进程）；
-  `LMMS_CLAP_INPROCESS=1` 可回退到进程内。
+`PluginHostPolicy` 为 VST2/VST3/CLAP/LV2 统一决定宿主模式：
+
+- Linux 上默认隔离；VST2 没有进程内适配器，始终隔离。
+- 统一开关 `LMMS_PLUGIN_HOST_MODE=auto|isolated|in-process`；旧开关
+  `LMMS_VST3_REMOTE_DSP=0`、`LMMS_VST3_EDITOR_LOCAL`、
+  `LMMS_CLAP_INPROCESS`、`LMMS_LV2_INPROCESS`、`LMMS_LV2_REMOTE=0`
+  继续映射到统一模式（旧开关在 `auto`/未设置时生效，统一开关优先）。
+- 默认隔离模式下，helper 缺失、启动失败或加载失败会报错，不再自动
+  回退到进程内；只有显式请求进程内（或平台本身不支持隔离）才使用
+  本地适配器。`LMMS_VST3_HOST`/`LMMS_CLAP_HOST`/`LMMS_LV2_HOST` 覆盖为
+  严格模式，指向不存在的路径时报错而不是另找 helper。
+- 四个宿主帮助程序统一位于构建树 `plugins/` 与安装目录 `PLUGIN_DIR`：
+  `lmms-vst2-host`（Linux Wine 变体为 `lmms-vst2-host-wine64` /
+  `lmms-vst2-host-wine32`）、`lmms-vst3-host`、`lmms-clap-host`、
+  `lmms-lv2-host`；`lmms-clap-scanner` 也随 host 放在同一目录。
+- `HostedPluginPanel` 显示 `Isolated` 或 `In-process` 状态。
+- VST2 使用 `PluginProcessSupervisor::Mode::WatcherThread`，LV2/VST3/CLAP
+  使用 `Mode::Direct`；四格式的启动、停止、崩溃通知都经过同一监管层。
 
 ### 3.8 多输出与侧链（已实现）
 
@@ -275,6 +294,58 @@ Vital 等其它插件矩阵。
 - 空实例保护：`Lv2Proc::run()` 在 `m_instance` 与 `m_remote` 都为空时
   清零输出端口、清空 MIDI 输出并返回，不再把空实例交给
   `lilv_instance_run`（曾表现为音频线程 `signal 11`）。
+
+### 3.14 参数分组（已实现）
+
+VST3 的 `Vst3HostBase::Parameter` 记录 `unitId`（远程 DSP 通过 `ready`
+消息传递），`Vst3HostBase::unitPath()` 沿 `Unit::parentId` 生成单位层级
+路径并省略单一合成根单位。`Vst3PluginHost` 把路径写入通用
+`PluginParameterInfo::groupPath`，VST3 乐器视图也把同一路径传给
+`HostedParameterEntry::groupPath`。
+
+`HostedPluginPanel` 按分组路径创建嵌套的可折叠区段；筛选框和
+“Automated only” 只显示匹配参数，有匹配的分组自动展开、无匹配的分组
+隐藏，清除筛选后恢复用户折叠状态。VST2/CLAP/LV2 等不带分组元数据的
+参数按名称（不区分大小写）排序；VST3 效果对话框保留原有 Unit 下拉框。
+
+### 3.15 统一插件面板（2026-12-15）
+
+`HostedPluginPanel` 现在是 VST2/VST3/CLAP/LV2 乐器与 VST3/CLAP/LV2 效果
+共用的面板：标题/厂商、Bypass、Routing（输入侧链与额外输出）、参数抽屉、
+Reload、A/B、Portability、Default、预设/程序、Unit 下拉和崩溃横幅都由同一
+套代码生成。`Vst3EffectControlDialog` 与 `ClapEffectControlDialog` 只负责
+把格式能力接到 `HostedPluginActions`，不再各自维护工具栏和参数网格；
+LV2 效果继续通过 `Lv2ProcView` 使用同一面板。
+
+`HostedEffect` 补齐 A/B 快照、设为默认、状态可移植性与缺失文件重定位，
+供 VST3/CLAP/LV2 效果共用。VST2 旧效果（`VstEffect`）仍使用历史嵌入编辑器
+对话框，尚未迁移到该面板。
+
+### 3.16 自动化质量（2026-12-15）
+
+`AutomatableModel::setValueAtFrame` 按当前音频周期记录自动化更新的帧
+偏移，`valueBuffer()` 输出逐帧台阶时间线；`Song::processAutomations`
+在 tick 边界写入该时间线，`HostedPluginModels`/`Vst3ParameterModels`
+通过逐帧变化生成带采样偏移的参数事件，因此同一音频块内的多个 tick
+不再被整块线性插值抹平。VST3 与 VST2/CLAP 宿主分别使用队列参数事件
+或子块参数事件消费这些偏移；LV2 控制端口仍按块更新。
+
+`AutomationClip` 的录制哨兵改为 NaN 并在开始录制与清空时重置，首个
+录制值为 0 也会写入；Song 录制路径检查 clip 偏移区间并跳过无目标
+模型的剪贴。线性/对数参数模型的缩放与 normalized 映射保持 round-trip，
+自动化编辑器提示统一使用模型 `displayValue()`。
+
+### 3.17 MIDI learn / 控制器绑定（2026-12-15）
+
+VST2/VST3/CLAP/LV2 的插件参数模型都是 `FloatModel`，可通过参数控件
+右键 “Connect to controller...” 打开统一的 `ControllerConnectionDialog`。
+对话框自动检测 MIDI CC（包括 CC 0），未学习时保持 NONE；绑定后控制器
+连接随模型与工程 XML 保存/恢复。
+
+`HostedPluginModels` 与 `Vst3ParameterModels` 在参数已自动化或已连接
+控制器时忽略插件侧回传，控制器值和自动化保持控制权；sample-exact 控制器
+通过逐帧 `ValueBuffer` 生成带采样偏移的参数事件。`HostedPluginPanel` 的
+自动化/控制器 “A” 标记会随绑定状态即时刷新。
 
 ## 4. 与 Carla/Ardour 的结构性差异
 

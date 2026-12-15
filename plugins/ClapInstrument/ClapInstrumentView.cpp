@@ -38,6 +38,13 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 		return host != nullptr ? m_instrument->displayName() : QString();
 	};
 	actions.vendor = [] { return QStringLiteral("CLAP"); };
+	actions.location = [this] {
+		return m_instrument != nullptr ? m_instrument->filePath() : QString();
+	};
+	actions.isProcessIsolated = [this] {
+		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
+		return host != nullptr && host->isProcessIsolated();
+	};
 	actions.hasEditor = [this] {
 		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
 		if (host == nullptr) { return false; }
@@ -216,7 +223,7 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 			auto* model = models.model(index);
 			if (model == nullptr) { continue; }
 			const auto& info = models.parameter(index);
-			entries.push_back({info.name, info.unit, model,
+			entries.push_back({info.name, info.unit, info.groupPath, model,
 				model->isAutomatedOrControlled(),
 				[this, id = info.id](double value) {
 					auto* host = m_instrument != nullptr
@@ -253,7 +260,12 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 		}
 	}
 	layout->addWidget(m_panel);
-	layout->addStretch();
+	layout->addStretch(1);
+	connect(m_panel, &HostedPluginPanel::parametersVisibleChanged, this,
+		[layout, panel = m_panel](bool visible) {
+			layout->setStretch(layout->indexOf(panel), visible ? 1 : 0);
+			layout->setStretch(1, visible ? 0 : 1);
+		});
 	m_panel->refresh();
 }
 

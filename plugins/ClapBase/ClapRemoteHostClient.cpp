@@ -28,26 +28,15 @@
 
 #include "ClapPluginHost.h"
 #include "FontHelper.h"
+#include "PluginHostPolicy.h"
 #include "Vst3SharedAudio.h"
 
 namespace lmms
 {
 
-namespace
-{
-
-QString runtimePath()
-{
-	return QDir(QCoreApplication::applicationDirPath()).filePath(
-		QStringLiteral("lmms-clap-host"));
-}
-
-} // namespace
-
 std::unique_ptr<PluginHost> makeClapPluginHost(int bufferedPeriods)
 {
-	if (qEnvironmentVariableIsSet("LMMS_CLAP_INPROCESS")
-		|| ClapRemoteHostClient::hostExecutable().isEmpty())
+	if (PluginHostPolicy::useInProcess(PluginFormat::Clap))
 	{
 		return std::make_unique<ClapPluginHost>();
 	}
@@ -55,11 +44,26 @@ std::unique_ptr<PluginHost> makeClapPluginHost(int bufferedPeriods)
 }
 
 ClapRemoteHostClient::ClapRemoteHostClient(int bufferedPeriods) :
-	QObject(nullptr), m_pipeline(bufferedPeriods)
+	QObject(nullptr),
+	m_supervisor(PluginProcessSupervisor::Mode::Direct, this),
+	m_pipeline(bufferedPeriods)
 {
 	m_watchdog = new QTimer(this);
 	m_watchdog->setInterval(2000);
 	connect(m_watchdog, &QTimer::timeout, this, [this] { onWatchdog(); });
+	connect(&m_supervisor, &PluginProcessSupervisor::crashed, this,
+		[this] {
+			const int exitCode = m_supervisor.exitCode();
+			const QProcess::ExitStatus exitStatus =
+				m_supervisor.exitStatus();
+			if (!m_stopping
+				&& (exitStatus == QProcess::CrashExit || exitCode != 0))
+			{
+				m_crashed.store(true, std::memory_order_relaxed);
+				recordCrash(exitCode, exitStatus);
+			}
+			m_running = false;
+		}, Qt::DirectConnection);
 	m_autoRestart = qEnvironmentVariableIsEmpty("LMMS_CLAP_REMOTE_RESTART")
 		|| qEnvironmentVariableIntValue("LMMS_CLAP_REMOTE_RESTART") != 0;
 }
@@ -71,23 +75,9 @@ ClapRemoteHostClient::~ClapRemoteHostClient()
 
 QString ClapRemoteHostClient::hostExecutable()
 {
-	const auto override = qEnvironmentVariable("LMMS_CLAP_HOST");
-	if (!override.isEmpty() && QFileInfo::exists(override))
-	{
-		return override;
-	}
-	const auto candidate = runtimePath();
-	if (QFileInfo::exists(candidate)) { return candidate; }
-	if (const QByteArray pluginDir = qgetenv("LMMS_PLUGIN_DIR");
-		!pluginDir.isEmpty())
-	{
-		const auto fromEnv = QDir(QString::fromLocal8Bit(pluginDir)).filePath(
-			QStringLiteral("lmms-clap-host"));
-		if (QFileInfo::exists(fromEnv)) { return fromEnv; }
-	}
-	const auto plugins = QDir(QCoreApplication::applicationDirPath()).filePath(
-		QStringLiteral("plugins/lmms-clap-host"));
-	return QFileInfo::exists(plugins) ? plugins : QString();
+	return PluginHostPolicy::findHostExecutable(
+		PluginHostPolicy::hostExecutableName(PluginFormat::Clap),
+		"LMMS_CLAP_HOST");
 }
 
 PluginFormat ClapRemoteHostClient::format() const { return PluginFormat::Clap; }
@@ -211,13 +201,7 @@ void ClapRemoteHostClient::stop()
 	if (m_audio != nullptr) { m_audio->stop.store(true, std::memory_order_relaxed); }
 	if (m_watchdog != nullptr) { m_watchdog->stop(); }
 	if (m_request != nullptr) { sem_post(static_cast<sem_t*>(m_request)); }
-	if (m_process != nullptr)
-	{
-		m_process->terminate();
-		if (!m_process->waitForFinished(1000)) { m_process->kill(); }
-		delete m_process;
-		m_process = nullptr;
-	}
+	m_supervisor.stop();
 	if (m_socket != nullptr) { delete m_socket; m_socket = nullptr; }
 	if (m_server != nullptr) { delete m_server; m_server = nullptr; }
 	if (m_shared != nullptr) { m_shared->detach(); delete m_shared; m_shared = nullptr; }
@@ -262,12 +246,8 @@ bool ClapRemoteHostClient::isLoaded() const
 
 qint64 ClapRemoteHostClient::hostProcessId() const
 {
-	if (m_process != nullptr)
-	{
-		const qint64 pid = m_process->processId();
-		if (pid > 0) { return pid; }
-	}
-	return m_hostPid;
+	const qint64 pid = m_supervisor.processId();
+	return pid > 0 ? pid : m_hostPid;
 }
 
 
@@ -278,8 +258,7 @@ void ClapRemoteHostClient::recordCrash(int exitCode,
 {
 	PluginCrashReport report;
 	report.pluginPath = m_loadRequest.path;
-	report.hostExecutable = m_process != nullptr
-		? m_process->program() : QString();
+	report.hostExecutable = m_supervisor.process()->program();
 	report.hostPid = hostProcessId();
 	if (exitStatus == QProcess::CrashExit)
 	{
@@ -344,22 +323,9 @@ bool ClapRemoteHostClient::start(const PluginLoadRequest& request,
 		return false;
 	}
 
-	m_process = new QProcess;
-	connect(m_process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-		this, [this](int exitCode, QProcess::ExitStatus exitStatus) {
-			if (!m_stopping
-				&& (exitStatus == QProcess::CrashExit || exitCode != 0))
-			{
-				m_crashed.store(true, std::memory_order_relaxed);
-				recordCrash(exitCode, exitStatus);
-			}
-		});
-	m_process->setProcessChannelMode(QProcess::ForwardedChannels);
-	m_process->setProgram(executable);
-	m_process->setArguments({m_socketName, m_sharedKey, m_requestName,
-		m_doneName, request.path + QLatin1Char('|') + request.classId});
-	m_process->start();
-	if (!m_process->waitForStarted(5000))
+	const QStringList arguments{m_socketName, m_sharedKey, m_requestName,
+		m_doneName, request.path + QLatin1Char('|') + request.classId};
+	if (!m_supervisor.start(executable, arguments, 5000))
 	{
 		if (error) { *error = QStringLiteral("Could not start lmms-clap-host."); }
 		return false;
@@ -386,7 +352,7 @@ bool ClapRemoteHostClient::start(const PluginLoadRequest& request,
 	if (!waitReady(error)) { return false; }
 	m_running = true;
 	m_started = true;
-	m_hostPid = m_process != nullptr ? m_process->processId() : 0;
+	m_hostPid = m_supervisor.processId();
 	setCrashPhase(PluginCrashPhase::Idle);
 	clearHostCrashReport();
 	if (m_autoRestart && m_watchdog != nullptr) { m_watchdog->start(); }
