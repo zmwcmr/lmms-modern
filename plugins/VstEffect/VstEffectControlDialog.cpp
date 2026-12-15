@@ -31,6 +31,7 @@
 #include <QTimer>
 
 #include "VstEffectControlDialog.h"
+#include "HostedPluginPanel.h"
 #include "VstEffect.h"
 #include "VstPlugin.h"
 
@@ -103,11 +104,8 @@ VstEffectControlDialog::VstEffectControlDialog( VstEffectControls * _ctl ) :
 		connect(m_crashDetailsButton, &QPushButton::clicked, this, [this] {
 			auto* effect = m_controls != nullptr ? m_controls->effect() : nullptr;
 			const QString details = effect != nullptr
-				? effect->pluginCrashMessage() : QString();
-			QMessageBox::warning(this, tr("Plugin crashed"),
-				details.isEmpty()
-					? tr("The isolated plugin host process stopped unexpectedly.")
-					: details);
+				? effect->pluginCrashDetails() : QString();
+			showPluginCrashDetails(this, details);
 		});
 		m_statusTimer = new QTimer(this);
 		m_statusTimer->setInterval(1000);

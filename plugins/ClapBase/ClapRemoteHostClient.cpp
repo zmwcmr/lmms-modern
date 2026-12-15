@@ -119,6 +119,79 @@ void ClapRemoteHostClient::unload()
 	stop();
 }
 
+bool ClapRemoteHostClient::reconfigure(double sampleRate, int maxBlockSize,
+	QString* error)
+{
+	std::lock_guard<std::mutex> lifecycleLock(m_lifecycleMutex);
+	if (!m_running || m_socket == nullptr)
+	{
+		if (error != nullptr)
+		{
+			*error = QStringLiteral("No CLAP plugin is loaded.");
+		}
+		return false;
+	}
+	const double nextSampleRate =
+		sampleRate > 0.0 ? sampleRate : 44100.0;
+	const int nextMaxBlockSize = std::max(1, maxBlockSize);
+	QJsonObject request;
+	request.insert(QStringLiteral("type"), QStringLiteral("reconfigure"));
+	request.insert(QStringLiteral("sampleRate"), nextSampleRate);
+	request.insert(QStringLiteral("maxBlockSize"), nextMaxBlockSize);
+	sendMessage(request);
+	while (true)
+	{
+		const int newline = m_readBuffer.indexOf('\n');
+		if (newline >= 0)
+		{
+			const auto document = QJsonDocument::fromJson(
+				m_readBuffer.left(newline));
+			m_readBuffer.remove(0, newline + 1);
+			if (!document.isObject()) { continue; }
+			const auto message = document.object();
+			if (message.value(QStringLiteral("type")).toString()
+					!= QLatin1String("reconfigured"))
+			{
+				continue;
+			}
+			const bool ok = message.value(QStringLiteral("ok")).toBool();
+			if (ok)
+			{
+				m_loadRequest.sampleRate = nextSampleRate;
+				m_loadRequest.maxBlockSize = nextMaxBlockSize;
+				m_blockSize = nextMaxBlockSize;
+				if (message.contains(QStringLiteral("latency")))
+				{
+					m_latency.store(
+						message.value(QStringLiteral("latency")).toInt(),
+						std::memory_order_relaxed);
+				}
+			}
+			else if (error != nullptr)
+			{
+				*error = message.value(QStringLiteral("error")).toString();
+			}
+			return ok;
+		}
+		if (!m_socket->waitForReadyRead(5000))
+		{
+			if (error != nullptr)
+			{
+				*error = QStringLiteral("The CLAP host did not reconfigure.");
+			}
+			return false;
+		}
+		if (!appendSocketData())
+		{
+			if (error != nullptr)
+			{
+				*error = QStringLiteral("The CLAP host connection failed.");
+			}
+			return false;
+		}
+	}
+}
+
 void ClapRemoteHostClient::stop()
 {
 	// Do not let the audio thread enter process() while the QProcess and the
@@ -189,8 +262,39 @@ bool ClapRemoteHostClient::isLoaded() const
 
 qint64 ClapRemoteHostClient::hostProcessId() const
 {
-	return m_process != nullptr
-		? static_cast<qint64>(m_process->processId()) : 0;
+	if (m_process != nullptr)
+	{
+		const qint64 pid = m_process->processId();
+		if (pid > 0) { return pid; }
+	}
+	return m_hostPid;
+}
+
+
+
+
+void ClapRemoteHostClient::recordCrash(int exitCode,
+	QProcess::ExitStatus exitStatus, const QString& message)
+{
+	PluginCrashReport report;
+	report.pluginPath = m_loadRequest.path;
+	report.hostExecutable = m_process != nullptr
+		? m_process->program() : QString();
+	report.hostPid = hostProcessId();
+	if (exitStatus == QProcess::CrashExit)
+	{
+		report.signalNumber = exitCode;
+	}
+	else
+	{
+		report.exitCode = exitCode;
+	}
+	report.phase = crashPhase();
+	report.message = message.isEmpty()
+		? QStringLiteral("The CLAP host process stopped unexpectedly. "
+			"The plugin is silent until it is reloaded.")
+		: message;
+	recordHostCrash(report);
 }
 
 bool ClapRemoteHostClient::start(const PluginLoadRequest& request,
@@ -198,8 +302,10 @@ bool ClapRemoteHostClient::start(const PluginLoadRequest& request,
 {
 	stop();
 	std::lock_guard<std::mutex> lifecycleLock(m_lifecycleMutex);
+	setCrashPhase(PluginCrashPhase::Loading);
 	m_stopping = false;
 	m_crashed.store(false, std::memory_order_relaxed);
+	m_hostPid = 0;
 	m_loadRequest = request;
 	m_started = false;
 	const auto executable = hostExecutable();
@@ -245,6 +351,7 @@ bool ClapRemoteHostClient::start(const PluginLoadRequest& request,
 				&& (exitStatus == QProcess::CrashExit || exitCode != 0))
 			{
 				m_crashed.store(true, std::memory_order_relaxed);
+				recordCrash(exitCode, exitStatus);
 			}
 		});
 	m_process->setProcessChannelMode(QProcess::ForwardedChannels);
@@ -279,6 +386,9 @@ bool ClapRemoteHostClient::start(const PluginLoadRequest& request,
 	if (!waitReady(error)) { return false; }
 	m_running = true;
 	m_started = true;
+	m_hostPid = m_process != nullptr ? m_process->processId() : 0;
+	setCrashPhase(PluginCrashPhase::Idle);
+	clearHostCrashReport();
 	if (m_autoRestart && m_watchdog != nullptr) { m_watchdog->start(); }
 	return true;
 }
@@ -497,6 +607,7 @@ void ClapRemoteHostClient::setTransport(const PluginTransportInfo& info)
 bool ClapRemoteHostClient::process(const PluginProcessBlock& block)
 {
 	if (block.frames <= 0) { return false; }
+	setCrashPhase(PluginCrashPhase::Processing);
 	const auto period = m_pipeline.nextPeriod();
 	const bool hasOutputBuses = block.outputBusCount > 0 && block.outputBuses != nullptr;
 	const int outputBuses = hasOutputBuses ? block.outputBusCount : 1;
@@ -788,6 +899,7 @@ void ClapRemoteHostClient::dispatchFeedback()
 bool ClapRemoteHostClient::openPluginEditor(quintptr, QString* error)
 {
 	if (m_socket == nullptr) { return false; }
+	setCrashPhase(PluginCrashPhase::Editor);
 	QJsonObject request;
 	request.insert(QStringLiteral("type"), QStringLiteral("open-editor"));
 	request.insert(QStringLiteral("scale"), gui::pluginUiScale());
@@ -819,6 +931,7 @@ bool ClapRemoteHostClient::openPluginEditor(quintptr, QString* error)
 void ClapRemoteHostClient::closePluginEditor()
 {
 	m_editorOpen = false;
+	setCrashPhase(PluginCrashPhase::Idle);
 	QJsonObject request;
 	request.insert(QStringLiteral("type"), QStringLiteral("close-editor"));
 	sendMessage(request);
@@ -828,6 +941,7 @@ PluginStateBlob ClapRemoteHostClient::saveState(QString* error)
 {
 	PluginStateBlob blob;
 	if (m_socket == nullptr) { return blob; }
+	setCrashPhase(PluginCrashPhase::SavingState);
 	QJsonObject request;
 	request.insert(QStringLiteral("type"), QStringLiteral("get-state"));
 	sendMessage(request);
@@ -865,6 +979,7 @@ bool ClapRemoteHostClient::loadState(const PluginStateBlob& state, QString* erro
 	m_cachedStatePrimary = state.primary;
 	m_cachedStateSecondary = state.secondary;
 	if (m_socket == nullptr) { return false; }
+	setCrashPhase(PluginCrashPhase::LoadingState);
 	QJsonObject request;
 	request.insert(QStringLiteral("type"), QStringLiteral("set-state"));
 	request.insert(QStringLiteral("primary"),
@@ -910,6 +1025,8 @@ void ClapRemoteHostClient::onWatchdog()
 		return;
 	}
 	m_crashed.store(true, std::memory_order_relaxed);
+	recordCrash(0, QProcess::NormalExit,
+		QStringLiteral("The CLAP host stopped responding and was restarted."));
 	const auto values = m_values;
 	const auto primary = m_cachedStatePrimary;
 	const auto secondary = m_cachedStateSecondary;
@@ -929,6 +1046,7 @@ void ClapRemoteHostClient::onWatchdog()
 			setParameter(id, value, 0);
 		}
 		m_crashed.store(false, std::memory_order_relaxed);
+		clearHostCrashReport();
 		qWarning("CLAP host restarted");
 	}
 	else

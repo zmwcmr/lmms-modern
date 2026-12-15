@@ -93,8 +93,6 @@ Lv2Instrument::Lv2Instrument(InstrumentTrack *instrumentTrackArg,
 
 	connect(instrumentTrack()->pitchRangeModel(), SIGNAL(dataChanged()),
 		this, SLOT(updatePitchRange()), Qt::DirectConnection);
-	connect(Engine::audioEngine(), &AudioEngine::sampleRateChanged,
-		this, &Lv2Instrument::onSampleRateChanged);
 
 	// now we need a play-handle which cares for calling play()
 	auto iph = new InstrumentPlayHandle(this, instrumentTrackArg);
@@ -128,20 +126,6 @@ void Lv2Instrument::clearRunningNotes()
 #ifdef LV2_INSTRUMENT_USE_MIDI
 	for (int i = 0; i < NumKeys; ++i) { m_runningNotes[i] = 0; }
 #endif
-}
-
-
-
-
-void Lv2Instrument::onSampleRateChanged()
-{
-	// A plugin which exposes the options interface accepts the new rate in
-	// place; the others assume a fixed rate and have to be re-created. The
-	// reload keeps the plugin state, so it is only a short interruption.
-	if (!setSampleRateOption(Engine::audioEngine()->outputSampleRate()))
-	{
-		reload();
-	}
 }
 
 

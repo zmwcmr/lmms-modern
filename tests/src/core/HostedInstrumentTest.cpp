@@ -119,6 +119,30 @@ private slots:
 		QCOMPARE(instrument.parameterModels().model(0)->value(), 0.25f);
 	}
 
+	void reconfiguresOnAudioDeviceChange()
+	{
+		static const Plugin::Descriptor descriptor{
+			"hostedtest", "Hosted Test", "test", "LMMS", 1,
+			Plugin::Type::Instrument, nullptr, ""
+		};
+
+		auto host = std::make_unique<FakePluginHost>();
+		auto* const hostPtr = host.get();
+		HostedInstrument instrument(nullptr, &descriptor, nullptr,
+			std::move(host));
+		instrument.initializeModels();
+
+		auto* engine = Engine::audioEngine();
+		QVERIFY(engine != nullptr);
+		emit engine->sampleRateChanged();
+
+		QCOMPARE(hostPtr->m_reconfigurations.size(), 1u);
+		QCOMPARE(hostPtr->m_reconfigurations.front().sampleRate,
+			static_cast<double>(engine->outputSampleRate()));
+		QCOMPARE(hostPtr->m_reconfigurations.front().maxBlockSize,
+			static_cast<int>(engine->framesPerPeriod()));
+	}
+
 	void playsMultipleOutputBuses()
 	{
 		static const Plugin::Descriptor descriptor{

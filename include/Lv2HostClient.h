@@ -37,6 +37,7 @@
 
 #include "LmmsTypes.h"
 #include "Lv2HostProtocol.h"
+#include "PluginHost.h"
 #include "PluginProcessSupervisor.h"
 #include "RemotePluginBase.h"
 #include "SharedMemory.h"
@@ -157,7 +158,21 @@ public:
 	const std::vector<float>& controlValues() const { return m_controlSnapshot; }
 
 	//! Process ID of the child, 0 when not running (used by tests).
-	qint64 processId() const { return m_supervisor.processId(); }
+	qint64 processId() const
+	{
+		const qint64 pid = m_supervisor.processId();
+		return pid > 0 ? pid : m_hostPid;
+	}
+	//! True after the child process died unexpectedly.
+	bool hasCrashed() const { return m_crashed; }
+	void clearCrashed() { m_crashed = false; }
+	int lastExitCode() const { return m_lastExitCode; }
+	bool exitedByCrash() const { return m_lastExitByCrash; }
+	const QString& hostExecutable() const { return m_hostExecutable; }
+	PluginCrashPhase crashPhase() const
+	{
+		return m_phase.load(std::memory_order_relaxed);
+	}
 
 	enum class ProcessingMode
 	{
@@ -223,9 +238,14 @@ private:
 	bool m_failed = true;
 	bool m_stopping = false;
 	bool m_uiOpen = false;
+	bool m_crashed = false;
 	int m_lastExitCode = 0;
 	int m_lastExitStatus = 0;
+	bool m_lastExitByCrash = false;
+	qint64 m_hostPid = 0;
+	QString m_hostExecutable;
 	QString m_error;
+	std::atomic<PluginCrashPhase> m_phase{PluginCrashPhase::Unknown};
 #ifndef SYNC_WITH_SHM_FIFO
 	int m_serverSocket = -1;
 	QString m_socketFile;

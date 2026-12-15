@@ -62,6 +62,7 @@ void Vst3PluginHost::adopt(Vst3HostBase* host)
 {
 	m_host = host;
 	m_parameters.clear();
+	clearHostCrashReport();
 	if (m_host != nullptr)
 	{
 		refreshParameters();
@@ -144,6 +145,21 @@ void Vst3PluginHost::unload()
 		m_host->unload();
 	}
 	m_parameters.clear();
+	clearHostCrashReport();
+}
+
+
+
+
+bool Vst3PluginHost::reconfigure(double sampleRate, int maxBlockSize,
+	QString* error)
+{
+	if (m_host == nullptr || !m_host->isLoaded())
+	{
+		setError(error, QStringLiteral("No VST3 plugin is loaded"));
+		return false;
+	}
+	return m_host->reconfigure(sampleRate, maxBlockSize, error);
 }
 
 
@@ -159,7 +175,29 @@ bool Vst3PluginHost::isLoaded() const
 
 bool Vst3PluginHost::hasHostCrashed() const
 {
-	return m_host != nullptr && m_host->hasHostCrashed();
+	if (m_host == nullptr || !m_host->hasHostCrashed())
+	{
+		return false;
+	}
+	syncRemoteCrash();
+	return true;
+}
+
+
+
+
+void Vst3PluginHost::syncRemoteCrash() const
+{
+	if (m_host == nullptr)
+	{
+		return;
+	}
+	const PluginCrashReport report = m_host->crashReport();
+	if (!report.crashed)
+	{
+		return;
+	}
+	const_cast<Vst3PluginHost*>(this)->recordHostCrash(report);
 }
 
 
@@ -176,6 +214,7 @@ QString Vst3PluginHost::hostCrashMessage() const
 void Vst3PluginHost::clearHostCrash()
 {
 	if (m_host != nullptr) { m_host->clearHostCrash(); }
+	clearHostCrashReport();
 }
 
 

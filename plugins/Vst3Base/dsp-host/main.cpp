@@ -530,6 +530,21 @@ int main(int argc, char* argv[])
 					message.value(QStringLiteral("controller")).toString().toLatin1());
 				host.setState(comp, ctrl);
 			}
+			else if (type == QLatin1String("reconfigure"))
+			{
+				QString reconfigureError;
+				const bool ok = host.reconfigure(
+					message.value(QStringLiteral("sampleRate")).toDouble(),
+					message.value(QStringLiteral("maxBlockSize")).toInt(),
+					&reconfigureError);
+				QJsonObject reply;
+				reply.insert(QStringLiteral("type"),
+					QStringLiteral("reconfigured"));
+				reply.insert(QStringLiteral("ok"), ok);
+				reply.insert(QStringLiteral("error"), reconfigureError);
+				reply.insert(QStringLiteral("latency"), host.latencySamples());
+				sendMessage(socket, reply);
+			}
 			else if (type == QLatin1String("open-editor"))
 			{
 				const auto window = static_cast<quintptr>(

@@ -80,8 +80,10 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 {
 	stop();
 
+	setHostCrashPhase(PluginCrashPhase::Loading);
 	m_stopping = false;
 	m_crashed.store(false, std::memory_order_relaxed);
+	m_hostPid = 0;
 	m_bundlePath = bundlePath;
 	m_classId = classId;
 	m_sampleRate = sampleRate;
@@ -152,9 +154,12 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 		this, [this](int exitCode, QProcess::ExitStatus exitStatus) {
 			if (!m_stopping)
 			{
-				if (exitStatus == QProcess::CrashExit || exitCode != 0)
+				const bool crashed = exitStatus == QProcess::CrashExit
+					|| exitCode != 0;
+				if (crashed)
 				{
 					m_crashed.store(true, std::memory_order_relaxed);
+					recordCrash(exitCode, exitStatus);
 				}
 				m_running = false;
 			}
@@ -315,6 +320,9 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 
 	m_running = true;
 	m_started = true;
+	m_hostPid = m_process != nullptr ? m_process->processId() : 0;
+	setHostCrashPhase(PluginCrashPhase::Idle);
+	clearCrashReport();
 	if (m_autoRestart && m_watchdog != nullptr)
 	{
 		m_watchdog->start();
@@ -430,6 +438,52 @@ bool Vst3RemoteHostClient::load(const QString& bundlePath,
 void Vst3RemoteHostClient::unload()
 {
 	stop();
+}
+
+bool Vst3RemoteHostClient::reconfigure(double sampleRate, int maxBlockSize,
+	QString* error)
+{
+	if (!m_running || m_socket == nullptr)
+	{
+		if (error != nullptr)
+		{
+			*error = tr("No VST3 plugin is loaded");
+		}
+		return false;
+	}
+	const double nextSampleRate =
+		sampleRate > 0.0 ? sampleRate : 44100.0;
+	const int nextMaxBlockSize = maxBlockSize > 0 ? maxBlockSize : 512;
+	std::lock_guard<std::mutex> transportLock(m_transportMutex);
+	QJsonObject message;
+	message.insert(QStringLiteral("type"), QStringLiteral("reconfigure"));
+	message.insert(QStringLiteral("sampleRate"), nextSampleRate);
+	message.insert(QStringLiteral("maxBlockSize"), nextMaxBlockSize);
+	sendMessage(message);
+	QJsonObject reply;
+	if (!waitForMessage(QStringLiteral("reconfigured"), reply, 5000))
+	{
+		if (error != nullptr)
+		{
+			*error = tr("The VST3 DSP host did not reconfigure");
+		}
+		return false;
+	}
+	if (!reply.value(QStringLiteral("ok")).toBool())
+	{
+		if (error != nullptr)
+		{
+			*error = reply.value(QStringLiteral("error")).toString();
+		}
+		return false;
+	}
+	m_sampleRate = nextSampleRate;
+	m_blockSize = nextMaxBlockSize;
+	if (reply.contains(QStringLiteral("latency")))
+	{
+		m_latency = reply.value(QStringLiteral("latency")).toInt();
+	}
+	return true;
 }
 
 bool Vst3RemoteHostClient::isLoaded() const
@@ -560,6 +614,7 @@ bool Vst3RemoteHostClient::setState(
 	{
 		return false;
 	}
+	setHostCrashPhase(PluginCrashPhase::LoadingState);
 	QJsonObject message;
 	message.insert(QStringLiteral("type"), QStringLiteral("state"));
 	message.insert(QStringLiteral("component"),
@@ -703,6 +758,7 @@ void Vst3RemoteHostClient::processBusSpans(std::span<const ProcessInputBus> inpu
 	std::span<const ProcessOutputBus> outputs, int frames)
 {
 	if (frames <= 0) { return; }
+	setHostCrashPhase(PluginCrashPhase::Processing);
 	const auto period = m_pipeline.nextPeriod();
 	for (const auto& output : outputs)
 	{
@@ -782,8 +838,68 @@ void Vst3RemoteHostClient::processBusSpans(std::span<const ProcessInputBus> inpu
 
 qint64 Vst3RemoteHostClient::hostProcessId() const
 {
-	return m_process != nullptr ? static_cast<qint64>(m_process->processId()) : 0;
+	if (m_process != nullptr)
+	{
+		const qint64 pid = m_process->processId();
+		if (pid > 0) { return pid; }
+	}
+	return m_hostPid;
 }
+
+
+
+
+void Vst3RemoteHostClient::recordCrash(int exitCode,
+	QProcess::ExitStatus exitStatus, const QString& message)
+{
+	PluginCrashReport report;
+	report.pluginName = m_name;
+	report.pluginPath = m_bundlePath;
+	report.hostExecutable = m_process != nullptr
+		? m_process->program() : QString();
+	report.hostPid = hostProcessId();
+	if (exitStatus == QProcess::CrashExit)
+	{
+		report.signalNumber = exitCode;
+	}
+	else
+	{
+		report.exitCode = exitCode;
+	}
+	report.phase = hostCrashPhase();
+	report.message = message.isEmpty()
+		? tr("The VST3 DSP host process stopped unexpectedly. "
+			"The plugin is silent until it is reloaded.")
+		: message;
+	std::lock_guard<std::mutex> lock(m_crashReportMutex);
+	if (!m_crashReport.crashed)
+	{
+		report.crashed = true;
+		report.timestamp = QDateTime::currentDateTime();
+		m_crashReport = report;
+	}
+}
+
+
+
+
+void Vst3RemoteHostClient::clearCrashReport()
+{
+	std::lock_guard<std::mutex> lock(m_crashReportMutex);
+	m_crashReport = PluginCrashReport{};
+}
+
+
+
+
+PluginCrashReport Vst3RemoteHostClient::crashReport() const
+{
+	std::lock_guard<std::mutex> lock(m_crashReportMutex);
+	return m_crashReport;
+}
+
+
+
 
 void Vst3RemoteHostClient::onWatchdog()
 {
@@ -792,6 +908,8 @@ void Vst3RemoteHostClient::onWatchdog()
 		return;
 	}
 	m_crashed.store(true, std::memory_order_relaxed);
+	recordCrash(0, QProcess::NormalExit,
+		tr("The VST3 DSP host stopped responding and was restarted."));
 	if (hostCrashed)
 	{
 		hostCrashed();
@@ -805,6 +923,7 @@ void Vst3RemoteHostClient::onWatchdog()
 			component, controller, &error))
 	{
 		m_crashed.store(false, std::memory_order_relaxed);
+		clearCrashReport();
 		if (hostRestarted)
 		{
 			hostRestarted();
@@ -862,6 +981,7 @@ QString Vst3RemoteHostClient::hostExecutable()
 
 bool Vst3RemoteHostClient::requestState()
 {
+	setHostCrashPhase(PluginCrashPhase::SavingState);
 	std::lock_guard<std::mutex> transportLock(m_transportMutex);
 	if (m_stateValid)
 	{
@@ -919,6 +1039,7 @@ void Vst3RemoteHostClient::processIncoming()
 		const auto message = document.object();
 		const auto type = message.value(QStringLiteral("type")).toString();
 		if (type == QLatin1String("ready") || type == QLatin1String("state")
+			|| type == QLatin1String("reconfigured")
 			|| type == QLatin1String("error") || type == QLatin1String("editor")
 			|| (type == QLatin1String("parameter-strings")
 				&& !m_displayRequestId.isEmpty()
@@ -1032,6 +1153,7 @@ bool Vst3RemoteHostClient::openEditor(void* parentWindow, QString* error)
 	{
 		return true;
 	}
+	setHostCrashPhase(PluginCrashPhase::Editor);
 	QJsonObject message;
 	message.insert(QStringLiteral("type"), QStringLiteral("open-editor"));
 	message.insert(QStringLiteral("window"),
@@ -1070,6 +1192,7 @@ void Vst3RemoteHostClient::closeEditor()
 		return;
 	}
 	m_editorOpen = false;
+	setHostCrashPhase(PluginCrashPhase::Idle);
 	QJsonObject message;
 	message.insert(QStringLiteral("type"), QStringLiteral("close-editor"));
 	sendMessage(message);

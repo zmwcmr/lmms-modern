@@ -104,12 +104,11 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 		updateCrashStatus();
 	});
 	connect(m_crashDetailsButton, &QPushButton::clicked, this, [this] {
-		auto* host = m_controls != nullptr ? m_controls->host() : nullptr;
-		const QString details = host != nullptr ? host->hostCrashMessage() : QString();
-		QMessageBox::warning(this, tr("Plugin crashed"),
-			details.isEmpty()
-				? tr("The isolated plugin host process stopped unexpectedly.")
-				: details);
+		auto* effect = m_controls != nullptr
+			? m_controls->effect() : nullptr;
+		const QString details = effect != nullptr
+			? effect->crashDetails() : QString();
+		showPluginCrashDetails(this, details);
 	});
 	m_statusTimer = new QTimer(this);
 	m_statusTimer->setInterval(1000);

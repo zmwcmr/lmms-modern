@@ -3,7 +3,8 @@
 - 快照：2026-12-15，`feature/plugin-improvements`（含 2026-12-14 的 develop 更新）
 - 状态：计划文档。2026-12-05 的 CLAP 编辑器缩放/定尺寸修复已并入 H4 与
   I1，跨设备回调缓冲与远程同步移出音频线程已并入 §8F；2026-12-13/14
-  完成了 D3/D4/D5、E5 与插件 UI 缩放接入。当前完成度见 §15。已完成项见
+  完成了 D3/D4/D5、E5 与插件 UI 缩放接入；2026-12-15 完成了 F3 与 G4。
+  当前完成度见 §15。已完成项见
   [`COMPATIBILITY.md`](COMPATIBILITY.md)。
 - 目标：与 Carla、Ardour 在插件托管上功能对等，并在若干方面超过；
   新增 **CLAP** 支持。
@@ -270,11 +271,22 @@ SysEx 的插件收到消息。
   - 空插件实例（reload、采样率切换或宿主启动失败）在 `Lv2Proc::run()`
     里清零输出并返回，不再把空实例交给 `lilv_instance_run`。
   - 仍缺：F4 资源限制、F5 长稳。
-- **F3 崩溃报告**（部分完成 2026-12-13）
+- **F3 崩溃报告**（已完成 2026-12-15）
   - D5 已提供统一的崩溃横幅、Details 与 Reload；VST2 记录子进程退出码，
     VST3/CLAP 在 watchdog 重启失败时保留崩溃状态，LV2 沿用远程宿主状态。
-  - 仍缺：报告统一包含插件名、轨道名、格式、宿主进程/PID 与崩溃阶段，
-    并写入可复制的崩溃日志。VST3/CLAP 的 Details 目前仍是通用描述。
+  - 新增 `PluginCrashReport`（`include/PluginCrashInfo.h`），包含插件名、
+    路径/URI、归属轨道/效果名、格式、宿主可执行文件与 PID、退出码/信号、
+    崩溃阶段、时间戳与日志路径。
+  - VST2（`RemotePlugin`/`Vst2PluginHost`）、VST3（`Vst3RemoteHostClient`
+    + `Vst3PluginHost`）、CLAP（`ClapRemoteHostClient`）和 LV2
+    （`Lv2HostClient` + `Lv2PluginHost`）在崩溃时填写报告；日志写入
+    `<用户目录>/plugin-crashes/`（可用 `LMMS_PLUGIN_CRASH_DIR` 覆盖），
+    同一实例同一次崩溃只写一份。
+  - 所有详情入口统一为 `gui::showPluginCrashDetails()`：只读多行文本、
+    `Copy details` 按钮；`HostedPluginPanel`、VST3 乐器/效果、VST2 效果和
+    LV2 面板都已接入。
+  - 已知限制：进程内 VST3/CLAP 回退没有隔离子进程，插件崩溃会带走主进程，
+    不在本报告的覆盖范围内。
 - **F4 资源限制**
   - 每个宿主进程的内存/线程上限与提示（可选 cgroup/rlimit）。
 - **F5 长稳验证**
@@ -295,11 +307,15 @@ SysEx 的插件收到消息。
   - 尚未读取各格式的 tail 扩展（VST3/CLAP 已读取 `tailSamples`，
     导出流程还没有使用它）。
 - **G3 freeze/bounce**：可选，轨道级冻结。
-- **G4 采样率/块大小一致性**（部分完成 2026-12-02）
+- **G4 采样率/块大小一致性**（已完成 2026-12-15）
   - 导出复用引擎的采样率/块大小；`ProjectRenderer` 切换文件设备后会
     触发 `sampleRateChanged()`。
-  - 仍缺：`HostedInstrument` / `HostedEffect` 没有监听该信号，插件在
-    导出采样率变化时不会重新 activate/setup。
+  - `HostedInstrument` / `HostedEffect` 监听 `sampleRateChanged()`，
+    通过 `PluginHost::reconfigure()` 把新的采样率和块大小交给已加载宿主。
+  - VST3 停用后以新参数重新 `setupProcessing`，CLAP 重新 `deactivate`/
+    `activate`，LV2 先走 `options:interface`，不支持时回退 `reload()`；
+    VST2 继续由 `VstPlugin::updateSampleRate()` 响应。VST3/CLAP 远程宿主
+    通过控制通道原地重配置，不重启子进程，参数与插件状态保持不变。
 
 **验收**：带长混响的工程导出尾巴完整；导出结果与实时播放一致。
 
@@ -482,12 +498,12 @@ E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 | C 路由 | 6/6 = 100% | — |
 | D 插件管理 | 5/5 = 100% | — |
 | E 预设与状态 | 5/5 = 100% | — |
-| F 稳定性 | 2.75/5 = 55% | F3 结构化崩溃报告、F4 资源限制、F5 长稳 |
-| G 导出与离线 | 2.5/4 ≈ 63% | G3 freeze/bounce（可选）；G4 采样率/块大小一致性 |
+| F 稳定性 | 3.5/5 = 70% | F4 资源限制、F5 长稳 |
+| G 导出与离线 | 3/4 = 75% | G3 freeze/bounce（可选） |
 | H CLAP | 6.1/7 ≈ 87%（H1–H6 功能完成，H7 待验收） | H6 真实音频路由验收、H7 插件矩阵 |
 | I 体验/性能 | 0.8/7 ≈ 11% | I1 独立窗口 DPI 统一；I2–I7 |
 
-里程碑：**M2 已完成，M3（D+E）已完成**；M1 约 64%；M4 约 58%；
+里程碑：**M2 已完成，M3（D+E）已完成**；M1 约 64%；M4 约 72%；
 M5 约 87%；M6 约 11%。
 
 ### 2026-12-02 本轮进展
@@ -566,11 +582,37 @@ M5 约 87%；M6 约 11%。
   框显示未选中，`custompreset` 标记随工程保存。
 - **I1 缩放**：VST2/VST3/LV2/CLAP 编辑器都接入全局 Plugin UI scale；
   固定尺寸插件保持 1x 并显示提示。
-- **F3 剩余**：结构化崩溃报告（插件名/轨道/阶段/PID/日志）尚未完成。
+- **F3**：后续于 2026-12-15 完成结构化崩溃报告（见下方收尾记录）。
 
 ### 建议的下一步
 
-1. **F3**：补齐结构化崩溃报告与可复制日志。
-2. **G4**：导出采样率/块大小变化时重新 activate/setup 插件宿主。
-3. **A5/B3/B4/B5**：程序列表同步、参数分组、自动化录制与 MIDI learn。
-4. **F4/F5、H6/H7**：资源限制、长稳与真实插件矩阵验收。
+1. **A5/B3/B4/B5**：程序列表同步、参数分组、自动化录制与 MIDI learn。
+2. **F4/F5、H6/H7**：资源限制、长稳与真实插件矩阵验收。
+
+### 2026-12-15 G4 收尾
+
+- `PluginHost::reconfigure(sampleRate, maxBlockSize, error)` 作为统一入口；
+  `HostedInstrument` / `HostedEffect` 在 `AudioEngine::sampleRateChanged()`
+  时调用它，插件参数与状态保持不变。
+- VST3：`Vst3Host` 和 `Vst3RemoteHostClient` 原地停用并重新
+  `setupProcessing`；远程子进程新增 `reconfigure` 控制消息。
+- CLAP：`ClapPluginHost` 重新 `deactivate`/`activate`；
+  `ClapRemoteHostClient` 通过本地套接字原地重配置子进程。
+- LV2：`Lv2PluginHost` 优先调用 `setSampleRateOption()`，否则 `reload()`；
+  原乐器/效果封装中的重复信号连接已移除。
+- 测试：`HostedInstrumentTest`、`HostedEffectTest`、`Vst3PluginHostTest`、
+  `Vst3RemoteBusTest`、`ClapPluginHostTest`、`ClapRemoteHostClientTest`、
+  `Lv2PluginHostTest` 覆盖信号触发、远程原地重配置与状态保留。
+
+### 2026-12-15 F3 收尾
+
+- 新增 `include/PluginCrashInfo.h` 与 `src/core/PluginCrashReport.cpp`：
+  统一崩溃报告结构、可复制文本格式化与 `plugin-crashes/` 日志写入。
+- 四个格式接入：VST2 记录退出码/信号与宿主 PID；VST3/CLAP 远程宿主
+  记录退出状态、PID 与阶段，并通过 `PluginHost` 上下文补充插件名与
+  轨道/效果名；LV2 记录 supervisor 退出状态、宿主路径与阶段。
+- 统一详情对话框 `gui::showPluginCrashDetails()`（只读文本 + Copy
+  details），替换 `HostedPluginPanel` 与 VST3/CLAP/VST2 效果对话框里的
+  旧消息框；LV2 面板优先显示结构化报告。
+- 新增 `PluginCrashReportTest`，并扩展 VST2/VST3/CLAP/LV2 崩溃用例与
+  `HostedPluginPanelTest`，覆盖字段、日志落盘、首次报告保留和复制按钮。

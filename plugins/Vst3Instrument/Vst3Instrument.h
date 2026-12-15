@@ -85,6 +85,7 @@ public:
 	bool savePresetFile(const QString& path, QString* error = nullptr);
 
 	Vst3HostBase* host() const { return m_host.get(); }
+	QString crashDetails() const;
 	QMutex& hostMutex() { return m_mutex; }
 	const Vst3ParameterModels& parameterModels() const { return m_parameterModels; }
 	bool setProgram(int index);

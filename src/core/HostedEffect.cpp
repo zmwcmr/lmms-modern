@@ -28,6 +28,7 @@
 
 #include <algorithm>
 
+#include <QDebug>
 #include <QDomElement>
 
 #include <array>
@@ -153,6 +154,44 @@ HostedEffect::HostedEffect(const Descriptor* descriptor, Model* parent,
 	m_host(std::move(host)),
 	m_controls(this, m_host.get())
 {
+	if (m_host != nullptr)
+	{
+		const QString pluginName = key != nullptr && !key->displayName().isEmpty()
+			? key->displayName()
+			: (descriptor != nullptr && descriptor->name != nullptr
+				? QString::fromUtf8(descriptor->name) : QString());
+		m_host->setCrashContext(pluginName,
+			parent != nullptr ? parent->displayName() : QString());
+	}
+	if (auto* engine = Engine::audioEngine())
+	{
+		connect(engine, &AudioEngine::sampleRateChanged, this,
+			[this] { reconfigureHostForAudioDevice(); });
+	}
+}
+
+
+
+
+void HostedEffect::reconfigureHostForAudioDevice()
+{
+	if (m_host == nullptr || !m_host->isLoaded())
+	{
+		return;
+	}
+	auto* engine = Engine::audioEngine();
+	if (engine == nullptr)
+	{
+		return;
+	}
+	QString error;
+	if (!m_host->reconfigure(engine->outputSampleRate(),
+			static_cast<int>(std::max<f_cnt_t>(1, engine->framesPerPeriod())),
+			&error))
+	{
+		qWarning() << "Could not reconfigure hosted effect for the new "
+				"audio device:" << error;
+	}
 }
 
 
@@ -160,6 +199,11 @@ HostedEffect::HostedEffect(const Descriptor* descriptor, Model* parent,
 
 void HostedEffect::initializeModels()
 {
+	if (m_host != nullptr)
+	{
+		m_host->setCrashContext(displayName(),
+			parentModel() != nullptr ? parentModel()->displayName() : QString());
+	}
 	m_controls.initializeModels();
 	if (m_host == nullptr)
 	{

@@ -123,6 +123,9 @@ protected:
 	void loadHostState(const QDomElement& parent);
 
 private:
+	void reconfigureHostForAudioDevice();
+
+
 	std::unique_ptr<PluginHost> m_host;
 	HostedPluginModels m_models;
 	struct OutputBusStorage

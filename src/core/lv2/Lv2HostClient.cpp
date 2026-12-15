@@ -95,8 +95,11 @@ Lv2HostClient::Lv2HostClient(QObject* parent) :
 		this, [this] {
 			m_lastExitCode = m_supervisor.exitCode();
 			m_lastExitStatus = static_cast<int>(m_supervisor.exitStatus());
+			m_lastExitByCrash =
+				m_supervisor.exitStatus() == QProcess::CrashExit;
 			if (!m_stopping)
 			{
+				m_crashed = true;
 				markFailed(tr("The LV2 host process died"));
 			}
 		}, Qt::DirectConnection);
@@ -129,8 +132,15 @@ bool Lv2HostClient::start(const QString& hostExecutable, const QString& pluginUr
 {
 	const CommGuard commGuard(m_commMutex);
 	stop();
+	m_phase.store(PluginCrashPhase::Loading, std::memory_order_relaxed);
 	m_error.clear();
 	m_failed = true;
+	m_crashed = false;
+	m_lastExitCode = 0;
+	m_lastExitStatus = 0;
+	m_lastExitByCrash = false;
+	m_hostPid = 0;
+	m_hostExecutable.clear();
 	m_ports.clear();
 	m_pendingMidi.clear();
 	m_midiOutput.clear();
@@ -240,6 +250,8 @@ bool Lv2HostClient::start(const QString& hostExecutable, const QString& pluginUr
 		stop();
 		return false;
 	}
+	m_hostExecutable = resolved;
+	m_hostPid = m_supervisor.processId();
 
 #ifndef SYNC_WITH_SHM_FIFO
 	struct pollfd pollin = { m_serverSocket, POLLIN, 0 };
@@ -284,6 +296,7 @@ bool Lv2HostClient::start(const QString& hostExecutable, const QString& pluginUr
 		5.0 * sampleRate / static_cast<double>(std::max<f_cnt_t>(1, framesPerBlock))));
 
 	m_failed = false;
+	m_phase.store(PluginCrashPhase::Idle, std::memory_order_relaxed);
 	return true;
 }
 
@@ -336,6 +349,7 @@ bool Lv2HostClient::isRunning() const
 bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cnt_t frames,
 	ProcessingMode mode)
 {
+	m_phase.store(PluginCrashPhase::Processing, std::memory_order_relaxed);
 	using namespace std::chrono;
 	const auto period = m_nextPeriod.fetch_add(1, std::memory_order_relaxed);
 	std::unique_lock<QRecursiveMutex> commLock(m_commMutex, std::try_to_lock);
@@ -676,6 +690,7 @@ bool Lv2HostClient::trySetMidiEvents(std::vector<lv2host::MidiEventData>&& event
 
 bool Lv2HostClient::showUi(float scale)
 {
+	m_phase.store(PluginCrashPhase::Editor, std::memory_order_relaxed);
 	const CommGuard commGuard(m_commMutex);
 	if (m_failed)
 	{
@@ -718,6 +733,7 @@ void Lv2HostClient::destroyUi()
 
 bool Lv2HostClient::saveState(const QString& directory, int timeoutMs)
 {
+	m_phase.store(PluginCrashPhase::SavingState, std::memory_order_relaxed);
 	const CommGuard commGuard(m_commMutex);
 	if (m_failed)
 	{
@@ -737,6 +753,7 @@ bool Lv2HostClient::saveState(const QString& directory, int timeoutMs)
 
 bool Lv2HostClient::restoreState(const QString& directory, int timeoutMs)
 {
+	m_phase.store(PluginCrashPhase::LoadingState, std::memory_order_relaxed);
 	const CommGuard commGuard(m_commMutex);
 	if (m_failed)
 	{

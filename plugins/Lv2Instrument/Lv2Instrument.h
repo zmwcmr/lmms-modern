@@ -62,7 +62,6 @@ public:
 		 Descriptor::SubPluginFeatures::Key* key);
 	~Lv2Instrument() override;
 	void reload();
-	void onSampleRateChanged();
 
 	/*
 		load/save

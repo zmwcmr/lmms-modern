@@ -58,6 +58,8 @@ public:
 		QString* error = nullptr) override;
 	void unload() override;
 	bool isLoaded() const override;
+	bool reconfigure(double sampleRate, int maxBlockSize,
+		QString* error = nullptr) override;
 
 	bool hasHostCrashed() const override;
 	QString hostCrashMessage() const override;
@@ -93,6 +95,7 @@ public:
 
 private:
 	void refreshParameters();
+	void syncRemoteCrash() const;
 
 	Vst3HostBase* m_host = nullptr;
 	std::vector<PluginParameterInfo> m_parameters;

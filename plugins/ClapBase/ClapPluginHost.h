@@ -63,6 +63,8 @@ public:
 		QString* error = nullptr) override;
 	void unload() override;
 	bool isLoaded() const override;
+	bool reconfigure(double sampleRate, int maxBlockSize,
+		QString* error = nullptr) override;
 	std::vector<PluginBusInfo> inputBuses() const override;
 	std::vector<PluginBusInfo> outputBuses() const override;
 

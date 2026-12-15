@@ -25,26 +25,21 @@
 #ifndef LMMS_PLUGIN_HOST_H
 #define LMMS_PLUGIN_HOST_H
 
+#include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <vector>
 
 #include <QByteArray>
 #include <QString>
 
+#include "PluginCrashInfo.h"
 #include "PluginTransportInfo.h"
 
 class QWidget;
 
 namespace lmms
 {
-
-enum class PluginFormat
-{
-	Vst2,
-	Vst3,
-	Lv2,
-	Clap,
-};
 
 /*! How parameter IDs are interpreted by an adapter. */
 enum class PluginParameterKind
@@ -237,7 +232,7 @@ struct PluginEditorHandle
  *  parameterValue() and sendMidi() are called from the audio thread; an
  *  adapter must either be lock-free there or document its own locking.
  */
-class PluginHost
+class LMMS_EXPORT PluginHost
 {
 public:
 	virtual ~PluginHost() = default;
@@ -261,6 +256,27 @@ public:
 		QString* error = nullptr) = 0;
 	virtual void unload() = 0;
 	virtual bool isLoaded() const = 0;
+
+	//! Names used when an adapter stores a crash report.
+	void setCrashContext(const QString& pluginName, const QString& ownerName);
+	//! Structured information about the last crash reported by this host.
+	PluginCrashReport crashReport() const;
+	//! Copyable report, including plugin/owner context and the log path.
+	QString hostCrashDetails() const;
+
+	//! Apply a new audio-device sample rate / maximum block size to the loaded
+	//! plugin without replacing it. Called from the GUI thread while the audio
+	//! engine is not processing, e.g. when an export switches to a file device
+	//! with a different sample rate. Adapters that need no action (the
+	//! underlying plugin already observes the engine) return true.
+	virtual bool reconfigure(double sampleRate, int maxBlockSize,
+		QString* error = nullptr)
+	{
+		Q_UNUSED(sampleRate)
+		Q_UNUSED(maxBlockSize)
+		Q_UNUSED(error)
+		return true;
+	}
 
 	//! Parameters in plugin order; the returned vector lives until unload().
 	virtual const std::vector<PluginParameterInfo>& parameters() const = 0;
@@ -329,6 +345,28 @@ public:
 		}
 		return handle;
 	}
+
+protected:
+	//! Store the first crash of the current host generation and write its log.
+	void recordHostCrash(PluginCrashReport report);
+	//! Forget the crash report after a successful reload/restart.
+	void clearHostCrashReport();
+	//! Last operation the adapter entered; used when the child disappears.
+	void setCrashPhase(PluginCrashPhase phase)
+	{
+		m_crashPhase.store(phase, std::memory_order_relaxed);
+	}
+	PluginCrashPhase crashPhase() const
+	{
+		return m_crashPhase.load(std::memory_order_relaxed);
+	}
+
+private:
+	mutable std::mutex m_crashMutex;
+	PluginCrashReport m_crashReport;
+	QString m_crashPluginName;
+	QString m_crashOwnerName;
+	std::atomic<PluginCrashPhase> m_crashPhase{PluginCrashPhase::Unknown};
 };
 
 } // namespace lmms

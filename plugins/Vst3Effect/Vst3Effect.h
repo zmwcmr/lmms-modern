@@ -59,6 +59,7 @@ public:
 	void loadSettings(const QDomElement& parent) override;
 
 	Vst3HostBase* host() const { return m_host.get(); }
+	QString crashDetails() const;
 	QMutex& hostMutex() { return m_mutex; }
 	void setParameterValue(uint32_t id, double value);
 	bool setProgram(int index);

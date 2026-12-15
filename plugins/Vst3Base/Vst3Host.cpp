@@ -1222,6 +1222,7 @@ struct Vst3Host::Impl
 		int newMaxBlockSize,
 		QString* error);
 	void unload();
+	bool reconfigure(double newSampleRate, int newMaxBlockSize);
 
 	void queryClassInfo(const v3_tuid classId);
 	void setupParameters();
@@ -1913,6 +1914,41 @@ bool Vst3Host::Impl::applyOffline(bool value)
 
 
 
+bool Vst3Host::Impl::reconfigure(
+	double newSampleRate, int newMaxBlockSize)
+{
+	const double nextSampleRate =
+		newSampleRate > 0.0 ? newSampleRate : 44100.0;
+	const int nextMaxBlockSize = newMaxBlockSize > 0 ? newMaxBlockSize : 512;
+	if (nextSampleRate == sampleRate && nextMaxBlockSize == maxBlockSize)
+	{
+		return true;
+	}
+	const double previousSampleRate = sampleRate;
+	const int previousMaxBlockSize = maxBlockSize;
+	if (active)
+	{
+		v3_cpp_obj(processor)->set_processing(processor, false);
+		v3_cpp_obj(component)->set_active(component, false);
+		active = false;
+	}
+	sampleRate = nextSampleRate;
+	maxBlockSize = nextMaxBlockSize;
+	ensureBufferSize(maxBlockSize);
+	if (!setupProcessing(offline))
+	{
+		sampleRate = previousSampleRate;
+		maxBlockSize = previousMaxBlockSize;
+		ensureBufferSize(maxBlockSize);
+		setupProcessing(offline);
+		return false;
+	}
+	return true;
+}
+
+
+
+
 bool Vst3Host::Impl::setupProcessing(bool offlineMode)
 {
 	v3_process_setup setup = {};
@@ -2137,6 +2173,28 @@ bool Vst3Host::load(const QString& bundlePath,
 void Vst3Host::unload()
 {
 	m_impl->unload();
+}
+
+bool Vst3Host::reconfigure(double sampleRate, int maxBlockSize, QString* error)
+{
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	if (m_impl->component == nullptr || m_impl->processor == nullptr)
+	{
+		if (error != nullptr)
+		{
+			*error = QStringLiteral("No VST3 plugin is loaded");
+		}
+		return false;
+	}
+	if (!m_impl->reconfigure(sampleRate, maxBlockSize))
+	{
+		if (error != nullptr)
+		{
+			*error = QStringLiteral("VST3 processing setup failed");
+		}
+		return false;
+	}
+	return true;
 }
 
 bool Vst3Host::isLoaded() const

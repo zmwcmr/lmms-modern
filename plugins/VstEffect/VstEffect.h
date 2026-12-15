@@ -29,6 +29,7 @@
 #include <QSharedPointer>
 
 #include "Effect.h"
+#include "PluginCrashInfo.h"
 #include "VstEffectControls.h"
 
 namespace lmms
@@ -52,6 +53,7 @@ public:
 	//! True when the isolated VST2 host died.
 	bool hasPluginCrashed() const;
 	QString pluginCrashMessage() const;
+	QString pluginCrashDetails() const;
 	//! Recreate the host after a crash.
 	bool reloadPlugin();
 
@@ -68,6 +70,8 @@ private:
 
 	QSharedPointer<VstPlugin> m_plugin;
 	mutable QMutex m_pluginMutex;
+	mutable QMutex m_crashMutex;
+	PluginCrashReport m_crashReport;
 	EffectKey m_key;
 
 	VstEffectControls m_vstControls;

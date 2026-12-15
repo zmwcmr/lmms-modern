@@ -142,6 +142,9 @@ using HostedParameterProvider =
  *  a parameter provider; the plugin's own GUI is the primary editor, while the
  *  parameter drawer stays collapsed until the user asks for it.
  */
+//! Show a crash report with selectable text and a Copy details button.
+LMMS_EXPORT void showPluginCrashDetails(QWidget* parent, const QString& details);
+
 class LMMS_EXPORT HostedPluginPanel : public QWidget
 {
 	Q_OBJECT

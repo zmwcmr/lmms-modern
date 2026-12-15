@@ -17,6 +17,7 @@
 #include <vector>
 
 #include <QObject>
+#include <QProcess>
 
 #include "PluginHost.h"
 #include "RemoteAudioPipeline.h"
@@ -46,6 +47,8 @@ public:
 		QString* error = nullptr) override;
 	void unload() override;
 	bool isLoaded() const override;
+	bool reconfigure(double sampleRate, int maxBlockSize,
+		QString* error = nullptr) override;
 
 	bool hasHostCrashed() const override
 	{
@@ -55,6 +58,7 @@ public:
 	void clearHostCrash() override
 	{
 		m_crashed.store(false, std::memory_order_relaxed);
+		clearHostCrashReport();
 	}
 	//! PID of the DSP host process, 0 when it is not running.
 	qint64 hostProcessId() const;
@@ -109,6 +113,8 @@ private:
 	void collectFeedback(const vst3::SharedAudioBlock& block);
 	void publishFeedback();
 	void onWatchdog();
+	void recordCrash(int exitCode, QProcess::ExitStatus exitStatus,
+		const QString& message = {});
 	void sendMessage(const QJsonObject& message);
 	bool appendSocketData();
 	bool waitReady(QString* error);
@@ -175,6 +181,7 @@ private:
 	std::atomic<int> m_blockDelay{0};
 	bool m_editorOpen = false;
 	int m_blockSize = 512;
+	qint64 m_hostPid = 0;
 };
 
 } // namespace lmms

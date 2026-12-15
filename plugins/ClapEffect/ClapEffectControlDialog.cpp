@@ -82,11 +82,9 @@ ClapEffectControlDialog::ClapEffectControlDialog(ClapEffect* effect) :
 	});
 	connect(m_crashDetailsButton, &QPushButton::clicked, this, [this] {
 		auto* host = m_effect != nullptr ? m_effect->host() : nullptr;
-		const QString details = host != nullptr ? host->hostCrashMessage() : QString();
-		QMessageBox::warning(this, tr("Plugin crashed"),
-			details.isEmpty()
-				? tr("The isolated plugin host process stopped unexpectedly.")
-				: details);
+		const QString details = host != nullptr
+			? host->hostCrashDetails() : QString();
+		showPluginCrashDetails(this, details);
 	});
 	m_statusTimer = new QTimer(this);
 	m_statusTimer->setInterval(1000);

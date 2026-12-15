@@ -74,6 +74,12 @@ public:
 		QString* error = nullptr) override;
 	void unload() override;
 	bool isLoaded() const override;
+	bool reconfigure(double sampleRate, int maxBlockSize,
+		QString* error = nullptr) override;
+
+	bool hasHostCrashed() const override;
+	QString hostCrashMessage() const override;
+	void clearHostCrash() override;
 
 	const std::vector<PluginParameterInfo>& parameters() const override
 	{
@@ -99,6 +105,7 @@ public:
 
 private:
 	void refreshParameters();
+	void syncRemoteCrash() const;
 	std::vector<PluginBusInfo> busesFor(bool input) const;
 	Lv2Ports::Control* controlAt(uint32_t id) const;
 	void copyInput(const PluginProcessBlock& block);

@@ -24,7 +24,9 @@
 
 #include <QtTest>
 
+#include <QFileInfo>
 #include <QScopeGuard>
+#include <QTemporaryDir>
 
 #include <csignal>
 
@@ -111,6 +113,36 @@ private slots:
 		QVERIFY(!client.isLoaded());
 	}
 
+	void reconfiguresWithoutRestartingHost()
+	{
+		ClapRemoteHostClient client;
+		QString error;
+		QVERIFY2(client.load(effectRequest(), &error), qPrintable(error));
+		const auto pid = client.hostProcessId();
+		QVERIFY(pid > 0);
+		QVERIFY(client.setParameter(1, 0.5));
+		QVERIFY(client.setParameter(2, 0.5));
+
+		PluginTransportInfo transport;
+		transport.offline = true;
+		client.setTransport(transport);
+		test::StereoAudioBlock before;
+		client.process(before.block());
+		QVERIFY(client.process(before.block()));
+		QCOMPARE(before.outputLeft[0], 0.25f);
+
+		QVERIFY2(client.reconfigure(96000.0, 128, &error), qPrintable(error));
+		QCOMPARE(client.hostProcessId(), pid);
+		QCOMPARE(client.parameterValue(1), 0.5);
+		QCOMPARE(client.parameterValue(2), 0.5);
+		test::StereoAudioBlock after;
+		client.process(after.block());
+		QVERIFY(client.process(after.block()));
+		QCOMPARE(after.outputLeft[0], 0.25f);
+		QCOMPARE(after.outputRight[0], 0.125f);
+		client.unload();
+	}
+
 	void rejectsUnknownClass()
 	{
 		ClapRemoteHostClient client;
@@ -131,6 +163,13 @@ private slots:
 			qunsetenv("LMMS_CLAP_REMOTE_RESTART");
 		});
 
+		QTemporaryDir logDirectory;
+		QVERIFY(logDirectory.isValid());
+		qputenv("LMMS_PLUGIN_CRASH_DIR", logDirectory.path().toUtf8());
+		const auto restoreLogDirectory = qScopeGuard([] {
+			qunsetenv("LMMS_PLUGIN_CRASH_DIR");
+		});
+
 		ClapRemoteHostClient client;
 		QString error;
 		QVERIFY2(client.load(effectRequest(), &error), qPrintable(error));
@@ -141,6 +180,17 @@ private slots:
 
 		QTRY_VERIFY_WITH_TIMEOUT(client.hasHostCrashed(), 5000);
 		QVERIFY(!client.hostCrashMessage().isEmpty());
+		const PluginCrashReport report = client.crashReport();
+		QVERIFY(report.crashed);
+		QCOMPARE(report.format, PluginFormat::Clap);
+		QCOMPARE(report.hostPid, pid);
+		QCOMPARE(report.signalNumber, SIGKILL);
+		QCOMPARE(report.phase, PluginCrashPhase::Idle);
+		QVERIFY(!report.logPath.isEmpty());
+		QVERIFY(QFileInfo::exists(report.logPath));
+		const QString details = client.hostCrashDetails();
+		QVERIFY(details.contains(QStringLiteral("Format: CLAP")));
+		QVERIFY(details.contains(QStringLiteral("signal 9 (SIGKILL)")));
 		client.clearHostCrash();
 		QVERIFY(!client.hasHostCrashed());
 		client.unload();

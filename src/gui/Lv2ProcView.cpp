@@ -524,10 +524,26 @@ Lv2ProcView::Lv2ProcView(QWidget* meAsWidget, Lv2Proc *proc) :
 	};
 	actions.hasHostCrash = [this] { return m_remoteCrashed; };
 	actions.hostCrashDetails = [this] {
-		return m_remoteCrashed
-			? QObject::tr("The isolated LV2 host process died. "
-				"The plugin is silent until it is reloaded.")
-			: QString();
+		if (!m_remoteCrashed) { return QString(); }
+		if (m_proc != nullptr)
+		{
+			PluginHost* host = nullptr;
+			if (auto* instrument = dynamic_cast<HostedInstrument*>(m_proc))
+			{
+				host = instrument->host();
+			}
+			else if (auto* effect = dynamic_cast<HostedEffect*>(m_proc))
+			{
+				host = effect->host();
+			}
+			if (host != nullptr && host->hasHostCrashed())
+			{
+				const QString details = host->hostCrashDetails();
+				if (!details.isEmpty()) { return details; }
+			}
+		}
+		return QObject::tr("The isolated LV2 host process died. "
+			"The plugin is silent until it is reloaded.");
 	};
 	actions.namedPresets = [this] {
 		QStringList names;

@@ -253,6 +253,22 @@ void handleMessages(QLocalSocket& socket, lmms::ClapPluginHost* host)
 				reply.insert(QStringLiteral("error"), error);
 				sendMessage(socket, reply);
 			}
+			else if (type == QLatin1String("reconfigure"))
+			{
+				QString reconfigureError;
+				const bool ok = host->reconfigure(
+					message.value(QStringLiteral("sampleRate")).toDouble(),
+					message.value(QStringLiteral("maxBlockSize")).toInt(),
+					&reconfigureError);
+				QJsonObject reply;
+				reply.insert(QStringLiteral("type"),
+					QStringLiteral("reconfigured"));
+				reply.insert(QStringLiteral("ok"), ok);
+				reply.insert(QStringLiteral("error"), reconfigureError);
+				reply.insert(QStringLiteral("latency"),
+					host->latencySamples());
+				sendMessage(socket, reply);
+			}
 		}
 	}
 }

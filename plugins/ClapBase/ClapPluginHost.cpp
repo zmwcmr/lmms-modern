@@ -933,6 +933,63 @@ bool ClapPluginHost::isLoaded() const
 
 
 
+bool ClapPluginHost::reconfigure(double sampleRate, int maxBlockSize,
+	QString* error)
+{
+	std::lock_guard<std::recursive_mutex> lock(m_mutex);
+	if (m_plugin == nullptr || !m_active)
+	{
+		if (error != nullptr)
+		{
+			*error = QStringLiteral("No CLAP plugin is loaded.");
+		}
+		return false;
+	}
+	const double nextSampleRate =
+		sampleRate > 0.0 ? sampleRate : 44100.0;
+	const int nextMaxBlockSize = std::max(1, maxBlockSize);
+	if (nextSampleRate == m_sampleRate
+		&& nextMaxBlockSize == m_maxBlockSize)
+	{
+		return true;
+	}
+	if (m_processingStarted && m_plugin->stop_processing != nullptr)
+	{
+		m_plugin->stop_processing(m_plugin);
+	}
+	m_processingStarted = false;
+	if (m_plugin->deactivate != nullptr)
+	{
+		m_plugin->deactivate(m_plugin);
+	}
+	m_active = false;
+	if (m_plugin->activate == nullptr
+		|| !m_plugin->activate(m_plugin, nextSampleRate, 1,
+			static_cast<uint32_t>(nextMaxBlockSize)))
+	{
+		if (m_plugin->activate != nullptr
+			&& m_plugin->activate(m_plugin, m_sampleRate, 1,
+				static_cast<uint32_t>(m_maxBlockSize)))
+		{
+			m_active = true;
+		}
+		if (error != nullptr)
+		{
+			*error = QStringLiteral("CLAP plugin activation failed.");
+		}
+		return false;
+	}
+	m_sampleRate = nextSampleRate;
+	m_maxBlockSize = nextMaxBlockSize;
+	m_active = true;
+	m_processingStarted = false;
+	refreshLatency();
+	return true;
+}
+
+
+
+
 std::vector<PluginBusInfo> ClapPluginHost::inputBuses() const
 {
 	std::vector<PluginBusInfo> buses;
@@ -1573,6 +1630,7 @@ PluginFormat ClapPluginHost::format() const { return PluginFormat::Clap; }
 PluginHostCapabilities ClapPluginHost::capabilities() const { return {}; }
 bool ClapPluginHost::load(const PluginLoadRequest&, QString*) { return false; }
 void ClapPluginHost::unload() {}
+bool ClapPluginHost::reconfigure(double, int, QString*) { return false; }
 bool ClapPluginHost::isLoaded() const { return false; }
 void ClapPluginHost::onMainThread() {}
 int ClapPluginHost::nextTimerDelayMs() const { return -1; }

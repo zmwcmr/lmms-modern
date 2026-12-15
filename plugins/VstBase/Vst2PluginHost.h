@@ -127,6 +127,7 @@ private:
 	std::vector<SampleFrame> m_inputFrames;
 	std::vector<float*> m_outputPointers;
 	double m_lastTempo = -1.0;
+	QString m_pluginPath;
 };
 
 } // namespace lmms

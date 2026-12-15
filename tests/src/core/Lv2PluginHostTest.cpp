@@ -134,6 +134,47 @@ private slots:
 		}
 	}
 
+	void reconfiguresWithoutLosingParameters()
+	{
+		Model parent(nullptr);
+		Lv2PluginHost host(&parent);
+
+		PluginLoadRequest request;
+		request.pluginUri = QStringLiteral("http://lmms.io/lv2/fake-gain");
+		request.sampleRate = 44100.0;
+		request.maxBlockSize = 256;
+
+		QString error;
+		QVERIFY2(host.load(request, &error), qPrintable(error));
+		QVERIFY(host.setParameter(4, 0.25));
+		QVERIFY2(host.reconfigure(
+			static_cast<double>(Engine::audioEngine()->outputSampleRate()),
+			256, &error), qPrintable(error));
+		QVERIFY(host.isLoaded());
+		QCOMPARE(host.parameterValue(4), 0.25);
+
+		const int frames = Engine::audioEngine()->framesPerPeriod();
+		std::vector<float> inL(frames, 1.0f);
+		std::vector<float> inR(frames, 1.0f);
+		std::vector<float> outL(frames, 0.0f);
+		std::vector<float> outR(frames, 0.0f);
+		float* inputs[2] = { inL.data(), inR.data() };
+		float* outputs[2] = { outL.data(), outR.data() };
+		PluginProcessBlock block;
+		block.inputs = inputs;
+		block.outputs = outputs;
+		block.inputChannels = 2;
+		block.outputChannels = 2;
+		block.frames = frames;
+		for (int attempt = 0; attempt < 500 && outL.front() == 0.0f; ++attempt)
+		{
+			QVERIFY(host.process(block));
+			if (outL.front() == 0.0f) { QThread::msleep(1); }
+		}
+		QCOMPARE(outL.front(), 0.25f);
+		QCOMPARE(outR.front(), 0.25f);
+	}
+
 	void reportsSidechainBuses()
 	{
 		Model parent(nullptr);

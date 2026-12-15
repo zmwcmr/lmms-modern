@@ -146,6 +146,30 @@ private slots:
 		QCOMPARE(second.outputLeft[10], 0.25f);
 	}
 
+	void reconfiguresAndKeepsParameters()
+	{
+		ClapPluginHost host;
+		QString error;
+		QVERIFY2(host.load(effectRequest(), &error), qPrintable(error));
+		QVERIFY(host.setParameter(1, 0.5));
+		QVERIFY(host.setParameter(2, 0.5));
+		test::StereoAudioBlock audio;
+		QVERIFY(host.process(audio.block()));
+		QCOMPARE(audio.outputLeft[0], 0.25f);
+
+		QVERIFY2(host.reconfigure(96000.0, 128, &error), qPrintable(error));
+		QCOMPARE(host.parameterValue(1), 0.5);
+		QCOMPARE(host.parameterValue(2), 0.5);
+		test::StereoAudioBlock after;
+		QVERIFY(host.process(after.block()));
+		QCOMPARE(after.outputLeft[0], 0.25f);
+		QCOMPARE(after.outputRight[0], 0.125f);
+
+		host.unload();
+		QVERIFY(!host.reconfigure(48000.0, 256, &error));
+		QVERIFY(!error.isEmpty());
+	}
+
 	void closesEditorBeforeUnload()
 	{
 		ClapPluginHost host;

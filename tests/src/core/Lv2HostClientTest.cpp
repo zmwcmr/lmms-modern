@@ -24,6 +24,8 @@
 
 #include <QtTest>
 
+#include <csignal>
+
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QCoreApplication>
@@ -230,6 +232,12 @@ void Lv2HostClientTest::survivesChildKill()
 
 	QTRY_VERIFY_WITH_TIMEOUT(!client.isRunning(), 5000);
 	QVERIFY(!client.errorString().isEmpty());
+	QVERIFY(client.hasCrashed());
+	QVERIFY(client.exitedByCrash());
+	QCOMPARE(client.lastExitCode(), SIGKILL);
+	QCOMPARE(client.crashPhase(), PluginCrashPhase::Processing);
+	QVERIFY(client.processId() > 0);
+	QVERIFY(!client.hostExecutable().isEmpty());
 	client.stop();
 }
 

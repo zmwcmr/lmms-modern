@@ -9,6 +9,7 @@ TARGET_INCLUDE_DIRECTORIES(lmms-vst3-host
 		../
 		../travesty
 		"${CMAKE_CURRENT_BINARY_DIR}/../vst3base"
+		"${CMAKE_SOURCE_DIR}/include"
 )
 
 TARGET_COMPILE_DEFINITIONS(lmms-vst3-host PRIVATE VST3BASE_STATIC_DEFINE)

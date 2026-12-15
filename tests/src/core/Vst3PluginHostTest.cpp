@@ -93,6 +93,52 @@ private slots:
 		QVERIFY(nonZero);
 	}
 
+	void reconfigureAppliesSampleRateAndKeepsState()
+	{
+		Vst3Host host;
+		Vst3PluginHost adapter(host);
+
+		PluginLoadRequest request;
+		request.path = QStringLiteral(VST3_FAKE_BUNDLE);
+		request.classId = QStringLiteral(VST3_FAKE_CLASS);
+		request.sampleRate = 48000.0;
+		request.maxBlockSize = 4096;
+
+		QString error;
+		QVERIFY2(adapter.load(request, &error), qPrintable(error));
+		QVERIFY(adapter.setParameter(1, 0.75));
+		QVERIFY2(adapter.reconfigure(96000.0, 4096, &error),
+			qPrintable(error));
+		QCOMPARE(adapter.parameters().size(), std::size_t(1));
+		QVERIFY(std::abs(adapter.parameterValue(1) - 0.75) < 0.01);
+
+		constexpr int frames = 4096;
+		std::vector<float> outL(frames, 0.0f);
+		std::vector<float> outR(frames, 0.0f);
+		float* outputs[2] = { outL.data(), outR.data() };
+		PluginProcessBlock block;
+		block.inputs = nullptr;
+		block.outputs = outputs;
+		block.inputChannels = 0;
+		block.outputChannels = 2;
+		block.frames = frames;
+		QVERIFY(adapter.process(block));
+
+		// The fake instrument renders 440 Hz. At 96 kHz, 4096 frames contain
+		// about 18.8 cycles; the old 48 kHz setup would produce about 37.5.
+		int crossings = 0;
+		for (int frame = 1; frame < frames; ++frame)
+		{
+			if (outL[static_cast<std::size_t>(frame - 1)] <= 0.0f
+				&& outL[static_cast<std::size_t>(frame)] > 0.0f)
+			{
+				++crossings;
+			}
+		}
+		QVERIFY2(crossings >= 17 && crossings <= 21,
+			qPrintable(QStringLiteral("crossings=%1").arg(crossings)));
+	}
+
 	void reportsEffectBuses()
 	{
 		Vst3Host host;

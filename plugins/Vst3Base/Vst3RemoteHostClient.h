@@ -36,6 +36,7 @@
 
 #include <QJsonObject>
 #include <QObject>
+#include <QProcess>
 #include <QString>
 
 #include "Vst3Host.h"
@@ -85,6 +86,8 @@ public:
 		int maxBlockSize,
 		QString* error = nullptr) override;
 	void unload() override;
+	bool reconfigure(double sampleRate, int maxBlockSize,
+		QString* error = nullptr) override;
 	bool isLoaded() const override;
 	bool isInstrument() const override;
 
@@ -93,9 +96,11 @@ public:
 		return m_crashed.load(std::memory_order_relaxed);
 	}
 	QString hostCrashMessage() const override;
+	PluginCrashReport crashReport() const override;
 	void clearHostCrash() override
 	{
 		m_crashed.store(false, std::memory_order_relaxed);
+		clearCrashReport();
 	}
 	QString name() const override { return m_name; }
 	QString vendor() const override { return m_vendor; }
@@ -189,6 +194,17 @@ private:
 	bool requestState();
 	void onWatchdog();
 	void startWatchdog();
+	void recordCrash(int exitCode, QProcess::ExitStatus exitStatus,
+		const QString& message = {});
+	void clearCrashReport();
+	void setHostCrashPhase(PluginCrashPhase phase)
+	{
+		m_crashPhase.store(phase, std::memory_order_relaxed);
+	}
+	PluginCrashPhase hostCrashPhase() const
+	{
+		return m_crashPhase.load(std::memory_order_relaxed);
+	}
 
 	QSharedMemory* m_shared = nullptr;
 	vst3::SharedAudio* m_audio = nullptr;
@@ -207,6 +223,7 @@ private:
 	QString m_doneName;
 	double m_sampleRate = 44100.0;
 	int m_blockSize = 512;
+	qint64 m_hostPid = 0;
 	QByteArray m_readBuffer;
 	std::vector<Parameter> m_parameters;
 	std::map<uint32_t, double> m_parameterValues;
@@ -235,6 +252,10 @@ private:
 	std::atomic<bool> m_running{false};
 	//! DSP host process died and could not be restarted automatically.
 	std::atomic<bool> m_crashed{false};
+	mutable std::mutex m_crashReportMutex;
+	PluginCrashReport m_crashReport;
+	std::atomic<PluginCrashPhase> m_crashPhase{
+		PluginCrashPhase::Unknown};
 	bool m_started = false;
 	bool m_stopping = false;
 	bool m_autoRestart = true;

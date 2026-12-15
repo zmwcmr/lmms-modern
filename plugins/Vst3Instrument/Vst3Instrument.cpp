@@ -104,6 +104,16 @@ Vst3Instrument::~Vst3Instrument()
 	closePlugin();
 }
 
+QString Vst3Instrument::crashDetails() const
+{
+	auto* pluginHost = HostedInstrument::host();
+	return pluginHost != nullptr
+		? pluginHost->hostCrashDetails() : QString();
+}
+
+
+
+
 bool Vst3Instrument::openPlugin(const QString& file, const QString& classId)
 {
 	if (file.isEmpty() || classId.isEmpty())

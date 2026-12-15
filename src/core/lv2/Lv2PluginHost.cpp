@@ -42,6 +42,7 @@
 #include "ComboBoxModel.h"
 #include "DataFile.h"
 #include "Engine.h"
+#include "Lv2HostClient.h"
 #include "Lv2Ports.h"
 #include "MidiEvent.h"
 #include "Song.h"
@@ -269,6 +270,7 @@ void Lv2PluginHost::unload()
 	m_parameters.clear();
 	m_controls.clear();
 	m_currentProgram = -1;
+	clearHostCrashReport();
 }
 
 
@@ -277,6 +279,112 @@ void Lv2PluginHost::unload()
 bool Lv2PluginHost::isLoaded() const
 {
 	return m_proc != nullptr;
+}
+
+
+
+
+bool Lv2PluginHost::hasHostCrashed() const
+{
+	if (m_proc == nullptr)
+	{
+		return false;
+	}
+	auto* client = m_proc->remoteClient();
+	if (client == nullptr || !client->hasCrashed())
+	{
+		return false;
+	}
+	syncRemoteCrash();
+	return true;
+}
+
+
+
+
+QString Lv2PluginHost::hostCrashMessage() const
+{
+	const_cast<Lv2PluginHost*>(this)->syncRemoteCrash();
+	const PluginCrashReport report = crashReport();
+	return report.crashed ? report.message : QString();
+}
+
+
+
+
+void Lv2PluginHost::clearHostCrash()
+{
+	if (m_proc != nullptr)
+	{
+		if (auto* client = m_proc->remoteClient())
+		{
+			client->clearCrashed();
+		}
+	}
+	clearHostCrashReport();
+}
+
+
+
+
+void Lv2PluginHost::syncRemoteCrash() const
+{
+	if (m_proc == nullptr)
+	{
+		return;
+	}
+	auto* client = m_proc->remoteClient();
+	if (client == nullptr || !client->hasCrashed())
+	{
+		return;
+	}
+	// A reload creates a new child process; keep the previous crash report
+	// from suppressing the next one.
+	auto* self = const_cast<Lv2PluginHost*>(this);
+	const PluginCrashReport previous = crashReport();
+	if (previous.crashed && previous.hostPid != client->processId())
+	{
+		self->clearHostCrashReport();
+	}
+	PluginCrashReport report;
+	report.pluginPath = QString::fromUtf8(m_proc->pluginUri());
+	report.hostExecutable = client->hostExecutable();
+	report.hostPid = client->processId();
+	report.phase = client->crashPhase();
+	if (client->exitedByCrash())
+	{
+		report.signalNumber = client->lastExitCode();
+	}
+	else
+	{
+		report.exitCode = client->lastExitCode();
+	}
+	report.message = QStringLiteral(
+		"The isolated LV2 host process died. "
+		"The plugin is silent until it is reloaded.");
+	self->recordHostCrash(report);
+}
+
+
+
+
+bool Lv2PluginHost::reconfigure(double sampleRate, int maxBlockSize,
+	QString* error)
+{
+	Q_UNUSED(maxBlockSize)
+	if (m_proc == nullptr)
+	{
+		setError(error, QStringLiteral("No LV2 plugin is loaded"));
+		return false;
+	}
+	// Plugins with the options interface accept the new rate in place; all
+	// others assume a fixed rate at instantiate() and must be re-created.
+	if (m_proc->setSampleRateOption(static_cast<float>(sampleRate)))
+	{
+		return true;
+	}
+	m_proc->reload();
+	return true;
 }
 
 

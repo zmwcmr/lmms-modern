@@ -19,6 +19,7 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDirIterator>
@@ -37,6 +38,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
@@ -164,6 +166,33 @@ private:
 namespace lmms::gui
 {
 
+void showPluginCrashDetails(QWidget* parent, const QString& details)
+{
+	QDialog dialog(parent);
+	dialog.setWindowTitle(QObject::tr("Plugin crashed"));
+	dialog.resize(720, 440);
+	auto* layout = new QVBoxLayout(&dialog);
+	auto* text = new QPlainTextEdit(&dialog);
+	text->setReadOnly(true);
+	text->setPlainText(details.isEmpty()
+		? QObject::tr("The isolated plugin host process stopped unexpectedly.")
+		: details);
+	layout->addWidget(text, 1);
+	auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+	auto* copy = buttons->addButton(QObject::tr("Copy details"),
+		QDialogButtonBox::ActionRole);
+	QObject::connect(copy, &QPushButton::clicked, &dialog, [text] {
+		QApplication::clipboard()->setText(text->toPlainText());
+	});
+	QObject::connect(buttons, &QDialogButtonBox::rejected,
+		&dialog, &QDialog::reject);
+	layout->addWidget(buttons);
+	dialog.exec();
+}
+
+
+
+
 HostedPluginPanel::~HostedPluginPanel() = default;
 
 
@@ -229,10 +258,7 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 	connect(m_crashDetailsButton, &QPushButton::clicked, this, [this] {
 		const QString details = m_actions.hostCrashDetails
 			? m_actions.hostCrashDetails().trimmed() : QString();
-		QMessageBox::warning(this, tr("Plugin crashed"),
-			details.isEmpty()
-				? tr("The isolated plugin host process stopped unexpectedly.")
-				: details);
+		showPluginCrashDetails(this, details);
 	});
 	if (m_actions.hasHostCrash)
 	{

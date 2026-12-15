@@ -129,6 +129,12 @@ public:
 		m_crashed.store(false, std::memory_order_relaxed);
 		m_exitCode.store(0, std::memory_order_relaxed);
 	}
+	//! PID of the child host captured while it was starting.
+	qint64 hostProcessId() const { return m_hostPid; }
+	//! Executable used for the child host.
+	const QString& hostExecutable() const { return m_hostExecutable; }
+	//! Exit status of the child process, valid after it finished.
+	QProcess::ExitStatus exitStatus() const { return m_supervisor.exitStatus(); }
 
 	inline void lock()
 	{
@@ -177,6 +183,8 @@ private:
 
 
 	PluginProcessSupervisor m_supervisor;
+	qint64 m_hostPid = 0;
+	QString m_hostExecutable;
 
 	QRecursiveMutex m_commMutex;
 	bool m_splitChannels;

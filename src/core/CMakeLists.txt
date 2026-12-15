@@ -59,6 +59,7 @@ set(LMMS_SRCS
 	core/Piano.cpp
 	core/PlayHandle.cpp
 	core/Plugin.cpp
+	core/PluginCrashReport.cpp
 	core/PluginIssue.cpp
 	core/HostedEffect.cpp
 	core/HostedInstrument.cpp

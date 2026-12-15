@@ -28,6 +28,7 @@
 #include <cstring>
 
 #include <QCryptographicHash>
+#include <QDebug>
 #include <QDir>
 #include <QDomElement>
 #include <QFile>
@@ -78,12 +79,50 @@ HostedInstrument::HostedInstrument(InstrumentTrack* instrumentTrack,
 	Instrument(instrumentTrack, descriptor, key, flags),
 	m_host(std::move(host))
 {
+	if (m_host != nullptr)
+	{
+		const QString pluginName = key != nullptr && !key->displayName().isEmpty()
+			? key->displayName()
+			: (descriptor != nullptr && descriptor->name != nullptr
+				? QString::fromUtf8(descriptor->name) : QString());
+		m_host->setCrashContext(pluginName,
+			instrumentTrack != nullptr ? instrumentTrack->name() : QString());
+	}
+	if (auto* engine = Engine::audioEngine())
+	{
+		connect(engine, &AudioEngine::sampleRateChanged, this,
+			[this] { reconfigureHostForAudioDevice(); });
+	}
 }
 
 
 
 
 HostedInstrument::~HostedInstrument() = default;
+
+
+
+
+void HostedInstrument::reconfigureHostForAudioDevice()
+{
+	if (m_host == nullptr || !m_host->isLoaded())
+	{
+		return;
+	}
+	auto* engine = Engine::audioEngine();
+	if (engine == nullptr)
+	{
+		return;
+	}
+	QString error;
+	if (!m_host->reconfigure(engine->outputSampleRate(),
+			static_cast<int>(std::max<f_cnt_t>(1, engine->framesPerPeriod())),
+			&error))
+	{
+		qWarning() << "Could not reconfigure hosted instrument for the new "
+				"audio device:" << error;
+	}
+}
 
 
 
@@ -98,6 +137,11 @@ QString HostedInstrument::nodeName() const
 
 void HostedInstrument::initializeModels()
 {
+	if (m_host != nullptr)
+	{
+		m_host->setCrashContext(displayName(), instrumentTrack() != nullptr
+			? instrumentTrack()->name() : QString());
+	}
 	m_models.initialize(this, m_host.get());
 	refreshOutputBusLayout();
 	applyDefaultState();

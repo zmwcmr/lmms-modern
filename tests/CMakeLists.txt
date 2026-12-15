@@ -18,6 +18,7 @@ set(LMMS_TESTS
 	src/core/HostedInstrumentTest.cpp
 	src/core/HostedPluginModelsTest.cpp
 	src/core/ParameterCurveTest.cpp
+	src/core/PluginCrashReportTest.cpp
 	src/core/PluginProcessSupervisorTest.cpp
 	src/core/PluginCatalogTest.cpp
 	src/core/PluginScanCacheTest.cpp

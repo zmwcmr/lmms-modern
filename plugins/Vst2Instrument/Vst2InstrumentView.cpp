@@ -208,7 +208,7 @@ Vst2InstrumentView::Vst2InstrumentView(Instrument* instrument, QWidget* parent) 
 	};
 	actions.hostCrashDetails = [this] {
 		auto* host = m_instrument != nullptr ? m_instrument->vst2Host() : nullptr;
-		return host != nullptr ? host->hostCrashMessage() : QString();
+		return host != nullptr ? host->hostCrashDetails() : QString();
 	};
 	actions.presetCount = [this] {
 		auto* host = m_instrument != nullptr ? m_instrument->vst2Host() : nullptr;

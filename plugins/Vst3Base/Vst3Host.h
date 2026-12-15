@@ -34,6 +34,7 @@
 #include <QHash>
 #include <QString>
 
+#include "PluginCrashInfo.h"
 #include "vst3base_export.h"
 
 namespace lmms
@@ -122,6 +123,10 @@ public:
 		int maxBlockSize,
 		QString* error = nullptr) = 0;
 	virtual void unload() = 0;
+	//! Re-activate the loaded component with a new sample rate / block size.
+	//! State and parameters are kept; the caller must not process concurrently.
+	virtual bool reconfigure(double sampleRate, int maxBlockSize,
+		QString* error = nullptr) = 0;
 
 	virtual bool isLoaded() const = 0;
 	virtual bool isInstrument() const = 0;
@@ -130,6 +135,7 @@ public:
 	//! In-process hosts never report a crash.
 	virtual bool hasHostCrashed() const { return false; }
 	virtual QString hostCrashMessage() const { return {}; }
+	virtual PluginCrashReport crashReport() const { return {}; }
 	virtual void clearHostCrash() {}
 
 	virtual QString name() const = 0;
@@ -252,6 +258,8 @@ public:
 		int maxBlockSize,
 		QString* error = nullptr) override;
 	void unload() override;
+	bool reconfigure(double sampleRate, int maxBlockSize,
+		QString* error = nullptr) override;
 
 	bool isLoaded() const override;
 	bool isInstrument() const override;

@@ -115,8 +115,8 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent) 
 		return host != nullptr && host->hasHostCrashed();
 	};
 	actions.hostCrashDetails = [this] {
-		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
-		return host != nullptr ? host->hostCrashMessage() : QString();
+		return m_instrument != nullptr
+			? m_instrument->crashDetails() : QString();
 	};
 	actions.presetCount = [this] {
 		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;

@@ -30,6 +30,7 @@
 | 扫描进度/取消 | 完成 2026-12-13 | `PluginScanNotifier`, `PluginBrowser`, `PluginScanManagerDialog` |
 | 插件收藏/最近使用 | 完成 2026-12-13 | `PluginCatalog`, `PluginBrowser`, `EffectSelectDialog` |
 | 崩溃恢复（横幅/Reload） | 完成 2026-12-13 | `HostedPluginPanel`, `Vst2PluginHost::hasHostCrashed`, VST3/CLAP watchdog |
+| 结构化崩溃报告与日志 | 完成 2026-12-15 | `PluginCrashReport`、`PluginCrashReport.cpp`、`showPluginCrashDetails` |
 | 插件 UI 缩放 | 完成 2026-12-13（固定尺寸/不配合插件保持 1x） | `UiScale`, `Vst2PluginHost`, `Vst3EditorWidget`, `Lv2ProcView`, `ClapPluginHost` |
 | 扫描子进程 | 完成 | `plugins/Vst3Base/scanner`, `src/core/PluginProcessSupervisor.cpp` |
 | MIDI：音符/CC/弯音/通道触后/poly 触后/程序变更 | 完成 | `HostedInstrument::handleMidiEvent` |
@@ -75,9 +76,10 @@
 | 程序/单元与预设同步 | 预设文件/状态后取消选择（`custompreset`） | 同左 + Unit | **有**（按 preset URI 随工程保存） | **无**（CLAP 无 program 元数据） | — |
 | 默认进程隔离 | 有 | 有 | **有** | **有**（DSP 与编辑器都在 `lmms-clap-host`） | — |
 | DSP 看门狗 | 子进程监控 + 崩溃横幅/Reload | **有**（超时重启 + 崩溃横幅/Reload） | **有**（远程宿主崩溃检测 + 崩溃横幅/Reload） | **有**（2s 超时 + 2s 看门狗重启，失败时崩溃横幅/Reload） | — |
+| 崩溃报告/日志 | **有**（PID/退出码/阶段/日志） | **有**（远程宿主 PID/信号/阶段/日志） | **有**（远程宿主 PID/退出状态/阶段/日志） | **有**（远程宿主 PID/信号/阶段/日志） | —（F3 完成） |
 | 插件 bypass | **有**（乐器） | **有**（乐器 + 效果） | **有**（乐器 + 效果） | **有**（Hosted 通用） | — |
 | 导出尾部渲染 | **有** | **有** | **有** | **有**（固定 10s + 静音提前结束） | — |
-| 导出采样率/块大小一致性 | 有（`updateSampleRate`） | 部分（宿主参数固定） | 部分（options 需重新实例化） | 部分（未监听 `sampleRateChanged`） | G4 |
+| 导出采样率/块大小一致性 | 有（`updateSampleRate`） | **有**（宿主重新 `setupProcessing`，远程原地重配置） | **有**（options 或 `reload()`） | **有**（重新 `activate`，远程原地重配置） | —（G4 完成） |
 | 编辑器 DPI/缩放统一 | **有**（PreSonus 缩放，固定尺寸除外） | **有**（content scale） | **有**（`ui:scaleFactor`/`opts:interface`） | **有**（`clap.gui.set_scale`） | I1（独立窗口 DPI 待统一） |
 | CLAP 支持 | — | — | — | **有**（H1–H5 完成，H6 基本完成，H7 部分） | H |
 

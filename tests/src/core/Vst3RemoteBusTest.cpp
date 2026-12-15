@@ -13,7 +13,9 @@
 
 #include <QtTest>
 
+#include <QFileInfo>
 #include <QScopeGuard>
+#include <QTemporaryDir>
 
 #include <cmath>
 #include <csignal>
@@ -113,6 +115,13 @@ private slots:
 		request.sampleRate = 48000.0;
 		request.maxBlockSize = 512;
 
+		QTemporaryDir logDirectory;
+		QVERIFY(logDirectory.isValid());
+		qputenv("LMMS_PLUGIN_CRASH_DIR", logDirectory.path().toUtf8());
+		const auto restoreLogDirectory = qScopeGuard([] {
+			qunsetenv("LMMS_PLUGIN_CRASH_DIR");
+		});
+
 		QString error;
 		QVERIFY2(adapter.load(request, &error), qPrintable(error));
 		const auto pid = host.hostProcessId();
@@ -122,9 +131,67 @@ private slots:
 
 		QTRY_VERIFY_WITH_TIMEOUT(adapter.hasHostCrashed(), 5000);
 		QVERIFY(!adapter.hostCrashMessage().isEmpty());
+		const PluginCrashReport report = adapter.crashReport();
+		QVERIFY(report.crashed);
+		QCOMPARE(report.format, PluginFormat::Vst3);
+		QCOMPARE(report.hostPid, pid);
+		QCOMPARE(report.signalNumber, SIGKILL);
+		QCOMPARE(report.phase, PluginCrashPhase::Idle);
+		QCOMPARE(report.pluginPath, QStringLiteral(VST3_FAKE_BUNDLE));
+		QVERIFY(!report.logPath.isEmpty());
+		QVERIFY(QFileInfo::exists(report.logPath));
+		const QString details = adapter.hostCrashDetails();
+		QVERIFY(details.contains(QStringLiteral("Format: VST3")));
+		QVERIFY(details.contains(
+			QStringLiteral("signal 9 (SIGKILL)")));
 
 		adapter.clearHostCrash();
 		QVERIFY(!adapter.hasHostCrashed());
+		adapter.unload();
+	}
+
+	void reconfiguresWithoutRestartingHost()
+	{
+		Vst3RemoteHostClient host;
+		Vst3PluginHost adapter(host);
+
+		PluginLoadRequest request;
+		request.path = QStringLiteral(VST3_FAKE_BUNDLE);
+		request.classId = QStringLiteral(VST3_FAKE_EFFECT_CLASS);
+		request.sampleRate = 48000.0;
+		request.maxBlockSize = 512;
+
+		QString error;
+		QVERIFY2(adapter.load(request, &error), qPrintable(error));
+		const auto pid = host.hostProcessId();
+		QVERIFY(adapter.reconfigure(48000.0, 512, &error));
+		QVERIFY2(adapter.reconfigure(96000.0, 256, &error),
+			qPrintable(error));
+		QCOMPARE(host.hostProcessId(), pid);
+		QVERIFY(adapter.isLoaded());
+
+		constexpr int frames = 64;
+		std::vector<float> mainL(frames, 1.0f);
+		std::vector<float> mainR(frames, 1.0f);
+		std::vector<float> outL(frames, 0.0f);
+		std::vector<float> outR(frames, 0.0f);
+		float* main[2] = { mainL.data(), mainR.data() };
+		float* output[2] = { outL.data(), outR.data() };
+		PluginProcessBlock block;
+		block.inputs = main;
+		block.outputs = output;
+		block.inputChannels = 2;
+		block.outputChannels = 2;
+		block.frames = frames;
+
+		QVERIFY(adapter.process(block));
+		for (int attempt = 0; attempt < 100 && outL[2] == 0.0f; ++attempt)
+		{
+			QTest::qWait(10);
+			adapter.process(block);
+		}
+		QCOMPARE(outL[2], 0.5f);
+		QCOMPARE(outR[2], 0.5f);
 		adapter.unload();
 	}
 

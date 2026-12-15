@@ -25,6 +25,8 @@
 
 #include "VstEffect.h"
 
+#include <QPointer>
+
 #include "AudioEngine.h"
 #include "Engine.h"
 #include "GuiApplication.h"
@@ -144,8 +146,28 @@ bool VstEffect::hasPluginCrashed() const
 
 
 
+QString VstEffect::pluginCrashDetails() const
+{
+	QMutexLocker locker(&m_crashMutex);
+	if (!m_crashReport.crashed)
+	{
+		return {};
+	}
+	return formatPluginCrashReport(m_crashReport);
+}
+
+
+
+
 QString VstEffect::pluginCrashMessage() const
 {
+	{
+		QMutexLocker locker(&m_crashMutex);
+		if (m_crashReport.crashed)
+		{
+			return m_crashReport.message;
+		}
+	}
 	if (!m_pluginMutex.tryLock()) { return {}; }
 	QString message;
 	if (m_plugin != nullptr && m_plugin->crashed())
@@ -212,6 +234,48 @@ bool VstEffect::openPlugin(const QString& plugin)
 		QMutexLocker ml( &m_pluginMutex );
 		m_plugin = newPlugin;
 	}
+	{
+		QMutexLocker locker(&m_crashMutex);
+		m_crashReport = PluginCrashReport{};
+	}
+	QPointer<VstEffect> self(this);
+	const QString ownerName = parentModel() != nullptr
+		? parentModel()->displayName() : QString();
+	connect(newPlugin.data(), QOverload<int>::of(&RemotePlugin::crashed), this,
+		[this, self, newPlugin, plugin, ownerName](int exitCode) {
+			if (self == nullptr) { return; }
+			if (exitCode == 0 && newPlugin->crashExitCode() == 0)
+			{
+				return;
+			}
+			PluginCrashReport report;
+			report.crashed = true;
+			report.format = PluginFormat::Vst2;
+			report.phase = PluginCrashPhase::Processing;
+			report.pluginName = newPlugin->name();
+			report.pluginPath = plugin;
+			report.ownerName = ownerName;
+			report.hostExecutable = newPlugin->hostExecutable();
+			report.hostPid = newPlugin->hostProcessId();
+			if (newPlugin->exitStatus() == QProcess::CrashExit)
+			{
+				report.signalNumber = exitCode;
+			}
+			else
+			{
+				report.exitCode = exitCode;
+			}
+			report.message = tr("The VST2 host process stopped unexpectedly. "
+				"The plugin is silent until it is reloaded.");
+			QString error;
+			report.logPath = writePluginCrashLog(report, {}, &error);
+			QMutexLocker locker(&m_crashMutex);
+			if (!m_crashReport.crashed)
+			{
+				report.timestamp = QDateTime::currentDateTime();
+				m_crashReport = report;
+			}
+		}, Qt::QueuedConnection);
 
 	delete tf;
 

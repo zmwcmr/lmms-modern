@@ -13,6 +13,11 @@
 
 #include <QtTest>
 
+#include <QFile>
+#include <QFileInfo>
+#include <QScopeGuard>
+#include <QTemporaryDir>
+
 #include <vector>
 
 #include "Engine.h"
@@ -38,6 +43,13 @@ private slots:
 
 	void crashIsContained()
 	{
+		QTemporaryDir logDirectory;
+		QVERIFY(logDirectory.isValid());
+		qputenv("LMMS_PLUGIN_CRASH_DIR", logDirectory.path().toUtf8());
+		const auto restoreLogDirectory = qScopeGuard([] {
+			qunsetenv("LMMS_PLUGIN_CRASH_DIR");
+		});
+
 		Vst2PluginHost host;
 
 		PluginLoadRequest request;
@@ -65,6 +77,22 @@ private slots:
 		host.process(block);
 		QTRY_VERIFY_WITH_TIMEOUT(host.hasHostCrashed(), 5000);
 		QVERIFY(!host.hostCrashMessage().isEmpty());
+		const PluginCrashReport report = host.crashReport();
+		QVERIFY(report.crashed);
+		QCOMPARE(report.format, PluginFormat::Vst2);
+		QCOMPARE(report.signalNumber, 6);
+		QVERIFY(report.hostPid > 0);
+		QCOMPARE(report.phase, PluginCrashPhase::Processing);
+		QVERIFY(!report.logPath.isEmpty());
+		QVERIFY(QFileInfo::exists(report.logPath));
+		const QString details = host.hostCrashDetails();
+		QVERIFY(details.contains(QStringLiteral("Format: VST2")));
+		QVERIFY(details.contains(QStringLiteral("signal 6 (SIGABRT)")));
+		QVERIFY(details.contains(QStringLiteral("Stage: Processing")));
+		QFile log(report.logPath);
+		QVERIFY(log.open(QIODevice::ReadOnly));
+		QVERIFY(QString::fromUtf8(log.readAll()).contains(
+			QStringLiteral("Plugin path:")));
 		QVERIFY(!host.process(block));
 
 		// The UI polls this state; clearing it must not resurrect the host.

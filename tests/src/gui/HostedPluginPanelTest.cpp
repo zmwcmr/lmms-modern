@@ -14,6 +14,7 @@
 #include <functional>
 #include <memory>
 
+#include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -21,6 +22,7 @@
 #include <QFile>
 #include <QLabel>
 #include <QListWidget>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -33,6 +35,7 @@
 #include "GuiApplication.h"
 #include "HostedPluginPanel.h"
 #include "NotePlayHandle.h"
+#include "PluginCrashInfo.h"
 #include "PluginFactory.h"
 
 using namespace lmms;
@@ -162,6 +165,41 @@ private slots:
 		crashed = false;
 		QTRY_VERIFY_WITH_TIMEOUT(label->isHidden(), 2500);
 		QVERIFY(details->isHidden());
+	}
+
+	void crashDetailsAreCopyable()
+	{
+		const QString report = QStringLiteral(
+			"Plugin: Test Synth\nFormat: VST3\nStage: Processing");
+		bool inspected = false;
+		QTimer pump;
+		connect(&pump, &QTimer::timeout, &pump, [&] {
+			auto* dialog = qobject_cast<QDialog*>(
+				QApplication::activeModalWidget());
+			if (dialog == nullptr) { return; }
+			inspected = true;
+			auto* text = dialog->findChild<QPlainTextEdit*>();
+			QVERIFY(text != nullptr);
+			QVERIFY(text->isReadOnly());
+			QCOMPARE(text->toPlainText(), report);
+			QPushButton* copy = nullptr;
+			for (auto* button : dialog->findChildren<QPushButton*>())
+			{
+				if (button->text() == QLatin1String("Copy details"))
+				{
+					copy = button;
+					break;
+				}
+			}
+			QVERIFY(copy != nullptr);
+			copy->click();
+			QCOMPARE(QApplication::clipboard()->text(), report);
+			dialog->reject();
+		});
+		pump.start(10);
+		showPluginCrashDetails(nullptr, report);
+		pump.stop();
+		QVERIFY(inspected);
 	}
 
 	void namedPresetsOnly()
@@ -336,6 +374,71 @@ private slots:
 		});
 		QVERIFY(handled);
 		QVERIFY(opened);
+	}
+
+	void crashDetailsScreenshot()
+	{
+		const auto dir = screenshotDir();
+		if (dir.isEmpty()) { QSKIP("Screenshots not requested"); }
+
+		PluginCrashReport report;
+		report.crashed = true;
+		report.format = PluginFormat::Vst3;
+		report.phase = PluginCrashPhase::Processing;
+		report.pluginName = QStringLiteral("Surge XT");
+		report.pluginPath = QStringLiteral("/usr/lib/vst3/Surge XT.vst3");
+		report.ownerName = QStringLiteral("Synth 1");
+		report.hostExecutable = QStringLiteral("/usr/bin/lmms-vst3-host");
+		report.hostPid = 12345;
+		report.signalNumber = 11;
+		report.timestamp = QDateTime(QDate(2026, 12, 15), QTime(14, 32, 11));
+		report.message = QStringLiteral(
+			"The VST3 DSP host process stopped unexpectedly. "
+			"The plugin is silent until it is reloaded.");
+		report.logPath = QStringLiteral(
+			"/home/user/lmms/plugin-crashes/20261215-143211-000-vst3-Surge-XT.log");
+		const QString details = formatPluginCrashReport(report);
+
+		HostedPluginActions actions;
+		actions.name = [] { return QStringLiteral("Surge XT"); };
+		actions.vendor = [] { return QStringLiteral("Surge Synth Team"); };
+		actions.hasEditor = [] { return true; };
+		actions.canReload = [] { return true; };
+		actions.reload = [] {};
+		actions.hasHostCrash = [] { return true; };
+		actions.hostCrashDetails = [details] { return details; };
+		actions.presetCount = [] { return 3; };
+		actions.presetName = [](int index) {
+			return QStringList{QStringLiteral("Factory: Init"),
+				QStringLiteral("Factory: Bass"),
+				QStringLiteral("Factory: Pad")}.value(index);
+		};
+		actions.currentPreset = [] { return 0; };
+		actions.selectPreset = [](int) {};
+
+		HostedPluginPanel panel(actions, nullptr);
+		panel.resize(680, 190);
+		panel.show();
+		QTest::qWait(200);
+		QVERIFY(panel.grab().save(QDir(dir).filePath(
+			QStringLiteral("crash-banner.png"))));
+
+		bool handled = false;
+		QTimer pump;
+		connect(&pump, &QTimer::timeout, &pump, [&] {
+			auto* dialog = qobject_cast<QDialog*>(
+				QApplication::activeModalWidget());
+			if (dialog == nullptr) { return; }
+			handled = true;
+			QTest::qWait(150);
+			dialog->grab().save(QDir(dir).filePath(
+				QStringLiteral("crash-details.png")));
+			dialog->reject();
+		});
+		pump.start(10);
+		showPluginCrashDetails(&panel, details);
+		pump.stop();
+		QVERIFY(handled);
 	}
 
 	void presetBrowserScreenshot()

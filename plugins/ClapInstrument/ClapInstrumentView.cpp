@@ -176,7 +176,7 @@ ClapInstrumentView::ClapInstrumentView(Instrument* instrument, QWidget* parent) 
 	};
 	actions.hostCrashDetails = [this] {
 		auto* host = m_instrument != nullptr ? m_instrument->host() : nullptr;
-		return host != nullptr ? host->hostCrashMessage() : QString();
+		return host != nullptr ? host->hostCrashDetails() : QString();
 	};
 	actions.canOpenPreset = [this] {
 		return m_instrument != nullptr && m_instrument->canUsePresetFiles();

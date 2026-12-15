@@ -37,8 +37,6 @@ Lv2FxControls::Lv2FxControls(class Lv2Effect *effect, const QString& uri) :
 	EffectControls(effect),
 	Lv2Proc(this, uri)
 {
-	connect(Engine::audioEngine(), &AudioEngine::sampleRateChanged,
-		this, &Lv2FxControls::onSampleRateChanged);
 }
 
 
@@ -68,17 +66,6 @@ void Lv2FxControls::reload()
 {
 	Lv2Proc::reload();
 	emit modelChanged();
-}
-
-
-
-
-void Lv2FxControls::onSampleRateChanged()
-{
-	// TODO: once lv2 options are implemented,
-	//       plugins that support it might allow changing their samplerate
-	//       through it instead of reloading
-	reload();
 }
 
 

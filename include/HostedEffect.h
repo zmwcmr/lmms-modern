@@ -156,6 +156,8 @@ public:
 	HostedEffectControls& hostedControls() { return m_controls; }
 
 private:
+	void reconfigureHostForAudioDevice();
+
 	std::unique_ptr<PluginHost> m_host;
 	HostedEffectControls m_controls;
 	std::vector<float> m_inputLeft;

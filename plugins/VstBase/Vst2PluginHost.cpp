@@ -105,6 +105,7 @@ PluginHostCapabilities Vst2PluginHost::capabilities() const
 bool Vst2PluginHost::load(const PluginLoadRequest& request, QString* error)
 {
 	unload();
+	setCrashPhase(PluginCrashPhase::Loading);
 
 	if (request.path.isEmpty())
 	{
@@ -135,11 +136,43 @@ bool Vst2PluginHost::load(const PluginLoadRequest& request, QString* error)
 
 	m_crashed.store(false, std::memory_order_relaxed);
 	m_crashExitCode.store(0, std::memory_order_relaxed);
+	clearHostCrashReport();
+	m_pluginPath = request.path;
 	QObject::connect(m_plugin.get(),
 		QOverload<int>::of(&RemotePlugin::crashed),
 		m_plugin.get(), [this](int exitCode) {
-			m_crashExitCode.store(exitCode, std::memory_order_relaxed);
 			m_crashed.store(true, std::memory_order_relaxed);
+			// QProcess reports Crashed before finished(), where the exit
+			// code is still zero. Leave the report for the finished()
+			// notification so the signal number is preserved.
+			if (exitCode == 0 && m_plugin != nullptr
+				&& m_plugin->crashExitCode() == 0)
+			{
+				return;
+			}
+			m_crashExitCode.store(exitCode, std::memory_order_relaxed);
+			PluginCrashReport report;
+			report.pluginName = m_plugin != nullptr
+				? m_plugin->name() : QString();
+			report.pluginPath = m_pluginPath;
+			if (m_plugin != nullptr)
+			{
+				report.hostExecutable = m_plugin->hostExecutable();
+				report.hostPid = m_plugin->hostProcessId();
+				if (m_plugin->exitStatus() == QProcess::CrashExit)
+				{
+					report.signalNumber = exitCode;
+				}
+				else
+				{
+					report.exitCode = exitCode;
+				}
+			}
+			report.phase = crashPhase();
+			report.message = QStringLiteral(
+				"The VST2 host process stopped unexpectedly. "
+				"The plugin is silent until it is reloaded.");
+			recordHostCrash(report);
 		}, Qt::DirectConnection);
 
 	m_plugin->loadParameterLabels();
@@ -150,6 +183,7 @@ bool Vst2PluginHost::load(const PluginLoadRequest& request, QString* error)
 		Qt::SkipEmptyParts);
 	m_programNames = names;
 	rebuildParameters();
+	setCrashPhase(PluginCrashPhase::Idle);
 	return true;
 }
 
@@ -167,6 +201,8 @@ void Vst2PluginHost::unload()
 	m_inputFrames.clear();
 	m_outputPointers.clear();
 	m_lastTempo = -1.0;
+	m_pluginPath.clear();
+	clearHostCrashReport();
 }
 
 
@@ -214,6 +250,7 @@ void Vst2PluginHost::clearHostCrash()
 {
 	m_crashed.store(false, std::memory_order_relaxed);
 	m_crashExitCode.store(0, std::memory_order_relaxed);
+	clearHostCrashReport();
 }
 
 
@@ -411,6 +448,7 @@ bool Vst2PluginHost::process(const PluginProcessBlock& block)
 	{
 		return false;
 	}
+	setCrashPhase(PluginCrashPhase::Processing);
 
 	const auto* mainInputs = block.inputs;
 	int mainInputChannels = block.inputChannels;
@@ -597,6 +635,7 @@ PluginStateBlob Vst2PluginHost::saveState(QString* error)
 		setError(error, QStringLiteral("No VST2 plugin is loaded"));
 		return blob;
 	}
+	setCrashPhase(PluginCrashPhase::SavingState);
 
 	QDomDocument document;
 	QDomElement root = document.createElement(QStringLiteral("vstplugin"));
@@ -616,6 +655,7 @@ bool Vst2PluginHost::loadState(const PluginStateBlob& state, QString* error)
 		setError(error, QStringLiteral("No VST2 plugin is loaded"));
 		return false;
 	}
+	setCrashPhase(PluginCrashPhase::LoadingState);
 	if (state.primary.isEmpty())
 	{
 		setError(error, QStringLiteral("The VST2 state blob is empty"));

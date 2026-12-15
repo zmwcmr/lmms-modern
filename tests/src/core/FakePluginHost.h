@@ -76,6 +76,18 @@ public:
 	void unload() override { m_loaded = false; }
 	bool isLoaded() const override { return m_loaded; }
 
+	struct ReconfigureCall
+	{
+		double sampleRate;
+		int maxBlockSize;
+	};
+
+	bool reconfigure(double sampleRate, int maxBlockSize, QString*) override
+	{
+		m_reconfigurations.push_back({ sampleRate, maxBlockSize });
+		return true;
+	}
+
 	std::vector<PluginBusInfo> inputBuses() const override
 	{
 		return m_inputBuses;
@@ -176,6 +188,7 @@ public:
 	std::vector<PluginParameterInfo> m_parameters;
 	std::map<uint32_t, double> m_values;
 	std::vector<ParameterCall> m_calls;
+	std::vector<ReconfigureCall> m_reconfigurations;
 	std::vector<PluginMidiEvent> m_midi;
 	QByteArray m_loadedState;
 	double m_outputValue = 0.5;

@@ -207,6 +207,29 @@ private slots:
 		QCOMPARE(probe->received(), &sidechain);
 	}
 
+	void reconfiguresOnAudioDeviceChange()
+	{
+		static const Plugin::Descriptor descriptor{
+			"hostedeffecttest", "Hosted Effect Test", "test", "LMMS", 1,
+			Plugin::Type::Effect, nullptr, ""
+		};
+
+		auto host = std::make_unique<FakePluginHost>();
+		auto* const hostPtr = host.get();
+		HostedEffect effect(&descriptor, nullptr, nullptr, std::move(host));
+		effect.initializeModels();
+
+		auto* engine = Engine::audioEngine();
+		QVERIFY(engine != nullptr);
+		emit engine->sampleRateChanged();
+
+		QCOMPARE(hostPtr->m_reconfigurations.size(), 1u);
+		QCOMPARE(hostPtr->m_reconfigurations.front().sampleRate,
+			static_cast<double>(engine->outputSampleRate()));
+		QCOMPARE(hostPtr->m_reconfigurations.front().maxBlockSize,
+			static_cast<int>(engine->framesPerPeriod()));
+	}
+
 	void roundTripsState()
 	{
 		static const Plugin::Descriptor descriptor{

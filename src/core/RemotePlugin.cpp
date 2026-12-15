@@ -228,8 +228,10 @@ bool RemotePlugin::init(const QString &pluginExecutable,
 	// the supervisor starts the process on the watcher thread to work
 	// around QTBUG-8819
 	m_supervisor.start( exec, args );
+	m_hostExecutable = exec;
 #else
 	qDebug() << exec << args;
+	m_hostExecutable = exec;
 #endif
 
 #ifndef SYNC_WITH_SHM_FIFO
@@ -263,6 +265,7 @@ bool RemotePlugin::init(const QString &pluginExecutable,
 	{
 		waitForInitDone();
 	}
+	m_hostPid = m_supervisor.processId();
 	unlock();
 
 	return failed();

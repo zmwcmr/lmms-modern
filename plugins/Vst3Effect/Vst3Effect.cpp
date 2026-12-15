@@ -85,6 +85,16 @@ Vst3Effect::~Vst3Effect()
 	static_cast<Vst3PluginHost*>(HostedEffect::host())->adopt(nullptr);
 }
 
+QString Vst3Effect::crashDetails() const
+{
+	auto* pluginHost = HostedEffect::host();
+	return pluginHost != nullptr
+		? pluginHost->hostCrashDetails() : QString();
+}
+
+
+
+
 bool Vst3Effect::openPlugin()
 {
 	const auto file = m_key.attributes.value(QStringLiteral("file"));
