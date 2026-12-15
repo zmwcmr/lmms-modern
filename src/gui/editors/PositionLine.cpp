@@ -32,6 +32,15 @@
 namespace lmms::gui
 {
 
+namespace
+{
+constexpr int DefaultTrailWidth = 8;
+
+// Keep the paint inside the widget's repaint bounds when the rounded window
+// effect composites it at a fractional device pixel ratio.
+constexpr int PaintMargin = 1;
+}
+
 PositionLine::PositionLine(QWidget* parent, Song::PlayMode playMode, const TimeLineWidget& timeline) :
 	QWidget(parent),
 	m_playMode(playMode),
@@ -40,7 +49,7 @@ PositionLine::PositionLine(QWidget* parent, Song::PlayMode playMode, const TimeL
 	m_lineColor(0, 0, 0, 0),
 	m_recordingColor(229, 72, 77)
 {
-	resize(8, height());
+	resize(DefaultTrailWidth + 2 * PaintMargin, height());
 
 	setAttribute(Qt::WA_NoSystemBackground, true);
 	setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -51,22 +60,23 @@ void PositionLine::paintEvent(QPaintEvent*)
 {
 	QPainter p(this);
 	auto c = m_timeline.isRecording() ? m_recordingColor : m_lineColor;
+	const QRect paintArea = rect().adjusted(PaintMargin, 0, -PaintMargin, 0);
 
 	const bool tail = m_hasTailGradient
 		&& Engine::getSong()->isPlaying()
 		&& (Engine::getSong()->playMode() == m_playMode);
-	if (width() == 1 || !tail)
+	if (paintArea.width() == 1 || !tail)
 	{
 		// No motion trail: draw only the playhead line, not the whole wide
 		// widget as a grey band.
 		c.setAlpha(153);
-		p.fillRect(QRect(width() - 1, 0, 1, height()), c);
+		p.fillRect(QRect(paintArea.right(), 0, 1, height()), c);
 	}
 	else
 	{
 		// Motion trail behind the playhead.
-		QLinearGradient gradient(rect().bottomLeft(), rect().bottomRight());
-		qreal w = (width() - 1.0) / width();
+		QLinearGradient gradient(paintArea.bottomLeft(), paintArea.bottomRight());
+		qreal w = (paintArea.width() - 1.0) / paintArea.width();
 
 		c.setAlpha(60);
 		gradient.setColorAt(w, c);
@@ -76,19 +86,23 @@ void PositionLine::paintEvent(QPaintEvent*)
 		c.setAlpha(153);
 		gradient.setColorAt(1, c);
 
-		p.fillRect(rect(), gradient);
+		p.fillRect(paintArea, gradient);
 	}
 }
 
 
-// NOTE: the move() implementation fixes a bug where the position line would appear
-// in an unexpected location when positioned at the start of the track
+void PositionLine::moveTo(int playheadX, int top)
+{
+	move(playheadX - rect().right() + PaintMargin, top);
+}
+
+
 void PositionLine::zoomChange(float zoom)
 {
-	int playHeadPos = x() + width() - 1;
-
-	resize(std::max(8.0 * zoom, 1.0), height());
-	move(playHeadPos - width() + 1, y());
+	const int playheadX = x() + rect().right() - PaintMargin;
+	const int trailWidth = std::max(static_cast<int>(DefaultTrailWidth * zoom), 1);
+	resize(trailWidth + 2 * PaintMargin, height());
+	moveTo(playheadX, y());
 
 	update();
 }

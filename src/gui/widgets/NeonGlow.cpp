@@ -160,7 +160,8 @@ void tint(QImage& image, const QColor& color, qreal level)
 	painter.fillRect(QRectF(QPointF{}, QSizeF(image.size()) / image.devicePixelRatio()), color);
 }
 
-QPixmap buttonIcon(const QPixmap& source, int radius, const QColor& color, qreal level)
+QPixmap buttonIcon(const QPixmap& source, int radius, const QColor& color, qreal level,
+	qreal glowLevel)
 {
 	if (source.isNull()) { return {}; }
 
@@ -178,25 +179,29 @@ QPixmap buttonIcon(const QPixmap& source, int radius, const QColor& color, qreal
 	if (level <= 0.0) { return QPixmap::fromImage(core); }
 
 	tint(core, color, level);
-	const auto glow = halo(core, radius, color, 0.45);
+	if (glowLevel < 0.0) { glowLevel = level; }
 	QImage result(core.size(), core.format());
 	result.setDevicePixelRatio(dpr);
 	result.fill(Qt::transparent);
 	{
 		QPainter painter(&result);
-		const QRectF rect(QPointF{}, QSizeF(result.size()) / dpr);
-		QRadialGradient reflection(rect.center(), std::min(rect.width(), rect.height()) / 2.0);
-		QColor reflected = color;
-		reflected.setAlphaF(0.06);
-		reflection.setColorAt(0.0, reflected);
-		reflected.setAlphaF(0.04);
-		reflection.setColorAt(0.55, reflected);
-		reflected.setAlphaF(0.0);
-		reflection.setColorAt(1.0, reflected);
-		painter.setOpacity(level);
-		painter.fillRect(rect, reflection);
-		painter.drawImage(0, 0, glow);
-		painter.setOpacity(1.0);
+		if (glowLevel > 0.0)
+		{
+			const QRectF rect(QPointF{}, QSizeF(result.size()) / dpr);
+			const auto glow = halo(core, radius, color, 0.45);
+			QRadialGradient reflection(rect.center(), std::min(rect.width(), rect.height()) / 2.0);
+			QColor reflected = color;
+			reflected.setAlphaF(0.06);
+			reflection.setColorAt(0.0, reflected);
+			reflected.setAlphaF(0.04);
+			reflection.setColorAt(0.55, reflected);
+			reflected.setAlphaF(0.0);
+			reflection.setColorAt(1.0, reflected);
+			painter.setOpacity(glowLevel);
+			painter.fillRect(rect, reflection);
+			painter.drawImage(0, 0, glow);
+			painter.setOpacity(1.0);
+		}
 		painter.drawImage(0, 0, core);
 	}
 	return QPixmap::fromImage(result);

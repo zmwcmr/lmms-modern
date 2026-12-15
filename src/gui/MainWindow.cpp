@@ -98,6 +98,20 @@ namespace lmms::gui
 
 namespace
 {
+//! A click this soon after LMMS is re-activated is treated as "bring the
+//! window back", not as the second click on an already focused window.
+constexpr int AppReactivationWindowMs = 500;
+
+//! Covers the fractional device-pixel edge of a translucent window. The fill
+//! path is grown by one device pixel so antialiasing cannot leave a hairline of
+//! the desktop along the right and bottom edges under fractional scaling.
+QRectF deviceAlignedRect(const QWidget& widget)
+{
+	const qreal edge = 1.0 / widget.devicePixelRatioF();
+	return QRectF(widget.rect()).adjusted(-edge, -edge, edge, edge);
+}
+
+
 //! Resize grip for the frameless main window: asks the window manager to run
 //! its own resize loop, so edge dragging behaves like a native frame.
 class WindowResizeHandle : public QWidget
@@ -350,6 +364,16 @@ MainWindow::MainWindow() :
 	}
 
 	installEventFilter(this);
+
+	// A toolbar click that re-activates LMMS from another application must
+	// bring the editor forward; it is not the second click that closes it.
+	connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+		if (state == Qt::ApplicationActive && m_applicationState != Qt::ApplicationActive)
+		{
+			m_appReactivation.start();
+		}
+		m_applicationState = state;
+	});
 
 	if (qEnvironmentVariableIsSet("LMMS_UI_DUMP"))
 	{
@@ -638,13 +662,16 @@ void MainWindow::finalize()
 		const auto sequence = m_windowShortcuts.value(id);
 		auto* button = new ToolButton(embed::getIconPixmap(icon), withShortcutHint(text, sequence, false), this, slot, m_toolBar);
 		button->setShortcut(sequence);
-		// The button opens and closes one window, so it stays lit while that
-		// window is on screen. The window is the source of truth: the sync keeps
-		// the checked state correct even when the window closes another way, or
-		// when clicking only raises a window that is already open.
+		// The button is a three-state window toggle: closed, open behind another
+		// editor, or open and in front. The window is the source of truth for
+		// "open"; the front editor drives the accent and halo.
 		button->setCheckable(true);
 		button->setChecked(window->isVisible());
+		button->setProperty("lmmsWindowToggle", true);
+		button->setProperty("lmmsWindowActive", false);
+		m_windowToggles.append({window, button});
 		window->installEventFilter(new WindowToggleSync(button, window));
+		window->installEventFilter(this);
 		connect(button, &QAbstractButton::clicked, button, [button, window] {
 			QTimer::singleShot(0, button, [button, window] {
 				const QSignalBlocker blocker(button);
@@ -668,6 +695,29 @@ void MainWindow::finalize()
 		SLOT(toggleControllerRack()), QStringLiteral("window_controller_rack"), getGUI()->getControllerRackView());
 	auto* project_notes_window = windowButton("project_notes", tr("Show/hide Project Notes"),
 		SLOT(toggleProjectNotesWin()), QStringLiteral("window_project_notes"), getGUI()->getProjectNotes());
+
+	// Attached editors change front when the workspace activates another
+	// sub-window; update the three-state toggle icons with them. While a
+	// detached editor or a dialog is the active window the workspace state is
+	// not what the user sees in front, so leave the last editor in place.
+	connect(m_workspace, &QMdiArea::subWindowActivated, this, [this](QMdiSubWindow* sub) {
+		auto* active = QApplication::activeWindow();
+		if (active && active != this)
+		{
+			if (isWindowToggleWindow(active)) { m_activeEditorWindow = active; }
+			updateWindowToggleStates();
+			return;
+		}
+		if (auto* window = qobject_cast<SubWindow*>(sub) ? static_cast<SubWindow*>(sub)->widget() : nullptr)
+		{
+			m_activeEditorWindow = window;
+		}
+		else if (active == this)
+		{
+			m_activeEditorWindow = nullptr;
+		}
+		updateWindowToggleStates();
+	});
 
 	int buttonIndex = 0;
 	for (auto* button : {project_new, project_new_from_template, project_open, project_open_recent,
@@ -739,6 +789,10 @@ void MainWindow::finalize()
 	}
 
 	applyOwnWindowFrame();
+
+	// The Song Editor is the first editor in front.
+	m_activeEditorWindow = getGUI()->songEditor();
+	updateWindowToggleStates();
 }
 
 
@@ -878,47 +932,66 @@ void MainWindow::updateWindowFrameLayout()
 void MainWindow::paintTransparentFrame(QWidget* widget)
 {
 	const bool rounded = !isMaximized() && !isFullScreen();
-	const qreal radius = rounded ? 8.0 : 0.0;
-	const QRectF r = QRectF(widget->rect());
+	const qreal radius = rounded ? WindowCornerRadius : 0.0;
+	const QRectF bounds = QRectF(widget->rect());
+	const QRectF r = rounded ? deviceAlignedRect(*widget) : bounds;
 	const bool titleBar = widget == m_windowTitleBar;
+	const QColor surface = titleBar ? QColor("#2b3035") : QColor("#262b30");
 
 	QPainter painter(widget);
-	// Clear the styled background left underneath the rounded corners.
 	painter.setCompositionMode(QPainter::CompositionMode_Source);
-	painter.fillRect(r, Qt::transparent);
+	if (radius <= 0.0)
+	{
+		// Fill the whole bar without antialiasing. A translucent window whose
+		// maximized geometry lands on a fractional device pixel otherwise keeps
+		// a hairline of the desktop visible along the edge.
+		painter.fillRect(bounds, surface);
+		painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+		if (!titleBar)
+		{
+			painter.setPen(QColor("#2b3035"));
+			painter.drawLine(QPointF(bounds.left(), 0.5), QPointF(bounds.right(), 0.5));
+		}
+		return;
+	}
+
+	// Clear the styled background left underneath the rounded corners.
+	painter.fillRect(bounds, Qt::transparent);
 	painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
 	painter.setRenderHint(QPainter::Antialiasing, true);
 	painter.setPen(Qt::NoPen);
-	painter.setBrush(titleBar ? QColor("#2b3035") : QColor("#262b30"));
+	painter.setBrush(surface);
 
 	// Round only the outer corners: the title bar's bottom edge meets the menu
-	// bar, the status bar's top edge meets the window body.
+	// bar, the status bar's top edge meets the window body. Circular arcs keep
+	// these corners identical to the mask and the MDI window shapes.
+	const qreal d = 2.0 * radius;
 	QPainterPath path;
 	if (titleBar)
 	{
 		path.moveTo(r.left(), r.bottom());
 		path.lineTo(r.left(), r.top() + radius);
-		path.quadTo(r.left(), r.top(), r.left() + radius, r.top());
+		path.arcTo(QRectF(r.left(), r.top(), d, d), 180.0, -90.0);
 		path.lineTo(r.right() - radius, r.top());
-		path.quadTo(r.right(), r.top(), r.right(), r.top() + radius);
+		path.arcTo(QRectF(r.right() - d, r.top(), d, d), 90.0, -90.0);
 		path.lineTo(r.right(), r.bottom());
 	}
 	else
 	{
 		path.moveTo(r.left(), r.top());
 		path.lineTo(r.left(), r.bottom() - radius);
-		path.quadTo(r.left(), r.bottom(), r.left() + radius, r.bottom());
+		path.arcTo(QRectF(r.left(), r.bottom() - d, d, d), 180.0, 90.0);
 		path.lineTo(r.right() - radius, r.bottom());
-		path.quadTo(r.right(), r.bottom(), r.right(), r.bottom() - radius);
+		path.arcTo(QRectF(r.right() - d, r.bottom() - d, d, d), 270.0, 90.0);
 		path.lineTo(r.right(), r.top());
 	}
 	path.closeSubpath();
-	painter.fillPath(path, painter.brush());
+	painter.fillPath(path, surface);
 
 	if (!titleBar)
 	{
 		painter.setPen(QColor("#2b3035"));
-		painter.drawLine(QPointF(r.left(), 0.5), QPointF(r.right(), 0.5));
+		painter.drawLine(QPointF(bounds.left(), 0.5), QPointF(bounds.right(), 0.5));
 	}
 }
 
@@ -953,7 +1026,7 @@ void MainWindow::updateWindowFrameMask()
 	}
 
 	QPainterPath shape;
-	shape.addRoundedRect(QRectF(rect()), 8.0, 8.0);
+	shape.addRoundedRect(QRectF(rect()), WindowCornerRadius, WindowCornerRadius);
 	setMask(QRegion(shape.toFillPolygon().toPolygon()));
 }
 
@@ -1462,24 +1535,117 @@ void MainWindow::hideModalShield()
 
 void MainWindow::toggleWindow( QWidget *window, bool forceShow )
 {
-	// All "windows" should be inside a SubWindow, because the use of activeSubWindow() depends on it
-	auto parent = dynamic_cast<QMdiSubWindow*>(window->parentWidget());
-	if (parent == nullptr) { return; }
+	if (!window) { return; }
 
-	if( forceShow || parent->isHidden() )
+	// Attached editors live inside a SubWindow frame; a detached editor is the
+	// top-level window itself.
+	auto* parent = dynamic_cast<QMdiSubWindow*>(window->parentWidget());
+	const bool visible = parent ? !parent->isHidden() : window->isVisible();
+
+	// A click that re-activates LMMS from another application brings the editor
+	// forward even if it was the front editor inside the workspace: the user
+	// could not see it. Only a click while LMMS already has focus counts as the
+	// second click that closes the window.
+	const bool returning = m_appReactivation.isValid()
+		&& m_appReactivation.elapsed() < AppReactivationWindowMs;
+	const bool inFront = !returning && window == frontEditorWindow();
+
+	// Taskbar model: a click on the editor that is already in front closes it.
+	// A visible editor that another one covers is brought forward instead of
+	// being destroyed, so the first click reveals what the user asked for.
+	if (!forceShow && visible && inFront)
+	{
+		m_appReactivation.invalidate();
+		if (parent) { parent->hide(); } else { window->hide(); }
+		if (m_activeEditorWindow == window) { m_activeEditorWindow = nullptr; }
+		refocus();
+		updateWindowToggleStates();
+		return;
+	}
+
+	m_appReactivation.invalidate();
+
+	// Hidden editors open; covered ones come to the front.
+	if (parent)
 	{
 		parent->show();
 		window->show();
-		if (window->isEnabled()) { window->setFocus(); }
-		else { m_workspace->setActiveSubWindow(parent); }
+		m_workspace->setActiveSubWindow(parent);
+		parent->raise();
 	}
 	else
 	{
-		// The view commands and toolbar buttons are visibility toggles: a
-		// visible window closes in one click even when another sub-window is
-		// active, instead of first stealing focus back.
-		parent->hide();
-		refocus();
+		window->show();
+		window->raise();
+		window->activateWindow();
+	}
+	if (window->isEnabled()) { window->setFocus(); }
+	else if (parent) { m_workspace->setActiveSubWindow(parent); }
+	m_activeEditorWindow = window;
+	updateWindowToggleStates();
+}
+
+
+
+
+bool MainWindow::isWindowToggleWindow(const QWidget* widget) const
+{
+	for (const auto& toggle : m_windowToggles)
+	{
+		if (toggle.window == widget) { return true; }
+	}
+	return false;
+}
+
+
+
+
+QWidget* MainWindow::frontEditorWindow() const
+{
+	// The OS-active window decides between a detached editor and the main
+	// window. Dialogs and other applications leave the last front editor in
+	// place, so the toolbar does not flicker when the user alt-tabs away.
+	if (auto* active = QApplication::activeWindow())
+	{
+		if (active == this)
+		{
+			if (m_workspace)
+			{
+				if (auto* sub = qobject_cast<SubWindow*>(m_workspace->activeSubWindow()))
+				{
+					if (auto* window = sub->widget(); window && window->isVisible()) { return window; }
+				}
+			}
+		}
+		else
+		{
+			for (const auto& toggle : m_windowToggles)
+			{
+				if (toggle.window == active || toggle.window->window() == active) { return toggle.window; }
+			}
+		}
+	}
+	return m_activeEditorWindow;
+}
+
+
+
+
+void MainWindow::updateWindowToggleStates()
+{
+	const auto* front = frontEditorWindow();
+	for (const auto& toggle : m_windowToggles)
+	{
+		const bool active = toggle.window == front && toggle.window->isVisible();
+		if (toggle.button->property("lmmsWindowActive").toBool() != active)
+		{
+			toggle.button->setProperty("lmmsWindowActive", active);
+		}
+		// Screen readers get the third state as text; the icon alone only
+		// separates it by accent brightness and halo.
+		toggle.button->setAccessibleDescription(active ? tr("Open and in front")
+			: (toggle.window->isVisible() ? tr("Open behind another window") : tr("Closed")));
+		toggle.button->update();
 	}
 }
 
@@ -1507,20 +1673,25 @@ void MainWindow::toggleFullscreen()
  */
 void MainWindow::refocus()
 {
-	const auto gui = getGUI();
-
-	// Attempt to set the focus on the first of these editors that is not hidden...
-	for (auto editorParent : { gui->songEditor()->parentWidget(), gui->patternEditor()->parentWidget(),
-		gui->pianoRoll()->parentWidget(), gui->automationEditor()->parentWidget() })
+	// The window the user sees next is the top-most remaining editor in the
+	// workspace, not a fixed list: the Mixer, Controller Rack and Project Notes
+	// are editors too and may be the only ones left open.
+	if (m_workspace)
 	{
-		if (!editorParent->isHidden())
+		const auto windows = m_workspace->subWindowList(QMdiArea::StackingOrder);
+		for (auto it = windows.crbegin(); it != windows.crend(); ++it)
 		{
-			editorParent->setFocus();
+			auto* sub = qobject_cast<SubWindow*>(*it);
+			if (!sub || sub->isHidden() || !sub->widget()) { continue; }
+			m_workspace->setActiveSubWindow(sub);
+			m_activeEditorWindow = sub->widget();
+			sub->setFocus();
 			return;
 		}
 	}
 
 	// ... otherwise set the focus on the main window.
+	m_activeEditorWindow = nullptr;
 	this->setFocus();
 }
 
@@ -1832,6 +2003,30 @@ void MainWindow::sessionCleanup()
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
+	// Keep the three-state window toggles in sync with detached editors (a
+	// detached editor is a top-level window, so activation arrives here) and
+	// with windows that open or close without a click on their toggle.
+	if (auto* widget = qobject_cast<QWidget*>(watched);
+		widget && widget != this && isWindowToggleWindow(widget))
+	{
+		switch (event->type())
+		{
+		case QEvent::WindowActivate:
+			m_activeEditorWindow = widget;
+			updateWindowToggleStates();
+			break;
+		case QEvent::Hide:
+			if (m_activeEditorWindow == widget) { m_activeEditorWindow = nullptr; }
+			updateWindowToggleStates();
+			break;
+		case QEvent::Show:
+			updateWindowToggleStates();
+			break;
+		default:
+			break;
+		}
+	}
+
 	// On platforms without window masks the frame paints its own corners.
 	if (m_translucentFrame && event->type() == QEvent::Paint
 		&& (watched == m_windowTitleBar || watched == statusBar()))
@@ -1847,11 +2042,20 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 	if (m_translucentFrame && watched == this && event->type() == QEvent::Paint)
 	{
 		const bool rounded = !isMaximized() && !isFullScreen();
+		const QColor surface = palette().color(QPalette::Window);
 		QPainter painter(this);
+		if (!rounded)
+		{
+			// Opaque, non-antialiased fill: the maximized window must cover
+			// every device pixel, including fractional-scale edges.
+			painter.setCompositionMode(QPainter::CompositionMode_Source);
+			painter.fillRect(rect(), surface);
+			return true;
+		}
 		painter.setRenderHint(QPainter::Antialiasing, true);
 		QPainterPath shape;
-		shape.addRoundedRect(QRectF(rect()), rounded ? 8.0 : 0.0, rounded ? 8.0 : 0.0);
-		painter.fillPath(shape, palette().color(QPalette::Window));
+		shape.addRoundedRect(deviceAlignedRect(*this), WindowCornerRadius, WindowCornerRadius);
+		painter.fillPath(shape, surface);
 		return true;
 	}
 
@@ -1895,6 +2099,7 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 			{
 				updateWindowMaximizeButton();
 				updateWindowFrameMask();
+				if (m_workspace) { m_workspace->updateCornerShape(); }
 				if (m_windowTitleBar) { m_windowTitleBar->setVisible(!isFullScreen()); }
 			}
 			break;
@@ -2300,8 +2505,18 @@ MainWindow::MovableQMdiArea::MovableQMdiArea(QWidget* parent) :
 void MainWindow::MovableQMdiArea::resizeEvent(QResizeEvent* event)
 {
 	QMdiArea::resizeEvent(event);
+	updateCornerShape();
+}
 
-	setRoundedCorners(*this, 8, viewport()->geometry());
+void MainWindow::MovableQMdiArea::updateCornerShape()
+{
+	// The workspace is an interior surface: its corners sit next to the sidebar
+	// and the status bar, not on the window outline, so they stay rounded even
+	// when the main window is maximized. Fill the pixels the rounded outline
+	// takes away with the panel colour behind it: a translucent main window
+	// would otherwise show the desktop through those corners.
+	setRoundedCorners(*this, WindowCornerRadius, viewport()->geometry(),
+		QApplication::palette().color(QPalette::Button));
 }
 
 

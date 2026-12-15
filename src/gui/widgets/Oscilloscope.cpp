@@ -62,7 +62,7 @@ Oscilloscope::Oscilloscope( QWidget * _p ) :
 {
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 	setCursor(Qt::PointingHandCursor);
-	setActive( ConfigManager::inst()->value( "ui", "displaywaveform").toInt() );
+	setActive( ConfigManager::inst()->value( "ui", "displaywaveform", "1").toInt() );
 
 	const f_cnt_t frames = Engine::audioEngine()->framesPerPeriod();
 	m_buffer = new SampleFrame[frames];

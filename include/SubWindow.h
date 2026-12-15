@@ -112,6 +112,10 @@ protected:
 	//! Detached and system-maximized windows keep square corners.
 	void updateRoundedCorners();
 
+	//! @brief The radius the window currently draws with. Zero when the window
+	//! does not own a frame (detached) or fills the workspace.
+	int cornerRadius() const;
+
 	//! @brief SubWindow::paintEvent
 	//!
 	//! This draws our new title bar with custom colors and draws a window icon on the left upper corner.

@@ -355,7 +355,7 @@ SetupDialog::SetupDialog(QWidget* parent, ConfigTab tab_to_open) :
 	m_tooltips(!ConfigManager::inst()->value(
 			"tooltips", "disabled").toInt()),
 	m_displayWaveform(ConfigManager::inst()->value(
-			"ui", "displaywaveform").toInt()),
+			"ui", "displaywaveform", "1").toInt()),
 	m_printNoteLabels(ConfigManager::inst()->value(
 			"ui", "printnotelabels").toInt()),
 	m_showFaderTicks(ConfigManager::inst()->value(
