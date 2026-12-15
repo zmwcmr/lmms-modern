@@ -165,7 +165,7 @@ VstPlugin::VstPlugin( const QString & _plugin, bool skipInit,
 					: QStringLiteral("headless") ) ) ),
 	m_version( 0 ),
 	m_isSynth( false ),
-	m_currentProgram()
+	m_currentProgram(-1)
 {
 	setSplittedChannels( true );
 
@@ -401,7 +401,7 @@ int VstPlugin::currentProgram()
 	waitForMessage( IdVstCurrentProgram, true );
 	unlock();
 
-	return m_currentProgram;
+	return m_currentProgram.load(std::memory_order_relaxed);
 }
 
 
@@ -508,7 +508,8 @@ bool VstPlugin::processMessage( const message & _m )
 			break;
 
 		case IdVstCurrentProgram:
-			m_currentProgram = _m.getInt();
+		case IdVstProgramChanged:
+			m_currentProgram.store(_m.getInt(), std::memory_order_relaxed);
 			break;
 
 		case IdVstCurrentProgramName:
@@ -708,6 +709,7 @@ void VstPlugin::setProgram( int index )
 	lock();
 	sendMessage( message( IdVstSetProgram ).addInt( index ) );
 	waitForMessage( IdVstSetProgram, true );
+	m_currentProgram.store(index, std::memory_order_relaxed);
 	unlock();
 }
 
@@ -954,6 +956,7 @@ bool VstPlugin::sendPendingControls()
 void VstPlugin::idleUpdate()
 {
 	lock();
+	fetchAndProcessAllMessages();
 	sendMessage( message( IdVstIdleUpdate ) );
 	unlock();
 }

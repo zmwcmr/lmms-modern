@@ -121,9 +121,14 @@ protected:
 	void refreshOutputBusLayout();
 	void saveHostState(QDomDocument& doc, QDomElement& parent) const;
 	void loadHostState(const QDomElement& parent);
+	//! Route a MIDI Program Change to the host program list when available.
+	//! Returns false when the event must go to the plugin as MIDI instead.
+	bool handleHostedProgramChange(int program);
 
 private:
 	void reconfigureHostForAudioDevice();
+	void applyPendingProgramChange();
+	std::atomic<int> m_pendingProgramChange{-1};
 
 
 	std::unique_ptr<PluginHost> m_host;

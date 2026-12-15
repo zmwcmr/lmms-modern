@@ -281,6 +281,7 @@ bool Vst3RemoteHostClient::start(const QString& bundlePath,
 		m_programNames.push_back(value.toString());
 	}
 	m_currentProgram = ready.value(QStringLiteral("currentProgram")).toInt(-1);
+	m_programsDirty = false;
 	m_units.clear();
 	for (const auto& value : ready.value(QStringLiteral("units")).toArray())
 	{
@@ -403,6 +404,7 @@ void Vst3RemoteHostClient::stop()
 	m_parameterValues.clear();
 	m_displayCache.clear();
 	m_programNames.clear();
+	m_programsDirty = false;
 	m_units.clear();
 	m_readBuffer.clear();
 	m_stateComponent.clear();
@@ -538,13 +540,46 @@ double Vst3RemoteHostClient::parameterNormalised(uint32_t id) const
 	return it != m_parameterValues.end() ? it->second : 0.0;
 }
 
+void Vst3RemoteHostClient::ensureProgramsFresh()
+{
+	if (!m_programsDirty)
+	{
+		return;
+	}
+	m_programsDirty = false;
+	if (!m_running || m_socket == nullptr)
+	{
+		return;
+	}
+	std::lock_guard<std::mutex> transportLock(m_transportMutex);
+	QJsonObject request;
+	request.insert(QStringLiteral("type"), QStringLiteral("get-programs"));
+	sendMessage(request);
+	QJsonObject reply;
+	if (!waitForMessage(QStringLiteral("programs"), reply, 5000))
+	{
+		return;
+	}
+	m_programNames.clear();
+	for (const auto& value : reply.value(QStringLiteral("programs")).toArray())
+	{
+		m_programNames.push_back(value.toString());
+	}
+	m_currentProgram = reply.value(QStringLiteral("currentProgram")).toInt(-1);
+}
+
+
+
+
 int Vst3RemoteHostClient::programCount() const
 {
+	const_cast<Vst3RemoteHostClient*>(this)->ensureProgramsFresh();
 	return static_cast<int>(m_programNames.size());
 }
 
 QString Vst3RemoteHostClient::programName(int index) const
 {
+	const_cast<Vst3RemoteHostClient*>(this)->ensureProgramsFresh();
 	if (index < 0 || static_cast<size_t>(index) >= m_programNames.size())
 	{
 		return {};
@@ -554,6 +589,7 @@ QString Vst3RemoteHostClient::programName(int index) const
 
 int Vst3RemoteHostClient::currentProgram() const
 {
+	const_cast<Vst3RemoteHostClient*>(this)->ensureProgramsFresh();
 	return m_currentProgram;
 }
 
@@ -1040,6 +1076,7 @@ void Vst3RemoteHostClient::processIncoming()
 		const auto type = message.value(QStringLiteral("type")).toString();
 		if (type == QLatin1String("ready") || type == QLatin1String("state")
 			|| type == QLatin1String("reconfigured")
+			|| type == QLatin1String("programs")
 			|| type == QLatin1String("error") || type == QLatin1String("editor")
 			|| (type == QLatin1String("parameter-strings")
 				&& !m_displayRequestId.isEmpty()
@@ -1083,11 +1120,20 @@ void Vst3RemoteHostClient::processIncoming()
 				message.value(QStringLiteral("id")).toDouble());
 			const double value = message.value(QStringLiteral("value")).toDouble();
 			m_parameterValues[id] = value;
+			if (message.contains(QStringLiteral("program")))
+			{
+				m_currentProgram =
+					message.value(QStringLiteral("program")).toInt(-1);
+			}
 			m_stateValid = false;
 			if (m_parameterChangeCallback)
 			{
 				m_parameterChangeCallback(id, value);
 			}
+		}
+		else if (type == QLatin1String("host-restart"))
+		{
+			m_programsDirty = true;
 		}
 	}
 }

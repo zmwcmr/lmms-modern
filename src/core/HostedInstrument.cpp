@@ -29,6 +29,8 @@
 
 #include <QCryptographicHash>
 #include <QDebug>
+#include <QMetaObject>
+#include <QThread>
 #include <QDir>
 #include <QDomElement>
 #include <QFile>
@@ -99,6 +101,60 @@ HostedInstrument::HostedInstrument(InstrumentTrack* instrumentTrack,
 
 
 HostedInstrument::~HostedInstrument() = default;
+
+
+
+
+bool HostedInstrument::handleHostedProgramChange(int program)
+{
+	if (m_host == nullptr || !m_host->isLoaded())
+	{
+		return false;
+	}
+	const PluginFormat format = m_host->format();
+	if (format != PluginFormat::Vst2 && format != PluginFormat::Vst3)
+	{
+		return false;
+	}
+	const int count = m_host->programCount();
+	if (count <= 0 || program < 0 || program >= count)
+	{
+		return false;
+	}
+	m_pendingProgramChange.store(program, std::memory_order_release);
+	if (QThread::currentThread() == thread())
+	{
+		applyPendingProgramChange();
+	}
+	else
+	{
+		QMetaObject::invokeMethod(this,
+			[this] { applyPendingProgramChange(); }, Qt::QueuedConnection);
+	}
+	return true;
+}
+
+
+
+
+void HostedInstrument::applyPendingProgramChange()
+{
+	const int program =
+		m_pendingProgramChange.exchange(-1, std::memory_order_acq_rel);
+	if (program < 0 || m_host == nullptr || !m_host->isLoaded())
+	{
+		return;
+	}
+	if (program >= m_host->programCount())
+	{
+		return;
+	}
+	if (m_host->setProgram(program))
+	{
+		setCustomPresetState(false);
+		m_models.refreshFromHost();
+	}
+}
 
 
 
@@ -655,6 +711,10 @@ bool HostedInstrument::handleMidiEvent(const MidiEvent& event,
 			midi.value = event.param(1) / 127.0f;
 			break;
 		case MidiProgramChange:
+			if (handleHostedProgramChange(event.param(0)))
+			{
+				return true;
+			}
 			midi.type = PluginMidiEvent::Type::ProgramChange;
 			midi.data1 = event.param(0);
 			break;

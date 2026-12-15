@@ -260,14 +260,13 @@ HostedPluginPanel::HostedPluginPanel(HostedPluginActions actions,
 			? m_actions.hostCrashDetails().trimmed() : QString();
 		showPluginCrashDetails(this, details);
 	});
-	if (m_actions.hasHostCrash)
-	{
-		m_statusTimer = new QTimer(this);
-		m_statusTimer->setInterval(1000);
-		connect(m_statusTimer, &QTimer::timeout, this,
-			[this] { updateCrashStatus(); });
-		m_statusTimer->start();
-	}
+	m_statusTimer = new QTimer(this);
+	m_statusTimer->setInterval(500);
+	connect(m_statusTimer, &QTimer::timeout, this, [this] {
+		updateCrashStatus();
+		updatePresets();
+	});
+	m_statusTimer->start();
 
 	// The toolbar holds a lot of short controls; wrap them instead of
 	// squashing the labels when the panel is narrow (plugin windows and the
@@ -1111,24 +1110,47 @@ void HostedPluginPanel::updatePresets()
 {
 	const int count = m_actions.presetCount ? m_actions.presetCount() : 0;
 	QSignalBlocker blocker(m_presetBox);
-	m_presetBox->clear();
 	m_presetBox->setVisible(count > 0);
 	m_presetLabel->setVisible(count > 0);
 	if (count <= 0)
 	{
+		if (m_presetBox->count() != 0) { m_presetBox->clear(); }
+		m_presetBox->setCurrentIndex(-1);
 		return;
 	}
+	QStringList names;
+	names.reserve(count);
 	for (int index = 0; index < count; ++index)
 	{
-		m_presetBox->addItem(m_actions.presetName
+		names.push_back(m_actions.presetName
 			? m_actions.presetName(index) : QString::number(index + 1));
+	}
+	bool rebuild = m_presetBox->count() != count;
+	if (!rebuild)
+	{
+		for (int index = 0; index < count; ++index)
+		{
+			if (m_presetBox->itemText(index) != names[index])
+			{
+				rebuild = true;
+				break;
+			}
+		}
+	}
+	if (rebuild)
+	{
+		m_presetBox->clear();
+		m_presetBox->addItems(names);
 	}
 	const int current = m_actions.currentPreset ? m_actions.currentPreset() : -1;
 	// A negative/out-of-range index means the plugin holds a state that does
 	// not match any listed preset (for example an LV2 project state). Show no
 	// selection rather than pretending the first preset is active.
-	m_presetBox->setCurrentIndex(
-		current >= 0 && current < count ? current : -1);
+	const int target = current >= 0 && current < count ? current : -1;
+	if (m_presetBox->currentIndex() != target)
+	{
+		m_presetBox->setCurrentIndex(target);
+	}
 }
 
 

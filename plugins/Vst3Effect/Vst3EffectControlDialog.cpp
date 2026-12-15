@@ -112,8 +112,10 @@ Vst3EffectControlDialog::Vst3EffectControlDialog(Vst3EffectControls* controls) :
 	});
 	m_statusTimer = new QTimer(this);
 	m_statusTimer->setInterval(1000);
-	connect(m_statusTimer, &QTimer::timeout, this,
-		[this] { updateCrashStatus(); });
+	connect(m_statusTimer, &QTimer::timeout, this, [this] {
+		updateCrashStatus();
+		refreshProgramUnit();
+	});
 	m_statusTimer->start();
 
 	auto* presetRow = new QHBoxLayout();
@@ -346,8 +348,32 @@ void Vst3EffectControlDialog::refreshProgramUnit()
 	if (m_programBox != nullptr)
 	{
 		QSignalBlocker blocker(m_programBox);
-		m_programBox->setCurrentIndex(
-			custom ? -1 : std::max(0, host->currentProgram()));
+		const int count = host->programCount();
+		QStringList names;
+		for (int index = 0; index < count; ++index)
+		{
+			names.push_back(host->programName(index));
+		}
+		bool rebuild = m_programBox->count() != count;
+		if (!rebuild)
+		{
+			for (int index = 0; index < count; ++index)
+			{
+				if (m_programBox->itemText(index) != names[index])
+				{
+					rebuild = true;
+					break;
+				}
+			}
+		}
+		if (rebuild)
+		{
+			m_programBox->clear();
+			m_programBox->addItems(names);
+		}
+		const int current = host->currentProgram();
+		m_programBox->setCurrentIndex(custom || current < 0 || current >= count
+			? -1 : current);
 	}
 	if (m_unitBox != nullptr)
 	{

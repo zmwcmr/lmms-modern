@@ -1142,7 +1142,7 @@ struct Vst3Host::Impl
 	bool terminateController = false;
 	bool active = false;
 
-	std::recursive_mutex hostMutex;
+	mutable std::recursive_mutex hostMutex;
 
 	bool isInstrument = false;
 	QString pluginName;
@@ -1151,6 +1151,8 @@ struct Vst3Host::Impl
 	QString classId;
 	std::function<void(uint32_t, double)> parameterChangeCallback;
 	std::function<void(uint32_t, bool)> parameterGestureCallback;
+	std::function<void(int32_t)> restartComponentCallback;
+	std::atomic<int32_t> pendingRestartFlags{0};
 
 	double sampleRate = 44100.0;
 	int maxBlockSize = 512;
@@ -1223,6 +1225,7 @@ struct Vst3Host::Impl
 		QString* error);
 	void unload();
 	bool reconfigure(double newSampleRate, int newMaxBlockSize);
+	void applyPendingRestart();
 
 	void queryClassInfo(const v3_tuid classId);
 	void setupParameters();
@@ -1392,7 +1395,13 @@ bool Vst3Host::Impl::load(const QString& bundlePath,
 			parameterGestureCallback(id, false);
 		}
 	};
-	componentHandler.restartComponent = [](int32_t) {};
+	componentHandler.restartComponent = [this](int32_t flags) {
+		pendingRestartFlags.fetch_or(flags, std::memory_order_relaxed);
+		if (restartComponentCallback)
+		{
+			restartComponentCallback(flags);
+		}
+	};
 	editorFrame.resizeView = [this](int width, int height) {
 		if (editorResizeCallback)
 		{
@@ -1421,8 +1430,55 @@ bool Vst3Host::Impl::load(const QString& bundlePath,
 	return true;
 }
 
+void Vst3Host::Impl::applyPendingRestart()
+{
+	const int32_t flags = pendingRestartFlags.exchange(
+		0, std::memory_order_acq_rel);
+	if (flags == 0)
+	{
+		return;
+	}
+	if ((flags & V3_RESTART_MIDI_CC_ASSIGNMENT_CHANGED) != 0)
+	{
+		setupParameters();
+	}
+	if ((flags & V3_RESTART_PARAM_VALUES_CHANGED) != 0
+		&& controller != nullptr)
+	{
+		for (const auto& parameter : parameters)
+		{
+			double value = v3_cpp_obj(controller)->get_parameter_normalised(
+				controller, parameter.id);
+			if (!std::isfinite(value))
+			{
+				continue;
+			}
+			value = std::clamp(value, 0.0, 1.0);
+			auto it = parameterValues.find(parameter.id);
+			if (it == parameterValues.end() || it->second != value)
+			{
+				parameterValues[parameter.id] = value;
+				if (parameterChangeCallback)
+				{
+					parameterChangeCallback(parameter.id, value);
+				}
+			}
+		}
+	}
+	if ((flags & (V3_RESTART_MIDI_CC_ASSIGNMENT_CHANGED
+			| V3_RESTART_PARAM_VALUES_CHANGED
+			| V3_RESTART_PARAM_TITLES_CHANGED)) != 0)
+	{
+		setupPrograms();
+	}
+}
+
+
+
+
 void Vst3Host::Impl::unload()
 {
+	pendingRestartFlags.store(0, std::memory_order_relaxed);
 	if (editorView != nullptr)
 	{
 		v3_cpp_obj(editorView)->set_frame(editorView, nullptr);
@@ -2261,6 +2317,16 @@ void Vst3Host::setParameterGestureCallback(
 
 
 
+void Vst3Host::setRestartComponentCallback(
+	std::function<void(int32_t)> callback)
+{
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->restartComponentCallback = std::move(callback);
+}
+
+
+
+
 void Vst3Host::setParameterChangeCallback(
 	std::function<void(uint32_t, double)> callback)
 {
@@ -2317,11 +2383,15 @@ double Vst3Host::parameterNormalised(uint32_t id) const
 
 int Vst3Host::programCount() const
 {
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->applyPendingRestart();
 	return static_cast<int>(m_impl->programNames.size());
 }
 
 QString Vst3Host::programName(int index) const
 {
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->applyPendingRestart();
 	if (index < 0 || static_cast<size_t>(index) >= m_impl->programNames.size())
 	{
 		return {};
@@ -2331,6 +2401,8 @@ QString Vst3Host::programName(int index) const
 
 int Vst3Host::currentProgram() const
 {
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->applyPendingRestart();
 	if (!m_impl->hasProgramParameter || m_impl->programStepCount <= 0)
 	{
 		return -1;
@@ -2340,9 +2412,10 @@ int Vst3Host::currentProgram() const
 	{
 		return -1;
 	}
+	const auto count = static_cast<int>(m_impl->programNames.size());
 	return std::clamp(static_cast<int>(std::lround(it->second
 		* static_cast<double>(m_impl->programStepCount))),
-		0, std::max(0, programCount() - 1));
+		0, std::max(0, count - 1));
 }
 
 bool Vst3Host::setProgram(int index)
@@ -2359,11 +2432,15 @@ bool Vst3Host::setProgram(int index)
 
 const std::vector<Vst3Host::Unit>& Vst3Host::units() const
 {
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->applyPendingRestart();
 	return m_impl->units;
 }
 
 int Vst3Host::currentUnit() const
 {
+	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->applyPendingRestart();
 	return m_impl->selectedUnit;
 }
 
@@ -2566,6 +2643,22 @@ void Vst3Host::process(const float* leftIn,
 		}
 		case MidiType::ProgramChange:
 		{
+			const int programCount = static_cast<int>(
+				m_impl->programNames.size());
+			if (m_impl->hasProgramParameter
+				&& m_impl->programStepCount > 0 && programCount > 0
+				&& midi.data1 >= 0 && midi.data1 < programCount)
+			{
+				const double normalised = std::clamp(
+					static_cast<double>(midi.data1)
+						/ static_cast<double>(m_impl->programStepCount),
+					0.0, 1.0);
+				m_impl->inputParams.addPoint(m_impl->programParameterId,
+					offset, normalised);
+				m_impl->parameterValues[m_impl->programParameterId] =
+					normalised;
+				break;
+			}
 			const uint8_t bytes[2] = {
 				static_cast<uint8_t>(0xC0 | channel),
 				static_cast<uint8_t>(std::clamp(midi.data1, 0, 127)),

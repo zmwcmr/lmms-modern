@@ -172,6 +172,30 @@ public:
 	void setTempo(double bpm) override { m_tempo = bpm; }
 	void setPlaying(bool playing) override { m_playing = playing; }
 
+	int programCount() const override
+	{
+		return static_cast<int>(m_programs.size());
+	}
+	QString programName(int index) const override
+	{
+		return index >= 0 && index < static_cast<int>(m_programs.size())
+			? m_programs[static_cast<std::size_t>(index)] : QString();
+	}
+	int currentProgram() const override
+	{
+		return m_programs.empty() ? -1 : m_currentProgram;
+	}
+	bool setProgram(int index) override
+	{
+		if (index < 0 || index >= static_cast<int>(m_programs.size()))
+		{
+			return false;
+		}
+		m_currentProgram = index;
+		++m_programSetCalls;
+		return true;
+	}
+
 	PluginStateBlob saveState(QString*) override
 	{
 		PluginStateBlob state;
@@ -187,6 +211,9 @@ public:
 
 	std::vector<PluginParameterInfo> m_parameters;
 	std::map<uint32_t, double> m_values;
+	std::vector<QString> m_programs;
+	int m_currentProgram = 0;
+	int m_programSetCalls = 0;
 	std::vector<ParameterCall> m_calls;
 	std::vector<ReconfigureCall> m_reconfigurations;
 	std::vector<PluginMidiEvent> m_midi;

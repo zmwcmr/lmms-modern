@@ -522,6 +522,12 @@ bool Vst3Instrument::handleMidiEvent(const MidiEvent& event,
 		return false;
 	}
 
+	if (event.type() == MidiProgramChange
+		&& handleHostedProgramChange(event.program()))
+	{
+		return true;
+	}
+
 	Vst3HostBase::MidiEvent midi;
 	midi.sampleOffset = static_cast<int>(offset);
 	midi.channel = std::clamp<int>(event.channel(), 0, 15);

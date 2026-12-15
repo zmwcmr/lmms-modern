@@ -99,6 +99,11 @@ public:
 	{
 		return m_currentProgramName;
 	}
+	//! Last program index reported by the child, without an IPC round trip.
+	int cachedProgram() const
+	{
+		return m_currentProgram.load(std::memory_order_relaxed);
+	}
 
 	inline const QString& allProgramNames() const
 	{
@@ -233,7 +238,7 @@ private:
 	std::atomic<bool> m_hasPendingParameters{false};
 	std::atomic<bpm_t> m_pendingTempo{0};
 
-	int m_currentProgram;
+	std::atomic<int> m_currentProgram;
 
 	QTimer m_idleTimer;
 

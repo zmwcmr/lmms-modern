@@ -157,6 +157,14 @@ if(LMMS_BUILD_LINUX AND WANT_VST)
 		PREFIX ""
 		OUTPUT_NAME "fake-crash-vst"
 	)
+
+	add_library(FakeProgramVst SHARED plugins/fake-program-vst.cpp)
+	target_include_directories(FakeProgramVst PRIVATE ${CMAKE_SOURCE_DIR}/include)
+	target_compile_features(FakeProgramVst PRIVATE cxx_std_17)
+	set_target_properties(FakeProgramVst PROPERTIES
+		PREFIX ""
+		OUTPUT_NAME "fake-program-vst"
+	)
 endif()
 
 foreach(LMMS_TEST_SRC IN LISTS LMMS_TESTS)
@@ -365,6 +373,28 @@ if(TARGET vstbase AND TARGET FakeCrashVst)
 	add_dependencies(Vst2CrashTest FakeCrashVst NativeLinuxRemoteVstPlugin64)
 	add_test(NAME Vst2CrashTest COMMAND Vst2CrashTest)
 	set_tests_properties(Vst2CrashTest PROPERTIES
+		ENVIRONMENT "LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")
+
+	add_executable(Vst2ProgramTest src/core/Vst2ProgramTest.cpp)
+	target_include_directories(Vst2ProgramTest PRIVATE
+		$<TARGET_PROPERTY:lmmsobjs,INCLUDE_DIRECTORIES>
+		"${CMAKE_SOURCE_DIR}/plugins/VstBase"
+	)
+	target_static_libraries(Vst2ProgramTest PRIVATE lmmsobjs)
+	target_link_libraries(Vst2ProgramTest PRIVATE
+		${QT_LIBRARIES}
+		${QT_QTTEST_LIBRARY}
+		vstbase
+	)
+	target_compile_features(Vst2ProgramTest PRIVATE cxx_std_20)
+	target_compile_definitions(Vst2ProgramTest PRIVATE
+		LMMS_TESTING
+		LMMS_FAKE_PROGRAM_VST="$<TARGET_FILE:FakeProgramVst>"
+	)
+	set_target_properties(Vst2ProgramTest PROPERTIES ENABLE_EXPORTS TRUE)
+	add_dependencies(Vst2ProgramTest FakeProgramVst NativeLinuxRemoteVstPlugin64)
+	add_test(NAME Vst2ProgramTest COMMAND Vst2ProgramTest)
+	set_tests_properties(Vst2ProgramTest PROPERTIES
 		ENVIRONMENT "LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")
 endif()
 

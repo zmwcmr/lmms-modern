@@ -137,6 +137,10 @@ public:
 	virtual QString hostCrashMessage() const { return {}; }
 	virtual PluginCrashReport crashReport() const { return {}; }
 	virtual void clearHostCrash() {}
+	//! Notified when the plugin requests a host display refresh, for example
+	//! after changing its program list. May be called from any thread.
+	virtual void setRestartComponentCallback(
+		std::function<void(int32_t)> /* callback */) {}
 
 	virtual QString name() const = 0;
 	virtual QString vendor() const = 0;
@@ -295,6 +299,8 @@ public:
 
 	void queueMidi(const MidiEvent& event) override;
 	void clearMidi();
+	void setRestartComponentCallback(
+		std::function<void(int32_t)> callback) override;
 
 	void setTempo(double bpm) override;
 	void setPlaying(bool playing) override;

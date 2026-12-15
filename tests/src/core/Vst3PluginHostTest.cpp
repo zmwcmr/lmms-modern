@@ -24,6 +24,8 @@
 
 #include <QtTest>
 
+#include <QScopeGuard>
+
 #include <cmath>
 #include <vector>
 
@@ -137,6 +139,63 @@ private slots:
 		}
 		QVERIFY2(crossings >= 17 && crossings <= 21,
 			qPrintable(QStringLiteral("crossings=%1").arg(crossings)));
+	}
+
+	void programsFollowMidiAndRefresh()
+	{
+		qputenv("LMMS_FAKE_VST3_PROGRAMS", "1");
+		const auto restore = qScopeGuard([] {
+			qunsetenv("LMMS_FAKE_VST3_PROGRAMS");
+		});
+
+		Vst3Host host;
+		Vst3PluginHost adapter(host);
+		PluginLoadRequest request;
+		request.path = QStringLiteral(VST3_FAKE_BUNDLE);
+		request.classId = QStringLiteral(VST3_FAKE_CLASS);
+		request.sampleRate = 48000.0;
+		request.maxBlockSize = 512;
+		QString error;
+		QVERIFY2(adapter.load(request, &error), qPrintable(error));
+		QCOMPARE(adapter.programCount(), 3);
+		QCOMPARE(adapter.programName(0), QStringLiteral("Init"));
+		QCOMPARE(adapter.programName(1), QStringLiteral("Bass"));
+		QCOMPARE(adapter.parameters().size(), std::size_t(2));
+
+		// Selecting the last program makes the fake plugin change its program
+		// list and notify the host through restartComponent().
+		QVERIFY(adapter.setProgram(2));
+		QCOMPARE(adapter.currentProgram(), 2);
+		QCOMPARE(adapter.programCount(), 4);
+		QCOMPARE(adapter.programName(1), QStringLiteral("Lead"));
+		QCOMPARE(adapter.programName(3), QStringLiteral("Keys"));
+
+		// A VST3 MIDI program change is translated to the program-change
+		// parameter, so currentProgram() tracks it without a MIDI round trip.
+		PluginMidiEvent event;
+		event.type = PluginMidiEvent::Type::ProgramChange;
+		event.data1 = 1;
+		adapter.sendMidi(event);
+
+		constexpr int frames = 64;
+		std::vector<float> outL(frames, 0.0f);
+		std::vector<float> outR(frames, 0.0f);
+		float* outputs[2] = { outL.data(), outR.data() };
+		PluginProcessBlock block;
+		block.inputs = nullptr;
+		block.outputs = outputs;
+		block.inputChannels = 0;
+		block.outputChannels = 2;
+		block.frames = frames;
+		QVERIFY(adapter.process(block));
+		QCOMPARE(adapter.currentProgram(), 1);
+
+		// Out-of-range program changes remain MIDI events and do not move the
+		// selected program.
+		event.data1 = 9;
+		adapter.sendMidi(event);
+		QVERIFY(adapter.process(block));
+		QCOMPARE(adapter.currentProgram(), 1);
 	}
 
 	void reportsEffectBuses()

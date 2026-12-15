@@ -111,7 +111,8 @@ enum VstRemoteMessageIDs
 	IdVstParameterEvents,
 	IdVstParameterAutomated,
 	IdVstParameterGestureBegin,
-	IdVstParameterGestureEnd
+	IdVstParameterGestureEnd,
+	IdVstProgramChanged
 
 } ;
 

@@ -202,6 +202,48 @@ private slots:
 		QVERIFY(inspected);
 	}
 
+	void programDropdownFollowsHostChanges()
+	{
+		QStringList programs = { QStringLiteral("Init"),
+			QStringLiteral("Bass"), QStringLiteral("Pad") };
+		int current = 0;
+		int selected = -1;
+		HostedPluginActions actions;
+		actions.name = [] { return QStringLiteral("Programs"); };
+		actions.presetCount = [&programs] {
+			return static_cast<int>(programs.size());
+		};
+		actions.presetName = [&programs](int index) {
+			return programs.value(index);
+		};
+		actions.currentPreset = [&current] { return current; };
+		actions.selectPreset = [&selected](int index) { selected = index; };
+
+		HostedPluginPanel panel(actions, nullptr);
+		auto* box = panel.findChild<QComboBox*>();
+		QVERIFY(box != nullptr);
+		QCOMPARE(box->count(), 3);
+		QCOMPARE(box->currentIndex(), 0);
+
+		// A MIDI program change updates the host state; the panel timer picks
+		// it up without a manual refresh.
+		current = 2;
+		QTRY_COMPARE_WITH_TIMEOUT(box->currentIndex(), 2, 2000);
+
+		// A plugin-side program list change replaces the entries and moves the
+		// selection to the new current program.
+		programs = QStringList{ QStringLiteral("Init"),
+			QStringLiteral("Lead"), QStringLiteral("Pad"),
+			QStringLiteral("Keys") };
+		current = 1;
+		QTRY_VERIFY_WITH_TIMEOUT(box->count() == 4, 2000);
+		QCOMPARE(box->itemText(1), QStringLiteral("Lead"));
+		QCOMPARE(box->currentIndex(), 1);
+
+		box->setCurrentIndex(3);
+		QCOMPARE(selected, 3);
+	}
+
 	void namedPresetsOnly()
 	{
 		// LV2: named presets, no preset directories and no file loader. This

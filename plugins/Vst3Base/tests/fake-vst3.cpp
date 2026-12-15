@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
@@ -35,6 +36,7 @@
 #include "travesty/factory.h"
 #include "travesty/host.h"
 #include "travesty/message.h"
+#include "travesty/unit.h"
 
 namespace
 {
@@ -76,10 +78,14 @@ void setString(char* out, size_t size, const char* text)
 struct FakeState
 {
 	bool instrument = true;
+	bool programs = false;
 	double gain = 0.5;
 	double sampleRate = 48000.0;
 	bool active = false;
 	double phase = 0.0;
+	double program = 0.0;
+	int programRevision = 0;
+	v3_component_handler** handler = nullptr;
 };
 
 struct FakeProcessor : v3_audio_processor_cpp
@@ -223,12 +229,118 @@ private:
 	static uint32_t V3_API getTailSamples(void*) { return 0; }
 };
 
+struct FakeUnitInfo : v3_unit_information_cpp
+{
+	FakeState* state = nullptr;
+	v3_unit_information* exposedPointer = nullptr;
+
+	explicit FakeUnitInfo(FakeState* s) : state(s)
+	{
+		std::memset(static_cast<void*>(&unit), 0, sizeof(unit));
+		exposedPointer = reinterpret_cast<v3_unit_information*>(this);
+		query_interface = queryInterface;
+		ref = refStatic;
+		unref = unrefStatic;
+		unit.get_unit_count = getUnitCount;
+		unit.get_unit_info = getUnitInfo;
+		unit.get_program_list_count = getProgramListCount;
+		unit.get_program_list_info = getProgramListInfo;
+		unit.get_program_name = getProgramName;
+		unit.get_selected_unit = getSelectedUnit;
+		unit.select_unit = selectUnit;
+	}
+
+private:
+	static FakeUnitInfo* info(void* self)
+	{
+		return *static_cast<FakeUnitInfo**>(self);
+	}
+
+	static v3_result V3_API queryInterface(void* self, const v3_tuid iid,
+		void** iface)
+	{
+		if (v3_tuid_match(iid, v3_funknown_iid)
+			|| v3_tuid_match(iid, v3_unit_information_iid))
+		{
+			*iface = &info(self)->exposedPointer;
+			return V3_OK;
+		}
+		*iface = nullptr;
+		return V3_NO_INTERFACE;
+	}
+
+	static uint32_t V3_API refStatic(void*) { return 1; }
+	static uint32_t V3_API unrefStatic(void*) { return 0; }
+
+	static int32_t V3_API getUnitCount(void* self)
+	{
+		return info(self)->state->programs ? 1 : 0;
+	}
+
+	static v3_result V3_API getUnitInfo(void* self, int32_t index,
+		v3_unit_info* out)
+	{
+		if (out == nullptr || index != 0 || !info(self)->state->programs)
+		{
+			return V3_INVALID_ARG;
+		}
+		std::memset(out, 0, sizeof(*out));
+		out->id = 0;
+		out->parent_unit_id = -1;
+		setUtf16(out->name, "Root");
+		out->program_list_id = 1;
+		return V3_OK;
+	}
+
+	static int32_t V3_API getProgramListCount(void* self)
+	{
+		return info(self)->state->programs ? 1 : 0;
+	}
+
+	static v3_result V3_API getProgramListInfo(void* self, int32_t index,
+		v3_program_list_info* out)
+	{
+		if (out == nullptr || index != 0 || !info(self)->state->programs)
+		{
+			return V3_INVALID_ARG;
+		}
+		std::memset(out, 0, sizeof(*out));
+		out->id = 1;
+		setUtf16(out->name, "Factory");
+		out->programCount = info(self)->state->programRevision == 0 ? 3 : 4;
+		return V3_OK;
+	}
+
+	static v3_result V3_API getProgramName(void* self, int32_t listId,
+		int32_t program, v3_str_128 name)
+	{
+		if (name == nullptr || listId != 1 || !info(self)->state->programs)
+		{
+			return V3_INVALID_ARG;
+		}
+		const bool revised = info(self)->state->programRevision != 0;
+		const char* const original[] = { "Init", "Bass", "Pad" };
+		const char* const changed[] = { "Init", "Lead", "Pad", "Keys" };
+		const int count = revised ? 4 : 3;
+		if (program < 0 || program >= count)
+		{
+			return V3_INVALID_ARG;
+		}
+		setUtf16(name, revised ? changed[program] : original[program]);
+		return V3_OK;
+	}
+
+	static int32_t V3_API getSelectedUnit(void*) { return 0; }
+	static v3_result V3_API selectUnit(void*, int32_t) { return V3_OK; }
+};
+
 struct FakeController : v3_edit_controller_cpp
 {
 	FakeState* state = nullptr;
+	FakeUnitInfo unitInfo;
 	v3_edit_controller* exposedPointer = nullptr;
 
-	explicit FakeController(FakeState* s) : state(s)
+	explicit FakeController(FakeState* s) : state(s), unitInfo(s)
 	{
 		exposedPointer = reinterpret_cast<v3_edit_controller*>(this);
 		query_interface = queryInterface;
@@ -263,6 +375,11 @@ private:
 			|| v3_tuid_match(iid, v3_edit_controller_iid))
 		{
 			*iface = &controller(self)->exposedPointer;
+			return V3_OK;
+		}
+		if (v3_tuid_match(iid, v3_unit_information_iid))
+		{
+			*iface = &controller(self)->unitInfo.exposedPointer;
 			return V3_OK;
 		}
 		*iface = nullptr;
@@ -308,28 +425,51 @@ private:
 		return V3_OK;
 	}
 
-	static int32_t V3_API getParameterCount(void*) { return 1; }
-
-	static v3_result V3_API getParameterInfo(void*, int32_t index, v3_param_info* info)
+	static int32_t V3_API getParameterCount(void* self)
 	{
-		if (index != 0 || info == nullptr)
+		return controller(self)->state->programs ? 2 : 1;
+	}
+
+	static v3_result V3_API getParameterInfo(void* self, int32_t index,
+		v3_param_info* info)
+	{
+		const auto* const state = controller(self)->state;
+		const int count = state->programs ? 2 : 1;
+		if (index < 0 || index >= count || info == nullptr)
 		{
 			return V3_INVALID_ARG;
 		}
 		std::memset(info, 0, sizeof(*info));
-		info->param_id = 1;
-		setUtf16(info->title, "Gain");
-		setUtf16(info->short_title, "Gain");
-		setUtf16(info->units, "%");
-		info->step_count = 0;
-		info->default_normalised_value = 0.5;
-		info->flags = V3_PARAM_CAN_AUTOMATE;
+		if (index == 0)
+		{
+			info->param_id = 1;
+			setUtf16(info->title, "Gain");
+			setUtf16(info->short_title, "Gain");
+			setUtf16(info->units, "%");
+			info->step_count = 0;
+			info->default_normalised_value = 0.5;
+			info->flags = V3_PARAM_CAN_AUTOMATE;
+		}
+		else
+		{
+			info->param_id = 2;
+			setUtf16(info->title, "Program");
+			setUtf16(info->short_title, "Program");
+			info->step_count = 2;
+			info->default_normalised_value = 0.0;
+			info->flags = V3_PARAM_PROGRAM_CHANGE;
+		}
 		return V3_OK;
 	}
 
 	static v3_result V3_API getParameterString(
-		void*, v3_param_id id, double normalised, v3_str_128 output)
+		void* self, v3_param_id id, double normalised, v3_str_128 output)
 	{
+		if (id == 2 && controller(self)->state->programs)
+		{
+			setUtf16(output, "Program");
+			return V3_OK;
+		}
 		if (id != 1)
 		{
 			return V3_INVALID_ARG;
@@ -357,22 +497,45 @@ private:
 
 	static double V3_API getParameterNormalised(void* self, v3_param_id id)
 	{
-		return id == 1 ? controller(self)->state->gain : 0.0;
+		auto* const state = controller(self)->state;
+		if (id == 1) { return state->gain; }
+		if (id == 2 && state->programs) { return state->program; }
+		return 0.0;
 	}
 
 	static v3_result V3_API setParameterNormalised(
 		void* self, v3_param_id id, double normalised)
 	{
-		if (id != 1)
+		auto* const state = controller(self)->state;
+		if (id == 1)
+		{
+			state->gain = std::clamp(normalised, 0.0, 1.0);
+			return V3_OK;
+		}
+		if (id != 2 || !state->programs)
 		{
 			return V3_INVALID_ARG;
 		}
-		controller(self)->state->gain = std::clamp(normalised, 0.0, 1.0);
+		state->program = std::clamp(normalised, 0.0, 1.0);
+		if (state->programRevision == 0
+			&& std::lround(state->program * 2.0) == 2)
+		{
+			state->programRevision = 1;
+			if (state->handler != nullptr)
+			{
+				v3_cpp_obj(state->handler)->restart_component(
+					state->handler,
+					V3_RESTART_PARAM_VALUES_CHANGED
+						| V3_RESTART_PARAM_TITLES_CHANGED);
+			}
+		}
 		return V3_OK;
 	}
 
-	static v3_result V3_API setComponentHandler(void*, v3_component_handler**)
+	static v3_result V3_API setComponentHandler(void* self,
+		v3_component_handler** handler)
 	{
+		controller(self)->state->handler = handler;
 		return V3_OK;
 	}
 
@@ -397,6 +560,7 @@ struct FakeComponent : v3_component_cpp
 		controller(&state)
 	{
 		state.instrument = instrument;
+		state.programs = std::getenv("LMMS_FAKE_VST3_PROGRAMS") != nullptr;
 		componentPointer = reinterpret_cast<v3_component*>(this);
 		processorPointer = reinterpret_cast<v3_audio_processor*>(&processor);
 		controllerPointer = reinterpret_cast<v3_edit_controller*>(&controller);

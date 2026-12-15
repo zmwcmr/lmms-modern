@@ -199,6 +199,15 @@ int main(int argc, char* argv[])
 	}
 
 	lmms::Vst3Host host;
+	host.setRestartComponentCallback([&application, &socket](int32_t flags) {
+		QMetaObject::invokeMethod(&application, [&socket, flags] {
+			QJsonObject message;
+			message.insert(QStringLiteral("type"),
+				QStringLiteral("host-restart"));
+			message.insert(QStringLiteral("flags"), flags);
+			sendMessage(socket, message);
+		}, Qt::QueuedConnection);
+	});
 	QString error;
 	if (!host.load(bundlePath, classId, sampleRate, blockSize, &error))
 	{
@@ -295,11 +304,12 @@ int main(int argc, char* argv[])
 		message.insert(QStringLiteral("height"), height);
 		sendMessage(socket, message);
 	});
-	host.setParameterChangeCallback([&socket](uint32_t id, double value) {
+	host.setParameterChangeCallback([&host, &socket](uint32_t id, double value) {
 		QJsonObject message;
 		message.insert(QStringLiteral("type"), QStringLiteral("parameter"));
 		message.insert(QStringLiteral("id"), static_cast<double>(id));
 		message.insert(QStringLiteral("value"), value);
+		message.insert(QStringLiteral("program"), host.currentProgram());
 		sendMessage(socket, message);
 	});
 	host.setParameterGestureCallback([&socket](uint32_t id, bool begin) {
@@ -517,6 +527,20 @@ int main(int argc, char* argv[])
 			else if (type == QLatin1String("program"))
 			{
 				host.setProgram(message.value(QStringLiteral("index")).toInt());
+			}
+			else if (type == QLatin1String("get-programs"))
+			{
+				QJsonArray programs;
+				for (int index = 0; index < host.programCount(); ++index)
+				{
+					programs.append(host.programName(index));
+				}
+				QJsonObject reply;
+				reply.insert(QStringLiteral("type"), QStringLiteral("programs"));
+				reply.insert(QStringLiteral("programs"), programs);
+				reply.insert(QStringLiteral("currentProgram"),
+					host.currentProgram());
+				sendMessage(socket, reply);
 			}
 			else if (type == QLatin1String("unit"))
 			{

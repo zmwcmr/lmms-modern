@@ -3,8 +3,8 @@
 - 快照：2026-12-15，`feature/plugin-improvements`（含 2026-12-14 的 develop 更新）
 - 状态：计划文档。2026-12-05 的 CLAP 编辑器缩放/定尺寸修复已并入 H4 与
   I1，跨设备回调缓冲与远程同步移出音频线程已并入 §8F；2026-12-13/14
-  完成了 D3/D4/D5、E5 与插件 UI 缩放接入；2026-12-15 完成了 F3 与 G4。
-  当前完成度见 §15。已完成项见
+  完成了 D3/D4/D5、E5 与插件 UI 缩放接入；2026-12-15 完成了 F3、G4 与
+  A5。当前完成度见 §15。已完成项见
   [`COMPATIBILITY.md`](COMPATIBILITY.md)。
 - 目标：与 Carla、Ardour 在插件托管上功能对等，并在若干方面超过；
   新增 **CLAP** 支持。
@@ -77,9 +77,21 @@ note expression、可复现扫描。
     `VstMidiSysexEvent` 并与普通 MIDI 事件按采样偏移合并排序。
   - LV2：`writeToByteSeq` 写原始字节，进程内 evbuf 与隔离宿主事件
     列表都会带上完整消息。
-- **A5 程序/库变更一致性**
-  - 轨道上的 MIDI Program Change 与面板程序下拉保持一致；
-    VST2/VST3 程序列表在插件侧变化时刷新。
+- **A5 程序/库变更一致性**（已完成 2026-12-15）
+  - 轨道上的 MIDI Program Change 不再只作为原始 MIDI 事件转发：VST2/VST3
+    宿主按程序列表把它映射为程序选择（`HostedInstrument` 在音频线程只登记
+    并排队到 GUI 线程，不阻塞音频回调）；越界或非 VST2/VST3 格式仍走原有
+    MIDI 转发路径。
+  - `HostedPluginPanel` 与 VST3 效果对话框定时同步当前程序，只有列表内容
+    或当前索引变化时才改控件；下拉框选择、MIDI Program Change 和插件侧
+    变化保持一致。
+  - VST3：MIDI Program Change 映射到 `kIsProgramChange` 参数（没有该参数
+    时保留 MIDI 事件）；处理 `restartComponent` 的参数值/标题/MIDI 映射
+    变化，重新读取参数并在 GUI 线程刷新程序列表；远程 DSP 宿主通过
+    `host-restart` / `get-programs` 控制消息同步。
+  - VST2：子进程在程序变化时上报程序索引，在 `audioMasterUpdateDisplay`
+    后通过 idle 更新重新上报程序名；宿主缓存当前程序并只在程序名变化时
+    重建列表，不再每秒阻塞查询子进程。
 
 **验收**：使用 tempo-sync 插件（延迟、合唱、琶音器、LFO 同步）实测与
 Ardour 对齐；导出文件中 offline 标志可见（插件日志或参数行为）；带
@@ -488,12 +500,12 @@ E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 
 ## 15. 当前进度（2026-12-15）
 
-按 50 个路线图子项粗算，整体约完成 **70%**。阶段完成度（已完成 /
+按 50 个路线图子项粗算，整体约完成 **72%**。阶段完成度（已完成 /
 总数）：
 
 | 阶段 | 完成度 | 主要剩余 |
 |---|---|---|
-| A 宿主信息 | 4/5 ≈ 80% | A5 程序/库变更一致性 |
+| A 宿主信息 | 5/5 = 100% | — |
 | B 参数与自动化 | 3/6 = 50% | B3 参数分组、B4 自动化质量、B5 MIDI learn 复核 |
 | C 路由 | 6/6 = 100% | — |
 | D 插件管理 | 5/5 = 100% | — |
@@ -503,7 +515,7 @@ E1 → G1/G2 → H1–H3 → H4/H5 → H6 → I**。
 | H CLAP | 6.1/7 ≈ 87%（H1–H6 功能完成，H7 待验收） | H6 真实音频路由验收、H7 插件矩阵 |
 | I 体验/性能 | 0.8/7 ≈ 11% | I1 独立窗口 DPI 统一；I2–I7 |
 
-里程碑：**M2 已完成，M3（D+E）已完成**；M1 约 64%；M4 约 72%；
+里程碑：**M2 已完成，M3（D+E）已完成**；M1 约 73%；M4 约 72%；
 M5 约 87%；M6 约 11%。
 
 ### 2026-12-02 本轮进展
@@ -586,7 +598,7 @@ M5 约 87%；M6 约 11%。
 
 ### 建议的下一步
 
-1. **A5/B3/B4/B5**：程序列表同步、参数分组、自动化录制与 MIDI learn。
+1. **B3/B4/B5**：参数分组、自动化录制与 MIDI learn。
 2. **F4/F5、H6/H7**：资源限制、长稳与真实插件矩阵验收。
 
 ### 2026-12-15 G4 收尾
@@ -616,3 +628,20 @@ M5 约 87%；M6 约 11%。
   旧消息框；LV2 面板优先显示结构化报告。
 - 新增 `PluginCrashReportTest`，并扩展 VST2/VST3/CLAP/LV2 崩溃用例与
   `HostedPluginPanelTest`，覆盖字段、日志落盘、首次报告保留和复制按钮。
+
+### 2026-12-15 A5 收尾
+
+- `HostedInstrument::handleMidiEvent` 处理 `MidiProgramChange` 时优先调用
+  宿主程序选择（VST2/VST3），从非 GUI 线程到达时使用排队调用；无效/越界
+  程序号继续转发原 MIDI 事件。
+- `HostedPluginPanel` 状态定时器同时同步程序下拉，`updatePresets()` 只在
+  程序名或数量变化时重建列表；VST3 效果对话框也同步程序列表和当前索引。
+- VST3：`Vst3Host` 将 MIDI Program Change 转为程序参数事件，处理
+  `restartComponent` 的参数值/标题/MIDI 映射变化并在查询时刷新程序列表；
+  `Vst3RemoteHostClient` 通过控制通道拉取刷新后的程序列表。
+- VST2：新增 `IdVstProgramChanged` 消息，`RemoteVstPlugin` 在 idle 时上报
+  程序变化并响应 `audioMasterUpdateDisplay` 重新上报程序名；
+  `Vst2PluginHost` 缓存当前程序并按需刷新程序名列表。
+- 测试：新增 `Vst2ProgramTest` 与 `fake-program-vst` 假插件；扩展
+  `HostedInstrumentTest`、`HostedPluginPanelTest`、`Vst3PluginHostTest`、
+  `Vst3RemoteBusTest` 覆盖 MIDI Program Change、插件侧列表变化与下拉同步。
