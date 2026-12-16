@@ -69,7 +69,10 @@ double dumpValue(const QMap<QString, QString>& dump, int index)
 
 
 Vst2PluginHost::Vst2PluginHost() = default;
-Vst2PluginHost::~Vst2PluginHost() = default;
+Vst2PluginHost::~Vst2PluginHost()
+{
+	unload();
+}
 
 
 
@@ -192,6 +195,9 @@ bool Vst2PluginHost::load(const PluginLoadRequest& request, QString* error)
 
 void Vst2PluginHost::unload()
 {
+	// Direct crash callbacks read m_plugin and the report fields on the
+	// watcher thread. Join it before reset() changes the pointer.
+	if (m_plugin) { m_plugin->stopHost(); }
 	m_plugin.reset();
 	m_crashed.store(false, std::memory_order_relaxed);
 	m_crashExitCode.store(0, std::memory_order_relaxed);

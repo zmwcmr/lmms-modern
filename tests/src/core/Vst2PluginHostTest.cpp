@@ -103,7 +103,10 @@ private slots:
 		block.inputChannels = 0;
 		block.outputChannels = 2;
 		block.frames = frames;
-		QVERIFY(host.process(block));
+		// The first call submits a block. Only a subsequent call can collect it.
+		QVERIFY(!host.process(block));
+		bool received = false;
+		QTRY_VERIFY_WITH_TIMEOUT(received || (received = host.process(block)), 3000);
 
 		const auto saved = host.saveState(&error);
 		QVERIFY2(!saved.primary.isEmpty(), qPrintable(error));
