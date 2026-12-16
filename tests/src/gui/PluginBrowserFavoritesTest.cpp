@@ -12,12 +12,14 @@
  */
 
 #include <QtTest>
+#include <QTemporaryDir>
 
 #include <QDir>
 #include <QPushButton>
 #include <QTreeWidget>
 
 #include "GuiApplication.h"
+#include "NotePlayHandle.h"
 #include "ConfigManager.h"
 #include "EffectSelectDialog.h"
 #include "PluginBrowser.h"
@@ -42,6 +44,12 @@ private slots:
 			ConfigManager::inst()->setThemeDir(themePath);
 			QDir::setSearchPaths("resources", {themePath});
 		}
+		NotePlayHandleManager::init();
+		QVERIFY(m_workspace.isValid());
+		ConfigManager::inst()->setWorkingDir(m_workspace.path());
+		ConfigManager::inst()->setValue("app", "configured", "1");
+		ConfigManager::inst()->setValue("audioengine", "audiodev", "Dummy (no sound output)");
+		ConfigManager::inst()->setValue("audioengine", "mididev", "Dummy");
 		m_gui = std::make_unique<gui::GuiApplication>();
 	}
 
@@ -139,6 +147,7 @@ private slots:
 	}
 
 private:
+	QTemporaryDir m_workspace;
 	std::unique_ptr<gui::GuiApplication> m_gui;
 	PluginCatalog::Key m_key;
 };

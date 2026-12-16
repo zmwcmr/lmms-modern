@@ -79,8 +79,7 @@ private slots:
 	void pagesKeepTheirSizeAndControlsFit()
 	{
 		lmms::gui::SetupDialog dialog;
-		const auto themeDir = QDir::cleanPath(QCoreApplication::applicationDirPath()
-			+ QStringLiteral("/../../data/themes/default"));
+		const auto themeDir = QDir::cleanPath(QStringLiteral(LMMS_TEST_DATA_DIR "/themes/default"));
 		QDir::setSearchPaths(QStringLiteral("resources"), {themeDir});
 		QFile style(themeDir + QStringLiteral("/style.css"));
 		QVERIFY(style.open(QIODevice::ReadOnly));
@@ -212,8 +211,7 @@ private slots:
 	void pathEntriesMatchSettingsFields()
 	{
 		lmms::gui::SetupDialog dialog;
-		const auto themeDir = QDir::cleanPath(QCoreApplication::applicationDirPath()
-			+ QStringLiteral("/../../data/themes/default"));
+		const auto themeDir = QDir::cleanPath(QStringLiteral(LMMS_TEST_DATA_DIR "/themes/default"));
 		QDir::setSearchPaths(QStringLiteral("resources"), {themeDir});
 		QFile style(themeDir + QStringLiteral("/style.css"));
 		QVERIFY(style.open(QIODevice::ReadOnly));

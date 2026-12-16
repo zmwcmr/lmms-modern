@@ -23,15 +23,25 @@ set(LMMS_TESTS
 	src/core/PluginProcessSupervisorTest.cpp
 	src/core/PluginCatalogTest.cpp
 	src/core/PluginScanCacheTest.cpp
+	src/core/PluginScanNotifierTest.cpp
+	src/core/ProjectRendererTest.cpp
+	src/core/Base64Test.cpp
+	src/core/MathTest.cpp
 	src/core/ProjectVersionTest.cpp
 	src/core/RelativePathsTest.cpp
 	src/core/SampleDecoderTest.cpp
+	src/core/SampleThumbnailCacheTest.cpp
 	src/core/SongAutomationTest.cpp
 	src/core/TimelineTest.cpp
 	src/core/TimePosTest.cpp
 	src/core/ValidationTest.cpp
 	src/core/X11EditorWindowTest.cpp
 	src/core/InlineValueEditorTest.cpp
+	src/gui/ToolButtonTest.cpp
+	src/gui/UiFeedbackTest.cpp
+	src/gui/CaptionWidgetsTest.cpp
+	src/gui/CompactItemDelegateTest.cpp
+	src/gui/ScrollBarStyleTest.cpp
 	src/gui/SideBarWorkspaceTest.cpp
 	src/gui/SetupUiScaleTest.cpp
 	src/gui/BarModelEditorTest.cpp
@@ -180,6 +190,9 @@ foreach(LMMS_TEST_SRC IN LISTS LMMS_TESTS)
 	# parallel.
 	file(READ "${CMAKE_CURRENT_SOURCE_DIR}/${LMMS_TEST_SRC}"
 		LMMS_TEST_SOURCE)
+	if(LMMS_TEST_SOURCE MATCHES "LMMS_TEST_DATA_DIR")
+		target_compile_definitions(${LMMS_TEST_NAME} PRIVATE LMMS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+	endif()
 	if(LMMS_TEST_SOURCE MATCHES "QTEST_MAIN")
 		set_tests_properties(${LMMS_TEST_NAME} PROPERTIES
 			ENVIRONMENT "XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}"
@@ -201,6 +214,14 @@ foreach(LMMS_TEST_SRC IN LISTS LMMS_TESTS)
 	target_compile_features(${LMMS_TEST_NAME} PRIVATE cxx_std_20)
 	target_compile_definitions(${LMMS_TEST_NAME} PRIVATE LMMS_TESTING)
 endforeach()
+
+set_tests_properties(MathTest SampleThumbnailCacheTest Base64Test ProjectRendererTest PluginScanNotifierTest PROPERTIES LABELS "fast")
+set_tests_properties(ToolButtonTest UiFeedbackTest CaptionWidgetsTest CompactItemDelegateTest ScrollBarStyleTest
+	PROPERTIES LABELS "gui")
+set_tests_properties(X11EditorWindowTest SubWindowTest TabOrderTest EditorShortcutsTest PROPERTIES LABELS "x11")
+if(TARGET Lv2HostClientTest)
+	set_tests_properties(Lv2HostClientTest PROPERTIES LABELS "x11")
+endif()
 
 # These modules are opened through the same effect interface used by LMMS.
 # The panel test can also instantiate a real plugin module for screenshots.

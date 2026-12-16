@@ -53,7 +53,7 @@ private slots:
 	{
 		// The widgets below own journalling models and load theme artwork.
 		QDir::setSearchPaths(QStringLiteral("resources"), {QDir::cleanPath(
-			QCoreApplication::applicationDirPath() + QStringLiteral("/../../data/themes/default"))});
+			QStringLiteral(LMMS_TEST_DATA_DIR "/themes/default"))});
 		Engine::init(true);
 
 		m_style = new LmmsStyle;

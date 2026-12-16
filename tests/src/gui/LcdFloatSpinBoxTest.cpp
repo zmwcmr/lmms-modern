@@ -23,7 +23,7 @@ class LcdFloatSpinBoxTest : public QObject
 private slots:
 	void initTestCase()
 	{
-		const auto theme = QDir::cleanPath(QCoreApplication::applicationDirPath() + "/../../data/themes/default");
+		const auto theme = QDir::cleanPath(QStringLiteral(LMMS_TEST_DATA_DIR "/themes/default"));
 		QDir::setSearchPaths("resources", {theme});
 		QDir::setSearchPaths("artwork", {theme});
 		lmms::Engine::init(true);

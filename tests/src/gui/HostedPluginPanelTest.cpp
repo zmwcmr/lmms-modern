@@ -71,6 +71,8 @@ private slots:
 			ConfigManager::inst()->setThemeDir(themePath);
 			QDir::setSearchPaths("resources", {themePath});
 		}
+		QVERIFY(m_workspace.isValid());
+		ConfigManager::inst()->setWorkingDir(m_workspace.path());
 		ConfigManager::inst()->setValue("app", "configured", "1");
 		ConfigManager::inst()->setValue("audioengine", "audiodev",
 			"Dummy (no sound output)");
@@ -81,6 +83,7 @@ private slots:
 	void cleanupTestCase() { m_gui.reset(); }
 
 private:
+	QTemporaryDir m_workspace;
 	std::unique_ptr<GuiApplication> m_gui;
 
 	static QString screenshotDir()

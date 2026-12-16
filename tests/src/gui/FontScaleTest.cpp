@@ -64,7 +64,7 @@ private slots:
 	void themeFontSizesScaleWithApplicationFont()
 	{
 		const auto originalFont = QApplication::font();
-		const auto themeDir = QDir::cleanPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../../data/themes/default"));
+		const auto themeDir = QDir::cleanPath(QStringLiteral(LMMS_TEST_DATA_DIR "/themes/default"));
 		QDir::setSearchPaths(QStringLiteral("resources"), {themeDir});
 
 		auto font = originalFont;
@@ -117,7 +117,7 @@ private slots:
 		auto font = originalFont;
 		font.setPointSize(11);
 		QApplication::setFont(font);
-		QDir::setSearchPaths(QStringLiteral("resources"), {QDir::cleanPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../../data/themes/default"))});
+		QDir::setSearchPaths(QStringLiteral("resources"), {QDir::cleanPath(QStringLiteral(LMMS_TEST_DATA_DIR "/themes/default"))});
 		QDir::setSearchPaths(QStringLiteral("artwork"), QDir::searchPaths(QStringLiteral("resources")));
 		QPixmapCache::clear();
 		{

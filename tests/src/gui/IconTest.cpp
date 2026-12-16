@@ -51,7 +51,7 @@ private slots:
 	void initTestCase()
 	{
 		m_themeDir = QDir::cleanPath(
-			QCoreApplication::applicationDirPath() + QStringLiteral("/../../data/themes/default"));
+			QStringLiteral(LMMS_TEST_DATA_DIR "/themes/default"));
 		QDir::setSearchPaths(QStringLiteral("artwork"), {m_themeDir});
 		qApp->setProperty("_lmms_iconColor", QColor(QStringLiteral("#d1d8e4")));
 		QPixmapCache::clear();

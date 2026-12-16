@@ -59,7 +59,7 @@ private slots:
 		QDir root(directory.path());
 		QVERIFY(root.mkdir(QStringLiteral("demos")));
 		QVERIFY(root.mkdir(QStringLiteral("projects")));
-		QDir::setSearchPaths(QStringLiteral("resources"), {QDir::cleanPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../../data/themes/default"))});
+		QDir::setSearchPaths(QStringLiteral("resources"), {QDir::cleanPath(QStringLiteral(LMMS_TEST_DATA_DIR "/themes/default"))});
 		QDir::setSearchPaths(QStringLiteral("artwork"), QDir::searchPaths(QStringLiteral("resources")));
 		QPixmapCache::clear();
 		{

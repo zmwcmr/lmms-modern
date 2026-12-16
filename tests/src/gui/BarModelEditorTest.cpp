@@ -26,8 +26,7 @@ private slots:
 		QVERIFY(m_workspace.isValid());
 		qputenv("LMMS_PLUGIN_DIR", QFile::encodeName(m_workspace.path()));
 		qputenv("LV2_PATH", QFile::encodeName(m_workspace.path()));
-		QDir::setSearchPaths("resources", {QDir::cleanPath(QCoreApplication::applicationDirPath()
-			+ QStringLiteral("/../../data/themes/default"))});
+		QDir::setSearchPaths("resources", {QDir::cleanPath(QStringLiteral(LMMS_TEST_DATA_DIR "/themes/default"))});
 		auto* config = lmms::ConfigManager::inst();
 		config->setWorkingDir(m_workspace.path());
 		config->loadConfigFile(m_workspace.filePath("lmmsrc.xml"));
