@@ -276,8 +276,8 @@ RemotePluginBase::message RemotePluginBase::waitForMessage(
 	if (_busy_waiting)
 	{
 		// No point processing events outside of the main thread
-		_busy_waiting = QThread::currentThread() ==
-					QCoreApplication::instance()->thread();
+		auto* app = QCoreApplication::instance();
+		_busy_waiting = app && QThread::currentThread() == app->thread();
 	}
 
 	struct WaitDepthCounter

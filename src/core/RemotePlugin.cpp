@@ -140,20 +140,29 @@ RemotePlugin::RemotePlugin() :
 
 
 
-RemotePlugin::~RemotePlugin()
+void RemotePlugin::stopHost()
 {
+	// The child may need to be terminated on intentional shutdown. Do not
+	// report that termination as a crash or call into a partially destroyed owner.
+	disconnect(m_supervisor.process(), nullptr, this, nullptr);
 	if( m_failed == false && isRunning() )
 	{
 		m_supervisor.stop( [this] {
-			lock();
-			sendMessage( IdQuit );
-			unlock();
+			// A closed or full child socket must not block shutdown or raise SIGPIPE.
+			std::unique_lock lock(m_commMutex, std::try_to_lock);
+			if (lock) { trySendMessage(IdQuit); }
 		} );
 	}
 	else
 	{
 		m_supervisor.stop();
 	}
+}
+
+
+RemotePlugin::~RemotePlugin()
+{
+	stopHost();
 
 #ifndef SYNC_WITH_SHM_FIFO
 	if ( close( m_server ) == -1)

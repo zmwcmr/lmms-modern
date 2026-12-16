@@ -29,6 +29,10 @@
 
 #include "lmms_export.h"
 
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+
 namespace lmms
 {
 
@@ -46,7 +50,11 @@ public:
 
 	void stop()
 	{
-		m_quit.store(true, std::memory_order_relaxed);
+		{
+			std::lock_guard<std::mutex> lock(m_waitMutex);
+			m_quit.store(true, std::memory_order_relaxed);
+		}
+		m_wake.notify_one();
 		quit();
 	}
 
@@ -70,7 +78,9 @@ protected:
 			&& m_owner->m_hasPendingMessages && m_owner->m_hasPendingMessages();
 			waited += 200)
 		{
-			msleep(200);
+			std::unique_lock<std::mutex> lock(m_waitMutex);
+			m_wake.wait_for(lock, std::chrono::milliseconds(200),
+				[this] { return m_quit.load(std::memory_order_relaxed); });
 		}
 		if (!m_quit.load(std::memory_order_relaxed))
 		{
@@ -83,6 +93,8 @@ private:
 	PluginProcessSupervisor* const m_owner;
 	QString m_exec;
 	QStringList m_args;
+	std::mutex m_waitMutex;
+	std::condition_variable m_wake;
 	std::atomic<bool> m_quit{false};
 };
 

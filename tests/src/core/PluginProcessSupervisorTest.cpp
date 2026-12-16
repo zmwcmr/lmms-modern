@@ -42,7 +42,7 @@ private slots:
 			PluginProcessSupervisor::Mode::Direct);
 
 		QVERIFY2(supervisor.start(QStringLiteral("sh"),
-			QStringList{QStringLiteral("-c"), QStringLiteral("sleep 30")},
+			QStringList{QStringLiteral("-c"), QStringLiteral("exec sleep 30")},
 			5000), qPrintable(supervisor.errorString()));
 		QVERIFY(supervisor.isRunning());
 		QVERIFY(supervisor.processId() > 0);
@@ -89,6 +89,24 @@ private slots:
 		QVERIFY(!supervisor.isRunning());
 	}
 
+	void stopInterruptsMessageDrain()
+	{
+		PluginProcessSupervisor supervisor(PluginProcessSupervisor::Mode::WatcherThread);
+		std::atomic<bool> draining{false};
+		supervisor.setPendingMessagesCallback([&] {
+			draining.store(true);
+			return true;
+		});
+		QSignalSpy crashed(&supervisor, &PluginProcessSupervisor::crashed);
+		QVERIFY(supervisor.start(QStringLiteral("sh"), {"-c", "exit 7"}));
+		QTRY_VERIFY_WITH_TIMEOUT(draining.load(), 3000);
+		QElapsedTimer timer;
+		timer.start();
+		supervisor.stop();
+		QVERIFY(timer.elapsed() < 1000);
+		QCOMPARE(crashed.count(), 0);
+	}
+
 	void watcherStopIsNotACrash()
 	{
 		PluginProcessSupervisor supervisor(
@@ -97,7 +115,7 @@ private slots:
 			&PluginProcessSupervisor::crashed);
 
 		QVERIFY(supervisor.start(QStringLiteral("sh"),
-			QStringList{QStringLiteral("-c"), QStringLiteral("sleep 30")}));
+			QStringList{QStringLiteral("-c"), QStringLiteral("exec sleep 30")}));
 		// Watcher mode starts the process on a helper thread, so the state
 		// becomes visible asynchronously.
 		QTRY_VERIFY_WITH_TIMEOUT(supervisor.isRunning(), 5000);

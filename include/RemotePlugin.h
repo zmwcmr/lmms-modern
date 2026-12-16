@@ -47,6 +47,9 @@ public:
 	RemotePlugin();
 	~RemotePlugin() override;
 
+	//! Join the watcher while the owner's crash callbacks are still valid.
+	void stopHost();
+
 	inline bool isRunning()
 	{
 #ifdef DEBUG_REMOTE_PLUGIN
