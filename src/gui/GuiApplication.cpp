@@ -47,6 +47,7 @@
 #include "MicrotunerConfig.h"
 #include "PatternEditor.h"
 #include "PianoRoll.h"
+#include "PluginScanNotifier.h"
 #include "ProjectNotes.h"
 #include "SongEditor.h"
 
@@ -404,6 +405,8 @@ GuiApplication::GuiApplication(bool fontScaleHandledByUi)
 
 GuiApplication::~GuiApplication()
 {
+	// Embedders and GUI tests can tear down Qt without going through main().
+	PluginScanNotifier::shutdownScans();
 	s_instance = nullptr;
 }
 
