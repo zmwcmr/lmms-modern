@@ -149,12 +149,28 @@ private:
 	void doProcessing() override;
 	int m_channelIndex;
 	std::optional<QColor> m_color;
+	// Allocate once when connecting a route, never from the mixer job.
+	struct RouteDelay
+	{
+		RouteDelay();
+		const AudioBuffer& process(const AudioBuffer& input, f_cnt_t frames);
+		AudioBuffer buffer;
+		DelayLine line;
+	};
+	std::unique_ptr<RouteDelay> m_sidechainDelay;
 	MixerChannel* m_sidechainSource = nullptr;
 	std::vector<MixerChannel*> m_sidechainReceivers;
 	//! bus (1-based) -> target channel
 	std::vector<MixerChannel*> m_multiOutputTargets;
-	//! (source, bus) pairs this channel receives
-	std::vector<std::pair<MixerChannel*, int>> m_multiOutputSources;
+	struct AuxiliaryInput
+	{
+		MixerChannel* source;
+		int bus;
+		// Instrument outputs precede the channel FX, effect outputs follow it.
+		std::unique_ptr<RouteDelay> instrument;
+		std::unique_ptr<RouteDelay> effect;
+	};
+	std::vector<AuxiliaryInput> m_multiOutputSources;
 	//! one entry per source/bus pair, so dependencyCount matches
 	std::vector<MixerChannel*> m_multiOutputReceivers;
 };

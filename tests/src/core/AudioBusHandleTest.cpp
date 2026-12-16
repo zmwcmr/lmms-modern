@@ -70,8 +70,16 @@ private slots:
 		Engine::destroy();
 	}
 
+	void routesSecondaryOutputToMixerChannel_data()
+	{
+		QTest::addColumn<float>("mainLevel");
+		QTest::newRow("both") << 0.5f;
+		QTest::newRow("aux-only") << 0.0f;
+	}
+
 	void routesSecondaryOutputToMixerChannel()
 	{
+		QFETCH(float, mainLevel);
 		// Keep the dummy device's render thread out of this manual mixer round.
 		Engine::audioEngine()->requestChangeInModel();
 		struct UnlockModel
@@ -90,7 +98,7 @@ private slots:
 		AudioBuffer* const aux = bus.secondaryOutputBuffer(1);
 		QVERIFY(aux != nullptr);
 
-		ConstantPlayHandle handle(0.5f);
+		ConstantPlayHandle handle(mainLevel);
 		handle.doProcessing();
 		bus.addPlayHandle(&handle);
 
@@ -111,7 +119,7 @@ private slots:
 		// The main bus reaches the track channel; the auxiliary bus is routed
 		// to its own channel and must not be folded into the source as well.
 		auto* const source = mixer.mixerChannel(sourceChannel);
-		QCOMPARE(source->m_buffer.buffer(0)[0], 0.5f);
+		QCOMPARE(source->m_buffer.buffer(0)[0], mainLevel);
 		QCOMPARE(source->m_inputSecondaryBuffers.size(), 1u);
 		QCOMPARE(source->m_inputSecondaryBuffers[0]->buffer(0)[0], 0.25f);
 
@@ -128,13 +136,67 @@ private slots:
 
 		for (f_cnt_t frame = 0; frame < frames; ++frame)
 		{
-			QCOMPARE(master->m_buffer.buffer(0)[frame], 0.75f);
-			QCOMPARE(master->m_buffer.buffer(1)[frame], 0.75f);
+			QCOMPARE(master->m_buffer.buffer(0)[frame], mainLevel + 0.25f);
+			QCOMPARE(master->m_buffer.buffer(1)[frame], mainLevel + 0.25f);
 		}
 
+		QCOMPARE(aux->buffer(0)[0], 0.f);
 		bus.removePlayHandle(&handle);
 		mixer.deleteChannel(targetChannel);
 		mixer.deleteChannel(sourceChannel);
+	}
+	void alignsMixerInputs_data()
+	{
+		QTest::addColumn<bool>("sidechain");
+		QTest::newRow("sidechain") << true;
+		QTest::newRow("aux") << false;
+	}
+
+	void alignsMixerInputs()
+	{
+		QFETCH(bool, sidechain);
+		auto guard = Engine::audioEngine()->requestChangesGuard();
+		Mixer& mixer = *Engine::mixer();
+		const int from = mixer.createChannel();
+		const int to = mixer.createChannel();
+		mixer.deleteChannelSend(from, 0);
+		QVERIFY(sidechain ? mixer.setChannelSidechain(to, from) : mixer.setChannelMultiOutput(from, 1, to));
+		AudioBusHandle bus("source", false);
+		bus.setNextMixerChannel(from);
+		bus.setSourceLatency(128);
+		mixer.updateLatencyCompensation();
+		QCOMPARE(mixer.totalLatency(), 128);
+
+		bus.setSourceLatency(0);
+		AudioBusHandle other("other", false);
+		other.setNextMixerChannel(to);
+		other.setSourceLatency(8);
+		mixer.prepareMasterMix();
+		mixer.updateLatencyCompensation();
+		QCOMPARE(mixer.totalLatency(), 8);
+		auto* source = mixer.mixerChannel(from);
+		auto* target = mixer.mixerChannel(to);
+		if (sidechain)
+		{
+			source->m_buffer.buffer(0)[0] = 1.f;
+			source->m_buffer.updateAllSilenceFlags();
+		}
+		else
+		{
+			bus.setSecondaryOutputCount(1);
+			bus.secondaryOutputBuffer(1)->buffer(0)[0] = 1.f;
+			bus.doProcessing();
+		}
+		source->queue();
+		QVERIFY(source->process());
+		target->queue();
+		QVERIFY(target->process());
+		const auto* result = sidechain ? target->m_fxChain.sidechainBuffer() : &target->m_buffer;
+		QVERIFY(result);
+		QCOMPARE(result->buffer(0)[0], 0.f);
+		QCOMPARE(result->buffer(0)[8], 1.f);
+		mixer.deleteChannel(to);
+		mixer.deleteChannel(from);
 	}
 };
 

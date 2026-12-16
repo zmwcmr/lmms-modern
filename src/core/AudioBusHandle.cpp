@@ -123,6 +123,7 @@ f_cnt_t AudioBusHandle::latency() const
 void AudioBusHandle::applyDelay(f_cnt_t frames)
 {
 	m_delayLine.process(m_buffer.groupBuffers(0), frames);
+	if (m_delayFrames) { m_buffer.updateAllSilenceFlags(); }
 	const int count = std::min(secondaryOutputCount(),
 		static_cast<int>(m_secondaryDelayLines.size()));
 	for (int index = 0; index < count; ++index)
@@ -130,6 +131,7 @@ void AudioBusHandle::applyDelay(f_cnt_t frames)
 		m_secondaryDelayLines[static_cast<std::size_t>(index)]->process(
 			m_secondaryBuffers[static_cast<std::size_t>(index)]->groupBuffers(0),
 			frames);
+		if (m_delayFrames) { m_secondaryBuffers[index]->updateAllSilenceFlags(); }
 	}
 }
 
@@ -155,9 +157,18 @@ void AudioBusHandle::doProcessing()
 
 	const f_cnt_t fpp = Engine::audioEngine()->framesPerPeriod();
 
+	// Secondary buffers are written directly by the instrument. Consume each
+	// exactly once even on mute or when the next plugin block is skipped.
+	struct ClearOutputs
+	{
+		const std::vector<AudioBuffer*>& outputs;
+		~ClearOutputs() { for (auto* output : outputs) { output->silenceAllChannels(); } }
+	} clearOutputs{m_secondaryBuffers};
+
 	if (m_mutedModel && m_mutedModel->value())
 	{
 		m_buffer.silenceAllChannels();
+		for (auto* buffer : m_secondaryBuffers) { buffer->silenceAllChannels(); }
 		applyDelay(fpp);
 		return;
 	}
@@ -303,7 +314,7 @@ void AudioBusHandle::doProcessing()
 			secondaryOutputCount());
 	}
 	if (m_nextMixerChannel >= 0
-		&& (anyOutputAfterEffects || m_bufferUsage))
+		&& (anyOutputAfterEffects || m_bufferUsage || secondaryOutputEnabled() || m_buffer.hasAnySignal()))
 	{
 		// TODO: improve the flow here - convert to pull model
 		Engine::mixer()->mixToChannel(m_buffer, m_secondaryBuffers,

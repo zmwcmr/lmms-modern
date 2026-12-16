@@ -33,7 +33,6 @@
 #include "AudioBusHandle.h"
 #include "AudioEngine.h"
 #include "AudioEngineWorkerThread.h"
-#include "Mixer.h"
 #include "Song.h"
 
 #include "InstrumentTrack.h"
@@ -108,6 +107,28 @@ MixerChannel::~MixerChannel()
 
 
 
+MixerChannel::RouteDelay::RouteDelay() : buffer(Engine::audioEngine()->framesPerPeriod())
+{
+	buffer.allocateInterleavedBuffer();
+}
+
+
+const AudioBuffer& MixerChannel::RouteDelay::process(const AudioBuffer& input, f_cnt_t frames)
+{
+	if (line.delayFrames() == 0) { return input; }
+	auto dst = buffer.groupBuffers(0);
+	auto src = input.groupBuffers(0);
+	for (ch_cnt_t ch = 0; ch < dst.channels(); ++ch)
+	{
+		std::copy_n(src.bufferPtr(ch), frames, dst.bufferPtr(ch));
+	}
+	line.process(dst, frames);
+	toInterleaved(dst, buffer.interleavedBuffer());
+	buffer.updateAllSilenceFlags();
+	return buffer;
+}
+
+
 void MixerChannel::setSidechainSource(MixerChannel* source)
 {
 	if (m_sidechainSource == source)
@@ -120,7 +141,9 @@ void MixerChannel::setSidechainSource(MixerChannel* source)
 		receivers.erase(std::remove(receivers.begin(), receivers.end(), this),
 			receivers.end());
 	}
+	m_fxChain.setSidechainBuffer(nullptr);
 	m_sidechainSource = source;
+	m_sidechainDelay = source ? std::make_unique<RouteDelay>() : nullptr;
 	if (source != nullptr)
 	{
 		auto& receivers = source->m_sidechainReceivers;
@@ -147,8 +170,9 @@ void MixerChannel::setMultiOutputTarget(int bus, MixerChannel* target)
 	if (current != nullptr)
 	{
 		auto& sources = current->m_multiOutputSources;
-		sources.erase(std::remove(sources.begin(), sources.end(),
-			std::make_pair(this, bus)), sources.end());
+		std::erase_if(sources, [this, bus](const AuxiliaryInput& input) {
+			return input.source == this && input.bus == bus;
+		});
 		auto& receivers = m_multiOutputReceivers;
 		if (auto it = std::find(receivers.begin(), receivers.end(), current);
 			it != receivers.end())
@@ -160,7 +184,8 @@ void MixerChannel::setMultiOutputTarget(int bus, MixerChannel* target)
 	if (target != nullptr)
 	{
 		auto& sources = target->m_multiOutputSources;
-		sources.emplace_back(this, bus);
+		sources.push_back({this, bus, std::make_unique<RouteDelay>(),
+			bus == 1 ? std::make_unique<RouteDelay>() : nullptr});
 		m_multiOutputReceivers.push_back(target);
 	}
 }
@@ -377,11 +402,10 @@ void MixerChannel::doProcessing()
 			m_buffer.mixSilenceFlags(*secondary);
 		}
 
-		m_secondaryOutputBuffer.silenceAllChannels();
 		if (!m_multiOutputSources.empty())
 		{
 			auto dst = m_buffer.groupBuffers(0);
-			for (const auto& [source, bus] : m_multiOutputSources)
+			for (const auto& [source, bus, instrument, effect] : m_multiOutputSources)
 			{
 				auto addBuffer = [&](const AudioBuffer& buffer) {
 					auto src = buffer.groupBuffers(0);
@@ -399,13 +423,13 @@ void MixerChannel::doProcessing()
 				if (bus == 1)
 				{
 					// Effect chains still expose one extra output on bus 1.
-					addBuffer(source->m_secondaryOutputBuffer);
+					addBuffer(effect->process(source->m_secondaryOutputBuffer, fpp));
 				}
 				if (bus >= 1
 					&& static_cast<std::size_t>(bus) <= source->m_inputSecondaryBuffers.size()
 					&& source->m_inputSecondaryBuffers[static_cast<std::size_t>(bus - 1)])
 				{
-					addBuffer(*source->m_inputSecondaryBuffers[static_cast<std::size_t>(bus - 1)]);
+					addBuffer(instrument->process(*source->m_inputSecondaryBuffers[static_cast<std::size_t>(bus - 1)], fpp));
 				}
 			}
 			m_buffer.updateAllSilenceFlags();
@@ -417,7 +441,7 @@ void MixerChannel::doProcessing()
 		const float v = m_volumeModel.value();
 
 		m_fxChain.setSidechainBuffer(
-			m_sidechainSource != nullptr ? &m_sidechainSource->m_buffer : nullptr);
+			m_sidechainSource ? &m_sidechainDelay->process(m_sidechainSource->m_buffer, fpp) : nullptr);
 		m_fxChain.setSecondaryOutputBuffer(&m_secondaryOutputBuffer);
 		m_stillRunning = m_fxChain.processAudioBuffer(m_buffer);
 		// Sends read the interleaved view. Without effects the folding above
@@ -1005,6 +1029,7 @@ void Mixer::prepareMasterMix()
 	m_mixerChannels[0]->m_buffer.silenceAllChannels();
 	for (MixerChannel* channel : m_mixerChannels)
 	{
+		channel->m_secondaryOutputBuffer.silenceAllChannels();
 		channel->m_sourceMultiOutputCount.store(0, std::memory_order_relaxed);
 		for (auto& buffer : channel->m_inputSecondaryBuffers)
 		{
@@ -1045,7 +1070,7 @@ void Mixer::updateLatencyCompensation()
 		}
 	}
 
-	// Propagate the longest path through the send graph. The graph is a DAG
+	// Propagate the longest path through every routing edge. The graph is a DAG
 	// (mixer sends reject cycles), so this converges within numChannels
 	// iterations.
 	const auto numChannels = static_cast<int>(m_mixerChannels.size());
@@ -1077,6 +1102,26 @@ void Mixer::updateLatencyCompensation()
 			}
 		}
 
+		for (auto* channel : m_mixerChannels)
+		{
+			auto& latency = m_latencyByChannel[channel->index()];
+			const auto previous = latency;
+			if (auto* source = channel->m_sidechainSource)
+			{
+				latency = std::max(latency, m_outputLatencyByChannel[source->index()]);
+			}
+			for (const auto& input : channel->m_multiOutputSources)
+			{
+				const auto from = input.source->index();
+				latency = std::max(latency, m_latencyByChannel[from]);
+				if (input.effect && input.source->m_fxChain.hasMultiOutput())
+				{
+					latency = std::max(latency, m_outputLatencyByChannel[from]);
+				}
+			}
+			changed |= latency != previous;
+		}
+
 		if (!changed)
 		{
 			break;
@@ -1089,8 +1134,8 @@ void Mixer::updateLatencyCompensation()
 		const f_cnt_t inputLatency = destination >= 0
 			&& destination < static_cast<mix_ch_t>(numChannels)
 			? m_latencyByChannel[destination] : 0;
-		const f_cnt_t requiredDelay =
-			std::max<f_cnt_t>(0, inputLatency - bus->latency());
+		const auto latency = bus->latency();
+		const f_cnt_t requiredDelay = inputLatency > latency ? inputLatency - latency : 0;
 		if (requiredDelay > DelayLine::maxFrames - 1)
 		{
 			saturated = true;
@@ -1108,13 +1153,33 @@ void Mixer::updateLatencyCompensation()
 			continue;
 		}
 
-		const f_cnt_t routeLatency = std::max<f_cnt_t>(
-			0, m_latencyByChannel[to] - m_outputLatencyByChannel[from]);
+		const auto latency = m_outputLatencyByChannel[from];
+		const f_cnt_t routeLatency = m_latencyByChannel[to] > latency ? m_latencyByChannel[to] - latency : 0;
 		if (routeLatency > DelayLine::maxFrames - 1)
 		{
 			saturated = true;
 		}
 		route->setDelayFrames(routeLatency);
+	}
+
+	for (auto* channel : m_mixerChannels)
+	{
+		const auto target = m_latencyByChannel[channel->index()];
+		auto align = [&](MixerChannel::RouteDelay& path, f_cnt_t latency) {
+			const auto delay = target > latency ? target - latency : 0;
+			saturated |= delay >= DelayLine::maxFrames;
+			path.line.setDelayFrames(delay);
+		};
+		if (auto* source = channel->m_sidechainSource)
+		{
+			align(*channel->m_sidechainDelay, m_outputLatencyByChannel[source->index()]);
+		}
+		for (const auto& input : channel->m_multiOutputSources)
+		{
+			const auto from = input.source->index();
+			align(*input.instrument, m_latencyByChannel[from]);
+			if (input.effect) { align(*input.effect, m_outputLatencyByChannel[from]); }
+		}
 	}
 
 	if (saturated && !m_latencySaturated)
@@ -1471,7 +1536,7 @@ void Mixer::validateChannelName( int index, int oldIndex )
 
 bool Mixer::isChannelInUse(int index)
 {
-	assert(index >= 0 && index < m_mixerChannels.size());
+	assert(index >= 0 && static_cast<std::size_t>(index) < m_mixerChannels.size());
 
 	if (!m_mixerChannels[index]->m_receives.empty()) { return true; }
 	return std::ranges::any_of(m_channelModels, [&index](auto& model) { return model->value() == index; });
