@@ -199,14 +199,14 @@ int main(int argc, char* argv[])
 	}
 
 	lmms::Vst3Host host;
-	host.setRestartComponentCallback([&application, &socket](int32_t flags) {
-		QMetaObject::invokeMethod(&application, [&socket, flags] {
-			QJsonObject message;
-			message.insert(QStringLiteral("type"),
-				QStringLiteral("host-restart"));
-			message.insert(QStringLiteral("flags"), flags);
-			sendMessage(socket, message);
-		}, Qt::QueuedConnection);
+	host.setRestartComponentCallback([&host, &socket, audio](int32_t flags) {
+		// Vst3Host dispatches restarts on its owner thread after reactivation.
+		QJsonObject message;
+		message.insert(QStringLiteral("type"), QStringLiteral("host-restart"));
+		message.insert(QStringLiteral("flags"), flags);
+		audio->latency.store(host.latencySamples(), std::memory_order_relaxed);
+		message.insert(QStringLiteral("latency"), host.latencySamples());
+		sendMessage(socket, message);
 	});
 	QString error;
 	if (!host.load(bundlePath, classId, sampleRate, blockSize, &error))
@@ -570,6 +570,7 @@ int main(int argc, char* argv[])
 					QStringLiteral("reconfigured"));
 				reply.insert(QStringLiteral("ok"), ok);
 				reply.insert(QStringLiteral("error"), reconfigureError);
+				audio->latency.store(host.latencySamples(), std::memory_order_relaxed);
 				reply.insert(QStringLiteral("latency"), host.latencySamples());
 				sendMessage(socket, reply);
 			}

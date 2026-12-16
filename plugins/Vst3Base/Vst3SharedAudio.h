@@ -34,7 +34,7 @@ namespace lmms::vst3
 {
 
 inline constexpr uint32_t sharedMagic = 0x56334453; // "V3DS"
-inline constexpr uint32_t sharedVersion = 3;
+inline constexpr uint32_t sharedVersion = 4;
 inline constexpr int maxBlockSize = 4096;
 inline constexpr int maxMidiEvents = 128;
 inline constexpr int maxParameterEvents = 64;
@@ -124,6 +124,8 @@ struct alignas(SharedAudioBlock) SharedAudio
 	uint32_t version = sharedVersion;
 	int32_t slotCount = 1;
 	std::atomic<bool> stop{false};
+	// Updated by the helper after reactivation, independent of queued audio slots.
+	std::atomic<int32_t> latency{-1};
 	int32_t inputBusCount = 0;
 	int32_t outputBusCount = 0;
 	SharedBusInfo inputBusInfo[maxBuses] = {};

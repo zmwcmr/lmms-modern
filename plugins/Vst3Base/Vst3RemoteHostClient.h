@@ -236,7 +236,7 @@ private:
 	mutable int m_currentProgram = -1;
 	mutable bool m_programsDirty = false;
 	int m_currentUnit = -1;
-	int m_latency = 0;
+	std::atomic<int> m_latency{0};
 	std::atomic<int> m_blockDelay{0};
 	QString m_name;
 	QString m_vendor;
@@ -265,8 +265,9 @@ private:
 	bool m_autoRestart = true;
 	mutable QByteArray m_stateComponent;
 	mutable QByteArray m_stateController;
-	mutable bool m_stateValid = false;
+	mutable std::atomic<bool> m_stateValid{false};
 
+	bool enqueueParameter(uint32_t id, double value, int sampleOffset);
 	mutable std::mutex m_queueMutex;
 	std::vector<MidiEvent> m_pendingMidi;
 	struct PendingParameter

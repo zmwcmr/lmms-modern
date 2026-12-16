@@ -41,6 +41,32 @@ private slots:
 			QByteArrayLiteral(LMMS_VST3_HOST_EXECUTABLE));
 	}
 
+	void forwardsEditsAndLatencyFromProcess()
+	{
+		qputenv("LMMS_FAKE_VST3_LATENCY", "1");
+		const auto restore = qScopeGuard([] { qunsetenv("LMMS_FAKE_VST3_LATENCY"); });
+		QStringList events;
+		Vst3RemoteHostClient host;
+		Vst3PluginHost adapter(host);
+		PluginLoadRequest request;
+		request.path = QStringLiteral(VST3_FAKE_BUNDLE);
+		request.classId = QStringLiteral(VST3_FAKE_EFFECT_CLASS);
+		request.sampleRate = 48000.0;
+		request.maxBlockSize = 512;
+		QString error;
+		QVERIFY2(adapter.load(request, &error), qPrintable(error));
+		host.setParameterGestureCallback([&](uint32_t id, bool begin) {
+			if (id == 1) { events << (begin ? "begin" : "end"); }
+		});
+		host.setParameterChangeCallback([&](uint32_t id, double value) {
+			if (id == 1 && value == 0.75) { events << "edit"; }
+		});
+		float input[64]{}, left[64]{}, right[64]{};
+		host.process(input, input, left, right, 64);
+		QTRY_COMPARE_WITH_TIMEOUT(events, (QStringList{"begin", "edit", "end"}), 3000);
+		QTRY_COMPARE_WITH_TIMEOUT(host.latencySamples(), 96 + 64, 3000);
+	}
+
 	void sidechainOverRemoteBus()
 	{
 		Vst3RemoteHostClient host;

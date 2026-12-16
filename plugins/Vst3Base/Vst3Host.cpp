@@ -30,8 +30,9 @@
 #include <cstring>
 #include <filesystem>
 #include <functional>
+#include <array>
 #include <map>
-#include <map>
+#include <thread>
 #include <memory>
 #include <atomic>
 #include <mutex>
@@ -1153,6 +1154,71 @@ struct Vst3Host::Impl
 	std::function<void(uint32_t, bool)> parameterGestureCallback;
 	std::function<void(int32_t)> restartComponentCallback;
 	std::atomic<int32_t> pendingRestartFlags{0};
+	std::atomic<int> latency{0};
+	std::atomic<bool> offlineRequested{false};
+	// Some plugins violate IComponentHandler's UI-thread contract. Keep their
+	// edits away from the controller, the parameter map and Qt on DSP threads.
+	struct Edit
+	{
+		enum class Type { Begin, Value, End } type;
+		uint32_t id;
+		double value;
+	};
+	std::mutex editMutex;
+	std::array<Edit, 256> edits;
+	std::size_t editCount = 0;
+	QTimer editTimer;
+	const std::thread::id owner = std::this_thread::get_id();
+
+	void handleEdit(Edit edit)
+	{
+		if (std::this_thread::get_id() != owner)
+		{
+			std::unique_lock lock(editMutex, std::try_to_lock);
+			if (lock && editCount < edits.size()) { edits[editCount++] = edit; }
+			return;
+		}
+		if (edit.type == Edit::Type::Value)
+		{
+			{
+				std::lock_guard lock(hostMutex);
+				parameterValues[edit.id] = edit.value;
+			}
+			if (parameterChangeCallback) { parameterChangeCallback(edit.id, edit.value); }
+		}
+		else if (parameterGestureCallback)
+		{
+			parameterGestureCallback(edit.id, edit.type == Edit::Type::Begin);
+		}
+	}
+
+	void dispatchEdits()
+	{
+		std::array<Edit, 256> batch;
+		std::size_t count;
+		{
+			std::lock_guard lock(editMutex);
+			count = editCount;
+			std::copy_n(edits.begin(), count, batch.begin());
+			editCount = 0;
+		}
+		for (std::size_t i = 0; i < count; ++i) { handleEdit(batch[i]); }
+		if (pendingRestartFlags.load(std::memory_order_relaxed))
+		{
+			std::lock_guard lock(hostMutex);
+			applyPendingRestart();
+		}
+	}
+
+	// Live processing skips a busy instance. Offline rendering can wait
+	// for a control transaction to finish without dropping audio.
+	auto processingLock()
+	{
+		std::unique_lock lock(hostMutex, std::defer_lock);
+		if (offlineRequested.load(std::memory_order_relaxed)) { lock.lock(); }
+		else { (void)lock.try_lock(); }
+		return lock;
+	}
 
 	double sampleRate = 44100.0;
 	int maxBlockSize = 512;
@@ -1221,6 +1287,10 @@ struct Vst3Host::Impl
 	};
 	std::vector<QueuedParameter> queuedParameters;
 
+	Impl()
+	{
+		QObject::connect(&editTimer, &QTimer::timeout, &editTimer, [this] { dispatchEdits(); });
+	}
 	~Impl() { unload(); }
 
 	bool load(const QString& bundlePath,
@@ -1382,31 +1452,11 @@ bool Vst3Host::Impl::load(const QString& bundlePath,
 		v3_cpp_obj(connectionController)->connect(connectionController, connectionComponent);
 	}
 
-	componentHandler.beginEdit = [this](uint32_t id) {
-		if (parameterGestureCallback)
-		{
-			parameterGestureCallback(id, true);
-		}
-	};
-	componentHandler.performEdit = [this](uint32_t id, double value) {
-		parameterValues[id] = value;
-		if (parameterChangeCallback)
-		{
-			parameterChangeCallback(id, value);
-		}
-	};
-	componentHandler.endEdit = [this](uint32_t id) {
-		if (parameterGestureCallback)
-		{
-			parameterGestureCallback(id, false);
-		}
-	};
+	componentHandler.beginEdit = [this](uint32_t id) { handleEdit({Edit::Type::Begin, id, 0.0}); };
+	componentHandler.performEdit = [this](uint32_t id, double value) { handleEdit({Edit::Type::Value, id, value}); };
+	componentHandler.endEdit = [this](uint32_t id) { handleEdit({Edit::Type::End, id, 0.0}); };
 	componentHandler.restartComponent = [this](int32_t flags) {
 		pendingRestartFlags.fetch_or(flags, std::memory_order_relaxed);
-		if (restartComponentCallback)
-		{
-			restartComponentCallback(flags);
-		}
 	};
 	editorFrame.resizeView = [this](int width, int height) {
 		if (editorResizeCallback)
@@ -1433,17 +1483,28 @@ bool Vst3Host::Impl::load(const QString& bundlePath,
 		unload();
 		return false;
 	}
+	editTimer.start(10);
 	return true;
 }
 
 void Vst3Host::Impl::applyPendingRestart()
 {
+	if (std::this_thread::get_id() != owner) { return; }
 	const int32_t flags = pendingRestartFlags.exchange(
 		0, std::memory_order_acq_rel);
 	if (flags == 0)
 	{
 		return;
 	}
+	if ((flags & V3_RESTART_LATENCY_CHANGED) && active)
+	{
+		v3_cpp_obj(processor)->set_processing(processor, false);
+		v3_cpp_obj(component)->set_active(component, false);
+		v3_cpp_obj(component)->set_active(component, true);
+		v3_cpp_obj(processor)->set_processing(processor, true);
+		latency = static_cast<int>(v3_cpp_obj(processor)->get_latency_samples(processor));
+	}
+	if (restartComponentCallback) { restartComponentCallback(flags); }
 	if ((flags & (V3_RESTART_MIDI_CC_ASSIGNMENT_CHANGED
 			| V3_RESTART_PARAM_TITLES_CHANGED)) != 0)
 	{
@@ -1485,6 +1546,7 @@ void Vst3Host::Impl::applyPendingRestart()
 
 void Vst3Host::Impl::unload()
 {
+	editTimer.stop();
 	pendingRestartFlags.store(0, std::memory_order_relaxed);
 	if (editorView != nullptr)
 	{
@@ -1503,6 +1565,11 @@ void Vst3Host::Impl::unload()
 		v3_cpp_obj(component)->set_active(component, false);
 	}
 	active = false;
+	latency = 0;
+	{
+		std::lock_guard lock(editMutex);
+		editCount = 0;
+	}
 
 	if (connectionComponent != nullptr && connectionController != nullptr)
 	{
@@ -2032,6 +2099,7 @@ bool Vst3Host::Impl::setupProcessing(bool offlineMode)
 	v3_cpp_obj(component)->set_active(component, true);
 	v3_cpp_obj(processor)->set_processing(processor, true);
 	active = true;
+	latency = static_cast<int>(v3_cpp_obj(processor)->get_latency_samples(processor));
 	return true;
 }
 
@@ -2467,7 +2535,8 @@ std::vector<Vst3Host::BusInfo> Vst3Host::outputBuses() const
 
 bool Vst3Host::setParameterNormalised(uint32_t id, double value)
 {
-	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	auto lock = m_impl->processingLock();
+	if (!lock) { return false; }
 	if (m_impl->controller == nullptr)
 	{
 		return false;
@@ -2488,6 +2557,7 @@ bool Vst3Host::setParameterNormalised(uint32_t id, double value)
 
 double Vst3Host::parameterNormalised(uint32_t id) const
 {
+	std::lock_guard lock(m_impl->hostMutex);
 	const auto it = m_impl->parameterValues.find(id);
 	return it != m_impl->parameterValues.end() ? it->second : 0.0;
 }
@@ -2573,7 +2643,8 @@ bool Vst3Host::selectUnit(int unitId)
 
 void Vst3Host::queueParameter(uint32_t id, double value, int sampleOffset)
 {
-	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	auto lock = m_impl->processingLock();
+	if (!lock) { return; }
 	if (m_impl->parameterValues.find(id) == m_impl->parameterValues.end())
 	{
 		return;
@@ -2585,6 +2656,8 @@ void Vst3Host::queueParameter(uint32_t id, double value, int sampleOffset)
 
 void Vst3Host::queueMidi(const MidiEvent& event)
 {
+	auto lock = m_impl->processingLock();
+	if (!lock) { return; }
 	m_impl->pendingMidi.push_back(event);
 }
 
@@ -2609,7 +2682,9 @@ void Vst3HostBase::setTransport(const PluginTransportInfo& info)
 
 void Vst3Host::setTransport(const PluginTransportInfo& info)
 {
-	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
+	m_impl->offlineRequested.store(info.offline, std::memory_order_relaxed);
+	auto lock = m_impl->processingLock();
+	if (!lock) { return; }
 	m_impl->tempo = info.tempo > 0.0 ? info.tempo : 120.0;
 	m_impl->playing = info.playing;
 	m_impl->projectTimeQuarters = info.projectTimeQuarters;
@@ -2637,7 +2712,6 @@ void Vst3Host::process(const float* leftIn,
 	float* rightOut,
 	int frames)
 {
-	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
 	if (frames <= 0)
 	{
 		return;
@@ -2650,6 +2724,8 @@ void Vst3Host::process(const float* leftIn,
 	{
 		std::memset(rightOut, 0, sizeof(float) * static_cast<size_t>(frames));
 	}
+	auto lock = m_impl->processingLock();
+	if (!lock) { return; }
 	if (!m_impl->active || m_impl->processor == nullptr)
 	{
 		return;
@@ -2894,7 +2970,6 @@ void Vst3Host::process(const float* leftIn,
 void Vst3Host::processBuses(const std::vector<ProcessInputBus>& inputs,
 	const std::vector<ProcessOutputBus>& outputs, int frames)
 {
-	std::lock_guard<std::recursive_mutex> lock(m_impl->hostMutex);
 	for (const auto& output : outputs)
 	{
 		if (output.channels == nullptr) { continue; }
@@ -2907,6 +2982,8 @@ void Vst3Host::processBuses(const std::vector<ProcessInputBus>& inputs,
 			}
 		}
 	}
+	auto lock = m_impl->processingLock();
+	if (!lock) { return; }
 	m_impl->externalInputs = &inputs;
 	m_impl->externalOutputs = &outputs;
 	process(nullptr, nullptr, nullptr, nullptr, frames);
@@ -2919,12 +2996,7 @@ void Vst3Host::processBuses(const std::vector<ProcessInputBus>& inputs,
 
 int Vst3Host::latencySamples() const
 {
-	if (m_impl->processor == nullptr)
-	{
-		return 0;
-	}
-	return static_cast<int>(v3_cpp_obj(m_impl->processor)->get_latency_samples(
-		m_impl->processor));
+	return m_impl->latency.load(std::memory_order_relaxed);
 }
 
 void Vst3Host::Impl::probeEditorCapabilities()

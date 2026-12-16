@@ -62,6 +62,8 @@ Vst3RemoteHostClient::Vst3RemoteHostClient(int bufferedPeriods) :
 	m_pipeline(bufferedPeriods),
 	m_supervisor(PluginProcessSupervisor::Mode::Direct, this)
 {
+	m_pendingMidi.reserve(vst3::maxMidiEvents);
+	m_pendingParameters.reserve(vst3::maxParameterEvents);
 	m_watchdog = new QTimer(this);
 	m_watchdog->setInterval(2000);
 	connect(m_watchdog, &QTimer::timeout, this,
@@ -391,7 +393,12 @@ void Vst3RemoteHostClient::stop()
 		m_audio = nullptr;
 	}
 	m_parameters.clear();
-	m_parameterValues.clear();
+	{
+		std::lock_guard lock(m_queueMutex);
+		m_parameterValues.clear();
+		m_pendingMidi.clear();
+		m_pendingParameters.clear();
+	}
 	m_displayCache.clear();
 	m_programNames.clear();
 	m_programsDirty = false;
@@ -516,18 +523,12 @@ std::vector<Vst3RemoteHostClient::BusInfo> Vst3RemoteHostClient::outputBuses() c
 
 bool Vst3RemoteHostClient::setParameterNormalised(uint32_t id, double value)
 {
-	if (m_parameterValues.find(id) == m_parameterValues.end())
-	{
-		return false;
-	}
-	value = std::clamp(value, 0.0, 1.0);
-	queueParameter(id, value, 0);
-	m_parameterValues[id] = value;
-	return true;
+	return enqueueParameter(id, std::clamp(value, 0.0, 1.0), 0);
 }
 
 double Vst3RemoteHostClient::parameterNormalised(uint32_t id) const
 {
+	std::lock_guard lock(m_queueMutex);
 	const auto it = m_parameterValues.find(id);
 	return it != m_parameterValues.end() ? it->second : 0.0;
 }
@@ -657,29 +658,38 @@ bool Vst3RemoteHostClient::setState(
 void Vst3RemoteHostClient::queueParameter(
 	uint32_t id, double value, int sampleOffset)
 {
-	{
-		std::lock_guard<std::mutex> lock(m_queueMutex);
-		m_pendingParameters.push_back({id, value, sampleOffset});
-	}
-	m_parameterValues[id] = value;
+	enqueueParameter(id, value, sampleOffset);
+}
+
+bool Vst3RemoteHostClient::enqueueParameter(uint32_t id, double value, int sampleOffset)
+{
+	std::unique_lock lock(m_queueMutex, std::defer_lock);
+	if (m_offline.load(std::memory_order_relaxed)) { lock.lock(); }
+	else if (!lock.try_lock()) { return false; }
+	auto it = m_parameterValues.find(id);
+	if (it == m_parameterValues.end() || m_pendingParameters.size() >= vst3::maxParameterEvents) { return false; }
+	m_pendingParameters.push_back({id, value, sampleOffset});
+	it->second = value;
 	m_stateValid = false;
+	return true;
 }
 
 void Vst3RemoteHostClient::queueMidi(const Vst3Host::MidiEvent& event)
 {
-	std::lock_guard<std::mutex> lock(m_queueMutex);
-	m_pendingMidi.push_back(event);
+	std::unique_lock lock(m_queueMutex, std::defer_lock);
+	if (m_offline.load(std::memory_order_relaxed)) { lock.lock(); }
+	else if (!lock.try_lock()) { return; }
+	if (m_pendingMidi.size() < vst3::maxMidiEvents) { m_pendingMidi.push_back(event); }
 }
 
+// Transport is owned by the render job that fills the next block.
 void Vst3RemoteHostClient::setTempo(double bpm)
 {
-	std::lock_guard<std::mutex> lock(m_queueMutex);
 	m_tempo = bpm > 0.0 ? bpm : 120.0;
 }
 
 void Vst3RemoteHostClient::setTransport(const PluginTransportInfo& info)
 {
-	std::lock_guard<std::mutex> lock(m_queueMutex);
 	m_tempo = info.tempo > 0.0 ? info.tempo : 120.0;
 	m_playing = info.playing;
 	m_projectTimeQuarters = info.projectTimeQuarters;
@@ -697,7 +707,6 @@ void Vst3RemoteHostClient::setTransport(const PluginTransportInfo& info)
 
 void Vst3RemoteHostClient::setPlaying(bool playing)
 {
-	std::lock_guard<std::mutex> lock(m_queueMutex);
 	m_playing = playing;
 }
 
@@ -803,6 +812,8 @@ void Vst3RemoteHostClient::processBusSpans(std::span<const ProcessInputBus> inpu
 	if (offline) { transportLock.lock(); }
 	else if (!transportLock.try_lock()) { return; }
 	if (!m_running || m_audio == nullptr) { return; }
+	const int latency = m_audio->latency.load(std::memory_order_relaxed);
+	if (latency >= 0) { m_latency.store(latency, std::memory_order_relaxed); }
 	if (!m_pipeline.collect(static_cast<sem_t*>(m_done), period, offline))
 	{
 		m_running = false;
@@ -1012,6 +1023,7 @@ bool Vst3RemoteHostClient::requestState()
 		const auto object = value.toObject();
 		const auto id = static_cast<uint32_t>(
 			object.value(QStringLiteral("id")).toDouble());
+		std::lock_guard lock(m_queueMutex);
 		m_parameterValues[id] = object.value(QStringLiteral("value")).toDouble();
 	}
 	m_stateValid = true;
@@ -1085,7 +1097,10 @@ void Vst3RemoteHostClient::processIncoming()
 			const auto id = static_cast<uint32_t>(
 				message.value(QStringLiteral("id")).toDouble());
 			const double value = message.value(QStringLiteral("value")).toDouble();
-			m_parameterValues[id] = value;
+			{
+				std::lock_guard lock(m_queueMutex);
+				m_parameterValues[id] = value;
+			}
 			if (message.contains(QStringLiteral("program")))
 			{
 				m_currentProgram =
@@ -1099,6 +1114,10 @@ void Vst3RemoteHostClient::processIncoming()
 		}
 		else if (type == QLatin1String("host-restart"))
 		{
+			if (message.contains(QStringLiteral("latency")))
+			{
+				m_latency = message.value(QStringLiteral("latency")).toInt();
+			}
 			m_programsDirty = true;
 		}
 	}

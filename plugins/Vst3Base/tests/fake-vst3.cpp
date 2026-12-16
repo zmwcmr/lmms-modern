@@ -172,6 +172,8 @@ struct FakeState
 	double program = 0.0;
 	int programRevision = 0;
 	int selectedUnit = 0;
+	bool restartRequested = false;
+	uint32_t latency = 0;
 	v3_component_handler** handler = nullptr;
 	FakePluginView* pluginView = nullptr;
 
@@ -241,7 +243,7 @@ private:
 		return size == V3_SAMPLE_32 ? V3_TRUE : V3_FALSE;
 	}
 
-	static uint32_t V3_API getLatencySamples(void*) { return 0; }
+	static uint32_t V3_API getLatencySamples(void* self) { return processor(self)->state->latency; }
 
 	static v3_result V3_API setupProcessing(void* self, v3_process_setup* setup)
 	{
@@ -255,7 +257,9 @@ private:
 
 	static v3_result V3_API setProcessing(void* self, v3_bool active)
 	{
-		processor(self)->state->active = active != 0;
+		auto* state = processor(self)->state;
+		state->active = active != 0;
+		if (active && state->restartRequested) { state->latency = 96; }
 		return V3_OK;
 	}
 
@@ -266,6 +270,16 @@ private:
 			return V3_INVALID_ARG;
 		}
 		FakeState* state = processor(self)->state;
+		if (state->handler && !state->restartRequested && std::getenv("LMMS_FAKE_VST3_LATENCY"))
+		{
+			state->restartRequested = true;
+			// Exercise a misbehaving plugin that invokes controller callbacks during DSP.
+			auto** handler = state->handler;
+			v3_cpp_obj(handler)->begin_edit(handler, 1);
+			v3_cpp_obj(handler)->perform_edit(handler, 1, 0.75);
+			v3_cpp_obj(handler)->end_edit(handler, 1);
+			v3_cpp_obj(handler)->restart_component(handler, V3_RESTART_LATENCY_CHANGED);
+		}
 		if (data->num_output_buses <= 0 || data->outputs == nullptr)
 		{
 			return V3_OK;
