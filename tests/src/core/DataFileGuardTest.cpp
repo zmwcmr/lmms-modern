@@ -26,6 +26,7 @@
 #include <QtTest>
 
 #include "DataFile.h"
+#include "HeadlessXServer.h"
 
 using namespace lmms;
 
@@ -141,6 +142,34 @@ private slots:
 		QVERIFY(file.validate("mid"));
 		QVERIFY(!file.validate("exe"));
 		QVERIFY(!file.validate("sh"));
+	}
+
+	void headlessPreflight()
+	{
+		QTemporaryFile file;
+		QVERIFY(file.open());
+		for (const auto& xml : {project("<song><instrument name=\"vestige\"/></song>"),
+				project("<song><effect name=\"vsteffect\"/></song>"), project("<song><vst2instrument/></song>"),
+				project("<song><!-- vestige --><track name=\"vst2\"/></song>")})
+		{
+			for (const auto& bytes : {xml, qCompress(xml)})
+			{
+				QVERIFY(file.resize(0));
+				QCOMPARE(file.write(bytes), bytes.size());
+				QVERIFY(file.flush());
+				QCOMPARE(HeadlessXServer::projectNeedsX11(file.fileName()), !xml.contains("<!--"));
+			}
+		}
+	}
+
+	void rejectsIncorrectUncompressedLength()
+	{
+		const auto xml = project("<song/>");
+		auto packed = qCompress(xml);
+		QCOMPARE(uncompressProject(packed), xml);
+		packed[3] = 1;
+		QVERIFY(uncompressProject(packed).isEmpty());
+		QVERIFY(uncompressProject(qCompress(xml).chopped(2)).isEmpty());
 	}
 
 	void rejectsDecompressionBomb()

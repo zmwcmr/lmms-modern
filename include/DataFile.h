@@ -47,6 +47,9 @@ class ProjectVersion;
 //! their nesting.
 LMMS_EXPORT bool xmlNestingExceeds(const QByteArray& data, int maxDepth);
 
+// Decode a qCompress project with a hard output limit, including during preflight.
+LMMS_EXPORT QByteArray uncompressProject(const QByteArray& data);
+
 
 class LMMS_EXPORT DataFile : public QDomDocument
 {

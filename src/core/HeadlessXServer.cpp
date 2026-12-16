@@ -23,6 +23,8 @@
  */
 
 #include "HeadlessXServer.h"
+#include "DataFile.h"
+#include <QXmlStreamReader>
 
 #include <cstdio>
 #include <memory>
@@ -156,15 +158,32 @@ HeadlessXServer::~HeadlessXServer()
 bool HeadlessXServer::projectNeedsX11(const QString& projectFile)
 {
 	QFile file(projectFile);
-	if (!file.open(QFile::ReadOnly))
+	if (!QFileInfo(file).isFile() || !file.open(QFile::ReadOnly)) { return false; }
+	auto data = file.readAll();
+	if (auto expanded = uncompressProject(data); !expanded.isEmpty())
 	{
-		return false;
+		data = std::move(expanded);
 	}
-	// A project is XML; the two historical VST2 element names are "vestige"
-	// (VeSTige) and "vst2instrument". Reading the whole file is fine here:
-	// it happens once, before the project is parsed.
-	const QByteArray data = file.readAll();
-	return data.contains("vestige") || data.contains("vst2");
+
+	// Inspect elements and plugin names only. A track label or comment
+	// mentioning a VST must not force an otherwise headless render onto X11.
+	QXmlStreamReader xml(data);
+	while (!xml.atEnd())
+	{
+		if (xml.readNext() != QXmlStreamReader::StartElement) { continue; }
+		auto name = xml.name().toString();
+		if (name == QLatin1String("instrument") || name == QLatin1String("effect"))
+		{
+			name = xml.attributes().value(QLatin1String("name")).toString();
+		}
+		if (name == QLatin1String("vestige") || name == QLatin1String("vsteffect")
+			|| name == QLatin1String("vsteffectcontrols") || name == QLatin1String("vst2")
+			|| name == QLatin1String("vst2instrument") || name == QLatin1String("vst2effect"))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 bool HeadlessXServer::ensureForProject(const QString& projectFile,

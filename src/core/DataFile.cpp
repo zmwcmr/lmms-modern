@@ -27,9 +27,12 @@
 #include "DataFile.h"
 
 #include <algorithm>
+#include <array>
+#include <zlib.h>
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <map>
 
 #include <QDebug>
@@ -238,6 +241,38 @@ namespace
 }
 
 
+
+
+QByteArray uncompressProject(const QByteArray& data)
+{
+	// qUncompress treats the size prefix as a hint and can grow past it.
+	// Inflate in chunks so neither a forged prefix nor the stream can force
+	// an allocation above the project limit.
+	constexpr quint32 limit = 512u * 1024u * 1024u;
+	if (data.size() <= 4 || data.size() - 4 > std::numeric_limits<int>::max()) { return {}; }
+	const auto size = qFromBigEndian<quint32>(data.constData());
+	if (!size || size > limit) { return {}; }
+
+	z_stream stream{};
+	stream.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(data.constData() + 4));
+	stream.avail_in = static_cast<uInt>(data.size() - 4);
+	if (inflateInit(&stream) != Z_OK) { return {}; }
+
+	QByteArray result;
+	std::array<Bytef, 32768> chunk;
+	int status;
+	do
+	{
+		stream.next_out = chunk.data();
+		stream.avail_out = chunk.size();
+		status = inflate(&stream, Z_NO_FLUSH);
+		if (stream.total_out > size) { break; }
+		result.append(reinterpret_cast<const char*>(chunk.data()), static_cast<int>(chunk.size() - stream.avail_out));
+	} while (status == Z_OK);
+	inflateEnd(&stream);
+	if (status != Z_STREAM_END || stream.total_out != size) { return {}; }
+	return result;
+}
 
 
 bool xmlNestingExceeds(const QByteArray& data, int maxDepth)
@@ -2254,22 +2289,7 @@ void DataFile::loadData( const QByteArray & _data, const QString & _sourceFile )
 	int line = -1, col = -1;
 	if (!lmms::setContent(*this, _data, &errorMsg, &line, &col))
 	{
-		// parsing failed? then try to uncompress data
-		if (_data.size() >= 4)
-		{
-			// qCompress stores the uncompressed size in the first four
-			// bytes. Refuse decompression bombs before qUncompress has a
-			// chance to allocate the requested amount.
-			constexpr quint32 maxUncompressedSize = 512u * 1024u * 1024u;
-			const auto expectedSize = qFromBigEndian<quint32>(_data.constData());
-			if (expectedSize > maxUncompressedSize)
-			{
-				qWarning() << "Refusing to decompress project larger than"
-					<< maxUncompressedSize << "bytes:" << _sourceFile;
-				return;
-			}
-		}
-		QByteArray uncompressed = qUncompress( _data );
+		const auto uncompressed = uncompressProject(_data);
 		if( !uncompressed.isEmpty() )
 		{
 			if (xmlDepthExceeds(uncompressed, maxXmlDepth))

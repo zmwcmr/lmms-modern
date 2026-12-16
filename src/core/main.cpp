@@ -686,8 +686,9 @@ int main( int argc, char * * argv )
 
 			QFile f( QString::fromLocal8Bit( argv[i] ) );
 			f.open( QIODevice::ReadOnly );
-			QString d = qUncompress( f.readAll() );
-			printf( "%s\n", d.toUtf8().constData() );
+			const auto d = uncompressProject(f.readAll());
+			if (d.isEmpty()) { return EXIT_FAILURE; }
+			printf("%s\n", d.constData());
 
 			return EXIT_SUCCESS;
 		}
