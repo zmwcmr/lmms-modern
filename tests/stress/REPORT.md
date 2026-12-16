@@ -96,7 +96,7 @@
 **现象：** 两个数值边界工程在 8 秒内无法完成 GUI 启动。GDB 显示主线程位于 `MidiClipView::paintEvent()`：一个工程有 2,147,483,647 个 pattern steps（数十亿个 step 按钮），另一个有超大 clip 长度（数十亿条小节线）。
 
 **修复：**
-- `MidiClip` 把加载的步数限制在 1..1024（由音符驱动的长度同步也做同样限制）。
+- `MidiClip` 最初将步数限制在 1..1024。2026-12-16 起按 tick 类型可表示的完整小节保留步数，界面在每步不足一个像素时改画音符概览，克隆只访问已有音符。
 - `MidiClipView::paintEvent()` 使用安全的非零 clip 长度，并在 `pixelsPerBar < 1` 时跳过节线循环（此时线间距已小于一个像素）。
 
 **证据：** `gui-huge-clip-length.mmp` 和 `gui-unbounded-pattern-steps.mmp` 现在约 3 秒内启动并退出。

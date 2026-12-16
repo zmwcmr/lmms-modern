@@ -78,10 +78,15 @@ while [ ! -f "$STOP" ]; do
   # Project load/save round-trips on the bundled demo projects.
   for p in "data/projects/shorties/Crunk(Demo).mmp" data/projects/shorties/DirtyLove.mmpz; do
     [ -f "$STOP" ] && break
-    bin=$(ls build-release/tests/stress/LmmsRoundTrip 2>/dev/null | head -1)
-    [ -z "$bin" ] && break
+    bin=build-release/tests/LmmsRoundTrip
+    if [ ! -x "$bin" ]; then
+      note_fail "roundtrip executable missing: $bin"
+      break
+    fi
     out="$LOG/render-roundtrip-$(basename "$p").log"
-    QT_QPA_PLATFORM=offscreen timeout 600 "$bin" "$p" /tmp/opencode/rt1.mmp /tmp/opencode/rt2.mmp 50 \
+    LMMS_PLUGIN_DIR="$ROOT/build-release/plugins" QT_QPA_PLATFORM=offscreen \
+        LADSPA_PATH="$ROOT/build-release/plugins/ladspa${LADSPA_PATH:+:$LADSPA_PATH}" \
+        timeout 600 "$bin" "$p" "$LOG/rt1.mmp" "$LOG/rt2.mmp" 50 \
         >> "$out" 2>&1
     rc=$?
     [ $rc -ne 0 ] && note_fail "roundtrip $p rc=$rc ($out)"
