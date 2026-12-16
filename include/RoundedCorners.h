@@ -8,6 +8,8 @@ class QWidget;
 namespace lmms::gui
 {
 
+inline constexpr int WindowCornerRadius = 8;
+
 bool supportsTranslucentCorners();
 
 // Mask the workspace or MDI frame, optionally rounding the viewport inside it.

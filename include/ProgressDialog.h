@@ -3,6 +3,8 @@
 
 #include <QDialog>
 
+#include "lmms_export.h"
+
 class QLabel;
 class QProgressBar;
 class QPushButton;
@@ -13,7 +15,7 @@ namespace lmms::gui
 //! Progress dialog with a regular layout, so WindowChrome can give it the
 //! LMMS title bar. QProgressDialog lays its children out by hand and has no
 //! layout, which keeps it on the system decoration.
-class ProgressDialog : public QDialog
+class LMMS_EXPORT ProgressDialog : public QDialog
 {
 	Q_OBJECT
 public:

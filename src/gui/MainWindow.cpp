@@ -375,52 +375,6 @@ MainWindow::MainWindow() :
 		m_applicationState = state;
 	});
 
-	if (qEnvironmentVariableIsSet("LMMS_UI_DUMP"))
-	{
-		// Diagnostic: list the widgets and subwindows in the top-right area so
-		// custom window chrome can be identified.
-		auto* dumpTimer = new QTimer(this);
-		connect(dumpTimer, &QTimer::timeout, this, [this] {
-			qWarning("[ui-dump] main window geometry %d,%d %dx%d maximized=%d",
-				x(), y(), width(), height(), isMaximized());
-			// menuBar() would create a new bar when the frame owns the header,
-			// so find the real one in the widget tree instead.
-			if (auto* menu = findChild<QMenuBar*>())
-			{
-				qWarning("[ui-dump] menu bar %d,%d %dx%d", menu->mapToGlobal(QPoint(0,0)).x(),
-					menu->mapToGlobal(QPoint(0,0)).y(), menu->width(), menu->height());
-			}
-			if (m_workspace)
-			{
-				const QPoint workspaceOrigin = m_workspace->mapToGlobal(QPoint(0,0));
-				qWarning("[ui-dump] workspace %d,%d %dx%d", workspaceOrigin.x(), workspaceOrigin.y(),
-					m_workspace->width(), m_workspace->height());
-				for (auto* sub : m_workspace->subWindowList())
-				{
-					const QPoint subOrigin = sub->mapToGlobal(QPoint(0,0));
-					qWarning("[ui-dump]   subwindow %d,%d %dx%d maximized=%d visible=%d",
-						subOrigin.x(), subOrigin.y(), sub->width(), sub->height(),
-						sub->isMaximized(), sub->isVisible());
-				}
-			}
-			qWarning("[ui-dump] widgets in the top-right area:");
-		qWarning("[ui-dump] buttons in the top-right area:");
-			for (auto* widget : QApplication::allWidgets())
-			{
-				if (!widget->isVisible()) { continue; }
-				const QPoint origin = widget->mapToGlobal(QPoint(0, 0));
-				if (origin.x() < 900 || origin.y() > 160) { continue; }
-				qWarning().nospace()
-					<< "  " << widget->metaObject()->className()
-					<< " name='" << widget->objectName() << "'"
-					<< " at " << origin.x() << "," << origin.y()
-					<< " size " << widget->width() << "x" << widget->height()
-					<< " parent " << (widget->parentWidget() ? widget->parentWidget()->metaObject()->className() : "null")
-					<< " window '" << (widget->window() ? widget->window()->windowTitle() : QString()) << "'";
-			}
-		});
-		dumpTimer->start(3000);
-	}
 }
 
 
