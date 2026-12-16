@@ -337,6 +337,7 @@ void Fader::mouseReleaseEvent(QMouseEvent* mouseEvent)
 
 void Fader::wheelEvent (QWheelEvent* ev)
 {
+	ev->accept();
 	int delta = ev->angleDelta().y();
 
 	// Alt is a window manager modifier on some systems, so Qt may report the
@@ -345,6 +346,7 @@ void Fader::wheelEvent (QWheelEvent* ev)
 	if (delta == 0)
 	{
 		delta = ev->angleDelta().x();
+		if (delta == 0) { return; }
 	}
 
 	const int direction = (delta > 0 ? 1 : -1) * (ev->inverted() ? -1 : 1);
@@ -352,8 +354,6 @@ void Fader::wheelEvent (QWheelEvent* ev)
 	const float increment = determineAdjustmentDelta(ev->modifiers()) * direction;
 
 	adjustByDecibelDelta(increment);
-
-	ev->accept();
 }
 
 float Fader::determineAdjustmentDelta(const Qt::KeyboardModifiers & modifiers) const

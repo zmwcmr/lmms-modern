@@ -29,6 +29,7 @@
 #include "DelayLine.h"
 #include "EffectChain.h"
 #include "JournallingObject.h"
+#include "MixerChannelLcdModel.h"
 #include "Model.h"
 #include "ThreadableJob.h"
 
@@ -256,6 +257,9 @@ public:
 	// toChannel. NULL if there is no send.
 	FloatModel * channelSendModel(mix_ch_t fromChannel, mix_ch_t toChannel);
 
+	void registerChannelModel(MixerChannelLcdModel* model);
+	void unregisterChannelModel(MixerChannelLcdModel* model);
+
 	// add a new channel to the mixer.
 	// returns the index of the channel that was just added
 	int createChannel();
@@ -310,6 +314,11 @@ public:
 
 	MixerRouteVector m_mixerRoutes;
 
+signals:
+	void channelCreated(int index);
+	void channelDeleted(int index);
+	void channelsSwapped(int fromIndex, int toIndex);
+
 private:
 	// the mixer channels in the mixer. index 0 is always master.
 	std::vector<MixerChannel*> m_mixerChannels;
@@ -319,6 +328,7 @@ private:
 	std::vector<f_cnt_t> m_outputLatencyByChannel;
 	//! Whether the last graph update exceeded the delay-line capacity
 	bool m_latencySaturated = false;
+	std::vector<MixerChannelLcdModel*> m_channelModels;
 
 	// make sure we have at least num channels
 	void allocateChannelsTo(int num);

@@ -37,11 +37,11 @@
 #include "MidiEventProcessor.h"
 
 #include "MidiPort.h"
+#include "MixerChannelLcdModel.h"
 #include "NotePlayHandle.h"
 #include "Piano.h"
 #include "Plugin.h"
 #include "Track.h"
-
 
 namespace lmms
 {
@@ -292,7 +292,6 @@ protected slots:
 	void updatePitchRange();
 	void updateMixerChannel();
 
-
 private:
 	void processCCEvent(int controller);
 	void syncInstrumentOutputBuses(bool force = false);
@@ -330,7 +329,7 @@ private:
 
 	FloatModel m_pitchModel;
 	IntModel m_pitchRangeModel;
-	IntModel m_mixerChannelModel;
+	MixerChannelLcdModel m_mixerChannelModel;
 	BoolModel m_useMasterPitchModel;
 
 	Instrument * m_instrument;
