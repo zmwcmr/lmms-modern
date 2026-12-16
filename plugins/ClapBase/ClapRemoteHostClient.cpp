@@ -48,6 +48,8 @@ ClapRemoteHostClient::ClapRemoteHostClient(int bufferedPeriods) :
 	m_supervisor(PluginProcessSupervisor::Mode::Direct, this),
 	m_pipeline(bufferedPeriods)
 {
+	m_pendingMidi.reserve(vst3::maxMidiEvents);
+	m_pendingParameters.reserve(vst3::maxParameterEvents);
 	m_watchdog = new QTimer(this);
 	m_watchdog->setInterval(2000);
 	connect(m_watchdog, &QTimer::timeout, this, [this] { onWatchdog(); });
@@ -314,6 +316,7 @@ bool ClapRemoteHostClient::start(const PluginLoadRequest& request,
 	}
 	m_audio = vst3::SharedAudio::create(m_shared->data(), m_pipeline.slotCount());
 	m_deferredFeedback.reserve(vst3::maxFeedbackEvents * 2);
+	m_pendingFeedback.reserve(vst3::maxFeedbackEvents * 4);
 
 	m_request = sem_open(m_requestName.toUtf8().constData(), O_CREAT, 0600, 0);
 	m_done = sem_open(m_doneName.toUtf8().constData(), O_CREAT, 0600, 0);
@@ -411,6 +414,7 @@ bool ClapRemoteHostClient::waitReady(QString* error)
 				return false;
 			}
 			m_latency = message.value(QStringLiteral("latency")).toInt();
+			std::lock_guard queueLock(m_queueMutex);
 			m_parameters.clear();
 			m_values.clear();
 			for (const auto& value : message.value(
@@ -440,7 +444,10 @@ bool ClapRemoteHostClient::waitReady(QString* error)
 
 bool ClapRemoteHostClient::setParameter(uint32_t id, double value, int sampleOffset)
 {
-	std::lock_guard<std::mutex> lock(m_queueMutex);
+	std::unique_lock lock(m_queueMutex, std::defer_lock);
+	if (m_offline.load(std::memory_order_relaxed)) { lock.lock(); }
+	else if (!lock.try_lock()) { return false; }
+	if (m_pendingParameters.size() >= vst3::maxParameterEvents) { return false; }
 	if (m_values.find(id) == m_values.end()) { return false; }
 	m_values[id] = value;
 	m_pendingParameters.push_back({id, value, sampleOffset});
@@ -543,27 +550,27 @@ QString ClapRemoteHostClient::parameterDisplayValue(uint32_t id, double value)
 
 void ClapRemoteHostClient::sendMidi(const PluginMidiEvent& event)
 {
-	std::lock_guard<std::mutex> lock(m_queueMutex);
-	m_pendingMidi.push_back(event);
+	std::unique_lock lock(m_queueMutex, std::defer_lock);
+	if (m_offline.load(std::memory_order_relaxed)) { lock.lock(); }
+	else if (!lock.try_lock()) { return; }
+	if (m_pendingMidi.size() < vst3::maxMidiEvents) { m_pendingMidi.push_back(event); }
 }
 
+// Transport is owned by the render job that fills the next block.
 void ClapRemoteHostClient::setTempo(double bpm)
 {
-	std::lock_guard<std::mutex> lock(m_queueMutex);
 	m_tempo = bpm;
 	m_transport.tempo = bpm;
 }
 
 void ClapRemoteHostClient::setPlaying(bool playing)
 {
-	std::lock_guard<std::mutex> lock(m_queueMutex);
 	m_playing = playing;
 	m_transport.playing = playing;
 }
 
 void ClapRemoteHostClient::setTransport(const PluginTransportInfo& info)
 {
-	std::lock_guard<std::mutex> lock(m_queueMutex);
 	m_transport = info;
 	m_offline.store(info.offline, std::memory_order_relaxed);
 	m_tempo = info.tempo;
@@ -595,6 +602,8 @@ bool ClapRemoteHostClient::process(const PluginProcessBlock& block)
 	if (offline) { lifecycleLock.lock(); }
 	else if (!lifecycleLock.try_lock()) { return false; }
 	if (!m_running || m_audio == nullptr) { return false; }
+	const int latency = m_audio->latency.load(std::memory_order_relaxed);
+	if (latency >= 0) { m_latency.store(latency, std::memory_order_relaxed); }
 	if (!m_pipeline.collect(static_cast<sem_t*>(m_done), period, offline))
 	{
 		m_running = false;
@@ -731,6 +740,7 @@ void ClapRemoteHostClient::publishFeedback()
 	if (m_deferredFeedback.empty() && !m_deferredDirty && !m_deferredParamsRescan) { return; }
 	std::unique_lock<std::mutex> lock(m_feedbackMutex, std::try_to_lock);
 	if (!lock.owns_lock()) { return; }
+	if (m_pendingFeedback.size() + m_deferredFeedback.size() > m_pendingFeedback.capacity()) { return; }
 	m_pendingFeedback.insert(m_pendingFeedback.end(), m_deferredFeedback.begin(), m_deferredFeedback.end());
 	m_deferredFeedback.clear();
 	m_pendingDirty |= std::exchange(m_deferredDirty, false);
@@ -796,6 +806,7 @@ void ClapRemoteHostClient::reloadParameters()
 			{
 				continue;
 			}
+			std::lock_guard queueLock(m_queueMutex);
 			m_parameters.clear();
 			m_values.clear();
 			m_displayCache.clear();
@@ -834,7 +845,8 @@ void ClapRemoteHostClient::dispatchFeedback()
 	bool rescan = false;
 	{
 		std::lock_guard<std::mutex> lock(m_feedbackMutex);
-		feedback.swap(m_pendingFeedback);
+		feedback.assign(m_pendingFeedback.begin(), m_pendingFeedback.end());
+		m_pendingFeedback.clear();
 		dirty = m_pendingDirty;
 		m_pendingDirty = false;
 		rescan = m_pendingParamsRescan;
@@ -993,7 +1005,10 @@ void ClapRemoteHostClient::onWatchdog()
 	m_crashed.store(true, std::memory_order_relaxed);
 	recordCrash(0, QProcess::NormalExit,
 		QStringLiteral("The CLAP host stopped responding and was restarted."));
-	const auto values = m_values;
+	const auto values = [this] {
+		std::lock_guard lock(m_queueMutex);
+		return m_values;
+	}();
 	const auto primary = m_cachedStatePrimary;
 	const auto secondary = m_cachedStateSecondary;
 	const auto request = m_loadRequest;

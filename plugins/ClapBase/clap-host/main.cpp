@@ -355,6 +355,7 @@ int main(int argc, char** argv)
 		handleMessages(socket, host);
 		QCoreApplication::processEvents();
 		host->onMainThread();
+		sharedAudio->latency.store(host->latencySamples(), std::memory_order_relaxed);
 		int waitMs = 50;
 		const int timerDelay = host->nextTimerDelayMs();
 		if (timerDelay >= 0) { waitMs = std::min(waitMs, std::max(1, timerDelay)); }
@@ -452,6 +453,7 @@ int main(int argc, char** argv)
 			}
 		}
 		host->onMainThread();
+		sharedAudio->latency.store(host->latencySamples(), std::memory_order_relaxed);
 
 		std::copy_n(feedback.begin(), feedbackCount, audio->feedback);
 		audio->feedbackCount = feedbackCount;

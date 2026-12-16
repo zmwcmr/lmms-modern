@@ -41,6 +41,12 @@
 namespace
 {
 
+struct InputEvent
+{
+	const clap_event_header* header;
+	std::size_t order;
+};
+
 // Reused across process() calls on the audio thread. The vectors keep their
 // capacity, so a steady stream of parameter/MIDI events does not allocate.
 struct ClapProcessScratch
@@ -51,7 +57,7 @@ struct ClapProcessScratch
 	std::vector<float*> outputPointers;
 	std::vector<float> silence;
 	std::vector<float> discardedOutputs;
-	std::vector<const clap_event_header*> headers;
+	std::vector<InputEvent> headers;
 	std::vector<clap_event_param_value> paramEvents;
 	std::vector<clap_event_note> noteEvents;
 	std::vector<clap_event_midi> midiEvents;
@@ -125,17 +131,18 @@ void CLAP_ABI hostParamsRequestFlush(const clap_host*) {}
 
 struct OutputEventList
 {
-	std::vector<std::array<uint8_t, 64>> events;
+	struct alignas(double) Event { uint8_t bytes[64]; };
+	std::array<Event, 256> events;
+	std::size_t count = 0;
 };
 
 bool CLAP_ABI outputEventsPush(const clap_output_events* list,
 	const clap_event_header* event)
 {
-	if (event == nullptr || event->size > 64) { return false; }
-	auto* out = reinterpret_cast<OutputEventList*>(list->ctx);
-	std::array<uint8_t, 64> copy = {};
-	std::memcpy(copy.data(), event, event->size);
-	out->events.push_back(copy);
+	if (!event || event->size < sizeof(*event) || event->size > 64) { return false; }
+	auto* out = static_cast<OutputEventList*>(list->ctx);
+	if (out->count == out->events.size()) { return false; }
+	std::memcpy(out->events[out->count++].bytes, event, event->size);
 	return true;
 }
 
@@ -206,7 +213,7 @@ const clap_host_gui g_hostGui = {
 uint32_t CLAP_ABI inputEventsSize(const clap_input_events* list)
 {
 	return static_cast<uint32_t>(
-		reinterpret_cast<const std::vector<const clap_event_header*>*>(
+		reinterpret_cast<const std::vector<InputEvent>*>(
 			list->ctx)->size());
 }
 
@@ -214,9 +221,9 @@ const clap_event_header* CLAP_ABI inputEventsGet(
 	const clap_input_events* list, uint32_t index)
 {
 	const auto* events =
-		reinterpret_cast<const std::vector<const clap_event_header*>*>(
+		reinterpret_cast<const std::vector<InputEvent>*>(
 			list->ctx);
-	return index < events->size() ? (*events)[index] : nullptr;
+	return index < events->size() ? (*events)[index].header : nullptr;
 }
 
 const void* CLAP_ABI hostGetExtension(const clap_host*, const char* id)
@@ -256,7 +263,10 @@ const void* CLAP_ABI hostGetExtension(const clap_host*, const char* id)
 	return nullptr;
 }
 
-void CLAP_ABI hostRequestRestart(const clap_host*) {}
+void CLAP_ABI hostRequestRestart(const clap_host* host)
+{
+	if (host && host->host_data) { static_cast<ClapPluginHost*>(host->host_data)->requestRestart(); }
+}
 void CLAP_ABI hostRequestProcess(const clap_host*) {}
 void CLAP_ABI hostRequestCallback(const clap_host*) {}
 
@@ -378,7 +388,12 @@ void CLAP_ABI hostGuiClosed(const clap_host* host, bool wasDestroyed)
 
 
 
-ClapPluginHost::ClapPluginHost() = default;
+ClapPluginHost::ClapPluginHost()
+{
+	m_pendingFeedback.reserve(512);
+	m_pendingParams.reserve(256);
+	m_pendingMidi.reserve(256);
+}
 
 ClapPluginHost::~ClapPluginHost()
 {
@@ -529,6 +544,7 @@ bool ClapPluginHost::load(const PluginLoadRequest& request,
 
 void ClapPluginHost::unload()
 {
+	std::lock_guard lock(m_mutex);
 	if (m_plugin != nullptr)
 	{
 		// The editor owns plugin-side GUI resources; destroy it while the
@@ -571,10 +587,14 @@ void ClapPluginHost::unload()
 	m_timers.clear();
 	m_posixFds.clear();
 	m_transportValid = false;
-	{
-		std::lock_guard<std::mutex> lock(m_feedbackMutex);
-		m_pendingFeedback.clear();
-	}
+	m_restartRequested = false;
+	m_pendingDirty = false;
+	m_pendingParamsRescan = false;
+	m_pendingFeedback.clear();
+	m_latencyExtension = nullptr;
+	m_latency = 0;
+	m_offline = false;
+	m_hasPendingRenderMode = false;
 }
 
 
@@ -592,8 +612,14 @@ void ClapPluginHost::onMainThread()
 
 	std::vector<ParameterFeedback> feedback;
 	{
-		std::lock_guard<std::mutex> lock(m_feedbackMutex);
-		feedback.swap(m_pendingFeedback);
+		std::lock_guard lock(m_mutex);
+		if (m_restartRequested.load(std::memory_order_acquire))
+		{
+			QString error;
+			if (!reconfigure(m_sampleRate, m_maxBlockSize, &error)) { qWarning("%s", qPrintable(error)); }
+		}
+		feedback.assign(m_pendingFeedback.begin(), m_pendingFeedback.end());
+		m_pendingFeedback.clear();
 	}
 	for (const auto& entry : feedback)
 	{
@@ -610,15 +636,8 @@ void ClapPluginHost::onMainThread()
 		}
 	}
 
-	bool dirty = false;
-	bool rescanParameters = false;
-	{
-		std::lock_guard<std::mutex> lock(m_feedbackMutex);
-		dirty = m_pendingDirty;
-		m_pendingDirty = false;
-		rescanParameters = m_pendingParamsRescan;
-		m_pendingParamsRescan = false;
-	}
+	const bool dirty = m_pendingDirty.exchange(false);
+	const bool rescanParameters = m_pendingParamsRescan.exchange(false);
 	if (dirty && m_dirtyCallback) { m_dirtyCallback(); }
 	if (rescanParameters)
 	{
@@ -626,10 +645,10 @@ void ClapPluginHost::onMainThread()
 		if (m_paramsRescanCallback) { m_paramsRescanCallback(); }
 	}
 
-	if (m_hasPendingRenderMode)
+	if (m_hasPendingRenderMode.exchange(false))
 	{
-		m_hasPendingRenderMode = false;
-		applyRenderMode(m_pendingOffline);
+		std::lock_guard lock(m_mutex);
+		applyRenderMode(m_offline.load());
 	}
 
 	if (m_timers.empty()) { return; }
@@ -948,7 +967,8 @@ bool ClapPluginHost::reconfigure(double sampleRate, int maxBlockSize,
 	const double nextSampleRate =
 		sampleRate > 0.0 ? sampleRate : 44100.0;
 	const int nextMaxBlockSize = std::max(1, maxBlockSize);
-	if (nextSampleRate == m_sampleRate
+	const bool restart = m_restartRequested.exchange(false);
+	if (!restart && nextSampleRate == m_sampleRate
 		&& nextMaxBlockSize == m_maxBlockSize)
 	{
 		return true;
@@ -1076,6 +1096,7 @@ void ClapPluginHost::scanNoteInputs()
 
 void ClapPluginHost::refreshParameters()
 {
+	std::lock_guard lock(m_mutex);
 	m_parameters.clear();
 	m_values.clear();
 	const auto* params = static_cast<const clap_plugin_params*>(
@@ -1119,7 +1140,8 @@ void ClapPluginHost::refreshParameters()
 
 bool ClapPluginHost::setParameter(uint32_t id, double value, int sampleOffset)
 {
-	if (m_values.find(id) == m_values.end()) { return false; }
+	auto lock = processingLock();
+	if (!lock || m_values.find(id) == m_values.end()) { return false; }
 	m_values[id] = value;
 	m_pendingParams.push_back({id, value, sampleOffset});
 	return true;
@@ -1127,6 +1149,7 @@ bool ClapPluginHost::setParameter(uint32_t id, double value, int sampleOffset)
 
 double ClapPluginHost::parameterValue(uint32_t id) const
 {
+	std::lock_guard lock(m_mutex);
 	const auto it = m_values.find(id);
 	return it != m_values.end() ? it->second : 0.0;
 }
@@ -1154,7 +1177,8 @@ QString ClapPluginHost::parameterDisplayValue(uint32_t id, double value)
 
 void ClapPluginHost::sendMidi(const PluginMidiEvent& event)
 {
-	m_pendingMidi.push_back(event);
+	auto lock = processingLock();
+	if (lock) { m_pendingMidi.push_back(event); }
 }
 
 
@@ -1162,14 +1186,11 @@ void ClapPluginHost::sendMidi(const PluginMidiEvent& event)
 
 void ClapPluginHost::setTransport(const PluginTransportInfo& info)
 {
+	if (m_offline.exchange(info.offline) != info.offline) { m_hasPendingRenderMode = true; }
+	auto lock = processingLock();
+	if (!lock) { return; }
 	m_transport = info;
 	m_transportValid = true;
-	if (info.offline != m_offline)
-	{
-		m_offline = info.offline;
-		m_pendingOffline = info.offline;
-		m_hasPendingRenderMode = true;
-	}
 }
 
 
@@ -1185,7 +1206,7 @@ bool ClapPluginHost::isMainThread() const
 
 bool ClapPluginHost::isAudioThread() const
 {
-	return std::this_thread::get_id() == m_audioThreadId;
+	return std::this_thread::get_id() == m_audioThreadId.load();
 }
 
 
@@ -1207,7 +1228,6 @@ void ClapPluginHost::refreshLatency()
 
 void ClapPluginHost::markDirty()
 {
-	std::lock_guard<std::mutex> lock(m_feedbackMutex);
 	m_pendingDirty = true;
 }
 
@@ -1216,7 +1236,6 @@ void ClapPluginHost::markDirty()
 
 void ClapPluginHost::markParamsRescan()
 {
-	std::lock_guard<std::mutex> lock(m_feedbackMutex);
 	m_pendingParamsRescan = true;
 }
 
@@ -1240,8 +1259,9 @@ void ClapPluginHost::applyRenderMode(bool offline)
 
 bool ClapPluginHost::process(const PluginProcessBlock& block)
 {
+	auto lock = processingLock();
+	if (!lock || !m_active) { return false; }
 	m_audioThreadId = std::this_thread::get_id();
-	std::lock_guard<std::recursive_mutex> lock(m_mutex);
 	if (m_plugin == nullptr || m_plugin->process == nullptr
 		|| block.frames <= 0 || block.outputs == nullptr
 		|| block.outputChannels <= 0)
@@ -1485,28 +1505,31 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 		+ midiEvents.size() + sysexEvents.size() + (hasTransport ? 1 : 0));
 	if (hasTransport)
 	{
-		headers.push_back(&transportEvent.header);
+		headers.push_back({&transportEvent.header, headers.size()});
 	}
 	for (const auto& event : paramEvents)
 	{
-		headers.push_back(&event.header);
+		headers.push_back({&event.header, headers.size()});
 	}
 	for (const auto& event : noteEvents)
 	{
-		headers.push_back(&event.header);
+		headers.push_back({&event.header, headers.size()});
 	}
 	for (const auto& event : midiEvents)
 	{
-		headers.push_back(&event.header);
+		headers.push_back({&event.header, headers.size()});
 	}
 	for (const auto& event : sysexEvents)
 	{
-		headers.push_back(&event.header);
+		headers.push_back({&event.header, headers.size()});
 	}
-	std::stable_sort(headers.begin(), headers.end(), [](const auto* left, const auto* right) {
-		return left->time < right->time;
+	// Preserve same-frame event order without stable_sort's temporary allocation.
+	std::sort(headers.begin(), headers.end(), [](const InputEvent& left, const InputEvent& right) {
+		if (left.header->time == right.header->time) { return left.order < right.order; }
+		return left.header->time < right.header->time;
 	});
-	OutputEventList outputEventList;
+	static thread_local OutputEventList outputEventList;
+	outputEventList.count = 0;
 	clap_output_events outEvents = {};
 	outEvents.ctx = &outputEventList;
 	outEvents.try_push = outputEventsPush;
@@ -1536,33 +1559,27 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 			std::copy_n(scratch.outputs.front().data32[0], frames, main.channels[1]);
 		}
 	}
-	std::vector<ParameterFeedback> feedback;
-	feedback.reserve(outputEventList.events.size());
-	for (const auto& storage : outputEventList.events)
+	for (std::size_t i = 0; i < outputEventList.count; ++i)
 	{
-		const auto* header = reinterpret_cast<const clap_event_header*>(
-			storage.data());
-		if (header->type == CLAP_EVENT_PARAM_VALUE)
+		const auto* header = reinterpret_cast<const clap_event_header*>(outputEventList.events[i].bytes);
+		if (header->space_id != CLAP_CORE_EVENT_SPACE_ID) { continue; }
+		if (header->type == CLAP_EVENT_PARAM_VALUE && header->size >= sizeof(clap_event_param_value))
 		{
-			const auto* value =
-				reinterpret_cast<const clap_event_param_value*>(header);
-			m_values[value->param_id] = value->value;
-			feedback.push_back({value->param_id, value->value, false, false});
+			const auto* value = reinterpret_cast<const clap_event_param_value*>(header);
+			const auto it = m_values.find(value->param_id);
+			if (it == m_values.end()) { continue; }
+			it->second = value->value;
+			if (m_pendingFeedback.size() < m_pendingFeedback.capacity())
+			{
+				m_pendingFeedback.push_back({value->param_id, value->value, false, false});
+			}
 		}
-		else if (header->type == CLAP_EVENT_PARAM_GESTURE_BEGIN
-			|| header->type == CLAP_EVENT_PARAM_GESTURE_END)
+		else if ((header->type == CLAP_EVENT_PARAM_GESTURE_BEGIN || header->type == CLAP_EVENT_PARAM_GESTURE_END)
+			&& header->size >= sizeof(clap_event_param_gesture) && m_pendingFeedback.size() < m_pendingFeedback.capacity())
 		{
-			const auto* gesture =
-				reinterpret_cast<const clap_event_param_gesture*>(header);
-			feedback.push_back({gesture->param_id, 0.0, true,
-				header->type == CLAP_EVENT_PARAM_GESTURE_BEGIN});
+			const auto* gesture = reinterpret_cast<const clap_event_param_gesture*>(header);
+			m_pendingFeedback.push_back({gesture->param_id, 0.0, true, header->type == CLAP_EVENT_PARAM_GESTURE_BEGIN});
 		}
-	}
-	if (!feedback.empty())
-	{
-		std::lock_guard<std::mutex> lock(m_feedbackMutex);
-		m_pendingFeedback.insert(m_pendingFeedback.end(),
-			feedback.begin(), feedback.end());
 	}
 	m_pendingParams.clear();
 	m_pendingMidi.clear();
@@ -1574,6 +1591,7 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 
 PluginStateBlob ClapPluginHost::saveState(QString* error)
 {
+	std::lock_guard lock(m_mutex);
 	PluginStateBlob blob;
 	const auto* state = static_cast<const clap_plugin_state*>(
 		m_stateExtension);
@@ -1595,6 +1613,7 @@ PluginStateBlob ClapPluginHost::saveState(QString* error)
 
 bool ClapPluginHost::loadState(const PluginStateBlob& blob, QString* error)
 {
+	std::lock_guard lock(m_mutex);
 	const auto* state = static_cast<const clap_plugin_state*>(
 		m_stateExtension);
 	if (state == nullptr || state->load == nullptr)

@@ -65,6 +65,22 @@ private slots:
 		qunsetenv("LMMS_CLAP_REMOTE_RESTART");
 	}
 
+	void refreshesLatencyAfterRestart()
+	{
+		qputenv("LMMS_FAKE_CLAP_LATENCY", "1");
+		const auto restore = qScopeGuard([] { qunsetenv("LMMS_FAKE_CLAP_LATENCY"); });
+		ClapRemoteHostClient client;
+		QString error;
+		QVERIFY2(client.load(effectRequest(), &error), qPrintable(error));
+		QCOMPARE(client.latencySamples(), 32);
+		PluginTransportInfo transport;
+		transport.offline = true;
+		client.setTransport(transport);
+		test::StereoAudioBlock audio;
+		QTRY_VERIFY_WITH_TIMEOUT((client.process(audio.block()),
+			client.latencySamples() == 96 + test::StereoAudioBlock::frames), 3000);
+	}
+
 	void processesAndRestoresState()
 	{
 		ClapRemoteHostClient client;

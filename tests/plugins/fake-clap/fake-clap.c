@@ -48,6 +48,8 @@ typedef struct fake_plugin
 	bool active;
 	bool processing;
 	bool hasGui;
+	bool restartRequested;
+	bool newLatency;
 } fake_plugin_t;
 
 static fake_plugin_t* self(const clap_plugin_t* plugin)
@@ -101,6 +103,7 @@ static bool CLAP_ABI plugin_activate(const clap_plugin_t* plugin,
 		return false;
 	}
 	p->active = true;
+	p->newLatency = p->restartRequested;
 	return true;
 }
 
@@ -139,6 +142,12 @@ static clap_process_status CLAP_ABI plugin_process(
 {
 	fake_plugin_t* p = self(plugin);
 	if (p == NULL || process == NULL || !p->processing) { return CLAP_PROCESS_ERROR; }
+
+	if (!p->restartRequested && getenv("LMMS_FAKE_CLAP_LATENCY"))
+	{
+		p->restartRequested = true;
+		p->host->request_restart(p->host);
+	}
 
 	if (process->in_events != NULL)
 	{
@@ -366,9 +375,9 @@ static const clap_plugin_state_t state = {
 
 /* Latency and tail */
 
-static uint32_t CLAP_ABI latency_get(const clap_plugin_t*)
+static uint32_t CLAP_ABI latency_get(const clap_plugin_t* plugin)
 {
-	return 32;
+	return self(plugin)->newLatency ? 96 : 32;
 }
 
 static const clap_plugin_latency_t latency = {latency_get};

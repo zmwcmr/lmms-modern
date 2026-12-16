@@ -25,6 +25,7 @@
 #ifndef LMMS_CLAP_PLUGIN_HOST_H
 #define LMMS_CLAP_PLUGIN_HOST_H
 
+#include <atomic>
 #include <chrono>
 #include <functional>
 #include <utility>
@@ -185,6 +186,7 @@ public:
 	bool isMainThread() const;
 	bool isAudioThread() const;
 	void refreshLatency();
+	void requestRestart() { m_restartRequested.store(true, std::memory_order_release); }
 	void markDirty();
 	void markParamsRescan();
 
@@ -231,7 +233,8 @@ private:
 	int m_maxBlockSize = 512;
 	bool m_active = false;
 	bool m_processingStarted = false;
-	int m_latency = 0;
+	std::atomic<int> m_latency{0};
+	std::atomic<bool> m_restartRequested{false};
 	int m_tail = 0;
 	std::function<void(uint32_t, bool)> m_gestureCallback;
 	const void* m_guiExtension = nullptr;
@@ -241,7 +244,6 @@ private:
 	std::vector<HostTimer> m_timers;
 	uint32_t m_nextTimerId = 1;
 	std::map<int, int32_t> m_posixFds;
-	std::mutex m_feedbackMutex;
 	std::vector<ParameterFeedback> m_pendingFeedback;
 	std::function<void(uint32_t, double)> m_parameterChangeCallback;
 	std::function<void()> m_dirtyCallback;
@@ -255,14 +257,20 @@ private:
 	bool m_transportValid = false;
 	const void* m_renderExtension = nullptr;
 	const void* m_latencyExtension = nullptr;
-	bool m_offline = false;
-	bool m_hasPendingRenderMode = false;
-	bool m_pendingOffline = false;
-	bool m_pendingDirty = false;
-	bool m_pendingParamsRescan = false;
+	std::atomic<bool> m_offline{false};
+	std::atomic<bool> m_hasPendingRenderMode{false};
+	std::atomic<bool> m_pendingDirty{false};
+	std::atomic<bool> m_pendingParamsRescan{false};
 	std::thread::id m_mainThreadId;
-	std::thread::id m_audioThreadId;
-	std::recursive_mutex m_mutex;
+	std::atomic<std::thread::id> m_audioThreadId{};
+	mutable std::recursive_mutex m_mutex;
+	auto processingLock()
+	{
+		std::unique_lock lock(m_mutex, std::defer_lock);
+		if (m_offline.load(std::memory_order_relaxed)) { lock.lock(); }
+		else { (void)lock.try_lock(); }
+		return lock;
+	}
 };
 
 } // namespace lmms
