@@ -17,9 +17,13 @@ configure() { # dir, build type, extra cmake args...
 	shift 2
 	rm -rf "$dir"
 	# Qt 6 is the default toolkit now; do not force the legacy Qt 5 build.
+	# The trees are deleted before every rebuild, so the compiler cache is what
+	# makes a reconfiguration cheap; it warns and keeps the build working when
+	# ccache is not installed.
 	cmake -S . -B "$dir" -G Ninja \
 		-DCMAKE_BUILD_TYPE="$type" \
 		-DCMAKE_CXX_FLAGS="-Wno-deprecated-declarations" \
+		-DUSE_COMPILE_CACHE=ON \
 		-DBUILD_TESTING=ON "$@" > "logs/configure-${dir#build-}.log" 2>&1
 }
 
