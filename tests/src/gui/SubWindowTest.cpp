@@ -55,6 +55,7 @@ private slots:
 		inner.setGeometry(16, 16, 88, 88);
 		const QColor surface("#123456");
 		lmms::gui::setRoundedCorners(inner, 8, {}, surface);
+		QVERIFY(!inner.graphicsEffect());
 		root.show();
 		QCoreApplication::processEvents();
 
@@ -66,6 +67,17 @@ private slots:
 		// It must carry the surface colour instead of the red root showing
 		// through a transparent corner.
 		QCOMPARE(image.pixelColor(pixels.topLeft()).name(), surface.name());
+		QCOMPARE(image.pixelColor(pixels.center()).name(), QString("#00ff00"));
+		QCOMPARE(root.childAt(inner.geometry().center()), &inner);
+
+		// The viewport may end before the scroll bars. Round its corners too,
+		// and remove both sets of corners when the window is maximized.
+		const QRect viewport(0, 0, 64, 64);
+		lmms::gui::setRoundedCorners(inner, 8, viewport, surface);
+		const auto viewportCorner = (QPointF(inner.pos() + viewport.bottomRight()) * scale).toPoint();
+		QCOMPARE(root.grab().toImage().pixelColor(viewportCorner).name(), surface.name());
+		lmms::gui::setRoundedCorners(inner, 0);
+		QCOMPARE(root.grab().toImage().pixelColor(viewportCorner).name(), QString("#00ff00"));
 	}
 
 	void animatesActivation()
