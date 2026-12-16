@@ -1,10 +1,17 @@
 # 插件托管现状与差距
 
-- 快照：2026-12-15，`feature/plugin-improvements`（含 2026-12-14 的 develop 更新）
+- 快照：2026-12-16，`feature/plugin-improvements`（已合入 develop 和 upstream/master 至 ce043e966）
 - 阅读方式：这张表只描述**当前代码**；要做的事在 [`ROADMAP.md`](ROADMAP.md)。
 - 证据：括号内为代码位置；行号会随代码变化，优先按符号名查找。
 - CLAP 状态（2026-12-15）：H1–H6 功能完成，H7 验收待补；详见
   [`formats/clap.md`](formats/clap.md)。
+
+## 2026-12-16 兼容性与缓冲设置
+
+- 未设置 **framesperaudiobuffer** 时，设备缓冲默认值由 256 帧改为 512 帧。已有设置继续沿用。按 44.1 kHz 计算，一次回调的标称时长增加约 5.8 ms。实际延迟取决于后端和设备。内部处理周期仍为 256 帧，低延迟演奏可在音频设置中选择更小的缓冲。
+- VST3 和 CLAP 共享音频协议已升至第 4 版。请同时更新主程序、插件和宿主可执行文件。插件请求重启时，宿主重新激活实例并发布新的延迟。
+- 进程内模式适合调试和兼容性检查。实时处理遇到宿主控制锁占用会跳过该块，离线导出可以等待。第三方插件仍可能自行分配内存或阻塞，进程内模式没有硬实时保证。反馈队列容量有限，突发事件超出容量时可能丢失。
+- 播放时每个远程 LV2 实例的状态回复最多等待 250 ms。超时将取消此次工程写入，停止播放后可重试。插件自身的状态处理可能持续更久。
 
 ## 1. 已具备的能力
 
@@ -181,8 +188,10 @@ begin/end。`Vst3Instrument` 绑定到 `Vst3ParameterModels`：
 `HostedInstrument` 读取宿主的总线描述，把第二条有效立体声输出写入
 `AudioBusHandle::secondaryOutputBuffer()`；`AudioBusHandle` 对主输出和
 第二输出应用相同的延迟补偿。`Mixer::mixToChannel` 把第二输出汇入
-`MixerChannel::m_inputSecondaryBuffer`，通道处理时与效果链的第二输出
-相加，再按 `setChannelMultiOutput()` 选定的目标通道混音。
+`MixerChannel::m_inputSecondaryBuffers`，通道处理时与效果链的第二输出
+按 `setChannelMultiOutput()` 选定的目标通道混音。主输出无信号时，辅助输出仍可单独发声。
+
+混音器按路由计算最长路径。乐器辅助输出采用源通道的输入延迟，效果器辅助输出和侧链采用源通道的输出延迟。各路径在目标通道入口对齐，单条延迟线最多补偿 8191 帧。
 
 侧链走 `MixerChannel::setSidechainSource()` → `EffectChain` →
 `HostedEffect` 的第二输入总线，VST3 与 LV2 均已接通。混音通道右键菜单
