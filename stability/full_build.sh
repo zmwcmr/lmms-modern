@@ -5,8 +5,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 mkdir -p logs
-# Leave roughly a quarter of the cores free by default; override with JOBS=... if needed.
-jobs="${JOBS:-$(( $(nproc) * 3 / 4 ))}"
+# Leave 6 cores free for the user's other work by default; override with JOBS=... if needed.
+jobs="${JOBS:-$(( $(nproc) - 6 ))}"
+if (( jobs < 1 )); then
+	jobs=1
+fi
 target="${1:-all}"
 
 configure() { # dir, build type, extra cmake args...
