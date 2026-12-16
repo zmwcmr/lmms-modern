@@ -101,6 +101,7 @@ class HeadlessXServer::Private
 public:
 	QProcess process;
 	int displayNumber = -1;
+	const QByteArray previousDisplay = qgetenv("DISPLAY");
 	std::unique_ptr<QTemporaryDir> authDir;
 	QByteArray previousXAuthority;
 	bool hadXAuthority = false;
@@ -131,6 +132,7 @@ public:
 				process.waitForFinished(3000);
 			}
 		}
+		if (displayNumber < 0 && !authDir) { return; }
 		if (hadXAuthority)
 		{
 			qputenv("XAUTHORITY", previousXAuthority);
@@ -138,6 +140,12 @@ public:
 		else
 		{
 			qunsetenv("XAUTHORITY");
+		}
+		if (displayNumber >= 0)
+		{
+			if (previousDisplay.isNull()) { qunsetenv("DISPLAY"); }
+			else { qputenv("DISPLAY", previousDisplay); }
+			displayNumber = -1;
 		}
 		hadXAuthority = false;
 		previousXAuthority.clear();

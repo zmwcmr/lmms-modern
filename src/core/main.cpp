@@ -943,6 +943,8 @@ int main( int argc, char * * argv )
 	}
 #endif
 
+	// The render runs asynchronously and the plugins keep their X connection until teardown.
+	std::unique_ptr<HeadlessXServer> headlessXServer;
 	bool destroyEngine = false;
 	RenderManager* renderManager = nullptr;
 
@@ -951,9 +953,9 @@ int main( int argc, char * * argv )
 	if( !renderOut.isEmpty() )
 	{
 		// VST2/JUCE plugins open an X display even for headless rendering.
-		HeadlessXServer headlessXServer;
+		headlessXServer = std::make_unique<HeadlessXServer>();
 		QString headlessXError;
-		if( !headlessXServer.ensureForProject( fileToLoad, &headlessXError ) )
+		if( !headlessXServer->ensureForProject( fileToLoad, &headlessXError ) )
 		{
 			fprintf( stderr, "%s\n", qPrintable( headlessXError ) );
 			exit( EXIT_FAILURE );
@@ -1233,6 +1235,7 @@ int main( int argc, char * * argv )
 	if( destroyEngine )
 	{
 		Engine::destroy();
+		headlessXServer.reset();
 	}
 
 	// ProjectRenderer::updateConsoleProgress() doesn't return line after render
