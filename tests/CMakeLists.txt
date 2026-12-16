@@ -46,6 +46,7 @@ set(LMMS_TESTS
 	src/gui/SetupUiScaleTest.cpp
 	src/gui/BarModelEditorTest.cpp
 	src/gui/PianoRollRecordingTest.cpp
+	src/gui/SongEditorScrollTest.cpp
 	src/gui/FontScaleTest.cpp
 	src/gui/IconTest.cpp
 	src/gui/AutomatableSliderTest.cpp

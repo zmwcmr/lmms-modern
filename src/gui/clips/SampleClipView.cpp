@@ -280,7 +280,10 @@ void SampleClipView::paintEvent( QPaintEvent * pe )
 {
 	QPainter painter( this );
 
-	if( !needsUpdate() )
+	// A long clip only caches a window of the waveform. Panning can expose
+	// pixels outside that window without changing the sample itself.
+	const QRect cached(m_paintPixmapXPosition, 0, m_paintPixmap.width(), m_paintPixmap.height());
+	if (!needsUpdate() && cached.contains(pe->rect()))
 	{
 		painter.drawPixmap(m_paintPixmapXPosition, 0, m_paintPixmap);
 		return;
@@ -293,7 +296,9 @@ void SampleClipView::paintEvent( QPaintEvent * pe )
 	// Use the clip's height to avoid artifacts when rendering while something else is overlaying the clip.
 	const auto viewPortRect = QRect(0, 0, trackViewWidth * 2, rect().height());
 
-	m_paintPixmapXPosition = std::max(0, pe->rect().x() - trackViewWidth);
+	// Leave room for scrolling in either direction before the next refill.
+	const int margin = std::max(0, (viewPortRect.width() - pe->rect().width()) / 2);
+	m_paintPixmapXPosition = std::max(0, pe->rect().x() - margin);
 
 	if (m_paintPixmap.isNull() || m_paintPixmap.size() != viewPortRect.size())
 	{
@@ -359,7 +364,12 @@ void SampleClipView::paintEvent( QPaintEvent * pe )
 		.amplification = sample.amplification(),
 		.reversed = sample.reversed()};
 
+	p.setClipRect(m_paintPixmap.rect());
 	SampleThumbnailRenderer::visualize(p, param);
+	p.setClipping(false);
+
+	// Labels, the mute icon, borders and the knife marker use clip coordinates.
+	p.translate(-m_paintPixmapXPosition, 0);
 
 	if (!m_inRename) // Otherwise replaced by renaming QLineEdit
 	{
@@ -376,14 +386,14 @@ void SampleClipView::paintEvent( QPaintEvent * pe )
 	// inner border
 	p.setPen( c.lighter( 135 ) );
 	p.drawRect(
-		-m_paintPixmapXPosition + 1,
+		1,
 		1,
 		rect().right() - BORDER_WIDTH,
 		rect().bottom() - BORDER_WIDTH );
 
 	// outer border
 	p.setPen( c.darker( 200 ) );
-	p.drawRect(-m_paintPixmapXPosition, 0, rect().right(), rect().bottom());
+	p.drawRect(0, 0, rect().right(), rect().bottom());
 
 	// draw the 'muted' pixmap only if the clip was manually muted
 	if( m_clip->isMuted() )

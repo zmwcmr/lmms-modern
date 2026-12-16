@@ -279,7 +279,10 @@ void TrackContentWidget::changePosition( const TimePos & newPos )
 	}
 	setUpdatesEnabled(true);
 
-	updateBackground();
+	// Scrolling only changes the tile offset in paintEvent(). Re-enabling
+	// updates already schedules a repaint. Rebuilding the tile here would
+	// also invalidate every clip's cached drawing, including offscreen clips.
+	if (newPos < 0) { updateBackground(); }
 }
 
 

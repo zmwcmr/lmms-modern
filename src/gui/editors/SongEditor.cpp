@@ -374,7 +374,8 @@ QString SongEditor::getSnapSizeString() const
 
 void SongEditor::scrolled( int new_pos )
 {
-	update();
+	// The timeline and track contents repaint on positionChanged. The track
+	// headers and the rest of the editor stay in place.
 	emit positionChanged(m_currentPosition = TimePos(new_pos));
 	updatePositionLine();
 }
