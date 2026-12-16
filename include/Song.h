@@ -268,6 +268,7 @@ public:
 	void loadProject( const QString & filename );
 	bool guiSaveProject();
 	bool guiSaveProjectAs(const QString & filename);
+	void reportPluginSaveFailure() { if (m_savingProject) { m_pluginSaveFailed = true; } }
 	bool saveProjectFile(const QString & filename, bool withResources = false);
 
 	const QString & projectFileName() const
@@ -449,6 +450,7 @@ private:
 	std::atomic<bool> m_paused;
 
 	bool m_savingProject;
+	bool m_pluginSaveFailed = false;
 	bool m_loadingProject;
 	bool m_isCancelled;
 

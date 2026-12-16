@@ -753,7 +753,7 @@ bool Lv2HostClient::saveState(const QString& directory, int timeoutMs)
 	}
 	m_lastStateResult = -1;
 	sendMessage(message(lv2host::IdSaveState).addString(directory.toStdString()));
-	if (!waitForReply(lv2host::IdStateSaved, timeoutMs))
+	if (!waitForReply(lv2host::IdStateSaved, timeoutMs, directory))
 	{
 		return false;
 	}
@@ -824,7 +824,7 @@ void Lv2HostClient::poll()
 
 
 
-bool Lv2HostClient::waitForReply(int messageId, int timeoutMs)
+bool Lv2HostClient::waitForReply(int messageId, int timeoutMs, const QString& saveDirectory)
 {
 	QElapsedTimer timer;
 	timer.start();
@@ -854,7 +854,8 @@ bool Lv2HostClient::waitForReply(int messageId, int timeoutMs)
 			{
 				break;
 			}
-			if (m.id == messageId)
+			// A late save acknowledgement must not complete a later save.
+			if (m.id == messageId && (saveDirectory.isEmpty() || m.getQString(1) == saveDirectory))
 			{
 				return true;
 			}

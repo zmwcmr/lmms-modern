@@ -1268,6 +1268,7 @@ bool Song::saveProjectFile(const QString & filename, bool withResources)
 #endif
 
 	DataFile dataFile( DataFile::Type::SongProject );
+	m_pluginSaveFailed = false;
 	m_savingProject = true;
 
 	m_tempoModel.saveSettings( dataFile, dataFile.head(), "bpm" );
@@ -1294,7 +1295,7 @@ bool Song::saveProjectFile(const QString & filename, bool withResources)
 
 	m_savingProject = false;
 
-	bool writeStatus = dataFile.writeFile(filename, withResources);
+	const bool writeStatus = !m_pluginSaveFailed && dataFile.writeFile(filename, withResources);
 
 	// revert to a randomized global seed for Qt
 #if QT_VERSION < QT_VERSION_CHECK(6, 6, 0)
@@ -1326,6 +1327,12 @@ bool Song::guiSaveProjectAs(const QString & filename)
 	bool withResources = m_saveOptions.saveAsProjectBundle.value();
 
 	bool const saveResult = saveProjectFile(fileNameWithExtension, withResources);
+
+	if (m_pluginSaveFailed && gui::getGUI())
+	{
+		QMessageBox::warning(nullptr, tr("Project not saved"),
+			tr("A plugin could not save its state. Stop playback and try saving again."));
+	}
 
 	// After saving, restore default save options.
 	m_saveOptions.setDefaultOptions();

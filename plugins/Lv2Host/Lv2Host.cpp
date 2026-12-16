@@ -735,7 +735,7 @@ bool Lv2HostProcess::processMessage(const message& m)
 			const bool ok = saveState(m.getString(0));
 			// Values first, so the host has them when the ack arrives.
 			sendControlValues();
-			sendToHost(message(lv2host::IdStateSaved).addInt(ok ? 1 : 0));
+			sendToHost(message(lv2host::IdStateSaved).addInt(ok ? 1 : 0).addString(m.getString(0)));
 			return true;
 		}
 

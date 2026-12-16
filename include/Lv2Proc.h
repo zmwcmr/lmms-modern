@@ -210,10 +210,6 @@ public:
 	//! @param frames The length of @p buf
 	void copyBuffersToCore(SampleFrame* buf, f_cnt_t frames) const;
 
-	//! @brief Run the Lv2 plugin instance for @p frames frames
-	//! @param frames The number of frames to run
-	void run(f_cnt_t frames);
-
 	//! Hosted plugin bypass, overridden by the instrument/effect wrappers.
 	virtual bool hostedPluginBypassed() { return false; }
 	virtual void setHostedPluginBypassed(bool /* bypassed */) {}
@@ -322,7 +318,10 @@ private:
 	//! It lives as long as the plugin instance so restored samples etc.
 	//! remain available.
 	std::unique_ptr<QTemporaryDir> m_stateDir;
-	//! Serializes run() against state save/restore and against the remote
+	//! Called only after Lv2PluginHost has acquired m_stateMutex.
+	void runLocked(f_cnt_t frames);
+
+	//! Serializes runLocked() against state save/restore and against the remote
 	//! host being torn down (recursive: state saving calls the model copy
 	//! helpers while holding it).
 	std::recursive_mutex m_stateMutex;

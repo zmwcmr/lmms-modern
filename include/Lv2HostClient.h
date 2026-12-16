@@ -199,7 +199,7 @@ signals:
 	void uiClosed();
 
 private:
-	bool waitForReply(int messageId, int timeoutMs);
+	bool waitForReply(int messageId, int timeoutMs, const QString& saveDirectory = {});
 	bool waitForBlocks(std::chrono::microseconds budget, int slot = -1);
 	bool hasPendingBlocks(int slot = -1) const;
 	void resetAudioSlots();

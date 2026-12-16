@@ -155,6 +155,7 @@ private slots:
 	void messageAccessorsAreBoundsChecked();
 	void matchesInProcessGain();
 	void forwardsMidiEvents();
+	void lateSaveReply();
 	void stateRoundTrip();
 	void dspCrashIsContained();
 	void uiCrashIsContained();
@@ -517,6 +518,22 @@ void Lv2HostClientTest::forwardsMidiEvents()
 	QVERIFY(client.midiOutput().empty());
 
 	client.stop();
+}
+
+
+void Lv2HostClientTest::lateSaveReply()
+{
+	qputenv("LV2_PATH", QFileInfo(QString::fromUtf8(LMMS_FAKE_LV2_GAIN_BUNDLE)).absolutePath().toUtf8());
+	qputenv("FAKE_LV2_SLOW_SAVE", "1");
+	const auto restore = qScopeGuard([] { qunsetenv("FAKE_LV2_SLOW_SAVE"); });
+	QTemporaryDir first, second;
+	QVERIFY(first.isValid() && second.isValid());
+	Lv2HostClient client;
+	QVERIFY2(client.start(QStringLiteral(LMMS_LV2_HOST_EXECUTABLE),
+		QString::fromUtf8(GainUri), 44100, BlockSize, 15000), qPrintable(client.errorString()));
+	QVERIFY(!client.saveState(first.path(), 5));
+	QVERIFY(client.saveState(second.path()));
+	QVERIFY(QFileInfo::exists(second.filePath("state.ttl")));
 }
 
 

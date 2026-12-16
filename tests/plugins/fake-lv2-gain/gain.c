@@ -66,6 +66,15 @@ static LV2_State_Status stateSave(LV2_Handle instance,
 {
 	(void)flags;
 	(void)features;
+	if (getenv("FAKE_LV2_SLOW_SAVE") != NULL)
+	{
+#if defined(_WIN32)
+		Sleep(100);
+#else
+		struct timespec delay = {0, 100000000L};
+		nanosleep(&delay, NULL);
+#endif
+	}
 	Gain* gain = (Gain*)instance;
 	const float value = gain->gain != NULL ? *gain->gain : 0.0f;
 	return store(handle, gain->gainKey, &value, sizeof(float),

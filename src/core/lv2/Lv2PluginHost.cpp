@@ -576,7 +576,7 @@ bool Lv2PluginHost::process(const PluginProcessBlock& block)
 
 	copyInput(block);
 	m_proc->copyModelsFromCore();
-	m_proc->run(block.frames);
+	m_proc->runLocked(block.frames);
 	m_proc->copyModelsToCore();
 	copyOutput(block);
 	m_sysexStorage.clear();

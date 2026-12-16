@@ -1118,6 +1118,7 @@ void Lv2Proc::saveState(QDomDocument& doc, QDomElement& that)
 	QTemporaryDir saveDir(QDir::tempPath() + "/lmms-lv2save-XXXXXX");
 	if (!saveDir.isValid())
 	{
+		if (auto* song = Engine::getSong()) { song->reportPluginSaveFailure(); }
 		qWarning() << "Could not create temporary LV2 save directory";
 		return;
 	}
@@ -1181,6 +1182,7 @@ void Lv2Proc::saveStateRemote(QDomDocument& doc, QDomElement& that)
 	QTemporaryDir saveDir(QDir::tempPath() + "/lmms-lv2save-XXXXXX");
 	if (!saveDir.isValid())
 	{
+		if (auto* song = Engine::getSong()) { song->reportPluginSaveFailure(); }
 		qWarning() << "Could not create temporary LV2 save directory";
 		return;
 	}
@@ -1191,8 +1193,14 @@ void Lv2Proc::saveStateRemote(QDomDocument& doc, QDomElement& that)
 		// from the models and push them first so a change made just before
 		// saving is not lost.
 		copyModelsFromCore();
-		if (!m_remote->saveState(saveDir.path()))
+		// The audio thread skips this instance while its state is locked.
+		// Bound playback interruptions and fail the save instead of silently
+		// overwriting a project with incomplete plugin state.
+		auto* song = Engine::getSong();
+		const int timeoutMs = song && song->isPlaying() ? 250 : 10000;
+		if (!m_remote->saveState(saveDir.path(), timeoutMs))
 		{
+			if (song) { song->reportPluginSaveFailure(); }
 			qWarning() << "Could not save the remote LV2 state for"
 				<< qStringFromPluginNode(m_plugin, lilv_plugin_get_name);
 			return;
@@ -1412,11 +1420,8 @@ char* Lv2Proc::abstractPath(LV2_State_Map_Path_Handle handle, const char* path)
 
 
 
-void Lv2Proc::run(f_cnt_t frames)
+void Lv2Proc::runLocked(f_cnt_t frames)
 {
-	// State save/restore must not run concurrently with the plugin instance
-	std::lock_guard<std::recursive_mutex> lock(m_stateMutex);
-
 	if (m_remote)
 	{
 		runRemote(frames);
