@@ -39,6 +39,16 @@
 namespace lmms
 {
 
+namespace
+{
+// Keep the last complete bar representable in tick_t. Rendering work is
+// limited separately by the viewport, never by changing the saved pattern.
+int maxPatternSteps()
+{
+	return std::numeric_limits<tick_t>::max() / TimePos::ticksPerBar() * TimePos::stepsPerBar();
+}
+}
+
 MidiClip::MidiClip( InstrumentTrack * _instrument_track ) :
 	Clip( _instrument_track ),
 	m_instrumentTrack( _instrument_track ),
@@ -100,8 +110,7 @@ void MidiClip::resizeToFirstTrack()
 				const auto currentClipIt = std::ranges::find(instrumentTrackClips, this);
 				unsigned int currentClip = currentClipIt != instrumentTrackClips.end() ?
 					std::distance(instrumentTrackClips.begin(), currentClipIt) : -1;
-				m_steps = std::min(1024,
-					static_cast<MidiClip*>(track->getClip(currentClip))->m_steps);
+				m_steps = static_cast<MidiClip*>(track->getClip(currentClip))->m_steps;
 			}
 			break;
 		}
@@ -142,8 +151,8 @@ void MidiClip::updateLength()
 			const auto stepsFromLength = static_cast<qint64>(
 					length.getTicks()) * TimePos::stepsPerBar()
 					/ TimePos::ticksPerBar();
-			m_steps = std::min(1024, std::max(m_steps,
-				static_cast<int>(std::min<qint64>(stepsFromLength, 1024))));
+			m_steps = static_cast<int>(std::min<qint64>(maxPatternSteps(),
+				std::max<qint64>(m_steps, stepsFromLength)));
 			changeLength(length);
 			updatePatternTrack();
 			return;
@@ -175,13 +184,13 @@ TimePos MidiClip::beatClipLength() const
 	{
 		// Step notes occupy a single step, melody notes extend to their end.
 		const tick_t noteEnd = note->type() == Note::Type::Step
-			? note->pos() + 1
+			? TimePos::saturatingAdd(note->pos(), 1)
 			: static_cast<tick_t>(note->endPos());
 		max_length = std::max(max_length, noteEnd);
 	}
 
 	max_length = std::max<tick_t>(max_length,
-		m_steps * TimePos::ticksPerBar() / TimePos::stepsPerBar());
+		TimePos::stepPosition(std::min(m_steps, maxPatternSteps())).getTicks());
 
 	return TimePos{max_length}.nextFullBar() * TimePos::ticksPerBar();
 }
@@ -517,7 +526,6 @@ void MidiClip::loadSettings( const QDomElement & _this )
 		node = node.nextSibling();
         }
 
-	constexpr int maxStepsPerPattern = 1024;
 	m_steps = _this.attribute( "steps" ).toInt();
 	if( m_steps <= 0 )
 	{
@@ -525,9 +533,7 @@ void MidiClip::loadSettings( const QDomElement & _this )
 	}
 	else
 	{
-		// A malformed project can claim billions of steps, which would make
-		// the pattern editor draw billions of step buttons.
-		m_steps = std::min(m_steps, maxStepsPerPattern);
+		m_steps = std::min(m_steps, maxPatternSteps());
 	}
 
 	checkType();
@@ -590,6 +596,7 @@ void MidiClip::clear()
 
 void MidiClip::addSteps()
 {
+	if (m_steps > maxPatternSteps() - TimePos::stepsPerBar()) { return; }
 	m_steps += TimePos::stepsPerBar();
 	updateLength();
 	emit dataChanged();
@@ -597,20 +604,20 @@ void MidiClip::addSteps()
 
 void MidiClip::cloneSteps()
 {
-	int oldLength = m_steps;
-	m_steps *= 2; // cloning doubles the track
-	for(int i = 0; i < oldLength; ++i )
+	if (m_steps > maxPatternSteps() / 2) { return; }
+	const int oldSteps = m_steps;
+	m_steps *= 2;
+	// The pattern may be very sparse. Visit its original notes only.
+	const auto originals = m_notes;
+	for (const auto* note : originals)
 	{
-		Note *toCopy = noteAtStep( i );
-		if( toCopy )
-		{
-			setStep( oldLength + i, true );
-			Note *newNote = noteAtStep( oldLength + i );
-			newNote->setKey( toCopy->key() );
-			newNote->setLength( toCopy->length() );
-			newNote->setPanning( toCopy->getPanning() );
-			newNote->setVolume( toCopy->getVolume() );
-		}
+		if (note->type() != Note::Type::Step || note->pos() < 0) { continue; }
+		const auto step = (static_cast<qint64>(note->pos()) * TimePos::stepsPerBar()
+			+ TimePos::ticksPerBar() - 1) / TimePos::ticksPerBar();
+		if (step >= oldSteps || TimePos::stepPosition(step) != note->pos()) { continue; }
+		Note copy(*note);
+		copy.setPos(TimePos::stepPosition(oldSteps + step));
+		addNote(copy, false);
 	}
 	updateLength();
 	emit dataChanged();
@@ -685,12 +692,12 @@ void MidiClip::changeTimeSignature()
 	{
 		if (note->length() < 0 && note->pos() > last_pos)
 		{
-			last_pos = note->pos() + TimePos::ticksPerBar() / TimePos::stepsPerBar();
+			last_pos = TimePos::saturatingAdd(note->pos(), TimePos::ticksPerBar() / TimePos::stepsPerBar());
 		}
 	}
 	last_pos = last_pos.nextFullBar() * TimePos::ticksPerBar();
-	m_steps = std::min(1024, std::max<int>(TimePos::stepsPerBar(),
-				last_pos.getBar() * TimePos::stepsPerBar()));
+	m_steps = std::clamp(std::max(m_steps, last_pos.getBar() * TimePos::stepsPerBar()),
+		TimePos::stepsPerBar(), maxPatternSteps());
 	updateLength();
 }
 

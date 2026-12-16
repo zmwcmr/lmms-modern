@@ -48,6 +48,30 @@ private slots:
 		lmms::Engine::destroy();
 	}
 
+	void longPatternRoundTrip()
+	{
+		using namespace lmms;
+		InstrumentTrack track(Engine::patternStore());
+		for (bool explicitLength : {false, true})
+		{
+			QDomDocument doc;
+			auto input = doc.createElement("midiclip");
+			input.setAttribute("steps", 1280);
+			if (explicitLength) { input.setAttribute("len", 80 * TimePos::ticksPerBar()); }
+			MidiClip clip(&track);
+			clip.loadSettings(input);
+			clip.updateLength();
+			QCOMPARE(clip.length(), TimePos(80, 0));
+			auto saved = doc.createElement("midiclip");
+			clip.saveSettings(doc, saved);
+			QCOMPARE(saved.attribute("steps").toInt(), 1280);
+			clip.setStep(1279, true);
+			clip.cloneSteps();
+			QVERIFY(clip.noteAtStep(2559));
+			QCOMPARE(clip.length(), TimePos(160, 0));
+		}
+	}
+
 	//! A melody clip in the pattern editor is as long as its notes, and older
 	//! projects without a stored length must not be truncated (#8575).
 	void melodyClipLengthFollowsNotes()

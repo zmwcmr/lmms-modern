@@ -420,15 +420,10 @@ void MidiClipView::mousePressEvent( QMouseEvent * _me )
 	// when mouse button is pressed in pattern mode
 
 	{
-//	get the step number that was clicked on and
-//	do calculations in floats to prevent rounding errors...
-		float tmp = ((static_cast<float>(pos.x()) - BORDER_WIDTH)
-			* static_cast<float>(m_clip->m_steps)) / static_cast<float>(width() - BORDER_WIDTH * 2);
-
-		int step = int( tmp );
-
-//	debugging to ensure we get the correct step...
-//		qDebug( "Step (%f) %d", tmp, step );
+		const int w = width() - 2 * BORDER_WIDTH;
+		const int x = static_cast<int>(pos.x()) - BORDER_WIDTH;
+		if (x < 0 || x >= w) { return; }
+		const int step = static_cast<int>(static_cast<qint64>(x) * m_clip->m_steps / w);
 
 		if( step >= m_clip->m_steps )
 		{
@@ -492,12 +487,10 @@ void MidiClipView::wheelEvent(QWheelEvent * we)
 	if (m_clip->m_clipType == MidiClip::Type::BeatClip && displayPattern
 		&& pos.y() > BeatStepButtonOffset && pos.y() < BeatStepButtonOffset + embed::logicalSize(m_stepBtnOff).height())
 	{
-//	get the step number that was wheeled on and
-//	do calculations in floats to prevent rounding errors...
-		float tmp = ((float(pos.x()) - BORDER_WIDTH) *
-				float(m_clip -> m_steps)) / float(width() - BORDER_WIDTH*2);
-
-		int step = int( tmp );
+		const int w = width() - 2 * BORDER_WIDTH;
+		const int x = static_cast<int>(pos.x()) - BORDER_WIDTH;
+		if (x < 0 || x >= w) { return; }
+		const int step = static_cast<int>(static_cast<qint64>(x) * m_clip->m_steps / w);
 
 		if( step >= m_clip->m_steps )
 		{
@@ -638,7 +631,8 @@ void MidiClipView::paintEvent( QPaintEvent * )
 	NoteVector const & noteCollection = m_clip->m_notes;
 
 	// Beat clip paint event (on BB Editor)
-	if (beatClip && displayPattern)
+	// Below one pixel per step use the note overview, avoiding an unbounded button loop.
+	if (beatClip && displayPattern && m_clip->m_steps <= width() - 2 * BORDER_WIDTH)
 	{
 		const int steps = std::max(1, m_clip->m_steps);
 		const int w = width() - 2 * BORDER_WIDTH;
@@ -655,9 +649,9 @@ void MidiClipView::paintEvent( QPaintEvent * )
 			Note* n = m_clip->noteAtStep(it);
 
 			// figure out x and y coordinates for step graphic
-			const int x = BORDER_WIDTH + static_cast<int>(it * w / steps);
+			const int x = BORDER_WIDTH + static_cast<int>(static_cast<qint64>(it) * w / steps);
 
-			const bool isAtPlayPos = Engine::getSong()->getPlayPos(Song::PlayMode::Pattern) * TimePos::stepsPerBar() / TimePos::ticksPerBar() == it
+			const bool isAtPlayPos = static_cast<qint64>(Engine::getSong()->getPlayPos(Song::PlayMode::Pattern)) * TimePos::stepsPerBar() / TimePos::ticksPerBar() == it
 				&& Engine::getSong()->playMode() == Song::PlayMode::Pattern;
 
 			if (n)

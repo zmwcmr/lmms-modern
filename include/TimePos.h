@@ -168,7 +168,7 @@ public:
 
 	static int stepsPerBar() { return std::max(1, ticksPerBar() / DefaultBeatsPerBar); }
 	static void setTicksPerBar(tick_t ticks) { s_ticksPerBar = std::max<tick_t>(1, ticks); }
-	static TimePos stepPosition(int step) { return step * ticksPerBar() / stepsPerBar(); }
+	static TimePos stepPosition(int step) { return static_cast<tick_t>(static_cast<std::int64_t>(step) * ticksPerBar() / stepsPerBar()); }
 
 	static double ticksToMilliseconds(tick_t ticks, bpm_t beatsPerMinute)
 	{
