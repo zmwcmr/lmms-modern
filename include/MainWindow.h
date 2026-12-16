@@ -26,6 +26,7 @@
 #define LMMS_GUI_MAIN_WINDOW_H
 
 #include <QBasicTimer>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <QList>
 #include <QKeySequence>
@@ -205,6 +206,16 @@ private:
 
 	void toggleWindow( QWidget *window, bool forceShow = false );
 
+	//! Update the three-state window toggle icons (closed / open behind /
+	//! open in front) after the front editor or a window's visibility changes.
+	void updateWindowToggleStates();
+	//! The editor that is in front within LMMS. Detached editors count while
+	//! their top-level window is active; otherwise the workspace's active
+	//! sub-window does. Dialogs and other applications leave it unchanged.
+	QWidget* frontEditorWindow() const;
+	//! True when @p widget is one of the editor windows owned by a toolbar toggle.
+	bool isWindowToggleWindow(const QWidget* widget) const;
+
 	//! Replace the window manager title bar with an LMMS-drawn one when the
 	//! ui/ownwindowframe setting is enabled (default).
 	void applyOwnWindowFrame();
@@ -231,6 +242,9 @@ private:
 	public:
 		MovableQMdiArea(QWidget* parent = nullptr);
 		~MovableQMdiArea() {}
+		//! Keep the workspace corners rounded (it is an interior surface) and
+		//! fill the cut-away corners with the panel behind it.
+		void updateCornerShape();
 	protected:
 		void mousePressEvent(QMouseEvent* event) override;
 		void mouseMoveEvent(QMouseEvent* event) override;
@@ -292,6 +306,20 @@ private:
 	ToolButton * m_metronomeToggle;
 	ToolButton* m_songEditorButton;
 	ToolButton* m_patternEditorButton;
+
+	//! Each editor window paired with the toolbar button that toggles it.
+	struct WindowToggle
+	{
+		QWidget* window;
+		ToolButton* button;
+	};
+	QList<WindowToggle> m_windowToggles;
+	//! The editor last brought to the front, attached or detached.
+	QWidget* m_activeEditorWindow = nullptr;
+	//! Set when LMMS was just re-activated; a toolbar click that returns from
+	//! another application brings the editor forward instead of closing it.
+	QElapsedTimer m_appReactivation;
+	Qt::ApplicationState m_applicationState = Qt::ApplicationInactive;
 
 	//! The hint currently shown in the status bar, used to avoid clearing a
 	//! hint that another control has set in the meantime.

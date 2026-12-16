@@ -4934,8 +4934,7 @@ void PianoRoll::updatePositionLinePos()
 	if (hasValidMidiClip() && pos >= 0 && pos <= width() - m_whiteKeyWidth)
 	{
 		m_positionLine->show();
-		// adjust pos for piano keys width and self line width (align to rightmost of line)
-		m_positionLine->move(pos + m_whiteKeyWidth - (m_positionLine->width() - 1), keyAreaTop());
+		m_positionLine->moveTo(pos + m_whiteKeyWidth, keyAreaTop());
 	}
 	else
 	{

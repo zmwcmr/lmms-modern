@@ -48,12 +48,20 @@ namespace lmms::gui
 namespace
 {
 
+//! Share of the accent in an open-but-behind window toggle. The rest stays in
+//! the icon's original ink; only the front-most editor carries the full light.
+constexpr qreal WindowBehindTint = 0.3;
+
 // Tint just the icon, leaving the toolbar's button and menu handling to Qt.
 class NeonToolButtonFilter : public QObject
 {
 public:
 	explicit NeonToolButtonFilter(QToolButton* button)
-		: QObject(button), m_button(button), m_record(isRecordButton(button)), m_lit(isLit()),
+		: QObject(button), m_button(button), m_record(isRecordButton(button)),
+			m_windowToggle(button->property("lmmsWindowToggle").toBool()),
+			m_activeTarget(m_windowToggle && button->property("lmmsWindowActive").toBool()),
+			m_activeLevel(m_activeTarget ? 1.0 : 0.0),
+			m_lit(isLit()),
 			m_lightLevel(m_lit ? 1.0 : 0.0),
 			m_hovered(button->underMouse()),
 			m_hoverLevel(m_hovered ? 1.0 : 0.0)
@@ -64,6 +72,13 @@ public:
 			m_button->update();
 		});
 		connect(&m_lightAnimation, &QVariantAnimation::finished, this, [this] { finishPendingFade(); });
+		// The front/behind swap uses the same 140/500 ms rhythm as the light, so
+		// the accent and halo cross-fade instead of snapping.
+		m_activeAnimation.setEasingCurve(QEasingCurve::OutCubic);
+		connect(&m_activeAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+			m_activeLevel = value.toReal();
+			m_button->update();
+		});
 		// Transport keys animate their hover fill with the same timing as the
 		// icon light (ui-spec §2.4.4).
 		m_hoverAnimation.setEasingCurve(QEasingCurve::OutCubic);
@@ -112,6 +127,7 @@ protected:
 		}
 
 		updateLight();
+		updateActiveState();
 		const bool transport = m_button->property("lmmsRole") == QLatin1String("transport");
 		if (!m_record && m_lightLevel == 0.0 && !transport) return false;
 
@@ -185,7 +201,18 @@ protected:
 			empty.fill(Qt::transparent);
 			m_emptyIcon = QIcon(empty);
 		}
-		if (sourceChanged || m_renderedLevel != m_lightLevel)
+		// A window toggle stays accented while its window is open. Only the
+		// front-most editor gets the full light: an open window that another
+		// editor covers keeps a quiet accent without the halo, so the button
+		// never reads as "closed" but is still distinguishable from "in front".
+		qreal tintLevel = m_lightLevel;
+		qreal glowLevel = m_lightLevel;
+		if (m_windowToggle)
+		{
+			tintLevel *= WindowBehindTint + (1.0 - WindowBehindTint) * m_activeLevel;
+			glowLevel *= m_activeLevel;
+		}
+		if (sourceChanged || m_renderedTint != tintLevel || m_renderedGlow != glowLevel)
 		{
 			auto base = source;
 			if (m_record)
@@ -195,11 +222,12 @@ protected:
 				base = QPixmap::fromImage(image);
 			}
 			const auto icon = paddedIcon
-				? neon::buttonIcon(base, radius, lightColor, m_lightLevel) : base;
+				? neon::buttonIcon(base, radius, lightColor, tintLevel, glowLevel) : base;
 			m_renderedIcon = QIcon(icon);
 			m_renderedSize = embed::logicalSize(icon);
 			m_sourceKey = source.cacheKey();
-			m_renderedLevel = m_lightLevel;
+			m_renderedTint = tintLevel;
+			m_renderedGlow = glowLevel;
 		}
 		QPainter painter(m_button);
 		if (paddedIcon && option.toolButtonStyle != Qt::ToolButtonTextOnly)
@@ -347,6 +375,27 @@ private:
 		else { fadeOut(); }
 	}
 
+	//! Cross-fade the accent between "open behind" and "open in front".
+	void updateActiveState()
+	{
+		if (!m_windowToggle) { return; }
+		const bool target = m_button->property("lmmsWindowActive").toBool();
+		if (target == m_activeTarget) { return; }
+
+		m_activeTarget = target;
+		m_activeAnimation.stop();
+		if (!animationsEnabled())
+		{
+			m_activeLevel = target ? 1.0 : 0.0;
+			m_button->update();
+			return;
+		}
+		m_activeAnimation.setDuration(target ? neon::AttackMs : neon::FadeMs);
+		m_activeAnimation.setStartValue(m_activeLevel);
+		m_activeAnimation.setEndValue(target ? 1.0 : 0.0);
+		m_activeAnimation.start();
+	}
+
 	//! True while the light is running towards full brightness.
 	bool isAttacking() const
 	{
@@ -407,6 +456,9 @@ private:
 
 	QToolButton* const m_button;
 	const bool m_record;
+	const bool m_windowToggle;
+	bool m_activeTarget;
+	qreal m_activeLevel;
 	bool m_menuOpen = false;
 	bool m_lit;
 	qreal m_lightLevel;
@@ -414,9 +466,11 @@ private:
 	QIcon m_renderedIcon;
 	QSize m_renderedSize;
 	qint64 m_sourceKey = 0;
-	qreal m_renderedLevel = -1.0;
+	qreal m_renderedTint = -1.0;
+	qreal m_renderedGlow = -1.0;
 	bool m_fadePending = false;
 	QVariantAnimation m_lightAnimation;
+	QVariantAnimation m_activeAnimation;
 	bool m_hovered = false;
 	qreal m_hoverLevel = 0.0;
 	QVariantAnimation m_hoverAnimation;

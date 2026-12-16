@@ -43,6 +43,7 @@ class PositionLine : public QWidget
 	Q_PROPERTY(QColor recordingColor MEMBER m_recordingColor)
 public:
 	PositionLine(QWidget* parent, Song::PlayMode playMode, const TimeLineWidget& timeline);
+	void moveTo(int playheadX, int top);
 
 public slots:
 	void zoomChange(float zoom);

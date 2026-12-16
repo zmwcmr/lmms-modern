@@ -45,7 +45,11 @@ void tint(QImage& image, const QColor& color, qreal level);
 void addLcdGlow(QImage& image, int columns);
 
 // Adds a halo and faint plate reflection around an icon at its original size.
-QPixmap buttonIcon(const QPixmap& source, int radius, const QColor& color, qreal level);
+// @p level tints the glyph; @p glowLevel separates the halo from the tint so a
+// "quiet" lit state can stay readable without the light. A negative glowLevel
+// means "same as level".
+QPixmap buttonIcon(const QPixmap& source, int radius, const QColor& color, qreal level,
+	qreal glowLevel = -1.0);
 
 } // namespace lmms::gui::neon
 
