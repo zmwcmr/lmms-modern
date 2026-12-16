@@ -25,6 +25,8 @@
 
 #include "SampleThumbnailRenderer.h"
 
+#include <cmath>
+
 #include <QFileInfo>
 #include <QPainter>
 
@@ -75,7 +77,17 @@ void SampleThumbnailRenderer::visualize(QPainter& painter, VisualizationParamete
 	painter.save();
 	painter.setRenderHint(QPainter::Antialiasing, true);
 
-	for (double out = drawStart; out < drawEnd; ++out)
+	// Skip peak lookups outside the cached waveform window. Keep the original
+	// pixel alignment and sample mapping when the window moves.
+	double first = drawStart;
+	double end = drawEnd;
+	if (painter.hasClipping())
+	{
+		const auto clip = painter.clipBoundingRect();
+		first += std::max(0., std::floor(clip.left() - drawStart) - 1);
+		end = std::min(drawEnd, clip.right() + 1.);
+	}
+	for (double out = first; out < end; ++out)
 	{
 		const auto progressStart = (out - drawStart) / (drawEnd - drawStart);
 		const auto peakStart
