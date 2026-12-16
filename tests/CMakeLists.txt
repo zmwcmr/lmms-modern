@@ -234,20 +234,22 @@ if(TARGET vst3effect)
 	add_dependencies(HostedPluginPanelTest vst3effect)
 endif()
 
-add_executable(EffectPanelLayoutTest src/gui/EffectPanelLayoutTest.cpp)
-target_include_directories(EffectPanelLayoutTest PRIVATE $<TARGET_PROPERTY:lmmsobjs,INCLUDE_DIRECTORIES>)
-target_static_libraries(EffectPanelLayoutTest PRIVATE lmmsobjs)
-target_link_libraries(EffectPanelLayoutTest PRIVATE ${QT_LIBRARIES} ${QT_QTTEST_LIBRARY})
-target_compile_features(EffectPanelLayoutTest PRIVATE cxx_std_20)
-target_compile_definitions(EffectPanelLayoutTest PRIVATE LMMS_TESTING)
-set_target_properties(EffectPanelLayoutTest PROPERTIES ENABLE_EXPORTS TRUE)
-add_dependencies(EffectPanelLayoutTest delay multitapecho waveshaper)
-foreach(font_size 9 18)
-	add_test(NAME EffectPanelLayoutTest_${font_size} COMMAND EffectPanelLayoutTest)
-	set_tests_properties(EffectPanelLayoutTest_${font_size} PROPERTIES
-		ENVIRONMENT "XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR};LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;LMMS_THEME_PATH=${CMAKE_SOURCE_DIR}/data/themes/default;LMMS_PANEL_TEST_FONT_PT=${font_size}"
-		RESOURCE_LOCK "qt-gui")
-endforeach()
+if(TARGET delay AND TARGET multitapecho AND TARGET waveshaper)
+	add_executable(EffectPanelLayoutTest src/gui/EffectPanelLayoutTest.cpp)
+	target_include_directories(EffectPanelLayoutTest PRIVATE $<TARGET_PROPERTY:lmmsobjs,INCLUDE_DIRECTORIES>)
+	target_static_libraries(EffectPanelLayoutTest PRIVATE lmmsobjs)
+	target_link_libraries(EffectPanelLayoutTest PRIVATE ${QT_LIBRARIES} ${QT_QTTEST_LIBRARY})
+	target_compile_features(EffectPanelLayoutTest PRIVATE cxx_std_20)
+	target_compile_definitions(EffectPanelLayoutTest PRIVATE LMMS_TESTING)
+	set_target_properties(EffectPanelLayoutTest PROPERTIES ENABLE_EXPORTS TRUE)
+	add_dependencies(EffectPanelLayoutTest delay multitapecho waveshaper)
+	foreach(font_size 9 18)
+		add_test(NAME EffectPanelLayoutTest_${font_size} COMMAND EffectPanelLayoutTest)
+		set_tests_properties(EffectPanelLayoutTest_${font_size} PROPERTIES
+			ENVIRONMENT "XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR};LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;LMMS_THEME_PATH=${CMAKE_SOURCE_DIR}/data/themes/default;LMMS_PANEL_TEST_FONT_PT=${font_size}"
+			RESOURCE_LOCK "qt-gui")
+	endforeach()
+endif()
 
 add_executable(UiScaleStartupTest src/gui/UiScaleStartupTest.cpp)
 target_include_directories(UiScaleStartupTest PRIVATE "${CMAKE_SOURCE_DIR}/include")
@@ -284,7 +286,7 @@ if(WANT_VST3)
 	add_test(NAME Vst3PresetTest COMMAND Vst3PresetTest)
 endif()
 
-if(WANT_SFZ)
+if(TARGET sfizzplayer)
 	# The SFZ player is a regular plugin module: the test drives it through the
 	# generic Plugin / Instrument interfaces only.
 	add_executable(SfizzPlayerTest
@@ -313,7 +315,7 @@ if(WANT_SFZ)
 		RESOURCE_LOCK "qt-gui")
 endif()
 
-if(WANT_SFZ)
+if(TARGET sfizzplayer)
 	# Paints the real instrument panel, which needs the whole GUI application.
 	add_executable(SfizzPlayerViewTest
 		src/gui/SfizzPlayerViewTest.cpp
@@ -500,7 +502,7 @@ if(WANT_CLAP)
 		LMMS_FAKE_CLAP_BUNDLE="$<TARGET_FILE:FakeClap>"
 		LMMS_TEST_CLAP_HOST="$<TARGET_FILE:lmms-clap-host>"
 	)
-	add_dependencies(ClapRemoteHostClientTest FakeClap)
+	add_dependencies(ClapRemoteHostClientTest FakeClap lmms-clap-host)
 	add_test(NAME ClapRemoteHostClientTest
 		COMMAND ClapRemoteHostClientTest)
 	set_tests_properties(ClapRemoteHostClientTest PROPERTIES
@@ -515,6 +517,8 @@ target_include_directories(LmmsRoundTrip PRIVATE
 target_static_libraries(LmmsRoundTrip PRIVATE lmmsobjs)
 target_link_libraries(LmmsRoundTrip PRIVATE ${QT_LIBRARIES})
 target_compile_features(LmmsRoundTrip PRIVATE cxx_std_20)
+# Project instruments resolve core symbols from their host executable.
+set_target_properties(LmmsRoundTrip PROPERTIES ENABLE_EXPORTS TRUE)
 
 if(LMMS_BUILD_LINUX AND WANT_VST3 AND TARGET fake-vst3)
 	set(FAKE_VST3_BUNDLE "${CMAKE_BINARY_DIR}/plugins/fake-vst3.vst3")

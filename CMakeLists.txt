@@ -342,8 +342,10 @@ IF(EXISTS "${QT_TRANSLATIONS_DIR}")
 	ADD_DEFINITIONS("-DQT_TRANSLATIONS_DIR=\"${QT_TRANSLATIONS_DIR}\"")
 ENDIF()
 
-FIND_PACKAGE(Qt${QT_VERSION_MAJOR}Test)
-SET(QT_QTTEST_LIBRARY Qt${QT_VERSION_MAJOR}::Test)
+if(BUILD_TESTING)
+	find_package(Qt${QT_VERSION_MAJOR}Test REQUIRED)
+	set(QT_QTTEST_LIBRARY Qt${QT_VERSION_MAJOR}::Test)
+endif()
 
 # check for libsndfile
 find_package(SndFile 1.0.29 REQUIRED)
@@ -887,7 +889,36 @@ include(CompileCache)
 ADD_SUBDIRECTORY(cmake)
 ADD_SUBDIRECTORY(src)
 ADD_SUBDIRECTORY(plugins)
-ADD_SUBDIRECTORY(tests)
+if(WANT_CLAP)
+	add_executable(lmms-clap-host
+		plugins/ClapBase/clap-host/main.cpp
+		plugins/ClapBase/ClapPluginHost.cpp
+		src/gui/X11EditorWindow.cpp)
+	target_include_directories(lmms-clap-host PRIVATE
+		"${CMAKE_SOURCE_DIR}/include"
+		"${CMAKE_BINARY_DIR}/src"
+		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include"
+		"${CMAKE_SOURCE_DIR}/plugins/Vst3Base"
+		"${CMAKE_SOURCE_DIR}/plugins/ClapBase"
+		"${CMAKE_SOURCE_DIR}/src/gui")
+	target_link_libraries(lmms-clap-host PRIVATE Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network X11 ${CMAKE_DL_LIBS} pthread)
+	install(TARGETS lmms-clap-host RUNTIME DESTINATION "${PLUGIN_DIR}")
+	add_executable(lmms-clap-scanner
+		plugins/ClapBase/clap-scanner/main.cpp)
+	target_include_directories(lmms-clap-scanner PRIVATE
+		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include")
+	target_link_libraries(lmms-clap-scanner PRIVATE Qt${QT_VERSION_MAJOR}::Core ${CMAKE_DL_LIBS})
+	# Keep helper executables next to the other plugin hosts/scanners in the
+	# build tree, matching the installed layout in PLUGIN_DIR.
+	set_target_properties(lmms-clap-host lmms-clap-scanner PROPERTIES
+		RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins")
+	install(TARGETS lmms-clap-scanner RUNTIME DESTINATION "${PLUGIN_DIR}")
+	set_property(GLOBAL APPEND PROPERTY PLUGINS_BUILT lmms-clap-host lmms-clap-scanner)
+endif()
+
+if(BUILD_TESTING)
+	add_subdirectory(tests)
+endif()
 ADD_SUBDIRECTORY(data)
 
 # install tasks
@@ -1026,41 +1057,3 @@ if(MSVC)
 	SET(CMAKE_INSTALL_UCRT_LIBRARIES TRUE)
 endif()
 INCLUDE(InstallRequiredSystemLibraries)
-
-
-if(WANT_CLAP)
-	add_library(clapbase STATIC plugins/ClapBase/ClapPluginHost.cpp)
-	add_executable(lmms-clap-host
-		plugins/ClapBase/clap-host/main.cpp
-		plugins/ClapBase/ClapPluginHost.cpp
-		src/gui/X11EditorWindow.cpp)
-	target_include_directories(lmms-clap-host PRIVATE
-		"${CMAKE_SOURCE_DIR}/include"
-		"${CMAKE_BINARY_DIR}/src"
-		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include"
-		"${CMAKE_SOURCE_DIR}/plugins/Vst3Base"
-		"${CMAKE_SOURCE_DIR}/plugins/ClapBase"
-		"${CMAKE_SOURCE_DIR}/src/gui")
-	target_link_libraries(lmms-clap-host PRIVATE Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network X11 ${CMAKE_DL_LIBS} pthread)
-	install(TARGETS lmms-clap-host RUNTIME DESTINATION "${PLUGIN_DIR}")
-	add_executable(lmms-clap-scanner
-		plugins/ClapBase/clap-scanner/main.cpp)
-	target_include_directories(lmms-clap-scanner PRIVATE
-		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include")
-	target_link_libraries(lmms-clap-scanner PRIVATE Qt${QT_VERSION_MAJOR}::Core ${CMAKE_DL_LIBS})
-	# Keep helper executables next to the other plugin hosts/scanners in the
-	# build tree, matching the installed layout in PLUGIN_DIR.
-	set_target_properties(lmms-clap-host lmms-clap-scanner PROPERTIES
-		RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins")
-	install(TARGETS lmms-clap-scanner RUNTIME DESTINATION "${PLUGIN_DIR}")
-	# The remote-client test lives in tests/, which is configured before this
-	# target; attach the build dependency now that the executable exists.
-	if(TARGET ClapRemoteHostClientTest)
-		add_dependencies(ClapRemoteHostClientTest lmms-clap-host)
-	endif()
-	target_include_directories(clapbase PRIVATE
-		"${CMAKE_SOURCE_DIR}/include"
-		"${CMAKE_BINARY_DIR}/src"
-		"${CMAKE_SOURCE_DIR}/src/3rdparty/clap/include")
-	target_link_libraries(clapbase PRIVATE Qt${QT_VERSION_MAJOR}::Core)
-endif()

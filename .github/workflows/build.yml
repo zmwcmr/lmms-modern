@@ -100,6 +100,29 @@ jobs:
           ccache --show-stats
         env:
           CCACHE_MAXSIZE: 500M
+  linux-qt6:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            $(xargs < .github/workflows/deps-ubuntu-24.04-gcc.txt) \
+            qt6-base-dev qt6-base-private-dev qt6-svg-dev qt6-tools-dev qt6-tools-dev-tools \
+            qt6-l10n-tools libfltk1.3-dev ninja-build xvfb xauth zlib1g-dev
+      - name: Build default toolkit
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -Werror=dev
+          cmake --build build --parallel "$(nproc)"
+      - name: Run tests
+        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build -j2 --output-on-failure
+      - name: Exercise X11 editor and focus behavior
+        run: QT_QPA_PLATFORM=xcb xvfb-run -a ctest --test-dir build -L x11 --no-tests=error --output-on-failure
+
   linux-arm64:
     name: linux-arm64
     runs-on: ubuntu-24.04-arm
@@ -204,6 +227,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       CMAKE_OPTS: >-
+        -Werror=dev
         -DUSE_WERROR=OFF
         -DCMAKE_BUILD_TYPE=RelWithDebInfo
         -DTARGET_UARCH=official
@@ -295,6 +319,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       CMAKE_OPTS: >-
+        -Werror=dev
         -DUSE_WERROR=ON
         -DCMAKE_BUILD_TYPE=RelWithDebInfo
         -DTARGET_UARCH=official
@@ -419,6 +444,7 @@ jobs:
             -B build `
             -G Ninja `
             --toolchain C:/vcpkg/scripts/buildsystems/vcpkg.cmake `
+            -Werror=dev `
             -DCMAKE_BUILD_TYPE=RelWithDebInfo `
             -DTARGET_UARCH=official `
             -DWANT_QT6=ON `

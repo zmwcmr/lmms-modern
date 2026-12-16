@@ -204,7 +204,9 @@ SET(LMMS_REQUIRED_LIBS ${LMMS_REQUIRED_LIBS}
 	${EXTRA_LIBRARIES}
 )
 
+find_package(ZLIB REQUIRED)
 target_link_libraries(lmmsobjs
+	ZLIB::ZLIB
 	${LMMS_REQUIRED_LIBS}
 )
 target_static_libraries(lmmsobjs ringbuffer)
