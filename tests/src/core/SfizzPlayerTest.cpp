@@ -600,6 +600,26 @@ private slots:
 	}
 
 	//! Loading a relocated library inlines includes and fixes sample paths
+	void remapsSpacedSamplePaths()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		const QString path = dir.filePath("spaces.sfz");
+		QVERIFY(writeTextFile(path,
+				"<region> sample=Old Library/kick 1.wav key=60\n"
+				"<region> sample=\"Old Library/snare 2.wav\" key=61\n"));
+		const QString kick = dir.filePath("Old Library/kick 1.wav");
+		const QString snare = dir.filePath("Old Library/snare 2.wav");
+		QCOMPARE(SfzCcDefaults::scanSamples(path).missing, (QStringList{kick, snare}));
+		const QString a = dir.filePath("Program Files/kick 1.wav");
+		const QString b = dir.filePath("Program Files/snare 2.wav");
+		bool ok = false;
+		const auto text = SfzCcDefaults::flattenForRemap(path, {}, {{kick, a}, {snare, b}}, &ok);
+		QVERIFY(ok);
+		QVERIFY(text.contains("sample=" + a + " key=60"));
+		QVERIFY(text.contains("sample=" + b + " key=61"));
+	}
+
 	void flattensIncludesForRelocatedSamples()
 	{
 		QTemporaryDir dir;

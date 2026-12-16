@@ -222,6 +222,11 @@ void commitKeyswitchLabel( Reader & reader )
 
 void readFile( const QString & path, Reader & reader, int depth );
 
+// Like sfizz's Parser::processOpcode, allow spaces until the next
+// opcode, directive or header. Accept quoted input as a compatibility aid.
+const QRegularExpression samplePattern(
+	QStringLiteral(R"sfz(\bsample\s*=\s*(?:"([^"]*)"|([^<\r\n]+?))(?=\s+(?:[\w$]+\s*=|#(?:include|define)\b)|\s*<|\s*$))sfz"));
+
 void readText( const QString & text, const QString & baseDir, Reader & reader, int depth )
 {
 	static const QRegularExpression definePattern(
@@ -248,8 +253,6 @@ void readText( const QString & text, const QString & baseDir, Reader & reader, i
 			QStringLiteral( "^\\s*bend_down\\s*=\\s*(-?[0-9]+(?:\\.[0-9]+)?)" ) );
 	static const QRegularExpression defaultPathPattern(
 			QStringLiteral( "^\\s*default_path\\s*=\\s*(.+)$" ) );
-	static const QRegularExpression samplePattern(
-			QStringLiteral( "\\bsample\\s*=\\s*(?:\"([^\"]*)\"|([^\\s]+))" ) );
 
 	const auto lines = stripComments( text ).split( QLatin1Char( '\n' ) );
 	for( const QString & rawLine : lines )
@@ -276,7 +279,8 @@ void readText( const QString & text, const QString & baseDir, Reader & reader, i
 
 		const QString expanded = expandMacros( line, reader.macros );
 
-		if( expanded.startsWith( QLatin1Char( '<' ) ) )
+		const bool header = expanded.startsWith( QLatin1Char( '<' ) );
+		if( header )
 		{
 			commitKeyswitchLabel( reader );
 			reader.swLabel.clear();
@@ -288,16 +292,8 @@ void readText( const QString & text, const QString & baseDir, Reader & reader, i
 			{
 				reader.defaultPath.clear();
 			}
-			// A region header may carry opcodes on the same line
-			if( auto match = samplePattern.match( expanded ); match.hasMatch() )
-			{
-				checkSample( reader, match.captured( 1 ).isEmpty()
-						? match.captured( 2 ) : match.captured( 1 ) );
-			}
-			continue;
 		}
-
-		if( auto match = defaultPathPattern.match( expanded ); match.hasMatch() )
+		else if( auto match = defaultPathPattern.match( expanded ); match.hasMatch() )
 		{
 			QString path = match.captured( 1 ).trimmed();
 			if( path.startsWith( QLatin1Char( '"' ) )
@@ -310,10 +306,14 @@ void readText( const QString & text, const QString & baseDir, Reader & reader, i
 			continue;
 		}
 
-		if( auto match = samplePattern.match( expanded ); match.hasMatch() )
+		auto samples = samplePattern.globalMatch(expanded);
+		if (header || samples.hasNext())
 		{
-			checkSample( reader, match.captured( 1 ).isEmpty()
-					? match.captured( 2 ) : match.captured( 1 ) );
+			while (samples.hasNext())
+			{
+				const auto match = samples.next();
+				checkSample(reader, match.captured(1).isEmpty() ? match.captured(2) : match.captured(1));
+			}
 			continue;
 		}
 
@@ -474,8 +474,6 @@ struct Flattener
 				QStringLiteral( "^\\s*#include\\s+\"([^\"]+)\"" ) );
 		static const QRegularExpression defaultPathPattern(
 				QStringLiteral( "^\\s*default_path\\s*=\\s*(.+)$" ) );
-		static const QRegularExpression samplePattern(
-				QStringLiteral( "\\bsample\\s*=\\s*(?:\"([^\"]*)\"|([^\\s]+))" ) );
 
 		const QStringList lines = stripComments( raw ).split( QLatin1Char( '\n' ) );
 		for( const QString & rawLine : lines )
@@ -531,29 +529,21 @@ struct Flattener
 			}
 
 			const QString expanded = expandMacros( line, macros );
-			auto match = samplePattern.match( expanded );
-			if( !match.hasMatch() )
+			auto matches = samplePattern.globalMatch(expanded);
+			QString rewritten;
+			int offset = 0;
+			while (matches.hasNext())
 			{
-				out.append( expanded );
-				continue;
+				const auto match = matches.next();
+				const auto name = match.captured(1).isEmpty() ? match.captured(2) : match.captured(1);
+				if (name.isEmpty() || name.startsWith(QLatin1Char('*'))) { continue; }
+				const auto original = resolve(name);
+				// sfizz treats quote characters as part of the file name.
+				rewritten += expanded.mid(offset, match.capturedStart() - offset);
+				rewritten += QStringLiteral("sample=") + QDir::fromNativeSeparators(remap.value(original, original));
+				offset = match.capturedEnd();
 			}
-
-			const QString name = match.captured( 1 ).isEmpty()
-					? match.captured( 2 ) : match.captured( 1 );
-			if( name.startsWith( QLatin1Char( '*' ) ) )
-			{
-				out.append( expanded );
-				continue;
-			}
-
-			const QString original = resolve( name );
-			const auto replacement = remap.constFind( original );
-			const QString target = replacement == remap.constEnd()
-					? original : replacement.value();
-
-			QString rewritten = expanded;
-			rewritten.replace( match.capturedStart(), match.capturedLength(),
-					QStringLiteral( "sample=" ) + target );
+			rewritten += expanded.mid(offset);
 			out.append( rewritten );
 		}
 	}

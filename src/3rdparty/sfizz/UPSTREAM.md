@@ -24,7 +24,16 @@ header-only helpers).
 `benchmarks/` was removed because it only carries ~12 MB of benchmark audio and
 is disabled at configure time. Everything else, including `tests/`, is kept so
 that local changes to the engine can be checked against the upstream test suite
-(`-DSFIZZ_TESTS=ON`).
+in a standalone build. The LMMS build forces SFIZZ_TESTS off to keep the
+engine suite separate from LMMS tests.
+
+```sh
+cmake -S src/3rdparty/sfizz -B build-sfizz -DSFIZZ_TESTS=ON -DSFIZZ_JACK=OFF \
+  -DSFIZZ_RENDER=OFF -DSFIZZ_DEMOS=OFF -DSFIZZ_BENCHMARKS=OFF \
+  -DSFIZZ_GIT_SUBMODULE_CHECK=OFF -DENABLE_LTO=OFF
+cmake --build build-sfizz --target sfizz_tests
+ctest --test-dir build-sfizz --output-on-failure
+```
 
 ## LMMS patches
 

@@ -95,6 +95,8 @@ private slots:
 	{
 		// main.cpp normally does this before creating the GUI
 		NotePlayHandleManager::init();
+		QVERIFY(m_workspace.isValid());
+		ConfigManager::inst()->setWorkingDir(m_workspace.path());
 		ConfigManager::inst()->setValue("app", "configured", "1");
 		ConfigManager::inst()->setValue("audioengine", "audiodev", "Dummy (no sound output)");
 		ConfigManager::inst()->setValue("audioengine", "mididev", "Dummy");
@@ -273,6 +275,7 @@ private slots:
 	}
 
 private:
+	QTemporaryDir m_workspace;
 	GuiApplication* m_gui = nullptr;
 };
 

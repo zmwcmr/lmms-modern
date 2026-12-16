@@ -24,15 +24,16 @@
 
 #include <algorithm>
 #include <cmath>
-#include <condition_variable>
 #include <memory>
 #include <mutex>
-#include <thread>
 
 #include <QDir>
 #include <QDomElement>
 #include <QFileInfo>
 #include <QMetaObject>
+#include <QThreadPool>
+#include <QRunnable>
+#include "PluginScanNotifier.h"
 #include <QRegularExpression>
 #include <QString>
 
@@ -144,50 +145,28 @@ constexpr int MaxSfizzBlockSize = 8192;
 //! Raw MIDI pitch bend value which leaves the pitch unchanged
 constexpr int PitchBendCenter = ( MidiMaxPitchBend + 1 ) / 2;
 
-//! Serializes background parses across instruments
-std::mutex & parseMutex()
+// Serialize expensive loads without spawning a detached thread per request.
+// Clear pending work and join the current load before Qt and the engine exit.
+struct ParseQueue
 {
-	static std::mutex mutex;
-	return mutex;
-}
+	QThreadPool pool;
+	std::atomic<bool> stopping{false};
 
-//! Tracks detached parse threads so the process waits for them before Qt's
-//! globals are destroyed. Without this, quitting (or a short render) while a
-//! bank is still being parsed crashes inside QRegularExpression / QFile.
-struct ParseRegistry
-{
-	std::mutex mutex;
-	std::condition_variable cv;
-	int active = 0;
-
-	~ParseRegistry()
+	ParseQueue()
 	{
-		std::unique_lock<std::mutex> lock( mutex );
-		cv.wait( lock, [this] { return active == 0; } );
+		pool.setMaxThreadCount(1);
+		PluginScanNotifier::registerShutdownHandler([this] {
+			stopping.store(true);
+			pool.clear();
+			pool.waitForDone();
+		});
 	}
 };
 
-ParseRegistry & parseRegistry()
+ParseQueue& parseQueue()
 {
-	static ParseRegistry registry;
-	return registry;
-}
-
-void parseRegistryBegin()
-{
-	auto & registry = parseRegistry();
-	std::lock_guard<std::mutex> lock( registry.mutex );
-	++registry.active;
-}
-
-void parseRegistryEnd()
-{
-	auto & registry = parseRegistry();
-	{
-		std::lock_guard<std::mutex> lock( registry.mutex );
-		--registry.active;
-		registry.cv.notify_all();
-	}
+	static ParseQueue queue;
+	return queue;
 }
 
 //! Shortest path the project can store for an SFZ file. Only the bases that
@@ -437,7 +416,7 @@ void SfizzInstrument::loadFile( const QString & _file )
 	const QString sampleRoot = m_sampleRoot;
 
 	auto parse = [path, sampleRoot, sampleRate, blockSize, voices, preloadKb,
-			defaultVolumeDb, gainDb, markModified, generation]()
+			defaultVolumeDb, gainDb, markModified, generation](const auto& cancelled)
 			-> std::shared_ptr<LoadResult>
 	{
 		auto result = std::make_shared<LoadResult>();
@@ -469,6 +448,7 @@ void SfizzInstrument::loadFile( const QString & _file )
 			// be missing (sfizz drops them silently). One pass over the file
 			// collects all of it before the engine sees the audio.
 			const auto fileInfo = SfzCcDefaults::readInfo( path, true );
+			if (cancelled()) { return {}; }
 			result->keyLabels = fileInfo.keyLabels;
 			result->bendUpCents = fileInfo.bendRange.upCents;
 			result->bendDownCents = fileInfo.bendRange.downCents;
@@ -486,6 +466,7 @@ void SfizzInstrument::loadFile( const QString & _file )
 			if( !fileInfo.samples.missing.isEmpty() && !sampleRoot.isEmpty() )
 			{
 				const auto index = SfzCcDefaults::indexSampleFiles( sampleRoot );
+				if (cancelled()) { return {}; }
 				remap = SfzCcDefaults::locateSamples(
 						fileInfo.samples.missing, index );
 			}
@@ -509,6 +490,7 @@ void SfizzInstrument::loadFile( const QString & _file )
 				bool flattened = false;
 				const QString text = SfzCcDefaults::flattenForRemap( path,
 						defines, remap, &flattened );
+				if (cancelled()) { return {}; }
 				if( flattened )
 				{
 					result->loaded = sfizz_load_string( synth,
@@ -577,56 +559,27 @@ void SfizzInstrument::loadFile( const QString & _file )
 	// make the rendered audio depend on parse timing.
 	if( Engine::audioEngine()->renderOnly() )
 	{
-		applyLoadResult( parse() );
+		applyLoadResult( parse([] { return false; }) );
 		return;
 	}
 
-	// The track can be painted immediately; the audio thread keeps rendering
-	// the previous synth until the swap. The process waits for running parses
-	// before Qt's globals are destroyed (see ParseRegistry).
-	const std::shared_ptr<LoadGuard> guard = m_loadGuard;
-	parseRegistryBegin();
-	try
-	{
-		std::thread( [this, guard, parse, generation] {
-			struct ParseDone
-			{
-				~ParseDone() { parseRegistryEnd(); }
-			} parseDone;
-			(void) parseDone;
-
-			// Parsing is CPU bound: let one instrument parse at a time so a
-			// second drag waits instead of competing for the cores.
-			std::unique_lock<std::mutex> parseLock( parseMutex() );
-			{
-				std::lock_guard<std::mutex> guardLock( guard->mutex );
-				if( !guard->alive
-						|| guard->generation.load( std::memory_order_relaxed )
-							!= generation )
-				{
-					return;
-				}
-			}
-
-			const std::shared_ptr<LoadResult> result = parse();
-
-			{
-				std::lock_guard<std::mutex> guardLock( guard->mutex );
-				if( !guard->alive )
-				{
-					return;
-				}
-				QMetaObject::invokeMethod( this,
-						[this, result] { applyLoadResult( result ); },
-						Qt::QueuedConnection );
-			}
-		} ).detach();
-	}
-	catch( ... )
-	{
-		parseRegistryEnd();
-		throw;
-	}
+	auto& queue = parseQueue();
+	if (queue.stopping.load()) { return; }
+	const auto guard = m_loadGuard;
+	queue.pool.start(QRunnable::create([this, guard, parse, generation, &queue] {
+		const auto cancelled = [&] {
+			return queue.stopping.load()
+				|| guard->generation.load(std::memory_order_relaxed) != generation;
+		};
+		{
+			std::lock_guard<std::mutex> lock(guard->mutex);
+			if (!guard->alive || cancelled()) { return; }
+		}
+		const auto result = parse(cancelled);
+		std::lock_guard<std::mutex> lock(guard->mutex);
+		if (!guard->alive || cancelled()) { return; }
+		QMetaObject::invokeMethod(this, [this, result] { applyLoadResult(result); }, Qt::QueuedConnection);
+	}));
 }
 
 

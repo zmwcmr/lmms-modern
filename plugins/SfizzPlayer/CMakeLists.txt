@@ -26,6 +26,8 @@ SET(ENABLE_LTO                OFF CACHE BOOL "" FORCE)
 
 # Mark the vendored engine as a system subtree so its targets use the
 # third-party warning flags (-w) instead of the project's -Werror set.
+# Keep author warnings visible without promoting vendored diagnostics to errors.
+set(CMAKE_SUPPRESS_DEVELOPER_ERRORS TRUE)
 if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.25")
 	ADD_SUBDIRECTORY("${CMAKE_SOURCE_DIR}/src/3rdparty/sfizz"
 		"${CMAKE_BINARY_DIR}/3rdparty/sfizz" EXCLUDE_FROM_ALL SYSTEM)
@@ -33,6 +35,7 @@ else()
 	ADD_SUBDIRECTORY("${CMAKE_SOURCE_DIR}/src/3rdparty/sfizz"
 		"${CMAKE_BINARY_DIR}/3rdparty/sfizz" EXCLUDE_FROM_ALL)
 endif()
+unset(CMAKE_SUPPRESS_DEVELOPER_ERRORS)
 
 INCLUDE(BuildPlugin)
 
