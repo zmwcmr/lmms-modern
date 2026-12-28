@@ -627,10 +627,15 @@ int main( int argc, char * * argv )
 
 
 			DataFile dataFile( QString::fromLocal8Bit( argv[i] ) );
+			if (dataFile.type() == DataFile::Type::Unknown || dataFile.content().isNull())
+			{
+				qWarning("Cannot upgrade an invalid input file.");
+				return EXIT_FAILURE;
+			}
 
 			if( argc > i+1 ) // output file specified
 			{
-				dataFile.writeFile( QString::fromLocal8Bit( argv[i+1] ) );
+				return dataFile.writeFile(QString::fromLocal8Bit(argv[i+1])) ? EXIT_SUCCESS : EXIT_FAILURE;
 			}
 			else // no output file specified; use stdout
 			{
@@ -651,12 +656,16 @@ int main( int argc, char * * argv )
 			}
 
 			DataFile dataFile(QString::fromLocal8Bit(argv[i]));
+			if (dataFile.type() == DataFile::Type::Unknown || dataFile.content().isNull())
+			{
+				qWarning("Cannot bundle an invalid input file.");
+				return EXIT_FAILURE;
+			}
 
 			if (argc > i+1) // Project bundle file name given
 			{
 				printf("Making bundle\n");
-				dataFile.writeFile(QString::fromLocal8Bit(argv[i+1]), true);
-				return EXIT_SUCCESS;
+				return dataFile.writeFile(QString::fromLocal8Bit(argv[i+1]), true) ? EXIT_SUCCESS : EXIT_FAILURE;
 			}
 			else
 			{

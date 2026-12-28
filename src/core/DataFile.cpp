@@ -480,6 +480,31 @@ void DataFile::write( QTextStream & _strm )
 
 
 
+// Keep the original in place until QSaveFile commits the replacement. Rotate
+// the backup atomically too, so a short write cannot destroy the last copy.
+static bool saveBackup(const QString& path, const QString& backupPath)
+{
+	QFile original(path);
+	QSaveFile backup(backupPath);
+	if (!QFileInfo(path).isFile() || QFileInfo(backupPath).isSymLink()
+		|| !original.open(QIODevice::ReadOnly) || !backup.open(QIODevice::WriteOnly))
+	{
+		return false;
+	}
+	backup.setPermissions(original.permissions());
+
+	std::array<char, 64 * 1024> buffer;
+	while (true)
+	{
+		const auto count = original.read(buffer.data(), buffer.size());
+		if (count < 0) { return false; }
+		if (count == 0) { break; }
+		if (backup.write(buffer.data(), count) != count) { return false; }
+	}
+	return backup.commit();
+}
+
+
 bool DataFile::writeFile(const QString& filename, bool withResources)
 {
 	// Small lambda function for displaying errors
@@ -511,7 +536,6 @@ bool DataFile::writeFile(const QString& filename, bool withResources)
 	const QString fullName = withResources
 		? nameWithExtension(bundleDir + "/" + fInfo.fileName())
 		: nameWithExtension(filename);
-	const QString fullNameTemp = fullName + ".new";
 	const QString fullNameBak = fullName + ".bak";
 
 	using gui::SongEditor;
@@ -557,7 +581,7 @@ bool DataFile::writeFile(const QString& filename, bool withResources)
 		}
 	}
 
-	QSaveFile outfile(fullNameTemp);
+	QSaveFile outfile(fullName);
 
 	if (!outfile.open(QIODevice::WriteOnly | QIODevice::Truncate))
 	{
@@ -583,27 +607,21 @@ bool DataFile::writeFile(const QString& filename, bool withResources)
 		write( ts );
 	}
 
+	if (QFileInfo::exists(fullName) && !ConfigManager::inst()->value("app", "disablebackup").toInt()
+		&& !saveBackup(fullName, fullNameBak))
+	{
+		showError(SongEditor::tr("Could not write file"),
+			SongEditor::tr("Could not back up %1 to %2. The original file was not changed.")
+				.arg(fullName, fullNameBak));
+		return false;
+	}
+
 	if (!outfile.commit())
 	{
 		showError(SongEditor::tr("Could not write file"),
 			SongEditor::tr("An unknown error has occurred and the file could not be saved."));
 		return false;
 	}
-
-	if (ConfigManager::inst()->value("app", "disablebackup").toInt())
-	{
-		// remove current file
-		QFile::remove(fullName);
-	}
-	else
-	{
-		// remove old backup file
-		QFile::remove(fullNameBak);
-		// move current file to backup file
-		QFile::rename(fullName, fullNameBak);
-	}
-	// move temporary file to current file
-	QFile::rename(fullNameTemp, fullName);
 
 	return true;
 }
