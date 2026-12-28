@@ -1,38 +1,32 @@
 # Plugin hosting
 
-Everything about hosting third-party plugins (VST2, VST3, LV2 and CLAP) in
-LMMS lives under this directory.
+Start with the [project roadmap](../roadmap.md) and [workflow checks](../daw-benchmarks.md).
 
 | Document | Content |
 |---|---|
-| [`ROADMAP.md`](ROADMAP.md) | Phased plan towards Carla/Ardour parity and beyond, including CLAP |
+| [`ROADMAP.md`](ROADMAP.md) | Open work, acceptance tests and dated implementation notes |
 | [`COMPATIBILITY.md`](COMPATIBILITY.md) | Current capabilities and gaps, with code references |
 | [`formats/vst2.md`](formats/vst2.md) | VST2 (Vestige) hosting |
 | [`formats/vst3.md`](formats/vst3.md) | VST3 hosting |
 | [`formats/lv2.md`](formats/lv2.md) | LV2 plugin UIs |
 | [`formats/clap.md`](formats/clap.md) | CLAP hosting, extensions and acceptance checklist |
-| [`design/host-framework.md`](design/host-framework.md) | Shared host framework and bus routing design |
-| [`design/lv2-isolation.md`](design/lv2-isolation.md) | Isolated LV2 host process design |
+| [`design/host-framework.md`](design/host-framework.md) | Historical shared host framework proposal |
+| [`design/lv2-isolation.md`](design/lv2-isolation.md) | LV2 isolation rationale and historical protocol design |
 
-## Scope of this branch
+## Scope
 
-This branch (`feature/plugin-improvements`) only carries plugin hosting work and
-its documentation. UI/theme documents belong to `feature/ui-ux-improvements`,
-and test/audit infrastructure lives with the testing effort.
-
-## Explicit non-goals
-
-- Windows and macOS specific behaviour (builds, packaging, editor hosting on
-  those platforms).
-- Bridging Windows plugins through Wine on Linux (yabridge-style). VST2
-  `.dll` files are therefore unsupported outside a native Windows build.
+Hosting changes land on `develop`. The documented baseline is Linux, with X11 or XWayland
+for native plugin editors. Each isolated instance runs the editor and DSP together.
+Build flags, platform support and installed helpers determine which formats can load.
+Wine bridges for Windows VST2 plugins are optional build targets. Native Windows
+and macOS editor behavior needs separate validation.
 
 ## Where the code lives
 
 | Area | Path |
 |---|---|
 | Shared host interface | `include/PluginHost.h`, `src/core/HostedPluginModels.cpp` |
-| VST2 | `plugins/VstBase`, `plugins/Vst2Instrument`, `plugins/Vestige` |
+| VST2 | `plugins/VstBase`, `plugins/Vst2Instrument`, `plugins/VstEffect`, `plugins/Vestige` |
 | VST3 | `plugins/Vst3Base`, `plugins/Vst3Instrument`, `plugins/Vst3Effect` |
 | LV2 | `src/core/lv2`, `plugins/Lv2Instrument`, `plugins/Lv2Effect`, `plugins/Lv2Host` |
 | CLAP | `plugins/ClapBase`, `plugins/ClapBase/clap-host`, `plugins/ClapInstrument`, `plugins/ClapEffect` |

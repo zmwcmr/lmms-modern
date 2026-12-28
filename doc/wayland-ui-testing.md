@@ -1,6 +1,6 @@
 # Wayland 测试环境配置
 
-已验证的环境是 Debian 13、GNOME Shell / Mutter 48.7 和 Qt 6.8.2。LMMS 使用仓库里的 `build-ui/lmms`。无头环境需要 `gnome-shell`、`dbus-daemon` 和 Qt 6 的 `qt6-wayland` 平台插件。
+已验证的环境是 Debian 13、GNOME Shell / Mutter 48.7 和 Qt 6.8.2。命令从 UI 工作树根目录运行，使用 `build-ui/lmms`。在 `develop` 工作树复查时统一换为本树的 `build-release/lmms`。无头环境需要 `gnome-shell`、`dbus-daemon` 和 Qt 6 的 `qt6-wayland` 平台插件。
 
 自动化测试曾直接通过 libmutter 启动独立的无头合成器。下面的 GNOME Shell 命令在同一台机器上验证过，也会启动一个独立的 Mutter Wayland 会话。
 

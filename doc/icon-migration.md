@@ -4,7 +4,7 @@
 > 每次改动图标后，在表中追加或更新一行；只记文件名和一句备注，逐行不嵌图，统一用下面的对照图。
 > 规范见 [`ui-spec.md`](ui-spec.md)。
 >
-> 当前覆盖：209 个图标、8 个滚动条箭头、1 个删除（`note_eight`）。最后更新：2026-11-29。
+> 2026-12-16 核对了 209 条独立图标记录，当前文件都能在 `default` 中找到。另列 8 个旧滚动条箭头和 1 个删除项（`note_eight`）。对照图保留迁移时的样式。
 >
 > 重新生成图片：`buildtools/icon-audit.py compare`（读取本文件表格）。
 
@@ -138,25 +138,6 @@
 | 混音/控制器 | `controller` | `controller.svg` | `controller.svg` | 旋钮 |
 | 状态 | `info` | `info.svg` | `info.svg` | i |
 | 状态 | `error` | `error.svg` | `error.svg` | 三角感叹号 |
-
-## 已删除
-
-| 图标 | 旧 | 新 | 备注 |
-| --- | --- | --- | --- |
-| `note_eight` | `note_eight.svg` | — | 未引用；与 `note_eighth` 重复 |
-
-## 滚动条箭头
-
-| 图标 | 旧 | 新 | 备注 |
-| --- | --- | --- | --- |
-| `sbarrow_up` | `sbarrow_up.svg` | `sbarrow_up.svg` | 启用 0.6 / 禁用 0.35 白；仍为静态 QSS |
-| `sbarrow_down` | `sbarrow_down.svg` | `sbarrow_down.svg` | 启用 0.6 / 禁用 0.35 白；仍为静态 QSS |
-| `sbarrow_left` | `sbarrow_left.svg` | `sbarrow_left.svg` | 启用 0.6 / 禁用 0.35 白；仍为静态 QSS |
-| `sbarrow_right` | `sbarrow_right.svg` | `sbarrow_right.svg` | 启用 0.6 / 禁用 0.35 白；仍为静态 QSS |
-| `sbarrow_up_d` | `sbarrow_up_d.svg` | `sbarrow_up_d.svg` | 启用 0.6 / 禁用 0.35 白；仍为静态 QSS |
-| `sbarrow_down_d` | `sbarrow_down_d.svg` | `sbarrow_down_d.svg` | 启用 0.6 / 禁用 0.35 白；仍为静态 QSS |
-| `sbarrow_left_d` | `sbarrow_left_d.svg` | `sbarrow_left_d.svg` | 启用 0.6 / 禁用 0.35 白；仍为静态 QSS |
-| `sbarrow_right_d` | `sbarrow_right_d.svg` | `sbarrow_right_d.svg` | 启用 0.6 / 禁用 0.35 白；仍为静态 QSS |
 | 状态/帮助 | `dont_know` | `dont_know.svg` | `dont_know.svg` | 圆形问号，用于自定义节拍同步 |
 | 状态/帮助 | `hint` | `hint.svg` | `hint.svg` | 灯泡 + 光线 |
 | 状态/帮助 | `ignore` | `ignore.svg` | `ignore.svg` | 圆圈 + 斜杠 |
@@ -240,3 +221,20 @@
 | 滤波器 | `filter_ap` | `filter_ap.svg` | `filter_ap.svg` | 全通响应 |
 | 滤波器 | `filter_2lp` | `filter_2lp.svg` | `filter_2lp.svg` | 旧版 2× 低通轮廓 |
 | 插件/端口 | `ports` | `ports.svg` | `ports.svg` | 沿用旧版轮廓，统一单色 SVG |
+
+## 已删除
+
+| 图标 | 旧 | 新 | 备注 |
+| --- | --- | --- | --- |
+| `note_eight` | `note_eight.svg` | — | 未引用；与 `note_eighth` 重复 |
+
+## 滚动条箭头
+
+[`LmmsStyle::drawScrollBar`](../src/gui/LmmsStyle.cpp) 根据方向和按钮状态绘制箭头。默认主题中已移除以下静态 SVG，旧文件保留在 [legacy](../data/themes/legacy/)。
+
+| 方向 | 旧版启用 | 旧版禁用 |
+|---|---|---|
+| 上 | `sbarrow_up.svg` | `sbarrow_up_d.svg` |
+| 下 | `sbarrow_down.svg` | `sbarrow_down_d.svg` |
+| 左 | `sbarrow_left.svg` | `sbarrow_left_d.svg` |
+| 右 | `sbarrow_right.svg` | `sbarrow_right_d.svg` |

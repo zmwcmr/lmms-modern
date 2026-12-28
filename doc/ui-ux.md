@@ -6,7 +6,7 @@
 >
 > 适用范围：`src/gui`、`include`、`data/themes`、插件界面。
 >
-> 不在本分支范围：VST/VST3/LV2/PDC 宿主实现及其设计文档。相关代码保留在既有分支历史中，但本分支只维护 UI/UX。
+> UI 工作在 `feature/ui-ux-improvements` 维护并合入 `develop`。插件宿主与延迟补偿的状态见 [兼容矩阵](plugin-hosting/COMPATIBILITY.md)。跨编辑器制作任务的优先级见 [总路线图](roadmap.md)。
 >
 > 约束：不修改工程文件格式、插件 ABI、`Track`/`Clip`/`Mixer` 数据成员；不重写 `MainWindow`/`SubWindow`；不引入 docking 框架或 model/view；每个任务可独立提交、独立回滚。
 
@@ -16,9 +16,9 @@
 
 本分支不再混用多套编号：
 
-- **`UI-1` … `UI-5`**：唯一的当前路线图编号。新增工作只使用这一套。
+- **`UI-1` … `UI-6`**：唯一的当前路线图编号。新增工作只使用这一套。
 - **旧 `T0/T1/T2` 编号已归档**：只保留在 git 历史中，不再作为新任务编号。
-- **不再使用 `P0…`、`Stage …`、`阶段 A/B/C`** 作为 UI 计划编号；这些编号属于其他项目文档，已随旧文档删除。
+- **不再使用 `P0…`、`Stage …`、`阶段 A/B/C`** 作为 UI 计划编号；跨模块验收用例 T1–T9 见 [工作流对照](daw-benchmarks.md)，与旧 UI 任务编号分开。
 - 任务状态只用：**完成 / 进行中 / 待开始 / 阻塞**。
 
 当前路线图：
@@ -30,11 +30,13 @@
 | `UI-3` | 插件固定尺寸对话框 | 完成（布局子集，18pt 抽查） | 中至高，多 PR |
 | `UI-4` | 排版与文案收尾 | 完成（截图随 UI-5） | 低至中 |
 | `UI-5` | 主题、动画与无障碍 | 进行中 | 低 |
-| `UI-6` | 按钮规范与迁移 | 完成 | 低 |
+| `UI-6` | 按钮规范与迁移 | 完成（主窗口关闭按钮样式待复核） | 低 |
 
 ---
 
-## 2. 当前状态（2026-11-28）
+## 2. 当前状态（2026-12-16）
+
+截至 `ad8742243`，界面分支的滚动重绘和圆角覆盖改动已经合入 `develop`（`eac3e3d5e`、`90213c445`）。UI-5 仍需实机复查高刷新率、插件窗口焦点和键盘操作。[Wayland 测试环境](wayland-ui-testing.md) 和 [截图](ui-ux-shots/) 用于复核；旧截图只代表拍摄时的版本。下一轮用多轨改音、写自动化和撤销的操作计时检验效率，见 T4。
 
 已完成的主要 UI/UX 改造：
 
@@ -44,9 +46,9 @@
 - 侧栏列表使用内容式选中胶囊；分支/缩进区域保持透明；展开箭头有独立 hover；快速双击箭头可连续展开/收起。
 - 系统字体缩放上限 200%；关键 QtTest 覆盖字体、侧栏、子窗口、文件浏览器、乐器轨道等。
 - 按钮按角色规范（`ui-spec.md` §2.4）定义；neon 光效已覆盖全部编辑器工具条、轨道头与混音台，材质/尺寸/圆角的统一迁移见 UI-6。
-- 图标语言 A（单色实心）已冻结；207 个图标（43 个基础/支持 + 24 个文件/设置/页签/状态 + 24 个编辑器/arp/窗口 + 33 个轨道添加/音符/文本/滚动 + 32 个状态/文件/播放/缩放/工具 + 24 个自动化/片段/步进/录音/工具 + 20 个波形按钮 + 7 个滤波器/端口）已迁入 `default`；改造前的 `default` 已快照为 `data/themes/legacy`。
+- 图标语言 A（单色实心）已冻结。迁移范围见 [图标清单](icon-migration.md)，改造前的 `default` 已快照为 `data/themes/legacy`。
 
-仍需重点处理的是**插件自绘面板**、**图标迁移**和少量**主题细节**，不是主窗口结构。
+剩余风险集中在插件自绘面板、缩放、键盘可达性和窗口交互。
 
 ---
 
@@ -182,7 +184,7 @@
 - 截图沿用现有版本，最终统一重做放在 UI-5。
 - 运行 `FileBrowserTest`、`SideBarWorkspaceTest`、`FontScaleTest`、`InstrumentTrackTest`。
 
-验收：默认/经典主题，100%/125%/150%/200%，en/zh_CN/de_DE，窄侧栏；无整行色块、无文字裁切、无箭头误触发。
+验收：默认主题，100%/125%/150%/200%，en/zh_CN/de_DE，窄侧栏；无整行色块、无文字裁切、无箭头误触发。
 
 ### UI-2：核心固定尺寸对话框（完成，视觉抽查）
 
@@ -278,7 +280,7 @@
 - 迁移顺序：18 个 pilot → 40 个基础图标（工具栏、侧栏、文件类型、编辑器工具）→ 其余 UI；本轮 UI 图标迁移到此完成，共 207 个。皮肤/插件 logo 不在本轮范围。
 - 非图标主题素材保持现状，不计入图标迁移：黑白键（`black_key*`/`white_key*`）、旋钮/推子（`knob*`/`fader_knob`/`*_slider`）、LED/LCD/CPU 表（`led_*`/`lcd_*`/`cpuload_*`）、图形/封面（`envelope_graph`、`lfo_graph`、`output_graph`、`lfo_controller_artwork`、`effect_plugin`、`pr_no_clip`、`splash`、`icon`、`icon_small`、`clip_rec`）、播放头（`playpos_marker`、`recording_playpos_marker`）、轨道把手（`track_op_grip*`）、步进按钮底板（`step_btn_off*`/`step_btn_on_*`/`step_btn_highlight`）、LFO 倍率文字（`lfo_x1*`/`lfo_x100*`/`lfo_d100*`）、发送指示（`mixer_send_*`）、选择光标（`cursor_select_*`）。
 - 按旧版图形语义重新审视并重绘部分图标；实际桌面与小尺寸视觉验收仍需进行。
-- 新旧图标对照见 [`icon-migration.md`](icon-migration.md)；覆盖 208 个图标，剩余 52 个被引用的主题素材均为上列非图标资源或 QSS 静态资源。
+- 新旧图标及滚动条箭头的覆盖范围以 [迁移对照](icon-migration.md) 为准。
 
 主题与无障碍：
 
@@ -297,7 +299,33 @@
 - 已完成键盘焦点第一批：`EffectSelectDialog` 的 Tab 顺序改为搜索框 → 插件列表 → 分类按钮 → Rescan → OK/Cancel；列表和分类按钮恢复键盘焦点，列表补可访问名称/描述，Enter 直接确认；新增 `EffectSelectDialogTest` 覆盖 Tab/Shift+Tab 与可访问名称。
 - 可访问名称：`FloatModelEditorBase`、`Knob`、`AutomatableButton` 从模型名或标签生成 accessible name；`CaptionWidgetsTest` 覆盖按钮名称。
 
-验收：`default` 主题 100%–200%；207 个已迁移图标通过 audit；`IconTest` 通过；键盘可完成主要操作；动画可关闭且不阻塞操作。
+验收：`default` 主题 100%–200%；已迁移图标按清单检查；`IconTest` 通过；键盘可完成主要操作；动画可关闭且不阻塞操作。
+
+### UI-6：按钮规范与迁移（迁移完成，检查待复核）
+
+规范见 [`ui-spec.md`](ui-spec.md) §2.4。目标是把按钮从"按实例写样式"改成"按角色取样式"。
+
+已完成：
+
+- 光效统一：`installNeonToolButtons()` 覆盖全部编辑器工具条（Song Editor / Piano Roll / Automation / B+B），`NeonIconLight` 覆盖轨道头与混音台；140ms 升、500ms 降，短按必达满亮。
+- 取消实例化的 `:checked` 底壳（轨道头、混音台、循环按钮），选中只亮图标。
+- 混音台 mute/solo 与 stepper 的背景并入轨道头材质（第一批合并）。
+
+迁移记录
+
+- [x] 增加 `lmmsRole` / `lmmsSize` 动态属性与 QSS 角色规则块，先迁工具条（编辑器工具条、轨道头、混音台已打标）。
+- [x] 用"薄板"材质与 6/5px 圆角替换编辑器工具条、轨道头与混音台的材质；工具栏背景同时压平。试样见 `ui-ux-shots/button-role-probe.png`。
+- [x] 侧栏 6 个页面按钮改为 `nav` 角色：去掉旧渐变，选中态用填充加深（同标签页语言）。
+- [x] 对话框文字按钮改用薄板 + 5px 圆角（`QDialog QPushButton` 上下文选择器，Qt 自建按钮无法逐个打标）。
+- [x] 插件 stepper（`LeftRightNav`）改为 `action` + `compact` 角色与代码图标，不再使用 QSS `image:`。
+- [x] 侧栏 `nav` 按钮接入角色；对话框按钮按规范使用 `QDialog QPushButton` 上下文选择器。
+- [x] 插件面板 stepper 从 QSS `image:` 迁到代码图标。
+- [x] `buildtools/button-audit.py` 检查实例 ID 规则与角色/尺寸取值，例外集中在脚本里。
+- [x] 出"角色 × 状态 × 尺寸"矩阵截图：`ui-ux-shots/button-matrix-{dark,track,mixer}.png`。
+- [x] 旧渐变 chrome 已删除（`qlineargradient` 底板、`shadow_p.svg` 内阴影、2px 圆角）：无角色的 `QToolButton` 也改用同一块薄板，`QLineEdit` 内嵌清除按钮改为透明图标。
+- [x] 分割按钮（`popupMode="1"`）补齐角色状态圆角：主导航面与箭头只在最外侧圆角，悬停/选中不再变形。
+
+2026-12-16 复核发现 [按钮检查](../buildtools/button-audit.py) 对 [默认主题](../data/themes/default/style.css) 报告 1 项偏差。`#mainWindowCloseButton:hover` 使用实例选择器，脚本只登记了 `#subWindowCloseButton`。复核主窗口关闭手势、悬停状态和角色规则后再决定如何处理。
 
 ---
 
@@ -306,21 +334,15 @@
 ### 5.1 必跑测试
 
 ```bash
-cmake --build build-ui -j"$(nproc)"
-cd build-ui/tests
-QT_QPA_PLATFORM=offscreen ./FontScaleTest
-QT_QPA_PLATFORM=offscreen ./IconTest
-QT_QPA_PLATFORM=offscreen ./CaptionWidgetsTest
-QT_QPA_PLATFORM=offscreen ./SubWindowTest
-QT_QPA_PLATFORM=offscreen ./SideBarWorkspaceTest
-QT_QPA_PLATFORM=offscreen ./FileBrowserTest
-QT_QPA_PLATFORM=offscreen ./CompactItemDelegateTest
-QT_QPA_PLATFORM=offscreen ./AutomatableSliderTest
-QT_QPA_PLATFORM=offscreen ./ScrollBarStyleTest
-QT_QPA_PLATFORM=offscreen ./AccessibilityTest
-QT_QPA_PLATFORM=offscreen ./TabOrderTest
-QT_QPA_PLATFORM=offscreen ./InstrumentTrackTest
+# 从 UI 工作树根目录运行。并行构建时按工作树分配可用核心。
+jobs=$(( $(nproc) - 6 ))
+if (( jobs < 1 )); then jobs=1; fi
+cmake --build build-ui -j"$jobs"
+env -u DISPLAY -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen \
+    ctest --test-dir build-ui/tests -j"$jobs" --timeout 300 --output-on-failure
 ```
+
+单独用 X11 跑带 `x11` 标签的测试，命令见 [测试入口](../tests/README)，把构建树替换为 `build-ui`。两个工作树的 GUI 测试错开运行。
 
 ### 5.2 静态检查
 
@@ -339,15 +361,17 @@ grep -rn 'tr([^)]*Ctrl+' src/gui --include='*.cpp'
 grep -rnE 'file\(s\)|note\(s\)|octave\(s\)|time\(s\)' src/gui plugins --include='*.cpp'
 
 # 图标：只 lint 本次改动/新增的 24 网格图标
-buildtools/icon-audit.py lint <changed.svg>...
-buildtools/icon-audit.py sheet --theme default --only <names>
+# 用实际修改的文件和图标名替换示例
+python3 buildtools/icon-audit.py lint data/themes/default/{play,stop}.svg
+python3 buildtools/icon-audit.py sheet --theme default --only play,stop --out "$(mktemp -d)"
+python3 buildtools/button-audit.py --theme default
 ```
 
-> 全量 lint `data/themes/default` 会报出历史图标的尺寸、渐变和文字问题；迁移时按改动文件跑，避免把存量问题当成新回归。
+> 全量 lint 会报出历史图标的尺寸、渐变和文字问题。`record.svg` 的红色描边和填充也会触发硬编码颜色检查，按 [录音图标规范](ui-spec.md) §3.2 单独复核。按钮检查的现存偏差见 UI-6。
 
 ### 5.3 视觉验收
 
-- 主题：默认 + 经典；`legacy` 只用于对比，不作为验收主题。
+- 只验收随包安装的 `default`。`legacy` 是对比快照，`classic` 已移除。
 - 字体/缩放：100%、125%、150%、200%。
 - 语言：en、zh_CN、de_DE；长翻译优先。
 - 窗口：默认宽度 + 窄窗口；侧栏可拖动宽度。
@@ -356,14 +380,15 @@ buildtools/icon-audit.py sheet --theme default --only <names>
 
 ### 5.4 截图环境
 
-使用 Xephyr + 窗口管理器，不用 Xvfb：
+视觉检查使用 Xephyr 和窗口管理器。以下示例使用独立配置，结束后关闭测试窗口及对应的嵌套会话。
 
 ```bash
-Xephyr :6 -screen 1600x1000x24 -ac -no-host-grab -title "LMMS UI test" &
+probe_dir=$(mktemp -d)
+Xephyr :6 -screen 1600x1000x24 -ac -noreset -no-host-grab -title "LMMS UI test" &
 DISPLAY=:6 matchbox-window-manager &
 DISPLAY=:6 QT_QPA_PLATFORM=xcb QT_FONT_DPI=96 \
   LMMS_DATA_DIR=$PWD/data LMMS_PLUGIN_DIR=$PWD/build-ui/plugins \
-  ./build-ui/lmms -c /tmp/opencode/lmmsrc.cfg --geometry 1600x1000+0+0 &
+  ./build-ui/lmms -c "$probe_dir/lmmsrc.xml" --geometry 1600x1000+0+0 &
 ```
 
 参考截图位于 `doc/ui-ux-shots/`，优先使用：
@@ -373,20 +398,6 @@ DISPLAY=:6 QT_QPA_PLATFORM=xcb QT_FONT_DPI=96 \
 - `effect-select-200.png`、`lfo-wave-redraw.png`
 
 ---
-
-### 5.6 缩放与语言矩阵（2026-12-01）
-
-`ui-ux-shots/scale-{100,125,150,200}-en-{main,sf2,slicert}.png` 与
-`ui-ux-shots/scale-{100,150}-{de,zh}-{main,sf2,slicert}.png`。
-每次启动前把桌面字体设为 9 / 11.25 / 13.5 / 18 pt 再构建 GUI，等价于
-100 / 125 / 150 / 200% 的真实启动（而不是启动后再改字体）。
-
-结论：
-
-- 125% 与 150%：主窗口、Sf2Player、SlicerT 均无裁切或重叠；德语/中文长文本在 150% 下正常。
-- 200%：轨道头 VOL/PAN 标题完整、乐器窗口完整、控制器机架正常；时间签名标题已与 TEMPO/MIN 同基线。
-- `SEC`/`MSEC` 在 200% 下相邻但不重叠。
-- 200% 下时间签名：`4/4` 数字完整、`TIME SIG` 与 TEMPO/MIN 同基线；`/` 分隔符改为按 LCD 高度绘制的斜线（原来是一个随字体变高的小字号标签，会把整行撑高、且比数字小一圈）。
 
 ### 5.5 缩放与窗口审计（2026-11-28）
 
@@ -441,31 +452,19 @@ Delay 回归：布局化提交只声明了 `resizeEvent()`/`updateBackground()` 
 - 固定画布插件（Eq、SlewDistortion、LOMM、SlicerT、AudioFileProcessor、Sf2/Gig/Vestige）保留原设计，优先用滚动/整体缩放而不是重排。
 - 插件面板的 200% 逐项验收仍有 backlog；当前以代码审计 + 抽查为准，不作为本轮发布阻塞项。
 
-### UI-6：按钮规范与迁移（完成）
+### 5.6 缩放与语言矩阵（2026-12-01）
 
-规范见 [`ui-spec.md`](ui-spec.md) §2.4。目标是把按钮从"按实例写样式"改成"按角色取样式"。
+`ui-ux-shots/scale-{100,125,150,200}-en-{main,sf2,slicert}.png` 与
+`ui-ux-shots/scale-{100,150}-{de,zh}-{main,sf2,slicert}.png`。
+每次启动前把桌面字体设为 9 / 11.25 / 13.5 / 18 pt 再构建 GUI，等价于
+100 / 125 / 150 / 200% 的真实启动（而不是启动后再改字体）。
 
-已完成：
+结论：
 
-- 光效统一：`installNeonToolButtons()` 覆盖全部编辑器工具条（Song Editor / Piano Roll / Automation / B+B），`NeonIconLight` 覆盖轨道头与混音台；140ms 升、500ms 降，短按必达满亮。
-- 取消实例化的 `:checked` 底壳（轨道头、混音台、循环按钮），选中只亮图标。
-- 混音台 mute/solo 与 stepper 的背景并入轨道头材质（第一批合并）。
-
-待办（按顺序）：
-
-- [x] 增加 `lmmsRole` / `lmmsSize` 动态属性与 QSS 角色规则块，先迁工具条（编辑器工具条、轨道头、混音台已打标）。
-- [x] 用"薄板"材质与 6/5px 圆角替换编辑器工具条、轨道头与混音台的材质；工具栏背景同时压平。试样见 `ui-ux-shots/button-role-probe.png`。
-- [x] 侧栏 6 个页面按钮改为 `nav` 角色：去掉旧渐变，选中态用填充加深（同标签页语言）。
-- [x] 对话框文字按钮改用薄板 + 5px 圆角（`QDialog QPushButton` 上下文选择器，Qt 自建按钮无法逐个打标）。
-- [x] 插件 stepper（`LeftRightNav`）改为 `action` + `compact` 角色与代码图标，不再使用 QSS `image:`。
-- [x] 侧栏 `nav` 按钮接入角色；对话框按钮按规范使用 `QDialog QPushButton` 上下文选择器。
-- [x] 插件面板 stepper 从 QSS `image:` 迁到代码图标。
-- [x] `buildtools/button-audit.py` 检查实例 ID 规则与角色/尺寸取值，例外集中在脚本里；当前 default 主题 0 违规。
-- [x] 出"角色 × 状态 × 尺寸"矩阵截图：`ui-ux-shots/button-matrix-{dark,track,mixer}.png`。
-- [x] 旧渐变 chrome 已删除（`qlineargradient` 底板、`shadow_p.svg` 内阴影、2px 圆角）：无角色的 `QToolButton` 也改用同一块薄板，`QLineEdit` 内嵌清除按钮改为透明图标。
-- [x] 分割按钮（`popupMode="1"`）补齐角色状态圆角：主导航面与箭头只在最外侧圆角，悬停/选中不再变形。
-
-状态：完成。`buildtools/button-audit.py` 在 `default` 主题 0 违规；唯一保留的实例样式是子窗口关闭按钮（窗口 chrome，已在脚本中登记为例外）。
+- 125% 与 150%：主窗口、Sf2Player、SlicerT 均无裁切或重叠；德语/中文长文本在 150% 下正常。
+- 200%：轨道头 VOL/PAN 标题完整、乐器窗口完整、控制器机架正常；时间签名标题已与 TEMPO/MIN 同基线。
+- `SEC`/`MSEC` 在 200% 下相邻但不重叠。
+- 200% 下时间签名：`4/4` 数字完整、`TIME SIG` 与 TEMPO/MIN 同基线；`/` 分隔符改为按 LCD 高度绘制的斜线（原来是一个随字体变高的小字号标签，会把整行撑高、且比数字小一圈）。
 
 ---
 

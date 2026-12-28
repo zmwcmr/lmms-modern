@@ -1,67 +1,58 @@
-This project uses git submodules and several are required for a successful
-build.  If this tarball was NOT provided with submodules (default), some source
-dependencies will need to be manually added to src/3rdparty.
+Building LMMS Modern
+====================
 
-If this project WAS provided with submodules, there are detailed dependencies
-(e.g. supported compilers, cmake requirements, cross-compilation) at
-doc/wiki/Compiling.md including platform-specific build instructions (e.g.
-apt-get, dnf, pacman, etc).
+Start in the root of a checkout with the required Git submodules.
 
-Online documentation:
+    git submodule update --init --recursive
 
-   https://github.com/LMMS/lmms/wiki/
+A source archive that omits submodules needs those sources separately.
+The upstream dependency lists are in doc/wiki/Compiling.md and
+doc/wiki/Dependencies-<platform>.md when the wiki submodule is present.
 
-Live online chat via Discord (similar to IRC):
+    https://github.com/LMMS/lmms/wiki/Compiling
 
-   https://lmms.io/chat, Channel #programming
+Linux development build (Bash)
+------------------------------
 
-Basic build steps:
+Use a separate build tree for each worktree. The examples below use develop.
+Use build-ui in the feature/ui-ux-improvements worktree. Before rebuilding
+a tree used by stability lanes, check their status with bash stability/status.sh
+and stop the lanes first. Leave six cores free across simultaneous builds.
 
-   mkdir build
-   cd build
-   cmake ../
-   make
-   sudo make install
-   # or alternately: su -c 'make install'
+    jobs=$(( $(nproc) - 6 ))
+    if (( jobs < 1 )); then jobs=1; fi
+    cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+        -DBUILD_TESTING=ON -DUSE_COMPILE_CACHE=ON
+    cmake --build build-release -j"$jobs"
 
-With the above commands an out-of-tree build is performed. You can also run
-"cmake ." directly in the root of source tree although this is not recommended.
-When performing an out-of-tree build after there's already an in-tree build,
-make sure to run "make distclean" before running cmake inside build-directory.
+Qt 6 is the default. -DWANT_QT6=OFF selects the legacy Qt 5 build.
+Use -DCMAKE_PREFIX_PATH=<Qt-prefix> for a nonstandard Qt installation.
+Set CFLAGS and CXXFLAGS before the first configure for custom compiler flags.
+The compiler cache is optional and the build can proceed without ccache.
 
-If you want to use custom compiler flags simply set the environment variables
-CFLAGS and CXXFLAGS.
+Inspect the CMake summary before building. Optional components depend on
+platform and installed development libraries. Relevant flags include WANT_VST,
+WANT_VST3, WANT_LV2 and WANT_CLAP. CLAP is enabled by default on Linux only.
+See doc/plugin-hosting/COMPATIBILITY.md for host and editor limits.
 
-After running cmake (the 3rd command above) you can see a summary of things
-that are going to be built into LMMS or built as plugins. Install the
-according libraries and development files if a certain feature is not enabled.
-Then remove CMakeCache.txt and run cmake again.
+Run and verify
+--------------
 
-For non-root installs, or to install to a non-standard location, provide an
-install prefix to cmake, using the flag:
+    ./build-release/lmms --help
+    env -u DISPLAY -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen \
+        ctest --test-dir build-release/tests -j"$jobs" --timeout 300 --output-on-failure
 
-   -DCMAKE_INSTALL_PREFIX=<prefix>
+See tests/README for display-dependent checks. A development build normally
+uses <build>/.lmmsrc.xml. Use -c with a private configuration for experiments.
+The working directory for music projects is separate from the build tree.
 
-The Compilation tutorial (see docs/wiki/Compilation.md)
-specifically uses <prefix> as "../target" for all non-root installations.  This
-is strongly recommended if developing a patch or a feature.  For root
-installations, <prefix> can be /usr, /usr/local, /opt, etc. For most systems,
-the default is /usr/local.
+Installation
+------------
 
-If your Qt5 installation does not reside in standard installation paths,
-additionally pass:
+For a local install, add -DCMAKE_INSTALL_PREFIX="$HOME/.local" to the
+configure command or choose another writable prefix, then run
 
-   -DCMAKE_PREFIX_PATH=<prefix>
+    cmake --install build-release
 
-Where <prefix> is the location to Qt5 installation, usually /opt/qt5/, etc.
-
-Important wiki sections:
-
-doc/wiki/Compiling.md:
-   Dependencies Detailed
-      - Build Toolchain (cmake)
-      - Compiler (gcc, clang)
-      - Libraries (required and optional dependencies)
-
-doc/wiki/Dependencies-<platform>.md
-   Platform-specific dependencies (Windows, Ubuntu, Fedora, macOS, etc.)
+Install the application, plugins and helper executables from the same build.
+See doc/README.md for the documentation index and doc/lmms.1 for CLI options.

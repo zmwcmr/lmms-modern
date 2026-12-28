@@ -1,11 +1,10 @@
 # RemoteLv2 process isolation design (P6.4)
 
-Status: implemented and enabled by default on Linux. The child instantiates
-the plugin, reports its ports, applies control values, runs the audio, forwards
-MIDI events, owns the UI window and saves/restores LV2 state through the
-filesystem. `LMMS_LV2_INPROCESS=1` forces the old in-process path;
-`LMMS_LV2_REMOTE=0` disables the isolated host when the helper executable
-cannot be used. The UI always uses a separate X11 window.
+> Historical design and implementation log. On Linux, the default `lmms-lv2-host`
+> child owns the DSP and UI. Live [Lv2HostClient](../../../src/core/lv2/Lv2HostClient.cpp)
+> processing uses buffered hand-off and polls for completed blocks. The staged
+> handshake and fallback proposals below describe earlier designs.
+> See [current options](../formats/lv2.md) and [compatibility](../COMPATIBILITY.md).
 
 ## Goal
 
@@ -16,7 +15,7 @@ reopenable without restarting the application.
 The same host process interface should later be reusable for VST3, so the
 protocol is described in plugin-neutral terms where possible.
 
-## Current state
+## Before isolation
 
 - `Lv2Proc` instantiates the plugin, owns its ports and runs `lilv_instance_run`
   in the LMMS process.

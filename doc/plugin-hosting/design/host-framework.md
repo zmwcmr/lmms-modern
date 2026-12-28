@@ -1,6 +1,9 @@
 # Unified plugin host framework
 
-Historical design proposal. The [project roadmap](roadmap.md) tracks remaining work.
+> Historical proposal. The tables describe the starting point of the migration.
+> The current Linux hosts share a supervisor and keep the editor and DSP in a single
+> process per isolated instance. See [compatibility](../COMPATIBILITY.md),
+> [remaining host work](../ROADMAP.md) and the [project roadmap](../../roadmap.md).
 
 This document describes how VST2, VST3 and LV2 hosting can share one hosting
 infrastructure without changing the plugin formats themselves. It is the design
@@ -28,7 +31,7 @@ format a plugin uses.
 - Adopting the Steinberg SDK. VST3 keeps using the vendored Travesty C ABI.
 - OS sandboxing (seccomp, namespaces). That is a separate hardening step.
 
-## Current state
+## Starting point of the original design
 
 | Concern | VST2 today | VST3 today | LV2 today |
 | --- | --- | --- | --- |

@@ -18,8 +18,8 @@ The plugin list is built lazily and cached in
 6. `/usr/lib/vst` and `/usr/lib64/vst`.
 
 On Windows the configured directory and
-`C:/Program Files/Steinberg/VstPlugins` are scanned. Wine prefixes are added
-when 32-bit VST support is enabled.
+`C:/Program Files/Steinberg/VstPlugins` are scanned. Linux also checks the Wine VST directory
+when either Windows VST bridge is enabled.
 
 The scan is incremental: a plugin is re-probed only when its modification time
 or size changes. Files which are not loadable VST2 plugins are kept in the
@@ -31,8 +31,8 @@ restarting LMMS.
 ## How plugins are loaded
 
 Native Linux 64-bit ELF plugins are loaded by `lmms-vst2-host`, a separate
-host process. 32-bit plugins use the matching Wine bridge when it is built;
-on Linux the Wine helpers are `lmms-vst2-host-wine32` (under `32/`) and
+host process. Windows DLLs require the matching Wine bridge on Linux.
+The Wine helpers are `lmms-vst2-host-wine32` (under `32/`) and
 `lmms-vst2-host-wine64`. Windows uses `lmms-vst2-host.exe` (32-bit under
 `32/`). Helper names follow the `lmms-<format>-host` convention and are
 installed in the plugin directory next to the other hosts; there is no
@@ -83,7 +83,7 @@ navigation. Presets are `.fxp`/`.fxb` files handled by the plugin.
 ## Known limitations
 
 - VST3 has its own host path; see [`vst3.md`](vst3.md).
-- 32-bit VSTs require the 32-bit remote host (and Wine on Linux).
+- A 32-bit Windows VST requires the 32-bit helper and, on Linux, Wine.
 - Plugin editors are X11 windows. Native Wayland embedding is not possible, so
   the default separate-window mode is used on Wayland. A saved `qt` embedding
   setting is ignored there instead of producing a black embedded widget.
@@ -95,8 +95,10 @@ navigation. Presets are `.fxp`/`.fxb` files handled by the plugin.
   stored in the project are restored the next time it is loaded.
   `Vst2CrashTest` verifies that a plugin abort in `processReplacing()` kills
   only the child and leaves LMMS alive.
-- The VST2 ABI has no portable sidechain/aux bus. Only the main stereo
-  input/output pair is exposed; the mixer UI marks such channels as having no
-  sidechain input. Multi-output (`numOutputs` > 2) is not routed either.
+- [Vst2PluginHost](../../../plugins/VstBase/Vst2PluginHost.cpp) groups output
+  channels into pairs. `RemotePlugin::processChannels` carries them to the hosted
+  instrument path. Pair order cannot identify the plugin's intended bus names.
+  There is no dedicated VST2 sidechain input. The legacy VST effect dialog has
+  different controls from the instrument panel.
 - Scanning starts every candidate plugin once. A large collection can make
   the first scan slow; subsequent starts use the cache.

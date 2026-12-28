@@ -1,9 +1,11 @@
 # LMMS fork 代码审计报告（2026-12）
 
+> 历史审计。第 3 节是修复前的发现，第 11、12 节记录后续修复与动态复核。查当前范围见 [插件兼容矩阵](plugin-hosting/COMPATIBILITY.md) 和 [项目路线图](roadmap.md)。
+
 - 审计对象：`zmwcmr/lmms-modern`，`develop` 分支
 - 审计基线：`eaf6c4090`（2026-12-04）
 - 对比基线：与上游分叉点 `7da3e3c37`，仅统计本 fork 的增量
-- 审计方式：静态审查 + GCC `-fanalyzer`；按约定未运行 ctest、ASan/UBSan/TSAN、stress/fuzz 长测试
+- 初始审计方式：静态审查 + GCC `-fanalyzer`；按约定未运行 ctest、ASan/UBSan/TSAN、stress/fuzz 长测试
 - 报告语言：中文
 
 > 注：第 3、4 节的行号对应审计基线 `eaf6c4090`。2026-12-04 的修复已改变部分文件行号，修复内容见第 11 节。
@@ -652,6 +654,8 @@ ASan 全量运行使用 `ASAN_OPTIONS=detect_leaks=0:verify_asan_link_order=0`�
 本节记录在静态审计之后增加的运行时验证。除了特别说明外，命令都在隔离的 `HOME`/`XDG_*` 下运行，使用 Dummy 音频设备，不修改用户的 `~/.lmmsrc.xml`。
 
 ### 12.1 环境与命令
+
+下列为历史执行记录。复测请按 [现行构建说明](../INSTALL.txt) 启用编译缓存、限制并行数，并确认稳定性任务已停止。
 
 ```bash
 # ASan + UBSan 构建（RelWithDebInfo）

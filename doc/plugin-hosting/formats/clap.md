@@ -1,22 +1,17 @@
 # CLAP plugin hosting
 
 LMMS hosts CLAP instruments and effects through the optional
-`ClapBase`, `ClapInstrument` and `ClapEffect` plugins. DSP and the editor can
+`ClapInstrument` and `ClapEffect` plugins. DSP and the editor can
 run in LMMS or in the isolated `lmms-clap-host` process.
 
 ## Build
 
-`WANT_CLAP` is enabled by default on Linux:
+Use the [build instructions](../../../INSTALL.txt). `WANT_CLAP` defaults to ON
+on Linux. Other platforms disable the target. The instrument and effect
+modules compile their shared sources from `plugins/ClapBase`.
 
-```sh
-cmake -S . -B build -DWANT_CLAP=ON
-cmake --build build
-cmake --install build
-```
+The build produces the following targets.
 
-The build produces:
-
-- `libclapbase.a` – in-process host and shared CLAP code,
 - `lmms-clap-host` – out-of-process DSP and editor host,
 - `lmms-clap-scanner` – isolated bundle scanner,
 - `clapinstrument` and `clapeffect` – the LMMS plugins.
@@ -26,13 +21,11 @@ the plugin directory next to the plugin modules and the
 `lmms-vst2-host`/`lmms-vst3-host`/`lmms-lv2-host` helpers (in the build tree
 that is `plugins/`). The LMMS plugin modules stay
 `libclapinstrument.so` / `libclapeffect.so`. Isolation is the default and a
-missing/failing helper is an error rather than an automatic in-process
-fallback; use `LMMS_CLAP_INPROCESS=1` or the shared
+missing or failing helper produces a load error. Use `LMMS_CLAP_INPROCESS=1` or the shared
 `LMMS_PLUGIN_HOST_MODE=in-process` to opt into the in-process path explicitly.
 
-The CLAP 1.2 headers are vendored under `src/3rdparty/clap/include`; no
-external SDK is required. All CLAP targets link `Qt${QT_VERSION_MAJOR}`, so a
-Qt 5 or Qt 6 build works.
+The CLAP 1.2.2 headers are vendored under `src/3rdparty/clap/include`; no
+external SDK is required. Qt 6 is the default toolkit.
 
 ## Finding plugins
 
@@ -47,29 +40,29 @@ The result is cached in `~/.cache/lmms/plugin-scan-clap.json`. The plugin
 browser's **Scan manager** can scan, disable, clear and re-scan CLAP entries;
 the Add effect dialog has a **CLAP** category.
 
-Scanning currently `dlopen()`s bundles inside LMMS (see limitations).
+[ClapScan](../../../src/core/ClapScan.cpp) searches subdirectories and invokes
+`lmms-clap-scanner` for each candidate. A missing scanner skips discovery.
+The scanner loads the bundle and enumerates its classes.
 
 ## Instruments and effects
 
-`clapinstrument` loads a CLAP instrument, `clapeffect` an audio effect. Both
-expose:
+`clapinstrument` accepts note events, CC, pitch bend, aftertouch, program
+changes and SysEx subject to the selected input dialect. It can send
+several output buses to the mixer. `clapeffect` can select a receiving
+sidechain bus and one extra output with 0–4x gain. The shared audio
+transport supports up to four buses per direction.
 
-- stereo audio through the main bus,
-- MIDI note on/off, CC, pitch bend, channel/poly pressure, program change and
-  SysEx,
-- one `FloatModel` per automatable parameter, with value text from
-  `clap_plugin_params.value_to_text`,
-- parameter gestures as undo checkpoints,
-- plugin state as a chunk (`hoststate` / `hoststate2`),
-- A/B snapshots, Default state and a Portability report,
-- sidechain input selection and (effects) up to four output buses with a
-  selectable extra-output bus and 0–4x gain.
+Both expose automatable parameters through `FloatModel`, display plugin
+values through `value_to_text` and use gestures for undo checkpoints.
+The project can store plugin state in `hoststate` and `hoststate2`.
 
-The effect dialog shows parameter knobs with plugin-native value labels; the
-instrument panel uses the shared `HostedPluginPanel` (Routing, A/B,
-Portability, Default, Reload, Bypass).
+Both wrappers use `HostedPluginPanel` for routing, A/B, portability, defaults,
+reload and bypass. They can browse, save and load LMMS `.clapstate` files
+containing the plugin ID and state. This is separate from CLAP preset discovery.
 
-CLAP has no parameter-group metadata, so the panels stay flat.
+The [CLAP parameter ABI](../../../src/3rdparty/clap/include/clap/ext/params.h)
+includes a module path. `ClapPluginHost::refreshParameters` currently leaves
+the shared grouping field empty.
 
 ## Editors
 
@@ -98,12 +91,12 @@ The default path runs DSP and the editor in `lmms-clap-host`:
 
 - audio, MIDI, parameter events and parameter feedback travel through the
   `vst3::SharedAudio` block,
-- POSIX semaphores synchronize each block,
+- the buffered pipeline polls completed work without waiting during playback,
 - state, editor commands and display strings use a `QLocalSocket` control
   channel,
 - `clap_host_state.mark_dirty` and `clap_host_params.rescan` are forwarded to
   the client,
-- a two second timeout returns silence if the host stops responding,
+- a late block can be skipped immediately, independently of the watchdog interval,
 - a watchdog restarts a crashed host and restores the cached state and
   current parameter values,
 - `start_processing()` is deferred to the first `process()` so plugins that
@@ -112,7 +105,7 @@ The default path runs DSP and the editor in `lmms-clap-host`:
 Environment switches:
 
 ```sh
-LMMS_PLUGIN_HOST_MODE=in-process  # shared policy override for every format
+LMMS_PLUGIN_HOST_MODE=in-process  # shared override where supported
 LMMS_CLAP_INPROCESS=1             # legacy: force the in-process DSP/editor path
 LMMS_CLAP_HOST=/path              # strict override for lmms-clap-host
 LMMS_CLAP_REMOTE_RESTART=0        # disable the watchdog
@@ -126,7 +119,9 @@ in-process load. The host is Linux/X11 only.
 
 `ClapPluginHost::setTransport()` feeds both `clap_process.transport` and a
 `CLAP_EVENT_TRANSPORT` input event with tempo, time signature, beats and
-seconds positions, bar start/number, loop range and playing state. When the
+seconds positions, bar start/number and playing state. The adapter accepts
+loop bounds, but [currentTransportInfo](../../../src/core/PluginTransport.cpp)
+does not populate them from the song. When the
 transport's `offline` flag changes, the host switches
 `clap_plugin_render::set()` between `CLAP_RENDER_REALTIME` and
 `CLAP_RENDER_OFFLINE` on the main thread.
@@ -137,15 +132,16 @@ Implemented: `clap.params`, `clap.timer-support`, `clap.posix-fd-support`,
 `clap.gui`, `clap.state`, `clap.latency`, `clap.log` and
 `clap.thread-check`.
 
-Plugin extensions used: `audio-ports`, `params`, `state`, `gui`, `latency`,
+Plugin extensions used: `audio-ports`, `note-ports` (input dialects), `params`, `state`, `gui`, `latency`,
 `tail`, `render`, `timer-support` and `posix-fd-support`.
 
 Not implemented: `preset-discovery`, `preset-load`, `track-info`,
-`note-ports`, `voice-info`, `thread-pool`, `context-menu` and `undo`.
+`voice-info`, `thread-pool`, `context-menu` and `undo`.
 
 ## Acceptance checklist
 
-Status as of 2026-12-02: **H1–H6 feature complete; H7 validation pending.**
+Reviewed 2026-12-16. The plugin checks below are historical observations.
+Loop propagation, H6 real routing and H7 validation remain open.
 
 | Area | Check | Status |
 |---|---|---|
@@ -158,7 +154,8 @@ Status as of 2026-12-02: **H1–H6 feature complete; H7 validation pending.**
 | State | project save/reload, A/B, Default, Portability | done |
 | Rescan | `clap_host_params.rescan` rebuilds models/panels | done |
 | Effects | params, A/B, Portability, sidechain, extra output | UI + unit tested |
-| Transport | tempo/time signature/position/loop/offline | implemented |
+| Transport | tempo/time signature/position/offline | implemented |
+| Loop range | Song loop and cycle fields reaching the plugin | **pending** |
 | Multi-output audio | real multi-output CLAP effect routed to mixer | **pending** |
 | Plugin matrix | Surge XT, Odin2, ChowMultiTool | done |
 | Plugin matrix | Vital and other open-source CLAP plugins | **pending** |
@@ -189,13 +186,8 @@ installed plugin and backs three ctest cases:
 - `ClapRemoteHostClientTest` – the same flow through `lmms-clap-host`,
   including the state-load parameter refresh.
 
-Run the whole suite from the build root (`ctest` now discovers the tests
-directly) or only the CLAP cases:
-
-```sh
-cd build && ctest --output-on-failure
-cd build && ctest -R 'Clap'
-```
+Run `ctest --test-dir build-release/tests -R Clap --output-on-failure` from
+the repository root. See the [test guide](../../../tests/README) for the full suite.
 
 To exercise a plugin manually:
 
@@ -211,9 +203,7 @@ To exercise a plugin manually:
 
 - Floating-only editors use the plugin's own window; LMMS cannot
   raise/focus that window through the CLAP API.
-- CLAP scanning runs in the LMMS process, not in a scanner subprocess.
-- `clap.preset-discovery` / `preset-load` is not implemented; only state chunks
-  are persisted.
+- LMMS state files do not implement `clap.preset-discovery` or `preset-load`.
 - Per-port pin mapping is not implemented (same as the generic C4 limitation).
 - Native Wayland embedding is not implemented; editors use XWayland.
 - MIDI output is not supported (same as VST3).
@@ -224,9 +214,9 @@ The host forwards plugin stderr; non-fatal X errors are ignored. With X11:
 
 ```sh
 Xephyr :6 -screen 1600x1000x24 -ac -no-host-grab &
-DISPLAY=:6 LMMS_CLAP_INPROCESS=1 \
-  LMMS_DATA_DIR=$PWD/data LMMS_PLUGIN_DIR=$PWD/build/plugins \
-  ./build/lmms -c /tmp/lmmsrc.cfg song.mmp
+DISPLAY=:6 QT_QPA_PLATFORM=xcb LMMS_CLAP_INPROCESS=1 \
+  LMMS_DATA_DIR=$PWD/data LMMS_PLUGIN_DIR=$PWD/build-release/plugins \
+  ./build-release/lmms -c "$(mktemp -d)/lmmsrc.xml" song.mmp
 ```
 
 `LMMS_CLAP_HOST` lets a test build of `lmms-clap-host` be used without

@@ -17,10 +17,8 @@ LV2 plugins UI**:
 | Open in a separate window | Standalone X11 window (also through XWayland) |
 | Disabled | Generic LMMS controls only |
 
-Embedding the UI in an MDI subwindow was removed. The installed plugin UIs take
-`instance-access`, so a UI has to share a process with its DSP instance; P6.4
-RemoteLv2 will place both in a host child and keep the separate window. A saved
-`embedded` or `auto` value is treated as "open in a separate window".
+UIs using `instance-access` require the DSP instance in the same process.
+A saved `embedded` or `auto` value selects the separate window.
 
 The plugin instance and its UI run in the `lmms-lv2-host` child process by
 default on Linux, found next to the other plugin hosts in the plugin
@@ -36,8 +34,7 @@ Environment overrides:
 - `LMMS_ENABLE_UNSTABLE_LV2_UI=1` re-enables UIs for plugins on the known
   unstable list (currently empty).
 - `LMMS_LV2_UI_SCALE=1.5` overrides the scale factor passed to plugin UIs.
-  The default is 1.0 so the plugin's pixel size matches the size that VST2
-  editors report. The window is also clamped to the screen; resizable UIs
+  Otherwise the global plugin UI scale applies. The window is also clamped to the screen; resizable UIs
   receive the clamped size and re-layout their contents.
 
 ## Implemented
@@ -97,10 +94,12 @@ window decorations are additional.
 
 ## Known limitations
 
-- LV2 main audio and sidechain ports are reported as separate buses. Up to
-  two stereo output pairs are routed through the mixer; further output ports
-  are connected and ignored. The sidechain input is routed from the mixer's
-  sidechain source.
+- [Lv2PluginHost](../../../src/core/lv2/Lv2PluginHost.cpp) groups output ports
+  into pairs in port order. Instrument routing can expose several auxiliary
+  pairs. The effect chain returns one selected secondary output. Sidechain
+  ports receive the mixer channel's sidechain signal.
+- The in-process path writes `time:Position` to ports declaring support.
+  Equivalent transport forwarding is missing in the default isolated path.
 - Qt5/GTK-only UIs are not supported by the current host.
 - Atom events are queued with a mutex; the audio-thread path is not fully
   real-time safe yet.
@@ -111,9 +110,7 @@ window decorations are additional.
   move to a child process on its own. See [`../design/lv2-isolation.md`](../design/lv2-isolation.md).
 - LV2 control ports are block-rate: a parameter change takes effect at the
   start of the next `run()` cycle, not at a sample offset inside the block.
-  Sample-accurate plugin parameters are VST2-only for now; core LV2 has no
-  standard parameter event with a sample position. MIDI atom events still keep
-  their block-relative frame offsets.
+  MIDI atom events retain block-relative frame offsets.
 - Plugins taken from Flatpak runtimes and symlinked into `~/.lv2` can load, but
   their data files are not visible outside the sandbox. Surge, for example,
   looks for `~/.local/share/surge` or `/usr/share/surge`; without that link

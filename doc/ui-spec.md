@@ -7,7 +7,7 @@
 >
 > 适用范围：`src/gui`、`include`、`data/themes`、插件界面。
 >
-> 不在本分支范围：VST/VST3/LV2/PDC 宿主实现及其设计文档。相关代码保留在既有分支历史中。
+> 插件宿主与延迟补偿实现另见 [插件托管文档](plugin-hosting/README.md)。
 >
 > 规范不改变工程文件格式、插件 ABI、`Track`/`Clip`/`Mixer` 数据成员，也不引入 docking 框架或 model/view。
 

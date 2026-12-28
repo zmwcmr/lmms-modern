@@ -27,10 +27,17 @@
 	</p>
 </div>
 
+LMMS Modern
+-----------
+
+This is the `zmwcmr/lmms-modern` fork. The website, releases, manual and badges above refer to upstream LMMS.
+For this fork, start with the [documentation index](doc/README.md), [project roadmap](doc/roadmap.md)
+and [DAW workflow comparison](doc/daw-benchmarks.md) (Chinese).
+
 What is LMMS?
 --------------
 
-LMMS is an open-source cross-platform digital audio workstation designed for music production. It includes an advanced Piano Roll, Beat Sequencer, Song Editor, and Mixer for composing, arranging, and mixing music. It comes with 15+ synthesizer plugins by default, along with VST2 and SoundFont2 support.
+LMMS is an open-source cross-platform digital audio workstation designed for music production. It includes an advanced Piano Roll, Beat Sequencer, Song Editor, and Mixer for composing, arranging, and mixing music. The fork extends plugin hosting, the Qt interface and stability testing.
 
 Features
 ---------
@@ -41,18 +48,23 @@ Features
 * A Mixer with unlimited mixer channels and arbitrary number of effects
 * Many powerful instrument and effect-plugins out of the box
 * Full user-defined track-based automation and computer-controlled automation sources
-* Compatible with many standards such as SoundFont2, VST2 (instruments and effects), LADSPA, LV2, GUS Patches, and full MIDI support
+* SoundFont2, LADSPA and GUS patches
+* VST2, VST3, LV2 and CLAP instruments and effects, subject to platform and build options.
+  See [plugin compatibility](doc/plugin-hosting/COMPATIBILITY.md) for isolation, editor and routing limits.
 * MIDI file importing and exporting
 
 Building
 ---------
 
-See [Compiling LMMS](https://github.com/LMMS/lmms/wiki/Compiling)
+See [building this fork](INSTALL.txt) for Qt 6, CMake options and local builds, then
+[testing](tests/README) for headless and X11 checks. Upstream maintains the
+[platform dependency lists](https://github.com/LMMS/lmms/wiki/Compiling).
 
 Join LMMS-development
 ----------------------
 
-See the [LMMS fork roadmap](doc/roadmap.md) for community requests, reference implementations, and remaining work.
+The fork tracks integration work on `develop`. See [plugin hosting](doc/plugin-hosting/README.md)
+and [UI tasks](doc/ui-ux.md). The contribution links below are for upstream LMMS.
 
 If you are interested in LMMS, its programming, artwork, testing, writing demo songs, (and improving this README...) or something like that, you're welcome to participate in the development of LMMS!
 
