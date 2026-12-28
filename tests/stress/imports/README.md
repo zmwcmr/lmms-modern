@@ -7,11 +7,11 @@ uses the shared `gui/dialog_watchdog.py` to dismiss the expected
 
 ```bash
 # offscreen: malformed files are counted as timeouts
-python3 tests/stress/imports/import_runner.py --build build --cases 50 --timeout 15
+python3 tests/stress/imports/import_runner.py --build build-release --cases 50 --timeout 15
 
 # with an X server and window manager, the watchdog closes the import dialog
 tests/stress/gui/xvfb_session.sh -- \
-    python3 tests/stress/imports/import_runner.py --build build \
+    python3 tests/stress/imports/import_runner.py --build build-release \
         --cases 50 --timeout 15 --display :99
 ```
 

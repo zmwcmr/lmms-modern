@@ -296,6 +296,9 @@ def _run_case_once(
 
     cmd = [
         str(binary),
+        # Development builds look beside the binary even with an isolated HOME.
+        "--config",
+        str(case_dir / "lmmsrc.xml"),
         "render",
         str(case_path),
         "-o",
@@ -352,6 +355,8 @@ def _run_case_once(
         min_rms=1e-4,
         max_peak=1.0001,
     )
+    if not report.error and report.exists and (report.sample_rate, report.channels) != (44100, 2):
+        wav_problems.append(f"expected 44100 Hz stereo, got {report.sample_rate} Hz, {report.channels} channels")
     if not case.strict_audio and report.silent and case.expect_audio:
         # Silence in a mutated project is a warning, not a hard failure: the
         # mutation may have moved/removed the audible notes.

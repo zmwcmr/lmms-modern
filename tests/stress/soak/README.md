@@ -6,8 +6,10 @@ thread counts, so leaks and drift are visible without restarting LMMS between
 cases.
 
 ```bash
-cmake --build build --target SingleProcessSoak
-python3 tests/stress/soak/soak.py --build build \
+jobs=$(( $(nproc) - 6 ))
+if (( jobs < 1 )); then jobs=1; fi
+cmake --build build-release -j"$jobs" --target SingleProcessSoak
+python3 tests/stress/soak/soak.py --build build-release \
     --project 'data/projects/shorties/Crunk(Demo).mmp' \
     --hours 8 --chunk-minutes 60 --rss-limit-mb 2048
 ```

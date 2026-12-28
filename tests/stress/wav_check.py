@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import math
 import struct
+import wave
 from dataclasses import dataclass, asdict
+from pathlib import Path
 
 
 @dataclass
@@ -85,6 +87,8 @@ def check_wav(path: str) -> WavReport:
         frame_size = channels * bytes_per_sample
         if frame_size <= 0 or block_align != frame_size:
             raise ValueError("invalid block alignment")
+        if len(raw) % frame_size:
+            raise ValueError("incomplete audio frame")
         report.frames = len(raw) // frame_size
         report.duration_s = report.frames / sample_rate if sample_rate else 0.0
 
@@ -219,3 +223,27 @@ def validate(
                 f"duration {report.duration_s:.3f}s != expected {expected_duration:.3f}s"
             )
     return problems
+
+
+def validate_impulses(path: Path, expected: dict[int, tuple[int, int]], *, tolerance: int = 1) -> list[str]:
+    """Compare a deterministic stereo PCM16 file to sparse frame -> (left, right) values.
+
+    Unlisted frames should be silent. Allow one quantization step in amplitude,
+    but no timing tolerance. Report the first mismatch even in very long files.
+    """
+    with wave.open(str(path), "rb") as wav:
+        if wav.getnchannels() != 2 or wav.getsampwidth() != 2:
+            return ["expected stereo PCM16"]
+        for index in expected:
+            if not 0 <= index < wav.getnframes():
+                return [f"expected impulse at frame {index} outside {wav.getnframes()} frames"]
+        for start in range(0, wav.getnframes(), 4096):
+            count = min(4096, wav.getnframes() - start)
+            data = wav.readframes(count)
+            if len(data) != count * 4:
+                return [f"truncated block at frame {start}"]
+            for i, actual in enumerate(struct.iter_unpack("<hh", data), start):
+                target = expected.get(i, (0, 0))
+                if abs(actual[0] - target[0]) > tolerance or abs(actual[1] - target[1]) > tolerance:
+                    return [f"frame {i}: expected L/R {target}, got {actual}"]
+    return []

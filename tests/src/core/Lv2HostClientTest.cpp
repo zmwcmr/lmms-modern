@@ -47,6 +47,7 @@
 #include "Lv2HostClient.h"
 #include "Lv2HostProtocol.h"
 #include "Lv2UridMap.h"
+#include "TestAudioBlock.h"
 
 using namespace lmms;
 
@@ -149,6 +150,7 @@ class Lv2HostClientTest : public QObject
 private slots:
 	void echoesInputBlock();
 	void survivesChildKill();
+	void secondInstanceKeepsItsAudioAfterPeerDies();
 	void hostDeathWhileRenderingIsContained();
 	void slowHostDoesNotBlockRealtimePath();
 	void malformedProtocolBlobsAreRejected();
@@ -240,6 +242,65 @@ void Lv2HostClientTest::survivesChildKill()
 	QVERIFY(client.processId() > 0);
 	QVERIFY(!client.hostExecutable().isEmpty());
 	client.stop();
+}
+
+
+void Lv2HostClientTest::secondInstanceKeepsItsAudioAfterPeerDies()
+{
+#ifndef Q_OS_UNIX
+	QSKIP("The crash test needs POSIX signals");
+#endif
+	qputenv("LV2_PATH", QFileInfo(QString::fromUtf8(LMMS_FAKE_LV2_GAIN_BUNDLE)).absolutePath().toUtf8());
+	using test::StereoAudioBlock;
+	Lv2HostClient victim;
+	Lv2HostClient healthy;
+	for (auto* client : {&victim, &healthy})
+	{
+		QVERIFY2(client->start(QStringLiteral(LMMS_LV2_HOST_EXECUTABLE),
+			QString::fromUtf8(GainUri), 48000, StereoAudioBlock::frames, 15000), qPrintable(client->errorString()));
+		QVERIFY(client->processId() > 0);
+	}
+	const auto healthyPid = healthy.processId();
+	QVERIFY(victim.processId() != healthyPid);
+
+	StereoAudioBlock a;
+	StereoAudioBlock b;
+	QVERIFY(processOneBlock(victim, a.inputs, a.outputs, a.frames));
+	QCOMPARE(a.outputLeft.front(), 0.5f);
+	QVERIFY(!healthy.processBlock(b.inputs, b.outputs, b.frames));
+	auto ready = [&healthy] {
+		healthy.poll();
+		return !healthy.blockPending();
+	};
+	for (int i = 0; i < 3; ++i)
+	{
+		if (i == 1)
+		{
+			const auto pid = victim.processId();
+			QVERIFY(victim.isRunning() && pid > 0);
+			QCOMPARE(QProcess::execute(QStringLiteral("kill"),
+				{QStringLiteral("-9"), QString::number(pid)}), 0);
+			QTRY_VERIFY_WITH_TIMEOUT(!victim.isRunning(), 5000);
+			QVERIFY(!victim.processBlock(a.inputs, a.outputs, a.frames));
+			QCOMPARE(a.outputLeft.front(), 0.0f);
+			QCOMPARE(a.outputRight.back(), 0.0f);
+		}
+		// Poll between simulated callbacks. Never resubmit a missing block to make it pass.
+		QTRY_VERIFY_WITH_TIMEOUT(ready(), 5000);
+		const float left = b.inputLeft.front() * 0.5f;
+		const float right = b.inputRight.front() * 0.5f;
+		b.inputLeft.fill(-left);
+		b.inputRight.fill(right);
+		QVERIFY(healthy.processBlock(b.inputs, b.outputs, b.frames));
+		QCOMPARE(healthy.processId(), healthyPid);
+		for (int frame = 0; frame < b.frames; ++frame)
+		{
+			QCOMPARE(b.outputLeft[frame], left);
+			QCOMPARE(b.outputRight[frame], right);
+		}
+	}
+	QVERIFY(healthy.isRunning());
+	QVERIFY(!healthy.hasCrashed());
 }
 
 

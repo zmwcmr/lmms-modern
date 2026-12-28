@@ -11,8 +11,10 @@ another thread mutates the same song:
 Build a TSAN tree and target:
 
 ```bash
-cmake -S . -B build-tsan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DWANT_TSAN=ON
-cmake --build build-tsan --target StressConcurrency
+jobs=$(( $(nproc) - 6 ))
+if (( jobs < 1 )); then jobs=1; fi
+cmake -S . -B build-tsan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DWANT_TSAN=ON -DBUILD_TESTING=ON -DUSE_COMPILE_CACHE=ON
+cmake --build build-tsan -j"$jobs" --target StressConcurrency
 python3 tests/stress/concurrency/run_concurrency.py --build build-tsan --mode audio-editor --seconds 60
 ```
 

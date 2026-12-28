@@ -58,27 +58,43 @@ private slots:
 		}
 	}
 
+	void delayAcrossBlocks_data()
+	{
+		QTest::addColumn<int>("delay");
+		for (int delay : {0, 1, 127, 128, 255, 256, 257, 511, 512, 8191, 8192})
+		{
+			QTest::newRow(qPrintable(QString::number(delay))) << delay;
+		}
+	}
+
 	void delayAcrossBlocks()
 	{
-		AudioBuffer buffer{512, 2};
+		QFETCH(int, delay);
+		constexpr f_cnt_t block = 256;
+		const auto expected = std::min<f_cnt_t>(delay, DelayLine::maxFrames - 1);
+		AudioBuffer buffer{block, 2};
+		auto view = buffer.groupBuffers(0);
 		DelayLine line;
-		line.setDelayFrames(128);
+		line.setDelayFrames(delay);
+		QCOMPARE(line.delayFrames(), expected);
 
-		auto first = buffer.groupBuffers(0);
-		first.sample(0, 0) = 1.0f;
-		line.process(first, 512);
-
-		auto second = buffer.groupBuffers(0);
-		for (f_cnt_t frame = 0; frame < 512; ++frame)
+		// Opposite ramps identify the original frame and channel across two ring wraps.
+		for (f_cnt_t start = 0; start <= 2 * DelayLine::maxFrames; start += block)
 		{
-			second.sample(0, frame) = 0.0f;
-			second.sample(1, frame) = 0.0f;
+			for (f_cnt_t i = 0; i < block; ++i)
+			{
+				const float value = static_cast<float>(start + i + 1);
+				view.sample(0, i) = value;
+				view.sample(1, i) = -value;
+			}
+			line.process(view, block);
+			for (f_cnt_t i = 0; i < block; ++i)
+			{
+				const float value = start + i < expected ? 0.0f : static_cast<float>(start + i - expected + 1);
+				QCOMPARE(view.sample(0, i), value);
+				QCOMPARE(view.sample(1, i), -value);
+			}
 		}
-		second.sample(0, 0) = 1.0f;
-		line.process(second, 512);
-
-		QCOMPARE(second.sample(0, 0), 0.0f);
-		QCOMPARE(second.sample(0, 128), 1.0f);
 	}
 
 	void zeroDelayIsPassthrough()

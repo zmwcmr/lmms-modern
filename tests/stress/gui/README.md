@@ -1,11 +1,11 @@
 # GUI stress tests
 
-Two lanes are provided:
+See the [stress guide](../README.md) for the headless Wayland option and dependencies.
 
 1. **In-process scenarios** (`GuiStress`):
    `gui_stress.cpp` constructs the real `GuiApplication` once per process and
    runs one scenario, then exits. This avoids singleton state leaking between
-   scenarios. It is intended for `QT_QPA_PLATFORM=offscreen`.
+   scenarios. The default is `QT_QPA_PLATFORM=offscreen`.
 
 2. **External X11 scenarios** (`xvfb_session.sh`, `xdotool_driver.py`,
    `window_checks.py`, `dialog_watchdog.py`):
@@ -14,38 +14,40 @@ Two lanes are provided:
 Build the in-process helper (not part of the default build):
 
 ```bash
-cmake --build build --target GuiStress
+jobs=$(( $(nproc) - 6 ))
+if (( jobs < 1 )); then jobs=1; fi
+cmake --build build-release -j"$jobs" --target GuiStress
 ```
 
 Run offscreen:
 
 ```bash
-python3 tests/stress/gui/gui_scenarios.py --build build \
+python3 tests/stress/gui/gui_scenarios.py --build build-release \
   --scenarios startup_quit,track_crud,editors,undo_redo,mixer_effects
 ```
 
 Run under Xvfb:
 
 ```bash
-python3 tests/stress/gui/gui_scenarios.py --build build --xvfb \
+python3 tests/stress/gui/gui_scenarios.py --build build-release --xvfb \
   --scenarios startup_quit,editors,load_play_save \
-  --project data/projects/shorties/Crunk(Demo).mmp
+  --project 'data/projects/shorties/Crunk(Demo).mmp'
 ```
 
 Plugin editor scenarios:
 
 ```bash
-python3 tests/stress/gui/plugin_editors.py --build build --xvfb \
+python3 tests/stress/gui/plugin_editors.py --build build-release --xvfb \
   --plugin dexed --format vst3
 
 # all entries from plugin_editor_scenarios.json
-python3 tests/stress/gui/run_plugin_editors.py --build build --xvfb
+python3 tests/stress/gui/run_plugin_editors.py --build build-release --xvfb
 ```
 
 Random plugin-editor interaction:
 
 ```bash
-python3 tests/stress/gui/random_interactions.py --build build \
+python3 tests/stress/gui/random_interactions.py --build build-release \
   --plugin dexed --seconds 900 --cycles 0 \
   --display :6 --external-display
 ```
@@ -60,7 +62,7 @@ For a long soak over all main editors (song editor, pattern editor, piano
 roll, automation editor, mixer, plugin browser) on one project:
 
 ```bash
-python3 tests/stress/gui/random_interactions.py --build build \
+python3 tests/stress/gui/random_interactions.py --build build-release \
   --scenario ui_soak --project 'data/projects/shorties/Crunk(Demo).mmp' \
   --seconds 900 --display :6 --external-display
 ```
@@ -73,7 +75,7 @@ campaign. The plugin matrix runner invokes both shapes for every installed
 plugin:
 
 ```bash
-python3 tests/stress/plugins/plugin_matrix.py --build build --seconds 8
+python3 tests/stress/plugins/plugin_matrix.py --build build-release --seconds 8
 ```
 
 Pass `--destructive` to include Save/Load/Open/Delete/Clear buttons. The

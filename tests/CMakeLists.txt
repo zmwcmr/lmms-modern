@@ -25,6 +25,7 @@ set(LMMS_TESTS
 	src/core/PluginScanCacheTest.cpp
 	src/core/PluginScanNotifierTest.cpp
 	src/core/ProjectRendererTest.cpp
+	src/core/ProjectSaveTest.cpp
 	src/core/Base64Test.cpp
 	src/core/MathTest.cpp
 	src/core/ProjectVersionTest.cpp
@@ -185,6 +186,9 @@ foreach(LMMS_TEST_SRC IN LISTS LMMS_TESTS)
 
 	add_executable(${LMMS_TEST_NAME} ${LMMS_TEST_SRC})
 	add_test(NAME ${LMMS_TEST_NAME} COMMAND ${LMMS_TEST_NAME})
+	if(LMMS_TEST_SRC MATCHES "^src/gui/")
+		set_property(TEST ${LMMS_TEST_NAME} APPEND PROPERTY LABELS "gui")
+	endif()
 	# QApplication-based tests share the X server: another test can move
 	# the pointer or steal focus between a synthetic hover and a pixel
 	# comparison. Serialize those tests, but keep the headless ones
@@ -216,12 +220,34 @@ foreach(LMMS_TEST_SRC IN LISTS LMMS_TESTS)
 	target_compile_definitions(${LMMS_TEST_NAME} PRIVATE LMMS_TESTING)
 endforeach()
 
-set_tests_properties(MathTest SampleThumbnailCacheTest Base64Test ProjectRendererTest PluginScanNotifierTest PROPERTIES LABELS "fast")
-set_tests_properties(ToolButtonTest UiFeedbackTest CaptionWidgetsTest CompactItemDelegateTest ScrollBarStyleTest
-	PROPERTIES LABELS "gui")
-set_tests_properties(X11EditorWindowTest SubWindowTest TabOrderTest EditorShortcutsTest PROPERTIES LABELS "x11")
+set_property(TEST MathTest SampleThumbnailCacheTest Base64Test ProjectRendererTest PluginScanNotifierTest
+	DelayLineTest AudioBufferTest DataFileGuardTest TimePosTest APPEND PROPERTY LABELS "fast")
+set_property(TEST AudioBufferTest AudioBusHandleTest AudioDeviceConvertTest AudioEngineTest DelayLineTest
+	MixerSidechainTest ProjectRendererTest SampleDecoderTest APPEND PROPERTY LABELS "audio")
+set_property(TEST DataFileGuardTest ProjectSaveTest ProjectVersionTest RelativePathsTest MidiClipTest
+	InstrumentTrackTest SongAutomationTest APPEND PROPERTY LABELS "project")
+set_property(TEST ProjectSaveTest APPEND PROPERTY LABELS "workflow")
+set_property(TEST X11EditorWindowTest SubWindowTest TabOrderTest EditorShortcutsTest APPEND PROPERTY LABELS "x11")
 if(TARGET Lv2HostClientTest)
 	set_tests_properties(Lv2HostClientTest PROPERTIES LABELS "x11")
+endif()
+
+if(LMMS_BUILD_LINUX AND NOT CMAKE_CROSSCOMPILING)
+	find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+	if(Python3_Interpreter_FOUND)
+		add_test(NAME TestHarnessTest COMMAND "${Python3_EXECUTABLE}" -B
+			"${CMAKE_CURRENT_SOURCE_DIR}/test_harness.py")
+		set_tests_properties(TestHarnessTest PROPERTIES LABELS "fast")
+		foreach(suite IN ITEMS ProjectCliTest RenderTracksTest)
+			add_test(NAME ${suite} COMMAND "${Python3_EXECUTABLE}" -B
+				"${CMAKE_CURRENT_SOURCE_DIR}/project_cli.py" "$<TARGET_FILE:lmms>" ${suite})
+			set_tests_properties(${suite} PROPERTIES TIMEOUT 120 LABELS "workflow")
+		endforeach()
+		set_property(TEST ProjectCliTest APPEND PROPERTY LABELS "project")
+		set_property(TEST RenderTracksTest APPEND PROPERTY LABELS "audio")
+	else()
+		message(STATUS "Skipping project CLI and render tests (Python 3.9+ unavailable)")
+	endif()
 endif()
 
 # These modules are opened through the same effect interface used by LMMS.
@@ -709,3 +735,14 @@ endif()
 if(TARGET X11EditorWindowTest)
 	set_tests_properties(X11EditorWindowTest PROPERTIES RUN_SERIAL TRUE)
 endif()
+
+# Include optional hosts and separately registered GUI tests only when built.
+get_property(registered_tests DIRECTORY PROPERTY TESTS)
+foreach(test_name IN LISTS registered_tests)
+	if(test_name MATCHES "^(Hosted|Plugin|Clap|Lv2|Vst[23]|vst3-|X11EditorWindow)")
+		set_property(TEST ${test_name} APPEND PROPERTY LABELS "plugins")
+	endif()
+	if(test_name MATCHES "^(EffectPanelLayoutTest_|UiScaleStartupTest|SfizzPlayerViewTest|X11EditorWindowTest)")
+		set_property(TEST ${test_name} APPEND PROPERTY LABELS "gui")
+	endif()
+endforeach()

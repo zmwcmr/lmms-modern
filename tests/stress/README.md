@@ -6,7 +6,10 @@ of the normal ctest suite.
 
 ## Requirements
 
-- A built LMMS tree (`build/` by default).
+- A built LMMS tree. The scripts default to `build/`. These examples pass
+  `build-release` explicitly for the [fork build](../../INSTALL.txt).
+  Check `bash stability/status.sh` before rebuilding a tree in use.
+  Keep `stability/STOP` in place while rebuilding and stop active lanes first.
 - Python 3.10+.
 - Real plugins used by the generator (optional; cases skip missing plugins):
   - VST3: Dexed, Surge XT, Surge XT Effects, OB-Xf, sfizz
@@ -24,10 +27,10 @@ TSAN build (`-DWANT_TSAN=ON`).
 
 ```bash
 # 50 tiny random projects, no third-party plugins
-python3 tests/stress/run.py --build build --profile tiny --cases 50 --seed-start 1
+python3 tests/stress/run.py --build build-release --profile tiny --cases 50 --seed-start 1
 
 # 200 random projects with real VST2/VST3/LV2 instruments and effects
-python3 tests/stress/run.py --build build --profile medium --cases 200 \
+python3 tests/stress/run.py --build build-release --profile medium --cases 200 \
     --seed-start 1000 --plugin-ratio 0.5 --timeout 90
 
 # The same under AddressSanitizer
@@ -35,15 +38,15 @@ python3 tests/stress/run.py --build build-asan --profile tiny --cases 30 \
     --seed-start 7000 --plugin-ratio 0.5 --timeout 180
 
 # Replay saved regressions
-python3 tests/stress/run.py --build build --replay
+python3 tests/stress/run.py --build build-release --replay
 
 # Soak: generate and run cases until the deadline (does not pre-generate)
-python3 tests/stress/run.py --build build --profile tiny --soak-hours 2 \
+python3 tests/stress/run.py --build build-release --profile tiny --soak-hours 2 \
     --seed-start 60000 --plugin-ratio 0.25 --timeout 60
 ```
 
-Every case runs in an isolated `HOME`/`XDG_*` directory with a fresh plugin
-scan cache. Successful WAVs are deleted; failures are copied to
+Cases use isolated `HOME`/`XDG_*` directories. A configured
+`LMMS_STRESS_CACHE_SEED` can supply a warm scan cache. Successful WAVs are deleted; failures are copied to
 `tests/stress/failures/<run-id>/`.
 
 ## Tools
@@ -92,15 +95,18 @@ The harness can kill plugin host processes while LMMS is rendering:
 - VST2: kill `lmms-vst2-host`
 - LV2 remote: `LMMS_LV2_REMOTE=1`, kill `lmms-lv2-host`
 
-LMMS must exit 0 (possibly with a partial output file) and must not crash or
-hang. These cases were verified manually; see `REPORT.md`.
+This probe checks process survival and expects exit code 0, even when the
+output is partial. Check that the result actually identifies a killed host.
+It does not verify delivery of a complete mix. See the [historical report](REPORT.md)
+and [workflow acceptance criteria](../../doc/daw-benchmarks.md). The script
+currently has no CLAP mode.
 
 Run them with:
 
 ```bash
-python3 tests/stress/plugins/host_kill.py --build build --plugin dexed --mode vst3
-python3 tests/stress/plugins/host_kill.py --build build --plugin zyn-add-sub-fx --mode vst2
-python3 tests/stress/plugins/host_kill.py --build build --plugin surge-xt --mode lv2
+python3 tests/stress/plugins/host_kill.py --build build-release --plugin dexed --mode vst3
+python3 tests/stress/plugins/host_kill.py --build build-release --plugin zyn-add-sub-fx --mode vst2
+python3 tests/stress/plugins/host_kill.py --build build-release --plugin surge-xt --mode lv2
 ```
 
 ## Real plugin fixtures and state
@@ -110,10 +116,10 @@ inventory in `plugins/inventory.generated.json`. Fixtures are generated from
 the demo song on first use, so no plugin binary or state is committed.
 
 ```bash
-python3 tests/stress/plugins/probe_plugins.py --build build --write-inventory
-python3 tests/stress/plugins/probe_effects.py --build build
-python3 tests/stress/plugins/multi_instance.py --build build --plugin dexed
-python3 tests/stress/plugins/state_fuzz.py --build build --plugin dexed --cases 50
+python3 tests/stress/plugins/probe_plugins.py --build build-release --write-inventory
+python3 tests/stress/plugins/probe_effects.py --build build-release
+python3 tests/stress/plugins/multi_instance.py --build build-release --plugin dexed
+python3 tests/stress/plugins/state_fuzz.py --build build-release --plugin dexed --cases 50
 ```
 
 LADSPA libraries are discovered from `LADSPA_PATH`, `~/.ladspa` and the
@@ -126,12 +132,14 @@ LMMS GUI and it joins the effect inventory automatically.
 `GuiStress` is a self-contained scenario runner (one process per scenario):
 
 ```bash
-cmake --build build --target GuiStress
-python3 tests/stress/gui/gui_scenarios.py --build build
-python3 tests/stress/gui/gui_scenarios.py --build build --x11 \
+jobs=$(( $(nproc) - 6 ))
+if (( jobs < 1 )); then jobs=1; fi
+cmake --build build-release -j"$jobs" --target GuiStress
+python3 tests/stress/gui/gui_scenarios.py --build build-release
+python3 tests/stress/gui/gui_scenarios.py --build build-release --x11 \
     --project 'data/projects/shorties/Crunk(Demo).mmp'
-python3 tests/stress/gui/gui_scenarios.py --build build --wayland
-python3 tests/stress/gui/plugin_editors.py --build build --xvfb \
+python3 tests/stress/gui/gui_scenarios.py --build build-release --wayland
+python3 tests/stress/gui/plugin_editors.py --build build-release --xvfb \
     --plugin dexed --format vst3
 ```
 
@@ -154,12 +162,14 @@ The full X11 lane additionally benefits from `openbox`, `xdotool`, `wmctrl`,
 These targets are `EXCLUDE_FROM_ALL` and are never registered with ctest:
 
 ```bash
-cmake --build build-tsan --target StressConcurrency
+jobs=$(( $(nproc) - 6 ))
+if (( jobs < 1 )); then jobs=1; fi
+cmake --build build-tsan -j"$jobs" --target StressConcurrency
 python3 tests/stress/concurrency/run_concurrency.py --build build-tsan \
     --mode audio-editor --seconds 60
 
-cmake --build build --target SingleProcessSoak
-python3 tests/stress/soak/soak.py --build build \
+cmake --build build-release -j"$jobs" --target SingleProcessSoak
+python3 tests/stress/soak/soak.py --build build-release \
     --project 'data/projects/shorties/Crunk(Demo).mmp' --hours 8
 ```
 
@@ -177,8 +187,8 @@ retried once with a doubled timeout; the retry is recorded under
 Failures can be grouped by symbolized crash signature:
 
 ```bash
-python3 tests/stress/triage.py --build build
-python3 tests/stress/triage.py --build build --json
+python3 tests/stress/triage.py --build build-release
+python3 tests/stress/triage.py --build build-release --json
 ```
 
 The signature is derived from the first meaningful backtrace frames (or the
@@ -198,7 +208,7 @@ export LSAN_OPTIONS=suppressions=tests/stress/lsan.supp
 Third-party plugin code is not instrumented. Plugin leaks are suppressed or
 ignored; LMMS-side leaks are expected to be zero.
 
-## Capacity observations
+## Historical capacity observations
 
 - 100 instrument tracks × 500 notes: renders in ~65 s, ~390 MB RSS.
 - 10k simultaneous notes in one bar: ~9 s.
@@ -214,9 +224,8 @@ ignored; LMMS-side leaks are expected to be zero.
   closes the dialog; `imports/import_runner.py --display :99` does that
   automatically and classifies the result as `dialog_timeout` when dismissal
   fails.
-- Plugin editor windows need a real X server. The in-process `GuiStress`
-  scenarios are offscreen-only; use the Xvfb lane for editors and X11
-  embedding.
+- Plugin editor windows need a real X server. Use the Xvfb lane for editors and X11 embedding.
+  Offscreen scenarios skip display-dependent checks.
 - Real plugin audio/state is non-deterministic; do not hash WAV output.
 - `GuiStress` deliberately skips static destruction (`std::_Exit`) so a
   crashed/hung scenario cannot be masked by shutdown code. Leak checking is

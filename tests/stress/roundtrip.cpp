@@ -25,12 +25,64 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 
 #include <QCoreApplication>
+#include <QDebug>
+#include <QStringList>
 
+#include "AudioEngine.h"
+#include "AutomationClip.h"
 #include "Engine.h"
+#include "MidiClip.h"
+#include "Note.h"
+#include "PatternStore.h"
 #include "Song.h"
+#include "Track.h"
 #include "TrackContainer.h"
+
+// Compare loaded musical data. XML attribute order and generated IDs can change
+// across saves even when the music is identical.
+static QStringList musicalState(lmms::Song& song)
+{
+	using namespace lmms;
+	QStringList state{QString("tempo %1").arg(song.getTempo())};
+	const TrackContainer* containers[] = {&song, Engine::patternStore()};
+	for (const auto* container : containers)
+	{
+		state << QString("tracks %1").arg(container->tracks().size());
+		for (const auto* track : container->tracks())
+		{
+			state << QString("track %1 %2 %3 %4").arg(static_cast<int>(track->type()))
+				.arg(track->isMuted()).arg(track->isSolo()).arg(track->name());
+			for (const auto* clip : track->getClips())
+			{
+				state << QString("clip %1 %2 %3 %4").arg(clip->startPosition().getTicks())
+					.arg(clip->length().getTicks()).arg(clip->startTimeOffset().getTicks()).arg(clip->isMuted());
+				if (const auto* midi = dynamic_cast<const MidiClip*>(clip))
+				{
+					for (const auto* note : midi->notes())
+					{
+						state << QString("note %1 %2 %3 %4 %5").arg(note->pos().getTicks())
+							.arg(note->length().getTicks()).arg(note->key())
+							.arg(static_cast<int>(note->getVolume())).arg(static_cast<int>(note->getPanning()));
+					}
+				}
+				else if (const auto* automation = dynamic_cast<const AutomationClip*>(clip))
+				{
+					state << QString("automation %1").arg(static_cast<int>(automation->progressionType()));
+					const auto& nodes = automation->getTimeMap();
+					for (auto it = nodes.cbegin(); it != nodes.cend(); ++it)
+					{
+						state << QString("point %1 %2 %3").arg(it.key())
+							.arg(it->getInValue(), 0, 'g', 9).arg(it->getOutValue(), 0, 'g', 9);
+					}
+				}
+			}
+		}
+	}
+	return state;
+}
 
 int main(int argc, char** argv)
 {
@@ -43,6 +95,7 @@ int main(int argc, char** argv)
 
 	const int loops = argc > 4 ? std::max(1, std::atoi(argv[4])) : 1;
 	lmms::Engine::init(true);
+	lmms::Engine::audioEngine()->audioDev()->stopProcessing();
 	auto* song = lmms::Engine::getSong();
 	int result = 0;
 	do
@@ -57,6 +110,7 @@ int main(int argc, char** argv)
 				break;
 			}
 			trackCount = song->tracks().size();
+			const auto before = musicalState(*song);
 			if (!song->saveProjectFile(QString::fromLocal8Bit(argv[2])))
 			{
 				result = 4;
@@ -65,8 +119,13 @@ int main(int argc, char** argv)
 
 			song->clearProject();
 			song->loadProject(QString::fromLocal8Bit(argv[2]));
-			if (song->isEmpty() || song->tracks().size() != trackCount)
+			const auto after = musicalState(*song);
+			if (before != after)
 			{
+				const auto diff = std::mismatch(before.cbegin(), before.cend(), after.cbegin(), after.cend());
+				const auto index = std::distance(before.cbegin(), diff.first);
+				qWarning() << "Loop" << loop + 1 << "entry" << index
+					<< "expected" << before.value(index, "<end>") << "got" << after.value(index, "<end>");
 				result = 5;
 				break;
 			}
