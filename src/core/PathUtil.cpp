@@ -226,6 +226,19 @@ namespace lmms::PathUtil
 			: relativePath;
 	}
 
+	bool pathsEqual(const QString& left, const QString& right)
+	{
+		if (left == right) { return true; }
+		if (left.isEmpty() || right.isEmpty()) { return false; }
+		const QString a = QDir::cleanPath(toAbsolute(left));
+		const QString b = QDir::cleanPath(toAbsolute(right));
+#ifdef Q_OS_WIN
+		return a.compare(b, Qt::CaseInsensitive) == 0;
+#else
+		return a == b;
+#endif
+	}
+
 	QString toShortestRelative(const QString& input, bool allowLocal /* = false*/)
 	{
 		if (input.isEmpty()) { return basePrefix(Base::Absolute); }

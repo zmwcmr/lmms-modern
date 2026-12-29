@@ -68,6 +68,7 @@ public:
 
 	f_cnt_t latency() const override;
 	QString nodeName() const override;
+	bool isPluginLoaded() const override;
 	gui::PluginView* instantiateView(QWidget*) override { return nullptr; }
 
 	//! Build the parameter models; call after the host is loaded.

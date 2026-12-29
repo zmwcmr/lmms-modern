@@ -104,6 +104,13 @@ public:
 	bool hasErrors();
 	QString errorSummary();
 
+	//! Project media files (sample clips and sample instruments) awaiting a path.
+	QStringList missingMediaFiles() const;
+	//! Resolve all references matching @p missingPath to @p newPath.
+	bool relocateMediaFile(const QString& missingPath, const QString& newPath);
+	//! Find unique basename matches below @p directory and resolve them.
+	int relocateMissingMediaFromDirectory(const QString& directory);
+
 	void processNextBuffer();
 
 	inline int getLoadingTrackCount() const
@@ -268,7 +275,8 @@ public:
 	void loadProject( const QString & filename );
 	bool guiSaveProject();
 	bool guiSaveProjectAs(const QString & filename);
-	void reportPluginSaveFailure() { if (m_savingProject) { m_pluginSaveFailed = true; } }
+	void reportPluginSaveFailure() { m_pluginSaveFailed = true; }
+	bool pluginSaveFailed() const { return m_pluginSaveFailed; }
 	bool saveProjectFile(const QString & filename, bool withResources = false);
 
 	const QString & projectFileName() const

@@ -223,7 +223,7 @@ void Vst3Effect::saveSettings(QDomDocument& doc, QDomElement& parent)
 	parent.setAttribute(QStringLiteral("class"),
 		m_key.attributes.value(QStringLiteral("class")));
 
-	if (m_host != nullptr)
+	if (m_host != nullptr && m_host->isLoaded())
 	{
 		if (hasCustomPresetState())
 		{
@@ -240,16 +240,37 @@ void Vst3Effect::saveSettings(QDomDocument& doc, QDomElement& parent)
 		}
 		const auto component = m_host->componentState();
 		const auto controller = m_host->controllerState();
-		if (!component.isEmpty())
+		if (component.isEmpty() && controller.isEmpty())
 		{
-			parent.setAttribute(QStringLiteral("componentstate"),
-				QString::fromLatin1(component.toBase64()));
+			if (auto* song = Engine::getSong())
+			{
+				song->reportPluginSaveFailure();
+			}
+			qWarning() << "Could not save VST3 effect state for"
+				<< m_key.attributes.value(QStringLiteral("file"));
 		}
-		if (!controller.isEmpty())
+		else
 		{
-			parent.setAttribute(QStringLiteral("controllerstate"),
-				QString::fromLatin1(controller.toBase64()));
+			if (!component.isEmpty())
+			{
+				parent.setAttribute(QStringLiteral("componentstate"),
+					QString::fromLatin1(component.toBase64()));
+			}
+			if (!controller.isEmpty())
+			{
+				parent.setAttribute(QStringLiteral("controllerstate"),
+					QString::fromLatin1(controller.toBase64()));
+			}
 		}
+	}
+	else
+	{
+		if (auto* song = Engine::getSong())
+		{
+			song->reportPluginSaveFailure();
+		}
+		qWarning() << "VST3 effect is not loaded while saving its state:"
+			<< m_key.attributes.value(QStringLiteral("file"));
 	}
 }
 

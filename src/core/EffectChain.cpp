@@ -102,6 +102,13 @@ void EffectChain::loadSettings( const QDomElement & _this )
 			if( e != nullptr && e->isOkay() && e->nodeName() == node.nodeName() )
 			{
 				e->restoreState( effectData );
+				if (!e->isPluginLoaded())
+				{
+					// Keep the complete original effect XML when the format
+					// plugin exists but the actual plugin failed to load.
+					delete e;
+					e = new DummyEffect( parentModel(), effectData );
+				}
 			}
 			else
 			{

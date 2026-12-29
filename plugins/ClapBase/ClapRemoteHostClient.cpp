@@ -918,7 +918,11 @@ void ClapRemoteHostClient::closePluginEditor()
 PluginStateBlob ClapRemoteHostClient::saveState(QString* error)
 {
 	PluginStateBlob blob;
-	if (m_socket == nullptr) { return blob; }
+	if (m_socket == nullptr || !m_running)
+	{
+		if (error) { *error = QStringLiteral("No CLAP plugin is loaded."); }
+		return blob;
+	}
 	setCrashPhase(PluginCrashPhase::SavingState);
 	QJsonObject request;
 	request.insert(QStringLiteral("type"), QStringLiteral("get-state"));
@@ -947,8 +951,24 @@ PluginStateBlob ClapRemoteHostClient::saveState(QString* error)
 			if (error) { *error = message.value(QStringLiteral("error")).toString(); }
 			return blob;
 		}
-		if (!m_socket->waitForReadyRead(2000)) { return blob; }
-		if (!appendSocketData()) { return blob; }
+		if (!m_socket->waitForReadyRead(2000))
+		{
+			if (error)
+			{
+				*error = QStringLiteral(
+					"The CLAP host did not reply while saving state.");
+			}
+			return blob;
+		}
+		if (!appendSocketData())
+		{
+			if (error)
+			{
+				*error = QStringLiteral(
+					"The CLAP host connection closed while saving state.");
+			}
+			return blob;
+		}
 	}
 }
 

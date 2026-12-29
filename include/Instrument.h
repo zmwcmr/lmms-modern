@@ -27,6 +27,7 @@
 #define LMMS_INSTRUMENT_H
 
 #include <QString>
+#include <QStringList>
 
 #include "Flags.h"
 #include "lmms_export.h"
@@ -115,6 +116,11 @@ public:
 	{
 		return std::nullopt;
 	}
+
+	//! Media files referenced by an instrument that could not be loaded.
+	virtual QStringList missingMediaFiles() const { return {}; }
+	//! Point one of the missing media files at a new location.
+	virtual bool relocateMediaFile(const QString&, const QString&) { return false; }
 
 	//! Called if external source needs to change something but we cannot
 	//! reference the class header. Should return nullptr if the model is not found.

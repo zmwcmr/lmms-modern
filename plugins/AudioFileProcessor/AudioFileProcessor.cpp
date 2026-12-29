@@ -196,8 +196,9 @@ void AudioFileProcessor::deleteNotePluginData( NotePlayHandle * _n )
 
 void AudioFileProcessor::saveSettings(QDomDocument& doc, QDomElement& elem)
 {
-	elem.setAttribute("src", m_sample.sampleFile());
-	if (m_sample.sampleFile().isEmpty())
+	const bool hasLoadedFile = !m_sample.sampleFile().isEmpty();
+	elem.setAttribute("src", sourceFile());
+	if (!hasLoadedFile && m_sample.sampleSize() > 0)
 	{
 		elem.setAttribute("sampledata", m_sample.toBase64());
 	}
@@ -222,12 +223,19 @@ void AudioFileProcessor::loadSettings(const QDomElement& elem)
 		{
 			setAudioFile(srcFile, false);
 		}
-		else { Engine::getSong()->collectError(QString("%1: %2").arg(tr("Sample not found"), srcFile)); }
+		else
+		{
+			m_missingSourceFile = srcFile;
+			Engine::getSong()->collectError(QString("%1: %2").arg(tr("Sample not found"), srcFile));
+		}
 	}
-	else if (auto sampleData = elem.attribute("sampledata"); !sampleData.isEmpty())
+	if (m_sample.sampleFile().isEmpty())
 	{
-		m_sample = Sample{SampleBuffer::fromBase64(sampleData)};
-		m_sampleThumbnailCache = std::make_shared<const SampleThumbnailCache>(m_sample.buffer());
+		if (auto sampleData = elem.attribute("sampledata"); !sampleData.isEmpty())
+		{
+			m_sample = Sample{SampleBuffer::fromBase64(sampleData)};
+			m_sampleThumbnailCache = std::make_shared<const SampleThumbnailCache>(m_sample.buffer());
+		}
 	}
 
 	m_loopModel.loadSettings(elem, "looped");
@@ -267,6 +275,28 @@ void AudioFileProcessor::loadSettings(const QDomElement& elem)
 void AudioFileProcessor::loadFile( const QString & _file )
 {
 	setAudioFile( _file );
+}
+
+QStringList AudioFileProcessor::missingMediaFiles() const
+{
+	return m_missingSourceFile.isEmpty() ? QStringList{}
+		: QStringList{m_missingSourceFile};
+}
+
+bool AudioFileProcessor::relocateMediaFile(
+	const QString& oldPath, const QString& newPath)
+{
+	if (m_missingSourceFile.isEmpty()
+		|| !PathUtil::pathsEqual(m_missingSourceFile, oldPath))
+	{
+		return false;
+	}
+	const QString absolute = PathUtil::toAbsolute(newPath);
+	if (!QFileInfo(absolute).isFile()) { return false; }
+	setAudioFile(newPath, false);
+	if (m_sample.sampleFile().isEmpty()) { return false; }
+	if (auto* song = Engine::getSong()) { song->setModified(); }
+	return true;
 }
 
 
@@ -333,6 +363,7 @@ void AudioFileProcessor::setAudioFile(const QString& _audio_file, bool _rename)
 
 	m_sample = Sample{std::move(buffer)};
 	m_sampleThumbnailCache = std::move(thumbnailCache);
+	m_missingSourceFile.clear();
 
 	loopPointChanged();
 	ampModelChanged();

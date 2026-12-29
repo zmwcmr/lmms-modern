@@ -42,6 +42,7 @@
 #include "AudioEngine.h"
 #include "ConfigManager.h"
 #include "Engine.h"
+#include "Song.h"
 
 namespace lmms
 {
@@ -103,9 +104,26 @@ void HostedEffectControls::saveSettings(
 	m_models.saveSettings(doc, element);
 	if (m_host != nullptr && m_host->isLoaded())
 	{
-		const auto state = m_host->saveState();
-		saveStateAttribute(element, "hoststate", state.primary);
-		saveStateAttribute(element, "hoststate2", state.secondary);
+		QString error;
+		const auto state = m_host->saveState(&error);
+		if (!error.isEmpty())
+		{
+			if (auto* song = Engine::getSong())
+			{
+				song->reportPluginSaveFailure();
+			}
+			qWarning() << "Could not save hosted effect state:" << error;
+		}
+		else
+		{
+			saveStateAttribute(element, "hoststate", state.primary);
+			saveStateAttribute(element, "hoststate2", state.secondary);
+		}
+	}
+	else
+	{
+		if (auto* song = Engine::getSong()) { song->reportPluginSaveFailure(); }
+		qWarning() << "Hosted effect plugin is not loaded while saving its state";
 	}
 	if (auto* hosted = dynamic_cast<HostedEffect*>(effect()))
 	{
@@ -407,6 +425,14 @@ bool HostedEffect::relocateExternalResource(const QString& oldPath,
 void HostedEffect::refreshParametersFromHost()
 {
 	m_controls.parameterModels().refreshFromHost();
+}
+
+
+
+
+bool HostedEffect::isPluginLoaded() const
+{
+	return m_host != nullptr && m_host->isLoaded();
 }
 
 

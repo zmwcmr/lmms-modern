@@ -118,6 +118,11 @@ public:
 		return m_originalPluginData;
 	}
 
+	bool isPluginLoaded() const override
+	{
+		return false;
+	}
+
 
 
 private:

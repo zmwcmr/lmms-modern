@@ -52,6 +52,8 @@ public:
 
 	void saveSettings(QDomDocument& doc, QDomElement& elem) override;
 	void loadSettings(const QDomElement& elem) override;
+	QStringList missingMediaFiles() const override;
+	bool relocateMediaFile(const QString& oldPath, const QString& newPath) override;
 
 	void loadFile( const QString & _file ) override;
 
@@ -67,6 +69,11 @@ public:
 	gui::PluginView* instantiateView( QWidget * _parent ) override;
 
 	Sample const & sample() const { return m_sample; }
+	const QString& sourceFile() const
+	{
+		return m_sample.sampleFile().isEmpty() ? m_missingSourceFile
+			: m_sample.sampleFile();
+	}
 	const SampleThumbnailCache* sampleThumbnailCache() const { return m_sampleThumbnailCache.get(); }
 
 	FloatModel & ampModel() { return m_ampModel; }
@@ -98,6 +105,7 @@ signals:
 
 private:
 	Sample m_sample;
+	QString m_missingSourceFile;
 	std::shared_ptr<const SampleThumbnailCache> m_sampleThumbnailCache;
 
 	FloatModel m_ampModel;

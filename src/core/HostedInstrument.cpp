@@ -776,15 +776,32 @@ void HostedInstrument::loadSettings(const QDomElement& parent)
 
 
 
+bool HostedInstrument::isPluginLoaded() const
+{
+	return m_host != nullptr && m_host->isLoaded();
+}
+
+
+
+
 void HostedInstrument::saveHostState(
 	QDomDocument& doc, QDomElement& parent) const
 {
 	Q_UNUSED(doc)
 	if (m_host == nullptr || !m_host->isLoaded())
 	{
+		if (auto* song = Engine::getSong()) { song->reportPluginSaveFailure(); }
+		qWarning() << "Hosted instrument plugin is not loaded while saving its state";
 		return;
 	}
-	const auto state = m_host->saveState();
+	QString error;
+	const auto state = m_host->saveState(&error);
+	if (!error.isEmpty())
+	{
+		if (auto* song = Engine::getSong()) { song->reportPluginSaveFailure(); }
+		qWarning() << "Could not save hosted instrument state:" << error;
+		return;
+	}
 	setErrorAttribute(parent, "hoststate", state.primary);
 	setErrorAttribute(parent, "hoststate2", state.secondary);
 }

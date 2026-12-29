@@ -266,6 +266,11 @@ public:
 	//! Processing latency in samples
 	virtual f_cnt_t latency() const { return 0; }
 
+	//! True when the plugin's underlying backend is available and loaded.
+	//! Wrappers for external formats override this to report a missing plugin
+	//! binary or failed host, so project loading can preserve the original XML.
+	virtual bool isPluginLoaded() const { return true; }
+
 	//! Return display-name out of sub plugin or descriptor
 	QString displayName() const override;
 

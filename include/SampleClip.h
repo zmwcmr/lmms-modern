@@ -59,6 +59,8 @@ public:
 	void updateLength() override;
 
 	const QString& sampleFile() const;
+	const QString& missingSourceFile() const { return m_missingSourceFile; }
+	bool relocateMissingSource(const QString& oldPath, const QString& newPath);
 	bool hasSampleFileLoaded(const QString & filename) const;
 
 	void saveSettings( QDomDocument & _doc, QDomElement & _parent ) override;
@@ -113,6 +115,7 @@ private:
 
 	QString m_name; //!< Display name
 	QString m_origName;
+	QString m_missingSourceFile; //!< Source path kept when the sample is unavailable
 	bool m_nameSet = false; //!< Whether m_name was set by the user
 
 	friend class gui::SampleClipView;

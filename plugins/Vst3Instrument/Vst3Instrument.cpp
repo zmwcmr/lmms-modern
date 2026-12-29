@@ -619,7 +619,7 @@ void Vst3Instrument::saveSettings(QDomDocument& doc, QDomElement& parent)
 			QStringLiteral("1"));
 	}
 
-	if (m_host != nullptr)
+	if (m_host != nullptr && m_host->isLoaded())
 	{
 		if (m_host->currentProgram() >= 0)
 		{
@@ -631,16 +631,35 @@ void Vst3Instrument::saveSettings(QDomDocument& doc, QDomElement& parent)
 		}
 		const auto component = m_host->componentState();
 		const auto controller = m_host->controllerState();
-		if (!component.isEmpty())
+		if (component.isEmpty() && controller.isEmpty())
 		{
-			parent.setAttribute(QStringLiteral("componentstate"),
-				QString::fromLatin1(component.toBase64()));
+			if (auto* song = Engine::getSong())
+			{
+				song->reportPluginSaveFailure();
+			}
+			qWarning() << "Could not save VST3 instrument state for" << m_file;
 		}
-		if (!controller.isEmpty())
+		else
 		{
-			parent.setAttribute(QStringLiteral("controllerstate"),
-				QString::fromLatin1(controller.toBase64()));
+			if (!component.isEmpty())
+			{
+				parent.setAttribute(QStringLiteral("componentstate"),
+					QString::fromLatin1(component.toBase64()));
+			}
+			if (!controller.isEmpty())
+			{
+				parent.setAttribute(QStringLiteral("controllerstate"),
+					QString::fromLatin1(controller.toBase64()));
+			}
 		}
+	}
+	else
+	{
+		if (auto* song = Engine::getSong())
+		{
+			song->reportPluginSaveFailure();
+		}
+		qWarning() << "VST3 instrument is not loaded while saving its state:" << m_file;
 	}
 }
 

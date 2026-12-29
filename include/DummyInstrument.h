@@ -67,6 +67,11 @@ public:
 		return "dummyinstrument";
 	}
 
+	bool isPluginLoaded() const override
+	{
+		return false;
+	}
+
 	gui::PluginView * instantiateView( QWidget * _parent ) override
 	{
 		return new gui::InstrumentViewFixedSize( this, _parent );

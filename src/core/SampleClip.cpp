@@ -134,12 +134,30 @@ void SampleClip::changeLength( const TimePos & _length )
 
 const QString& SampleClip::sampleFile() const
 {
-	return m_sample.sampleFile();
+	return m_sample.sampleFile().isEmpty() ? m_missingSourceFile
+		: m_sample.sampleFile();
+}
+
+bool SampleClip::relocateMissingSource(
+	const QString& oldPath, const QString& newPath)
+{
+	if (m_missingSourceFile.isEmpty()
+		|| !PathUtil::pathsEqual(m_missingSourceFile, oldPath))
+	{
+		return false;
+	}
+	const QString absolute = PathUtil::toAbsolute(newPath);
+	if (!QFileInfo(absolute).isFile()) { return false; }
+	setSampleFile(newPath);
+	if (m_sample.sampleFile().isEmpty()) { return false; }
+	if (auto* song = Engine::getSong()) { song->setModified(); }
+	return true;
 }
 
 bool SampleClip::hasSampleFileLoaded(const QString & filename) const
 {
-	return m_sample.sampleFile() == filename;
+	return !m_sample.sampleFile().isEmpty()
+		&& PathUtil::pathsEqual(m_sample.sampleFile(), filename);
 }
 
 void SampleClip::setSampleBuffer(std::shared_ptr<const SampleBuffer> sb)
@@ -150,6 +168,7 @@ void SampleClip::setSampleBuffer(std::shared_ptr<const SampleBuffer> sb)
 		const auto guard = Engine::audioEngine()->requestChangesGuard();
 		m_sample = Sample(std::move(sb));
 		m_sampleThumbnailCache = std::make_shared<const SampleThumbnailCache>(m_sample.buffer());
+		m_missingSourceFile.clear();
 	}
 
 	updateLength();
@@ -171,6 +190,7 @@ void SampleClip::setSampleFile(const QString& sf)
 {
 	if (sf.isEmpty())
 	{
+		m_missingSourceFile.clear();
 		// If there is no sample, make the clip a bar long
 		float nom = Engine::getSong()->getTimeSigModel().getNumerator();
 		float den = Engine::getSong()->getTimeSigModel().getDenominator();
@@ -193,6 +213,7 @@ void SampleClip::setSampleFile(const QString& sf)
 
 		m_sample = Sample{std::move(buffer)};
 		m_sampleThumbnailCache = std::move(thumbnailCache);
+		m_missingSourceFile.clear();
 		updateLength();
 
 		fileChanged(m_sample.sampleFile());
@@ -325,12 +346,12 @@ void SampleClip::saveSettings( QDomDocument & _doc, QDomElement & _this )
 	}
 	_this.setAttribute( "len", length() );
 	_this.setAttribute( "muted", isMuted() );
+	const bool hasLoadedFile = !m_sample.sampleFile().isEmpty();
 	_this.setAttribute( "src", sampleFile() );
 	_this.setAttribute( "off", startTimeOffset() );
 	_this.setAttribute("autoresize", QString::number(getAutoResize()));
-	if( sampleFile() == "" )
+	if( !hasLoadedFile && m_sample.sampleSize() > 0 )
 	{
-		QString s;
 		_this.setAttribute("data", m_sample.toBase64());
 	}
 
@@ -367,14 +388,23 @@ void SampleClip::loadSettings( const QDomElement & _this )
 		{
 			setSampleFile(srcFile);
 		}
-		else { Engine::getSong()->collectError(QString("%1: %2").arg(tr("Sample not found"), srcFile)); }
+		else
+		{
+			m_missingSourceFile = srcFile;
+			Engine::getSong()->collectError(QString("%1: %2").arg(tr("Sample not found"), srcFile));
+		}
 	}
 
-	if( sampleFile().isEmpty() && _this.hasAttribute( "data" ) )
+	if( m_sample.sampleFile().isEmpty() && _this.hasAttribute( "data" ) )
 	{
 		auto sampleRate = _this.hasAttribute("sample_rate") ? _this.attribute("sample_rate").toInt() :
 			Engine::audioEngine()->outputSampleRate();
+		const QString missing = m_missingSourceFile;
 		setSampleBuffer(SampleBuffer::fromBase64(_this.attribute("data"), sampleRate));
+		if (!missing.isEmpty() && m_sample.sampleFile().isEmpty())
+		{
+			m_missingSourceFile = missing;
+		}
 	}
 
 	changeLength( _this.attribute( "len" ).toInt() );

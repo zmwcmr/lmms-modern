@@ -23,6 +23,8 @@
  */
 
 #include "Song.h"
+#include <QDirIterator>
+#include <QFileInfo>
 #include <QTextStream>
 #include <QCoreApplication>
 #include <QDebug>
@@ -43,16 +45,20 @@
 #include "MixerView.h"
 #include "GuiApplication.h"
 #include "ExportFilter.h"
+#include "Instrument.h"
 #include "InstrumentTrack.h"
 #include "Keymap.h"
 #include "NotePlayHandle.h"
 #include "MidiClip.h"
+#include "PathUtil.h"
 #include "PatternEditor.h"
 #include "PatternStore.h"
 #include "PatternTrack.h"
 #include "PianoRoll.h"
 #include "ProjectJournal.h"
 #include "ProjectNotes.h"
+#include "SampleClip.h"
+#include "SampleTrack.h"
 #include "Scale.h"
 #include "SongEditor.h"
 #include "PeakController.h"
@@ -1237,14 +1243,19 @@ void Song::loadProject( const QString & fileName )
 
 	if ( hasErrors())
 	{
+		QString summary = errorSummary();
+		if (!missingMediaFiles().isEmpty())
+		{
+			summary += tr("Use File > Find missing files... to locate missing media files.\n");
+		}
 		if ( getGUI() != nullptr )
 		{
-			QMessageBox::warning( nullptr, tr("LMMS Error report"), errorSummary(),
+			QMessageBox::warning( nullptr, tr("LMMS Error report"), summary,
 							QMessageBox::Ok );
 		}
 		else
 		{
-			QTextStream(stderr) << Engine::getSong()->errorSummary() << Qt::endl;
+			QTextStream(stderr) << summary << Qt::endl;
 		}
 	}
 
@@ -1541,6 +1552,133 @@ void Song::collectError( const QString error )
 bool Song::hasErrors()
 {
 	return !(m_errors.isEmpty());
+}
+
+
+
+
+QStringList Song::missingMediaFiles() const
+{
+	QStringList missing;
+	auto addUnique = [&](const QString& path) {
+		if (!path.isEmpty() && !missing.contains(path)) { missing.append(path); }
+	};
+	auto collectTrack = [&](Track* track) {
+		if (auto* sampleTrack = dynamic_cast<SampleTrack*>(track))
+		{
+			for (Clip* clip : sampleTrack->getClips())
+			{
+				if (auto* sampleClip = dynamic_cast<SampleClip*>(clip))
+				{
+					addUnique(sampleClip->missingSourceFile());
+				}
+			}
+		}
+		else if (auto* instrumentTrack = dynamic_cast<InstrumentTrack*>(track))
+		{
+			if (auto* instrument = instrumentTrack->instrument())
+			{
+				for (const auto& path : instrument->missingMediaFiles())
+				{
+					addUnique(path);
+				}
+			}
+		}
+	};
+	for (Track* track : tracks()) { collectTrack(track); }
+	if (auto* store = Engine::patternStore())
+	{
+		for (Track* track : store->tracks()) { collectTrack(track); }
+	}
+	return missing;
+}
+
+
+
+
+bool Song::relocateMediaFile(
+	const QString& missingPath, const QString& newPath)
+{
+	if (missingPath.isEmpty() || newPath.isEmpty()) { return false; }
+	const QString absolute = PathUtil::toAbsolute(newPath);
+	if (!QFileInfo(absolute).isFile()) { return false; }
+
+	bool changed = false;
+	auto updateTrack = [&](Track* track) {
+		if (auto* sampleTrack = dynamic_cast<SampleTrack*>(track))
+		{
+			for (Clip* clip : sampleTrack->getClips())
+			{
+				if (auto* sampleClip = dynamic_cast<SampleClip*>(clip))
+				{
+					changed = sampleClip->relocateMissingSource(
+						missingPath, newPath) || changed;
+				}
+			}
+		}
+		else if (auto* instrumentTrack = dynamic_cast<InstrumentTrack*>(track))
+		{
+			if (auto* instrument = instrumentTrack->instrument())
+			{
+				changed = instrument->relocateMediaFile(
+					missingPath, newPath) || changed;
+			}
+		}
+	};
+	for (Track* track : tracks()) { updateTrack(track); }
+	if (auto* store = Engine::patternStore())
+	{
+		for (Track* track : store->tracks()) { updateTrack(track); }
+	}
+	if (changed) { setModified(); }
+	return changed;
+}
+
+
+
+
+int Song::relocateMissingMediaFromDirectory(const QString& directory)
+{
+	const QFileInfo root(directory);
+	if (!root.exists() || !root.isDir()) { return 0; }
+
+	const QStringList missing = missingMediaFiles();
+	QHash<QString, int> missingNames;
+	for (const QString& path : missing)
+	{
+		const QString name = QFileInfo(PathUtil::toAbsolute(path)).fileName();
+		if (!name.isEmpty()) { ++missingNames[name]; }
+	}
+
+	int relocated = 0;
+	for (const QString& path : missing)
+	{
+		const QString name = QFileInfo(PathUtil::toAbsolute(path)).fileName();
+		// Several unresolved sources share a name, or there is no name:
+		// do not guess which file belongs to which source.
+		if (name.isEmpty() || missingNames.value(name) != 1) { continue; }
+		QString match;
+		bool ambiguous = false;
+		QDirIterator it(root.absoluteFilePath(),
+			QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
+		while (it.hasNext())
+		{
+			const QString candidate = it.next();
+			if (QFileInfo(candidate).fileName() != name) { continue; }
+			if (!match.isEmpty())
+			{
+				ambiguous = true;
+				break;
+			}
+			match = candidate;
+		}
+		if (!ambiguous && !match.isEmpty()
+			&& relocateMediaFile(path, match))
+		{
+			++relocated;
+		}
+	}
+	return relocated;
 }
 
 

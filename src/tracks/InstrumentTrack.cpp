@@ -925,9 +925,9 @@ void InstrumentTrack::saveTrackSpecificSettings(QDomDocument& doc, QDomElement& 
 	if( m_instrument != nullptr )
 	{
 		// If the instrument could not be loaded, write back its original XML
-		// instead of the empty state of the dummy instrument (#8547).
+		// instead of the empty state of the fallback or failed format wrapper.
 		bool wrotePreservedInstrument = false;
-		if (dynamic_cast<DummyInstrument*>( m_instrument ) != nullptr
+		if (!m_instrument->isPluginLoaded()
 			&& !m_unknownInstrumentXml.isEmpty())
 		{
 			QDomDocument unknownInstrument;
@@ -1047,6 +1047,10 @@ void InstrumentTrack::loadTrackSpecificSettings( const QDomElement & thisElement
 				if (reuseInstrument)
 				{
 					m_instrument->restoreState(node.firstChildElement());
+					if (!m_instrument->isPluginLoaded())
+					{
+						m_unknownInstrumentXml = serializeElement(node.toElement());
+					}
 				}
 				else
 				{
@@ -1065,6 +1069,12 @@ void InstrumentTrack::loadTrackSpecificSettings( const QDomElement & thisElement
 					else
 					{
 						m_instrument->restoreState(node.firstChildElement());
+						if (!m_instrument->isPluginLoaded())
+						{
+							// The format plugin exists but could not load the
+							// actual plugin binary or bundle. Keep its state too.
+							m_unknownInstrumentXml = serializeElement(node.toElement());
+						}
 					}
 					emit instrumentChanged();
 				}
@@ -1096,6 +1106,10 @@ void InstrumentTrack::loadTrackSpecificSettings( const QDomElement & thisElement
 				else if (m_instrument->nodeName() == node.nodeName())
 				{
 					m_instrument->restoreState(node.toElement());
+					if (!m_instrument->isPluginLoaded())
+					{
+						m_unknownInstrumentXml = serializeElement(node.toElement());
+					}
 				}
 				emit instrumentChanged();
 			}

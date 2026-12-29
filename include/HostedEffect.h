@@ -177,6 +177,7 @@ public:
 
 	PluginHost* host() const { return m_host.get(); }
 	HostedEffectControls& hostedControls() { return m_controls; }
+	bool isPluginLoaded() const override;
 
 private:
 	void reconfigureHostForAudioDevice();

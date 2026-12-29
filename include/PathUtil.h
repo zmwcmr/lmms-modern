@@ -64,6 +64,8 @@ namespace lmms::PathUtil
 	//! Make this path absolute. If a pointer to boolean is given
 	//! it will indicate whether the path was converted successfully
 	QString LMMS_EXPORT toAbsolute(const QString& input, bool* error = nullptr);
+	//! Compare two paths after resolving their LMMS prefixes
+	bool LMMS_EXPORT pathsEqual(const QString& left, const QString& right);
 	//! Make this path relative to a given base, return an absolute path if that fails
 	QString LMMS_EXPORT relativeOrAbsolute(const QString& input, const Base base);
 	//! Make this path relative to any base, choosing the shortest if there are
