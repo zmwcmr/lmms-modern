@@ -220,6 +220,13 @@ foreach(LMMS_TEST_SRC IN LISTS LMMS_TESTS)
 	target_compile_definitions(${LMMS_TEST_NAME} PRIVATE LMMS_TESTING)
 endforeach()
 
+if(TARGET audiofileprocessor)
+	add_dependencies(ProjectSaveTest audiofileprocessor)
+	target_compile_definitions(ProjectSaveTest PRIVATE
+		LMMS_TEST_AUDIOFILEPROCESSOR_PLUGIN="$<TARGET_FILE:audiofileprocessor>")
+	set_target_properties(ProjectSaveTest PROPERTIES ENABLE_EXPORTS TRUE)
+endif()
+
 set_property(TEST MathTest SampleThumbnailCacheTest Base64Test ProjectRendererTest PluginScanNotifierTest
 	DelayLineTest AudioBufferTest DataFileGuardTest TimePosTest APPEND PROPERTY LABELS "fast")
 set_property(TEST AudioBufferTest AudioBusHandleTest AudioDeviceConvertTest AudioEngineTest DelayLineTest
@@ -670,12 +677,13 @@ if(LMMS_BUILD_LINUX AND WANT_VST3 AND TARGET fake-vst3 AND TARGET vst3instrument
 		LMMS_TESTING
 		VST3_FAKE_BUNDLE="${FAKE_VST3_BUNDLE}"
 		VST3_FAKE_CLASS="${FAKE_VST3_INSTRUMENT_ID}"
+		VST3_FAKE_EFFECT_CLASS="${FAKE_VST3_EFFECT_ID}"
 		VST3_PLUGIN_DIR="${CMAKE_BINARY_DIR}/plugins"
 	)
 	# Plugins resolve LMMS core symbols from the loading executable, as they
 	# do when loaded by the lmms binary.
 	set_target_properties(Vst3ProjectTest PROPERTIES ENABLE_EXPORTS TRUE)
-	add_dependencies(Vst3ProjectTest fake-vst3 vst3instrument lmms-vst3-host)
+	add_dependencies(Vst3ProjectTest fake-vst3 vst3instrument vst3effect lmms-vst3-host)
 	add_test(NAME Vst3ProjectTest COMMAND Vst3ProjectTest)
 	set_tests_properties(Vst3ProjectTest PROPERTIES RESOURCE_LOCK "qt-gui")
 endif()

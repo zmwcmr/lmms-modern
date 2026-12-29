@@ -36,6 +36,7 @@
 #include <QScopeGuard>
 #include <QTemporaryDir>
 
+#include "EffectChain.h"
 #include "Engine.h"
 #include "HostedInstrument.h"
 #include "Instrument.h"
@@ -50,7 +51,24 @@ namespace
 
 constexpr float kTestGain = 0.8f;
 
-QDomElement makeInstrumentTrackElement(QDomDocument& document)
+QDomElement docKey(QDomDocument& document, const QString& bundle,
+	const QString& classId = QStringLiteral(VST3_FAKE_CLASS))
+{
+	QDomElement key = document.createElement(QStringLiteral("key"));
+	QDomElement fileAttribute = document.createElement(QStringLiteral("attribute"));
+	fileAttribute.setAttribute(QStringLiteral("name"), QStringLiteral("file"));
+	fileAttribute.setAttribute(QStringLiteral("value"), bundle);
+	key.appendChild(fileAttribute);
+	QDomElement classAttribute = document.createElement(QStringLiteral("attribute"));
+	classAttribute.setAttribute(QStringLiteral("name"), QStringLiteral("class"));
+	classAttribute.setAttribute(QStringLiteral("value"), classId);
+	key.appendChild(classAttribute);
+	return key;
+}
+
+QDomElement makeInstrumentTrackElement(QDomDocument& document,
+	const QString& bundle = QStringLiteral(VST3_FAKE_BUNDLE),
+	float gain = -1.0f)
 {
 	QDomElement track = document.createElement(QStringLiteral("track"));
 	track.setAttribute(QStringLiteral("type"),
@@ -61,21 +79,18 @@ QDomElement makeInstrumentTrackElement(QDomDocument& document)
 		QStringLiteral("vst3instrument"));
 
 	QDomElement plugin = document.createElement(QStringLiteral("vst3instrument"));
-	plugin.setAttribute(QStringLiteral("file"),
-		QStringLiteral(VST3_FAKE_BUNDLE));
+	plugin.setAttribute(QStringLiteral("file"), bundle);
 	plugin.setAttribute(QStringLiteral("class"),
 		QStringLiteral(VST3_FAKE_CLASS));
-
-	QDomElement key = document.createElement(QStringLiteral("key"));
-	for (const auto& [name, value] : std::initializer_list<std::pair<const char*, const char*>>{
-			{"file", VST3_FAKE_BUNDLE},
-			{"class", VST3_FAKE_CLASS}})
+	if (gain >= 0.0f)
 	{
-		QDomElement attribute = document.createElement(QStringLiteral("attribute"));
-		attribute.setAttribute(QStringLiteral("name"), QString::fromLatin1(name));
-		attribute.setAttribute(QStringLiteral("value"), QString::fromUtf8(value));
-		key.appendChild(attribute);
+		const QByteArray state(reinterpret_cast<const char*>(&gain), sizeof(gain));
+		const QString encoded = QString::fromLatin1(state.toBase64());
+		plugin.setAttribute(QStringLiteral("componentstate"), encoded);
+		plugin.setAttribute(QStringLiteral("controllerstate"), encoded);
 	}
+
+	QDomElement key = docKey(document, bundle);
 	plugin.appendChild(key);
 
 	instrument.appendChild(plugin);
@@ -99,9 +114,8 @@ QDomElement savedVst3Element(const QDomElement& track)
 		.firstChildElement(QStringLiteral("vst3instrument"));
 }
 
-bool readStateGain(const QDomElement& track, float& gain)
+bool readPluginGain(const QDomElement& plugin, float& gain)
 {
-	const QDomElement plugin = savedVst3Element(track);
 	if (plugin.isNull()
 		|| !plugin.hasAttribute(QStringLiteral("componentstate")))
 	{
@@ -115,6 +129,17 @@ bool readStateGain(const QDomElement& track, float& gain)
 	}
 	std::memcpy(&gain, state.constData(), sizeof(gain));
 	return true;
+}
+
+bool readStateGain(const QDomElement& track, float& gain)
+{
+	QDomElement plugin = savedVst3Element(track);
+	if (plugin.isNull())
+	{
+		plugin = track.elementsByTagName(QStringLiteral("vst3instrument"))
+			.at(0).toElement();
+	}
+	return readPluginGain(plugin, gain);
 }
 
 QString encodeGain(float gain)
@@ -139,6 +164,7 @@ private slots:
 		const QDir source(VST3_PLUGIN_DIR);
 		for (const auto& name : {
 			QStringLiteral("libvst3instrument.so"),
+			QStringLiteral("libvst3effect.so"),
 			QStringLiteral("libvst3base.so")})
 		{
 			QVERIFY2(QFile::link(source.filePath(name),
@@ -319,6 +345,160 @@ private slots:
 		float gain = 0.0f;
 		QVERIFY(readStateGain(savedTrack, gain));
 		QVERIFY(std::abs(gain - kTestGain) < 0.001f);
+	}
+
+	void missingPluginStateSurvivesReinstall()
+	{
+		using namespace lmms;
+		Song* const song = Engine::getSong();
+		QVERIFY(song != nullptr);
+		song->clearProject();
+
+		QTemporaryDir directory;
+		QVERIFY(directory.isValid());
+		const QString pluginPath = directory.filePath(QStringLiteral("reinstalled.vst3"));
+		QDomDocument document;
+		const QDomElement trackElement =
+			makeInstrumentTrackElement(document, pluginPath, kTestGain);
+		auto* const track = new InstrumentTrack(song);
+		track->loadTrackSpecificSettings(trackElement);
+		QVERIFY(track->instrument() != nullptr);
+		QCOMPARE(track->instrument()->nodeName(), QStringLiteral("vst3instrument"));
+		QVERIFY(!track->instrument()->isPluginLoaded());
+
+		const QString savedPath = directory.filePath(QStringLiteral("missing.mmp"));
+		QVERIFY(song->saveProjectFile(savedPath));
+		QFile savedFile(savedPath);
+		QVERIFY(savedFile.open(QIODevice::ReadOnly));
+		QDomDocument savedDocument;
+		QVERIFY(savedDocument.setContent(&savedFile));
+		const QDomElement savedRoot = savedDocument.documentElement();
+		float savedGain = 0.0f;
+		QVERIFY2(readStateGain(savedRoot, savedGain),
+			"VST3 state was dropped when the plugin bundle was missing");
+		QVERIFY(std::abs(savedGain - kTestGain) < 0.001f);
+
+		// Reinstall the plugin at the same path and reopen the saved copy.
+		QVERIFY(QFile::link(QStringLiteral(VST3_FAKE_BUNDLE), pluginPath));
+		song->clearProject();
+		song->loadProject(savedPath);
+		InstrumentTrack* loadedTrack = nullptr;
+		for (Track* const candidate : song->tracks())
+		{
+			if (auto* const instrumentTrack =
+				dynamic_cast<InstrumentTrack*>(candidate))
+			{
+				loadedTrack = instrumentTrack;
+				break;
+			}
+		}
+		QVERIFY(loadedTrack != nullptr);
+		QVERIFY(loadedTrack->instrument() != nullptr);
+		QCOMPARE(loadedTrack->instrument()->nodeName(),
+			QStringLiteral("vst3instrument"));
+		QVERIFY(loadedTrack->instrument()->isPluginLoaded());
+
+		QDomDocument resavedDocument;
+		const QDomElement resavedTrack =
+			saveInstrumentTrack(loadedTrack, resavedDocument);
+		float restoredGain = 0.0f;
+		QVERIFY(readStateGain(resavedTrack, restoredGain));
+		QVERIFY(std::abs(restoredGain - savedGain) < 0.001f);
+		song->clearProject();
+	}
+
+	void failedStateSavePreservesProject()
+	{
+		using namespace lmms;
+		Song* const song = Engine::getSong();
+		QVERIFY(song != nullptr);
+		song->clearProject();
+
+		QTemporaryDir directory;
+		QVERIFY(directory.isValid());
+		auto* const track = new InstrumentTrack(song);
+		QDomDocument document;
+		track->loadTrackSpecificSettings(makeInstrumentTrackElement(document));
+		QVERIFY(track->instrument() != nullptr);
+		QVERIFY(track->instrument()->isPluginLoaded());
+
+		const QString target = directory.filePath(QStringLiteral("target.mmp"));
+		QVERIFY(song->saveProjectFile(target));
+		QFile before(target);
+		QVERIFY(before.open(QIODevice::ReadOnly));
+		const QByteArray original = before.readAll();
+		before.close();
+		QVERIFY(!original.isEmpty());
+
+		const bool wasSet = qEnvironmentVariableIsSet("LMMS_FAKE_VST3_FAIL_STATE");
+		const QByteArray oldValue = qgetenv("LMMS_FAKE_VST3_FAIL_STATE");
+		const auto restore = qScopeGuard([&] {
+			if (wasSet) { qputenv("LMMS_FAKE_VST3_FAIL_STATE", oldValue); }
+			else { qunsetenv("LMMS_FAKE_VST3_FAIL_STATE"); }
+		});
+		qputenv("LMMS_FAKE_VST3_FAIL_STATE", "1");
+		QVERIFY(!song->saveProjectFile(target));
+		QVERIFY(song->pluginSaveFailed());
+		QFile after(target);
+		QVERIFY(after.open(QIODevice::ReadOnly));
+		QCOMPARE(after.readAll(), original);
+		song->clearProject();
+	}
+
+	void missingEffectStateSurvivesReinstall()
+	{
+		using namespace lmms;
+		Song* const song = Engine::getSong();
+		QVERIFY(song != nullptr);
+		song->clearProject();
+		QTemporaryDir directory;
+		QVERIFY(directory.isValid());
+		const QString pluginPath = directory.filePath(QStringLiteral("reinstalled-fx.vst3"));
+
+		QDomDocument effectDoc;
+		QDomElement chain = effectDoc.createElement(QStringLiteral("fxchain"));
+		chain.setAttribute(QStringLiteral("numofeffects"), QStringLiteral("1"));
+		effectDoc.appendChild(chain);
+		QDomElement effect = effectDoc.createElement(QStringLiteral("effect"));
+		effect.setAttribute(QStringLiteral("name"), QStringLiteral("vst3effect"));
+		effect.setAttribute(QStringLiteral("file"), pluginPath);
+		effect.setAttribute(QStringLiteral("class"),
+			QStringLiteral(VST3_FAKE_EFFECT_CLASS));
+		effect.setAttribute(QStringLiteral("componentstate"), encodeGain(kTestGain));
+		effect.setAttribute(QStringLiteral("controllerstate"), encodeGain(kTestGain));
+		effect.appendChild(docKey(effectDoc, pluginPath,
+			QStringLiteral(VST3_FAKE_EFFECT_CLASS)));
+		chain.appendChild(effect);
+
+		EffectChain missingChain(nullptr);
+		missingChain.loadSettings(chain);
+		QDomDocument savedDoc;
+		QDomElement savedChain = savedDoc.createElement(QStringLiteral("fxchain"));
+		savedDoc.appendChild(savedChain);
+		missingChain.saveSettings(savedDoc, savedChain);
+		const QDomElement savedEffect =
+			savedChain.firstChildElement(QStringLiteral("effect"));
+		QVERIFY(!savedEffect.isNull());
+		QCOMPARE(savedEffect.attribute(QStringLiteral("name")),
+			QStringLiteral("vst3effect"));
+		float savedGain = 0.0f;
+		QVERIFY2(readPluginGain(savedEffect, savedGain),
+			"VST3 effect state was dropped when the plugin bundle was missing");
+		QVERIFY(std::abs(savedGain - kTestGain) < 0.001f);
+
+		QVERIFY(QFile::link(QStringLiteral(VST3_FAKE_BUNDLE), pluginPath));
+		EffectChain loadedChain(nullptr);
+		loadedChain.loadSettings(savedChain);
+		QDomDocument resavedDoc;
+		QDomElement resavedChain = resavedDoc.createElement(QStringLiteral("fxchain"));
+		resavedDoc.appendChild(resavedChain);
+		loadedChain.saveSettings(resavedDoc, resavedChain);
+		const QDomElement resavedEffect =
+			resavedChain.firstChildElement(QStringLiteral("effect"));
+		float restoredGain = 0.0f;
+		QVERIFY(readPluginGain(resavedEffect, restoredGain));
+		QVERIFY(std::abs(restoredGain - savedGain) < 0.001f);
+		loadedChain.clear();
 	}
 
 	void missingHostDoesNotFallBackToInProcess()

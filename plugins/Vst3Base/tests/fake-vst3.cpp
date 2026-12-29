@@ -554,6 +554,10 @@ private:
 
 	static v3_result V3_API getState(void* self, v3_bstream** stream)
 	{
+		if (std::getenv("LMMS_FAKE_VST3_FAIL_STATE") != nullptr)
+		{
+			return V3_INTERNAL_ERR;
+		}
 		if (stream == nullptr || *stream == nullptr)
 		{
 			return V3_INVALID_ARG;
@@ -928,6 +932,10 @@ private:
 
 	static v3_result V3_API getState(void* self, v3_bstream** stream)
 	{
+		if (std::getenv("LMMS_FAKE_VST3_FAIL_STATE") != nullptr)
+		{
+			return V3_INTERNAL_ERR;
+		}
 		if (stream == nullptr || *stream == nullptr)
 		{
 			return V3_INVALID_ARG;

@@ -37,6 +37,7 @@
 #include "HostedEffect.h"
 #include "Plugin.h"
 #include "SampleFrame.h"
+#include "Song.h"
 
 using namespace lmms;
 
@@ -286,6 +287,32 @@ private slots:
 		effect.hostedControls().loadSettings(root);
 		QCOMPARE(effect.hostedControls().parameterModels().model(0)->value(),
 			0.25f);
+	}
+
+	void reportsFailedStateSave()
+	{
+		static const Plugin::Descriptor descriptor{
+			"hostedeffecttest", "Hosted Effect Test", "test", "LMMS", 1,
+			Plugin::Type::Effect, nullptr, ""
+		};
+		auto host = std::make_unique<FakePluginHost>();
+		host->m_failStateSave = true;
+		HostedEffect effect(&descriptor, nullptr, nullptr, std::move(host));
+		effect.initializeModels();
+
+		auto* song = Engine::getSong();
+		QVERIFY(song != nullptr);
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		QVERIFY(song->saveProjectFile(dir.filePath(QStringLiteral("baseline.mmp"))));
+		QVERIFY(!song->pluginSaveFailed());
+
+		QDomDocument document;
+		QDomElement root = document.createElement(QStringLiteral("root"));
+		document.appendChild(root);
+		effect.hostedControls().saveSettings(document, root);
+		QVERIFY(song->pluginSaveFailed());
+		QVERIFY(!root.hasAttribute(QStringLiteral("hoststate")));
 	}
 };
 

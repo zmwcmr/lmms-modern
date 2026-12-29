@@ -196,9 +196,14 @@ public:
 		return true;
 	}
 
-	PluginStateBlob saveState(QString*) override
+	PluginStateBlob saveState(QString* error) override
 	{
 		PluginStateBlob state;
+		if (m_failStateSave)
+		{
+			if (error) { *error = QStringLiteral("Forced state save failure"); }
+			return state;
+		}
 		state.primary = m_stateData;
 		return state;
 	}
@@ -219,6 +224,7 @@ public:
 	std::vector<PluginMidiEvent> m_midi;
 	QByteArray m_loadedState;
 	QByteArray m_stateData = QByteArrayLiteral("fake-state");
+	bool m_failStateSave = false;
 	double m_outputValue = 0.5;
 	double m_secondOutputValue = 0.25;
 	double m_tempo = 0.0;

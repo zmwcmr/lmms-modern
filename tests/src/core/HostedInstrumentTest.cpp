@@ -41,6 +41,7 @@
 #include "Plugin.h"
 #include "RenderHealth.h"
 #include "SampleFrame.h"
+#include "Song.h"
 
 using namespace lmms;
 
@@ -118,6 +119,33 @@ private slots:
 		hostPtr->m_values[7] = 0.25;
 		instrument.loadSettings(root);
 		QCOMPARE(instrument.parameterModels().model(0)->value(), 0.25f);
+	}
+
+	void reportsFailedStateSave()
+	{
+		static const Plugin::Descriptor descriptor{
+			"hostedtest", "Hosted Test", "test", "LMMS", 1,
+			Plugin::Type::Instrument, nullptr, ""
+		};
+		auto host = std::make_unique<FakePluginHost>();
+		host->m_failStateSave = true;
+		HostedInstrument instrument(nullptr, &descriptor, nullptr,
+			std::move(host));
+		instrument.initializeModels();
+
+		auto* song = Engine::getSong();
+		QVERIFY(song != nullptr);
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		QVERIFY(song->saveProjectFile(dir.filePath(QStringLiteral("baseline.mmp"))));
+		QVERIFY(!song->pluginSaveFailed());
+
+		QDomDocument document;
+		QDomElement root = document.createElement(QStringLiteral("root"));
+		document.appendChild(root);
+		instrument.saveSettings(document, root);
+		QVERIFY(song->pluginSaveFailed());
+		QVERIFY(!root.hasAttribute(QStringLiteral("hoststate")));
 	}
 
 	void syncsProgramFromMidiProgramChange()
