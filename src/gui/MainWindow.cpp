@@ -27,11 +27,13 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDesktopServices>
+#include <QDialog>
 #include <QDomElement>
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QListWidget>
 #include <QMdiArea>
 #include <QDebug>
 #include <QMenuBar>
@@ -490,6 +492,12 @@ void MainWindow::finalize()
 	auto* importAction = project_menu->addAction(embed::getIconPixmap("project_import"),
 		tr("Import..."), this, &MainWindow::onImportProject);
 	importAction->setStatusTip(tr("Import a MIDI or Hydrogen project"));
+
+	auto* findMissingMediaAction = project_menu->addAction(
+		embed::getIconPixmap("project_open"),
+		tr("Find missing &files..."), this, &MainWindow::findMissingMedia);
+	findMissingMediaAction->setStatusTip(
+		tr("List missing media files and locate them again"));
 
 	addAction(project_menu, "project_export", tr("E&xport..."),
 		QStringLiteral("file_export"), &MainWindow::onExportProject);
@@ -2226,7 +2234,13 @@ void MainWindow::autoSave()
 				"enablerunningautosave" ).toInt() ||
 			! Engine::getSong()->isPlaying() ) )
 	{
-		Engine::getSong()->saveProjectFile(ConfigManager::inst()->recoveryFile());
+		const bool saved = Engine::getSong()->saveProjectFile(
+			ConfigManager::inst()->recoveryFile());
+		if (!saved)
+		{
+			qWarning() << "Automatic save failed";
+			statusBar()->showMessage(tr("Automatic save failed"), 5000);
+		}
 		autoSaveTimerReset();  // Reset timer
 	}
 	else
@@ -2410,6 +2424,81 @@ bool MainWindow::guiSaveProjectAs( const QString & filename )
 	handleSaveResult(filename, songSaveResult);
 
 	return songSaveResult;
+}
+
+void MainWindow::findMissingMedia()
+{
+	auto* song = Engine::getSong();
+	const QStringList initial = song->missingMediaFiles();
+	if (initial.isEmpty())
+	{
+		QMessageBox::information(this, tr("Missing files"),
+			tr("This project has no missing media files."));
+		return;
+	}
+
+	QDialog dialog(this);
+	dialog.setWindowTitle(tr("Missing media files"));
+	dialog.resize(700, 380);
+	auto* layout = new QVBoxLayout(&dialog);
+	auto* info = new QLabel(tr(
+		"These media files could not be found. Select an entry and locate it, "
+		"or search a folder for matching filenames."), &dialog);
+	info->setWordWrap(true);
+	layout->addWidget(info);
+
+	auto* list = new QListWidget(&dialog);
+	layout->addWidget(list, 1);
+	const auto refresh = [&] {
+		list->clear();
+		for (const QString& path : Engine::getSong()->missingMediaFiles())
+		{
+			list->addItem(path);
+		}
+	};
+	refresh();
+
+	auto* buttons = new QHBoxLayout();
+	auto* locate = new QPushButton(tr("Locate..."), &dialog);
+	auto* search = new QPushButton(tr("Search folder..."), &dialog);
+	auto* close = new QPushButton(tr("Close"), &dialog);
+	buttons->addWidget(locate);
+	buttons->addWidget(search);
+	buttons->addStretch();
+	buttons->addWidget(close);
+	layout->addLayout(buttons);
+
+	connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
+	connect(locate, &QPushButton::clicked, &dialog, [&] {
+		auto* item = list->currentItem();
+		if (item == nullptr) { return; }
+		const QString oldPath = item->text();
+		const QString newPath = FileDialog::getOpenFileName(&dialog,
+			tr("Locate missing file"),
+			QFileInfo(PathUtil::toAbsolute(oldPath)).absolutePath());
+		if (newPath.isEmpty()) { return; }
+		if (!Engine::getSong()->relocateMediaFile(oldPath, newPath))
+		{
+			QMessageBox::warning(&dialog, tr("Missing files"),
+				tr("The selected file could not be loaded."));
+			return;
+		}
+		refresh();
+	});
+	connect(search, &QPushButton::clicked, &dialog, [&] {
+		const QString start = QFileInfo(
+			Engine::getSong()->projectFileName()).absolutePath();
+		const QString directory = FileDialog::getExistingDirectory(&dialog,
+			tr("Search folder for missing files"), start);
+		if (directory.isEmpty()) { return; }
+		const int before = Engine::getSong()->missingMediaFiles().size();
+		const int relocated =
+			Engine::getSong()->relocateMissingMediaFromDirectory(directory);
+		refresh();
+		QMessageBox::information(&dialog, tr("Missing files"),
+			tr("Relocated %1 of %2 missing files.").arg(relocated).arg(before));
+	});
+	dialog.exec();
 }
 
 void MainWindow::onExportProject()

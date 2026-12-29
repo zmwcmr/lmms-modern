@@ -162,6 +162,7 @@ public slots:
 	void openProject();
 	//! Loads \a filename and reports progress in the status bar.
 	void loadProjectFile(const QString& filename);
+	void findMissingMedia();
 	bool saveProject();
 	bool saveProjectAs();
 	bool saveProjectAsNewVersion();

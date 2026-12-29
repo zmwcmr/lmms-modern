@@ -124,8 +124,8 @@ void SampleClipView::updateSample()
 	// set tooltip to filename so that user can see what sample this
 	// sample-clip contains
 	setToolTip(
-		!m_clip->m_sample.sampleFile().isEmpty()
-			? PathUtil::toAbsolute(m_clip->m_sample.sampleFile())
+		!m_clip->sampleFile().isEmpty()
+			? PathUtil::toAbsolute(m_clip->sampleFile())
 			: tr("Double-click to open sample")
 	);
 }
