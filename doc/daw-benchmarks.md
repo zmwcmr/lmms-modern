@@ -2,7 +2,7 @@
 
 2026-12-16 · [项目路线图](roadmap.md) · [文档导航](README.md)
 
-**目前最影响交付的是保存失败反馈、变速与循环时的位置一致性、长录音与拼选、可逆渲染和总线分轨。** 这五处会让制作人在录完、混完或交付后返工。插件托管已经提供了逐实例隔离、共享参数面板和延迟补偿的基础，但还缺一组从打开工程到交付文件的可重复证据。
+**目前最影响交付的是保存失败反馈、变速与循环时的位置一致性、长时间录音与多遍录音的选段拼接、可逆渲染和总线分轨。** 这五处会让制作人在录完、混完或交付后返工。插件托管已经提供了逐实例隔离、共享参数面板和延迟补偿的基础，但还缺一组从打开工程到交付文件的可重复证据。
 
 下表按任务选参照。厂商手册证明该产品提供的操作，源码说明本项目已有的路径，本地实测列在“本次核查与复现”一节。尚未在商业宿主中跑同一组工程，不能据此评价音质、速度或故障率。对照资料包括 2026-12-05 保存的厂商手册和链接所示的在线版本。任务按章节核对，版本不同的文档分别标注。
 
@@ -15,7 +15,7 @@
 | T3 一个插件卡住，继续播放和保存 | Bitwig Studio [Individually 模式](https://www.bitwig.com/userguide/latest/vst_plug-in_handling_and_options/) 给每实例独立进程并说明资源成本 | 默认 Linux [隔离策略](../src/core/PluginHostPolicy.cpp)、[缓冲交接](../plugins/Vst3Base/RemoteAudioPipeline.h)、[崩溃报告](../src/core/PluginCrashReport.cpp) 已具备 | 同一插件开两份，故障仅影响其中一份。恢复、重开、再导出都可验证，记录额外延迟和资源代价 |
 | T4 从鼓点写到和声、音色和自动化 | FL Studio [Ghost Channels 与 Editable Ghosts](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/pianoroll_menu.htm)，Live 12 [浏览与筛选](https://www.ableton.com/en/live-manual/12/working-with-the-browser/)，Cubase [自动化模式](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/automation/automation_automation_modes_c.html) | [PianoRoll](../src/gui/editors/PianoRoll.cpp) 能复制参考音符和标出音阶。[插件浏览器](../src/gui/PluginBrowser.cpp) 有收藏与最近使用。[自动化](../src/core/AutomationClip.cpp) 已能录值 | 试听并替换一个音色，对照两轨改低音，写滤波曲线，撤销和重做。检查目标轨、参数绑定和一次手势的撤销粒度 |
 | T5 把人声和鼓循环剪到拍上 | Live 12 的 [Warp 标记](https://www.ableton.com/en/live-manual/12/audio-clips-tempo-and-warping/) 将素材内位置对应到音乐时间 | [采样轨](../src/tracks/SampleTrack.cpp) 已按片段位置、偏移和长度回放 | 裁切、滑移、交叉淡化和局部拉伸可回退。源文件不变，波形、听感和导出使用同一边界 |
-| T6 循环录五遍，拼出一遍 | Live 12 [Take Lanes](https://www.ableton.com/en/live-manual/12/comping/) 和 Logic Pro [音频 take 文件夹与拼选](https://support.apple.com/guide/logicpro/comping-overview-lgcp317d758e/10.7/mac/11.0) | [采样片段](../src/gui/clips/SampleClipView.cpp) 仍响应 Ctrl+Shift+左键切换录音标记，菜单和标记绘制已注释。[采样轨](../src/tracks/SampleTrack.cpp) 在录音状态下可创建[录音句柄](../src/core/SampleRecordHandle.cpp)，结束时合并内存中的块。未实测录入 | 分输入监听和录音，保留五遍，按乐句试听拼选，重开后切换备用版本。磁盘写满有提示和可恢复片段 |
+| T6 循环录五遍，拼出一遍 | Live 12 [Take Lanes](https://www.ableton.com/en/live-manual/12/comping/) 和 Logic Pro [录音文件夹与选段拼接](https://support.apple.com/guide/logicpro/comping-overview-lgcp317d758e/10.7/mac/11.0) | [采样片段](../src/gui/clips/SampleClipView.cpp) 仍响应 Ctrl+Shift+左键切换录音标记，菜单和标记绘制已注释。[采样轨](../src/tracks/SampleTrack.cpp) 在录音状态下可创建[录音句柄](../src/core/SampleRecordHandle.cpp)，结束时合并内存中的块。未实测录入 | 分别监听和录制各路输入，保留五遍录音。逐句试听并拼接选中的乐句，重新打开工程后仍能切换到备用版本。磁盘写满有提示和可恢复片段 |
 | T7 多输出鼓组与并行压缩 | [REAPER 用户指南](https://www.reaper.fm/userguide.php) 7.86c 的 Routing Matrix、音频通道和发送，参照 [Ardour 延迟处理](https://github.com/Ardour/ardour/blob/9258eb871101d4ad06f636380d2c50dbfee3693f/libs/ardour/route.cc#L4767) 设计测量 | [乐器](../src/core/HostedInstrument.cpp) 可分别送出多路，[效果](../src/core/HostedEffect.cpp) 只回送一个选定辅助输出。[侧链源](../include/Mixer.h) 属于混音通道 | 主输出加三路辅助各到一轨。两个压缩器可分别选触发源。测动态延迟、旁路和工程重开后的每路脉冲 |
 | T8 释放插件负载后仍可改音符 | Pro Tools [Commit、Freeze 与 Bounce](https://apps.avid.com/ProToolsHelp/version2025.12/enu/Content/Pro%20Tools%20Reference%20Guide/Part8_Processing/Committing__Freezing__and_Bouncing_Track.htm)，Studio One Pro 7.2 的 Track Transform 和 Fender Studio Pro 8.2 的 [Track Freeze](https://fenderstudiopromanual.fender.com/en/Content/Editing_Topics/Track_Freeze.htm) 都涉及可保留的编辑状态 | [整曲与逐轨导出](../src/core/RenderManager.cpp) 已存在。逐轨路径会轮流静音其他轨，依赖外轨的效果要单测 | 原位渲染保留源轨，冻结实际降低处理开销，解冻恢复插件状态与自动化。发送和母带处理只应用一次 |
 | T9 输出整曲、伴奏、分轨及修订版 | [REAPER 7.86c](https://www.reaper.fm/userguide.php) §21.9–21.10 的队列和[区间渲染矩阵（另见 7.26c）](https://dlz.reaper.fm/userguide/ReaperUserGuide726c.pdf#page=409)，Cubase 15 [批量混缩](https://www.steinberg.help/r/cubase-pro/15.0/en/cubase_nuendo/topics/export_audio_mixdown/export_audio_mixdown_exporting_multiple_files_using_job_queues_t.html) | [导出尾音](../src/core/ProjectRenderer.cpp) 默认上限 10 秒，连续 4 个低电平周期会提前结束。间隔较长的延迟回声需要专项验证 | 由区间、信号源和格式生成明确文件清单，保住侧链触发和延迟尾音，取消与重试不覆盖有效文件 |
@@ -28,7 +28,7 @@
 
 - **公平比较**　同机同系统、同音频接口和实际缓冲、同版本插件、同一套 MIDI/WAV 输入与任务说明。分别记录默认设置与匹配隔离设置。跨操作系统只比任务结果和操作流程。冷启动、热缓存、内置与第三方插件分列。
 - **打平某项任务**　两边都在宿主内完成并能重开返修，满足同一正确性条件。建议另设效率门槛，配对任务耗时中位数不超过参照的 110%，误操作次数不增加。记录操作数和绕行，使用外部工具的步骤单列。缺功能、未测、失败和有条件通过分别记录。
-- **领先某项任务**　预先指定一个指标，例如 T3 恢复耗时或 T9 返修总耗时。建议至少 3 名熟练用户交替顺序，每人每款软件预热后做 5 次，保留逐人配对结果。若各人中位数方向一致、总体配对耗时中位数至少缩短 20%，且正确性、健康轨连续性、丢失编辑均无退步，才把它列为该场景的领先证据。20% 是候选目标，样本不足仅报观察值。并列报告 CPU、峰值内存与延迟成本。
+- **领先某项任务**　预先指定一个指标，例如 T3 恢复耗时或 T9 返修总耗时。建议至少 3 名熟练用户交替顺序，每人每款软件预热后做 5 次，保留逐人配对结果。若各人中位数方向一致、总体配对耗时中位数至少缩短 20%，且正确性、其他轨道的播放连续性、丢失编辑均无退步，才把它列为该场景的领先证据。20% 是候选目标，样本不足仅报观察值。并列报告 CPU、峰值内存与延迟成本。
 - **记录格式**　每行保存任务、工程及素材哈希、软件版本和构建、系统与设备、驱动、采样率、实际缓冲、插件与隔离方式、操作者、轮次、成功或中断步骤、耗时、偏移帧数、丢块或丢失编辑、日志和输出文件位置。计时从打开任务材料到完成复查，另记纯渲染耗时。
 
 ## 可重复的输入与失败判据
@@ -37,7 +37,7 @@
 |---|---|---|
 | T1 | 下方命令制造写入冲突。另用两个同名不同内容的样本和一个可保存状态的插件，打包后移走原目录，在副本上模拟缺插件再安装 | 失败不能返回成功或覆盖原件。重连以内容和状态复核，不能仅凭文件名。恢复点允许损失的时间按上次成功自动保存计算 |
 | T2 | 48 kHz、第 1 至 4 小节 4/4、120 BPM，第 5 小节切到 7/8、90 BPM。用四分音符计速。循环第 5、6 小节，从中途起播，记录每块首帧与回绕 | 第 5 小节起点为 384000 帧，第 7 小节起点为 608000 帧，回绕跨度 224000 帧。工程位置和连续时间分别核对。另测 44.1 kHz 的取整 |
-| T3 | 两条轨各有确定性脉冲，单独让一实例迟到一块、持续失联、崩溃，分别在播放和保存中触发。44.1/48 kHz，设备支持时测 128/256/512 帧，记录协商值 | 对照同负载无故障运行。健康轨新增丢块为 0，主程序可操作。记录 XRUN、恢复时间、资源和宿主重启次数。再做 8 小时多实例轮换，单列真实插件结果 |
+| T3 | 两条轨各有确定性脉冲，让其中一个插件实例分别出现一次音频块处理超时、持续失联和崩溃，分别在播放和保存中触发。44.1/48 kHz，设备支持时测 128/256/512 帧，记录协商值 | 对照同负载无故障运行。其他轨道不额外丢失音频块，主程序可操作。记录 XRUN、恢复时间、资源和宿主重启次数。再做 8 小时多实例轮换，单列真实插件结果 |
 | T4 | 从空工程写 8 小节鼓、低音和和弦，换音色，改两轨各一个音符，写入再撤销滤波手势，保存重开 | 轨道、音符和曲线与目标一致。单列浏览试听时间、焦点切换、键鼠操作数和误编辑数 |
 | T5 | 用 48 kHz、120 BPM 的两小节 4/4 鼓循环，每拍一个脉冲。第 3 拍切开再拼回，另在副本中把该脉冲从帧索引 48000 移到 49200，固定两端。再用人声试滑移、淡变与撤销 | 无处理拼回时与原始 PCM 相同。变形后核对目标偏移 25 ms，记录瞬态误差和接缝听感。源文件哈希不变，撤销及重开后边界和波形匹配 |
 | T6 | 先用一路输入录 30 秒，停止、保存、关闭并重开，核对素材、回放和时间位置。再用双输入 48 kHz 录 60 分钟，含已知间距的脉冲。另做写盘阻塞与存储不足。循环录五遍，选三段拼接，做两处交叉淡化 | 正常录音无漏帧，常驻内存不随录音长度线性增长。记录校准后的输入偏差。故障有明确受损区间，五份原素材可找回，拼接后重开一致 |
@@ -47,9 +47,11 @@
 
 ## 本次核查与复现
 
+> **2026-12-29 更新**　下方保留 12 月 16 日的原始复现记录。提交 `c2f55d288` 已修复 T1 的命令行退出码和 T9 的轨道名过滤问题。在本机运行 `python3 tests/project_cli.py build-release/lmms -v`，5 项全部通过。分轨测试使用两条带有斜杠或反斜杠的轨道和已知脉冲信号。此次未重跑下方教程工程，也未验证完整的 GUI 恢复流程。
+
 2026-12-16，Debian 13、Qt 6.8.2。现有 `build-release/lmms` 报告 `e9d55f6`，与代码基线之间仅改动 `stability/full_build.sh`。以下只记录本次运行，未覆盖上述完整对标任务。
 
-**T1 已复现两个错误的成功退出码。** 在仓库根目录使用一次性目录，下面的命令使用仓库中的空工程，原件不会被写入。
+**T1 当时两条命令写入失败后仍返回成功。** 在仓库根目录使用一次性目录，下面的命令使用仓库中的空工程，原件不会被写入。
 
 ```bash
 tmp=$(mktemp -d) || exit 1
@@ -74,7 +76,7 @@ ls -l "$tmp"
 - [DataFile::writeFile](../src/core/DataFile.cpp) 检查了临时文件的 `commit()`，后续删除、备份和最终改名未核对结果。[main.cpp](../src/core/main.cpp) 两条命令也都忽略了 `writeFile` 返回值。两层需分开测。GUI 共享文件写入路径，此处未实测 GUI 保存失败。
 - [测试入口](../tests/README) 的离屏 CTest 通过 87/87 个测试项，部分 Qt 子用例按环境跳过。Xvfb 首轮 4/5，`X11EditorWindowTest::resizeEchoesDoNotLoop` 在 `window.open` 失败。加 `-noreset` 后 5 项各连续通过 3 次，未确定首轮失败根因。`Lv2HostClientTest::uiSmoke` 未指定真实插件 URI，仍跳过。
 
-**T9 已复现含斜杠轨名导出失败。** 使用 [音符力度教程](../data/projects/tutorials/editing_note_volumes.mmp) 和上面创建的临时目录。教程引用 `samples/shapes/smooth_inv_saw.ogg`。在仓库根目录启动时本次收到缺样本提示，切换到 `data` 并显式设置资源路径后不再出现。
+**T9 当时轨道名含斜杠会导致分轨导出失败。** 使用 [音符力度教程](../data/projects/tutorials/editing_note_volumes.mmp) 和上面创建的临时目录。教程引用 `samples/shapes/smooth_inv_saw.ogg`。在仓库根目录启动时本次收到缺样本提示，切换到 `data` 并显式设置资源路径后不再出现。
 
 ```bash
 root=$PWD
