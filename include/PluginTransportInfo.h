@@ -43,6 +43,11 @@ struct PluginTransportInfo
 	double projectTimeQuarters = 0.0;
 	//! Same position in audio frames, for formats that want samples
 	qint64 projectTimeSamples = 0;
+	//! Frames processed continuously since playback started, ignoring loops
+	//! and seeks
+	qint64 continuousTimeSamples = 0;
+	//! Frame offset inside the current audio block where this state applies
+	int sampleOffset = 0;
 	double barPositionQuarters = 0.0;
 	bool playing = false;
 	bool cycleActive = false;

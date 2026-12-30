@@ -33,6 +33,8 @@
 
 namespace lmms {
 
+class TempoMap;
+
 class Timeline : public QObject, public JournallingObject
 {
 	Q_OBJECT
@@ -45,28 +47,18 @@ public:
 		KeepPosition
 	};
 
+	void setTempoMap(const TempoMap* tempoMap) { m_tempoMap = tempoMap; }
+
 	auto pos() const -> const TimePos& { return m_pos; }
 
 	auto ticks() const -> tick_t { return m_pos.getTicks(); }
 
-	//! Forcefully sets the current ticks, resets the frame offset, and sets the elapsed seconds based on the global position (ignoring potential mid-song tempo changes)
+	//! Forcefully sets the current ticks, resets the frame offset, and sets the elapsed seconds based on the global position (including tempo segments when attached).
 	//! Unless `jumped` is passed as false, this function will emit the `positionJumped` signal to allow other widgets to update accordingly.
-	void setTicks(tick_t ticks, bool jumped = true)
-	{
-		m_pos.setTicks(ticks);
-		m_frameOffset = 0;
-		m_elapsedSeconds = ticks * Engine::framesPerTick() / Engine::audioEngine()->outputSampleRate();
-		if (jumped) { emit positionJumped(); }
-		emit positionChanged();
-	}
+	void setTicks(tick_t ticks, bool jumped = true);
 
 	//! Advances the current timeline position by a certain number of ticks, in addition to updating the elapsed time based on the current tempo.
-	void incrementTicks(tick_t increment)
-	{
-		m_pos.setTicks(ticks() + increment);
-		m_elapsedSeconds += increment * Engine::framesPerTick() / Engine::audioEngine()->outputSampleRate();
-		emit positionChanged();
-	}
+	void incrementTicks(tick_t increment);
 
 	auto frameOffset() const -> float { return m_frameOffset; }
 	void setFrameOffset(const float frame) { m_frameOffset = frame; }
@@ -101,6 +93,10 @@ protected:
 	void loadSettings(const QDomElement& element) override;
 
 private:
+	double secondsAtTick(tick_t tick) const;
+
+	const TempoMap* m_tempoMap = nullptr;
+
 	TimePos m_loopBegin = TimePos{0};
 	TimePos m_loopEnd = TimePos{DefaultTicksPerBar};
 	bool m_loopEnabled = false;

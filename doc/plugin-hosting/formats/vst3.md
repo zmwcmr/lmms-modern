@@ -87,6 +87,9 @@ whenever any editor backend is usable, not only when the Qt platform itself is
 
 On Linux, [Vst3RemoteHostClient](../../../plugins/Vst3Base/Vst3RemoteHostClient.cpp)
 sends audio, MIDI, transport and parameter events through shared memory.
+Transport follows the block-start snapshot: the process context carries
+project and continuous sample time, tempo, meter, bar position, active loop
+range and offline state (shared audio v5).
 [RemoteAudioPipeline](../../../plugins/Vst3Base/RemoteAudioPipeline.h) collects
 earlier results without blocking live playback. An offline job can wait up
 to five seconds for due work. The watchdog can restart a failed host using
@@ -146,8 +149,6 @@ real `.mmp` and verifies the state after reloading the project.
 - Native Wayland embedding is not implemented; editors are floating XWayland
   windows.
 - The shared audio transport cannot carry arbitrary channel layouts.
-- Song loop bounds, position across tempo changes and continuous sample time
-  have [known limitations](../COMPATIBILITY.md#transport-and-rendering).
 - Note expression and advanced MIDI 2.0 are not implemented.
 - 32-bit VST3 on Linux is not supported.
 - Plugins that reject the host state stream may not restore all of their

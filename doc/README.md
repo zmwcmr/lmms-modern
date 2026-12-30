@@ -1,6 +1,6 @@
 # LMMS Modern 文档导航
 
-这个仓库是 `zmwcmr/lmms-modern`。上游用户手册适合查基础操作，分支新增能力、限制和优先级以这里的文档为准。主体文档对应 2026-12-16 的 `develop`（`ad8742243`）。
+这个仓库是 `zmwcmr/lmms-modern`。上游用户手册适合查基础操作，分支新增能力、限制和优先级以这里的文档为准。主体文档对应 2026-12-30 的 `develop` 工作区（基于 `41bc227b9`）。
 
 ## 先选要解决的问题
 
@@ -18,7 +18,7 @@
 
 ## 专题和历史材料
 
-- **插件**　[VST2](plugin-hosting/formats/vst2.md)、[VST3](plugin-hosting/formats/vst3.md)、[LV2](plugin-hosting/formats/lv2.md)、[CLAP](plugin-hosting/formats/clap.md) 介绍操作和限制。[统一宿主](plugin-hosting/design/host-framework.md) 和 [LV2 隔离](plugin-hosting/design/lv2-isolation.md) 解释早期方案，查当前行为请回到兼容矩阵。
+- **插件**　[VST2](plugin-hosting/formats/vst2.md)、[VST3](plugin-hosting/formats/vst3.md)、[LV2](plugin-hosting/formats/lv2.md)、[CLAP](plugin-hosting/formats/clap.md) 介绍操作和限制。[宿主设计历史](plugin-hosting/design/history.md) 仅保留背景说明，当前行为以兼容矩阵为准。
 - **稳定性**　[持续测试记录](../stability/REPORT.md) 按日期追加。[插件兼容性排查](../stability/PLUGIN-AUDIT.md)、[12 月代码审计](code-audit-2026-12.md)、[初期压力测试](../tests/stress/REPORT.md) 和 [11 月 29 日报告](../tests/stress/REPORT-20261129.md) 保留原环境与结论。查缺陷时先读后续修复章节，再用当前构建复测。
 - **专项复现**　[并发](../tests/stress/concurrency/README.md) · [GUI](../tests/stress/gui/README.md) · [MIDI 导入](../tests/stress/imports/README.md) · [插件](../tests/stress/plugins/README.md) · [长时间运行](../tests/stress/soak/README.md) · [回归样本](../tests/stress/corpus/regressions/)。
 - **组件**　[频谱分析仪](../plugins/SpectrumAnalyzer/README.md) · [矢量示波器](../plugins/Vectorscope/README.md) · [LB302](../plugins/Lb302/README) · [Sfxr](../plugins/Sfxr/readme.txt) · [Travesty 接口来源](../plugins/Vst3Base/travesty/README.lmms.md) · [Linux AppRun](../cmake/linux/apprun-hooks/README.md)。

@@ -1436,7 +1436,8 @@ bool ClapPluginHost::process(const PluginProcessBlock& block)
 		const auto& transport = m_transport;
 		transportEvent.header.size = sizeof(transportEvent);
 		transportEvent.header.type = CLAP_EVENT_TRANSPORT;
-		transportEvent.header.time = 0;
+		transportEvent.header.time = static_cast<uint32_t>(
+			std::max(0, transport.sampleOffset));
 		transportEvent.flags = CLAP_TRANSPORT_HAS_BEATS_TIMELINE;
 		if (transport.tempo > 0.0)
 		{

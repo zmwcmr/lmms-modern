@@ -25,15 +25,21 @@
 #include <QtTest>
 
 #include <QFileInfo>
+#include <QScopeGuard>
 #include <QThread>
 
+#include <cmath>
 #include <vector>
 
+#include "AudioDevice.h"
 #include "AudioEngine.h"
 #include "Engine.h"
 #include "Lv2PluginHost.h"
 #include "Model.h"
 #include "PluginHost.h"
+#include "Song.h"
+#include "Timeline.h"
+#include "TimePos.h"
 
 using namespace lmms;
 
@@ -298,6 +304,126 @@ private slots:
 			QCOMPARE(out1L[frame], 1.0f);
 			QCOMPARE(out2L[frame], 0.5f);
 		}
+	}
+
+	void forwardsTransportPositionAndFreeWheeling()
+	{
+		auto* engine = Engine::audioEngine();
+		auto* audioDev = engine->audioDev();
+		auto* song = Engine::getSong();
+		QVERIFY(engine != nullptr);
+		QVERIFY(song != nullptr);
+		audioDev->stopProcessing();
+		const auto restart = qScopeGuard(
+			[audioDev] { audioDev->startProcessing(); });
+		const auto resetSong = [song]
+		{
+			if (song->isExporting()) { song->stopExport(); }
+			song->stop();
+			song->getTimeline(Song::PlayMode::Song).setLoopEnabled(false);
+			song->getTimeSigModel().setNumerator(4);
+			song->getTimeSigModel().setDenominator(4);
+			song->tempoModel().setValue(140);
+			song->setPlayPos(0);
+		};
+		resetSong();
+
+		song->getTimeSigModel().setNumerator(7);
+		song->getTimeSigModel().setDenominator(8);
+		song->tempoModel().setValue(600);
+		auto& timeline = song->getTimeline(Song::PlayMode::Song);
+		timeline.setLoopPoints(TimePos(0), TimePos(96));
+		timeline.setLoopEnabled(true);
+		song->setPlayPos(0);
+
+		Model parent(nullptr);
+		Lv2PluginHost host(&parent);
+		PluginLoadRequest request;
+		request.pluginUri = QStringLiteral("http://lmms.io/lv2/fake-transport");
+		request.sampleRate = static_cast<double>(engine->outputSampleRate());
+		const int frames = static_cast<int>(engine->framesPerPeriod());
+		request.maxBlockSize = frames;
+		QString error;
+		QVERIFY2(host.load(request, &error), qPrintable(error));
+
+		std::vector<float> inL(static_cast<std::size_t>(frames), 0.0f);
+		std::vector<float> inR(static_cast<std::size_t>(frames), 0.0f);
+		std::vector<float> outL(static_cast<std::size_t>(frames), 0.0f);
+		std::vector<float> outR(static_cast<std::size_t>(frames), 0.0f);
+		float* inputs[2] = { inL.data(), inR.data() };
+		float* outputs[2] = { outL.data(), outR.data() };
+		PluginProcessBlock block;
+		block.inputs = inputs;
+		block.outputs = outputs;
+		block.inputChannels = 2;
+		block.outputChannels = 2;
+		block.frames = frames;
+
+		const auto captureAt = [&](qint64 expectedFrame)
+		{
+			for (int attempt = 0; attempt < 500; ++attempt)
+			{
+				host.process(block);
+				if (std::abs(outL[12] - 4242.0f) < 0.5f
+					&& std::abs(outL[0] - static_cast<float>(expectedFrame)) < 1.0f)
+				{
+					return true;
+				}
+				QThread::msleep(2);
+			}
+			return false;
+		};
+
+		song->playSong();
+		song->processNextBuffer();
+		const auto first = song->blockTransportInfo();
+		QVERIFY(first.cycleActive);
+		QCOMPARE(first.timeSigNumerator, 7);
+		QCOMPARE(first.timeSigDenominator, 8);
+		QVERIFY2(captureAt(first.projectTimeSamples),
+			"no LV2 transport position was observed");
+		QVERIFY(std::abs(outL[0] - first.projectTimeSamples) < 1.0f);
+		QVERIFY(std::abs(outL[1] - first.projectTimeQuarters) < 0.001f);
+		QVERIFY(std::abs(outL[2]
+			- (first.projectTimeQuarters - first.barPositionQuarters)) < 0.001f);
+		QVERIFY(std::abs(outL[3] - first.tempo) < 0.01f);
+		QVERIFY(std::abs(outL[4]) < 0.001f);
+		QVERIFY(std::abs(outL[5] - 8.0f) < 0.01f);
+		QVERIFY(std::abs(outL[6] - 7.0f) < 0.01f);
+		QVERIFY(std::abs(outL[7] - 1.0f) < 0.01f);
+		QVERIFY(std::abs(outL[8] - first.sampleOffset) < 0.01f);
+		QVERIFY(std::abs(outL[9]) < 0.01f);
+		QVERIFY(std::abs(outL[10] - 1.0f) < 0.01f);
+		QCOMPARE(static_cast<int>(std::lround(outL[11])), 8);
+
+		// A seek updates the position event without restarting playback.
+		song->setPlayPos(TimePos(48));
+		song->processNextBuffer();
+		const auto seek = song->blockTransportInfo();
+		QVERIFY(seek.cycleActive);
+		QVERIFY(seek.projectTimeSamples > 0);
+		QVERIFY2(captureAt(seek.projectTimeSamples),
+			"LV2 transport position did not follow the seek");
+		QVERIFY(std::abs(outL[0] - seek.projectTimeSamples) < 1.0f);
+		QVERIFY(std::abs(outL[1] - seek.projectTimeQuarters) < 0.001f);
+		QVERIFY(std::abs(outL[9]) < 0.01f);
+
+		// Offline rendering drives the lv2:freeWheeling control port to 1.
+		song->stop();
+		song->startExport();
+		song->processNextBuffer();
+		const auto exported = song->blockTransportInfo();
+		QVERIFY(exported.offline);
+		QVERIFY(exported.playing);
+		QVERIFY2(captureAt(exported.projectTimeSamples),
+			"offline LV2 transport block was not observed");
+		QVERIFY(std::abs(outL[0] - exported.projectTimeSamples) < 1.0f);
+		QVERIFY(std::abs(outL[7] - 1.0f) < 0.01f);
+		QVERIFY(std::abs(outL[9] - 1.0f) < 0.01f);
+
+		song->stopExport();
+		host.unload();
+		resetSong();
 	}
 
 	void stateRoundTrip()

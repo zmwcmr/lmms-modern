@@ -120,6 +120,11 @@ public:
 		m_midi.push_back(event);
 	}
 
+	void setTransport(const PluginTransportInfo& info) override
+	{
+		m_transports.push_back(info);
+	}
+
 	bool process(const PluginProcessBlock& block) override
 	{
 		if (!block.outputs)
@@ -222,6 +227,7 @@ public:
 	std::vector<ParameterCall> m_calls;
 	std::vector<ReconfigureCall> m_reconfigurations;
 	std::vector<PluginMidiEvent> m_midi;
+	std::vector<PluginTransportInfo> m_transports;
 	QByteArray m_loadedState;
 	QByteArray m_stateData = QByteArrayLiteral("fake-state");
 	bool m_failStateSave = false;

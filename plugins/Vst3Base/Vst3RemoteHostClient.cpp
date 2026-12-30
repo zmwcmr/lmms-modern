@@ -694,6 +694,8 @@ void Vst3RemoteHostClient::setTransport(const PluginTransportInfo& info)
 	m_playing = info.playing;
 	m_projectTimeQuarters = info.projectTimeQuarters;
 	m_barPositionQuarters = info.barPositionQuarters;
+	m_projectTimeSamples = info.projectTimeSamples;
+	m_continuousTimeSamples = info.continuousTimeSamples;
 	m_timeSigNumerator = std::clamp(info.timeSigNumerator, 1, 32);
 	m_timeSigDenominator = std::clamp(info.timeSigDenominator, 1, 32);
 	m_cycleActive = info.cycleActive;
@@ -720,6 +722,8 @@ bool Vst3RemoteHostClient::fillBlock(vst3::SharedAudioBlock& audio, int frames, 
 	audio.playing = m_playing ? 1 : 0;
 	audio.projectTimeQuarters = m_projectTimeQuarters;
 	audio.barPositionQuarters = m_barPositionQuarters;
+	audio.projectTimeSamples = m_projectTimeSamples;
+	audio.continuousTimeSamples = m_continuousTimeSamples;
 	audio.timeSigNumerator = m_timeSigNumerator;
 	audio.timeSigDenominator = m_timeSigDenominator;
 	audio.cycleActive = m_cycleActive ? 1 : 0;

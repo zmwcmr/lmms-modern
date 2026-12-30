@@ -26,6 +26,7 @@
 #define LMMS_SONG_H
 
 #include <array>
+#include <cmath>
 #include <memory>
 
 #include <QString>
@@ -38,6 +39,8 @@
 #include "Metronome.h"
 #include "lmms_constants.h"
 #include "MeterModel.h"
+#include "PluginTransportInfo.h"
+#include "TempoMap.h"
 #include "Timeline.h"
 #include "TrackContainer.h"
 #include "VstSyncController.h"
@@ -112,6 +115,14 @@ public:
 	int relocateMissingMediaFromDirectory(const QString& directory);
 
 	void processNextBuffer();
+
+	//! Transport state captured at the start of the current audio block.
+	const PluginTransportInfo& blockTransportInfo() const
+	{
+		return m_blockTransport;
+	}
+	//! Continuously increasing frame count for the active playback/export.
+	qint64 continuousTimeSamples() const { return m_continuousTimeSamples; }
 
 	inline int getLoadingTrackCount() const
 	{
@@ -335,6 +346,26 @@ public:
 		return m_tempoModel;
 	}
 
+	const TempoMap& tempoMap() const { return m_tempoMap; }
+	TempoMap& tempoMap() { return m_tempoMap; }
+	//! Set a tempo change starting at tick (0 updates the global base).
+	void setTempoAt(tick_t tick, bpm_t bpm);
+	//! Set a time-signature change starting at tick (0 updates the global base).
+	void setTimeSignatureAt(tick_t tick, int numerator, int denominator);
+	//! Remove a segment after tick 0; returns false for tick 0 or missing.
+	bool removeTempoMapSegment(tick_t tick);
+	//! Remove all custom segments and restore a single segment from the base models.
+	void clearTempoMapSegments();
+	double tempoAt(tick_t tick) const { return m_tempoMap.tempoAt(tick); }
+	TimeSig timeSignatureAt(tick_t tick) const
+	{
+		return m_tempoMap.timeSignatureAt(tick);
+	}
+	tick_t ticksPerBarAt(tick_t tick) const
+	{
+		return m_tempoMap.ticksPerBarAt(tick);
+	}
+
 	void exportProjectMidi(const std::filesystem::path& filePath) const;
 
 	inline void setLoadOnLaunch(bool value) { m_loadOnLaunch = value; }
@@ -391,6 +422,8 @@ private slots:
 
 	void updateFramesPerTick();
 
+	void onTempoMapChanged();
+
 
 
 private:
@@ -411,7 +444,11 @@ private:
 
 	inline f_cnt_t currentFrame() const
 	{
-		return getTimeline(m_playMode).ticks() * Engine::framesPerTick() + getTimeline(m_playMode).frameOffset();
+		const auto& timeline = getTimeline(m_playMode);
+		const auto sampleRate = Engine::audioEngine()->outputSampleRate();
+		return static_cast<f_cnt_t>(std::llround(
+			m_tempoMap.framesAtTick(timeline.ticks(), sampleRate)
+			+ timeline.frameOffset()));
 	}
 
 	void saveControllerStates( QDomDocument & doc, QDomElement & element );
@@ -427,6 +464,7 @@ private:
 
 	void processAutomations(const TrackList& tracks, TimePos timeStart, f_cnt_t frames);
 	void processMetronome(size_t bufferOffset);
+	void updateBlockTransportInfo(bool loopEnabled);
 	void setRecording(bool recording);
 
 	void setModified(bool value);
@@ -437,6 +475,8 @@ private:
 
 	IntModel m_tempoModel;
 	MeterModel m_timeSigModel;
+	TempoMap m_tempoMap;
+	bool m_syncingTempoMapModels = false;
 	int m_oldTicksPerBar;
 	IntModel m_masterVolumeModel;
 	IntModel m_masterPitchModel;
@@ -475,6 +515,8 @@ private:
 	bool m_loopMidiClip;
 
 	VstSyncController m_vstSyncController;
+	PluginTransportInfo m_blockTransport;
+	qint64 m_continuousTimeSamples = 0;
     
 	int m_loopRenderCount;
 	int m_loopRenderRemaining;

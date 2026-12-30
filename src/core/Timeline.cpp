@@ -23,12 +23,57 @@
 
 #include "Timeline.h"
 
+#include "TempoMap.h"
+
 #include <algorithm>
 #include <tuple>
 
 #include <QDomElement>
 
 namespace lmms {
+
+double Timeline::secondsAtTick(tick_t tick) const
+{
+	const auto sampleRate = Engine::audioEngine()->outputSampleRate();
+	if (m_tempoMap)
+	{
+		return m_tempoMap->secondsAtTick(tick, sampleRate);
+	}
+	return tick * Engine::framesPerTick() / sampleRate;
+}
+
+
+
+
+void Timeline::setTicks(tick_t ticks, bool jumped)
+{
+	m_pos.setTicks(ticks);
+	m_frameOffset = 0;
+	m_elapsedSeconds = secondsAtTick(ticks);
+	if (jumped) { emit positionJumped(); }
+	emit positionChanged();
+}
+
+
+
+
+void Timeline::incrementTicks(tick_t increment)
+{
+	m_pos.setTicks(ticks() + increment);
+	const auto sampleRate = Engine::audioEngine()->outputSampleRate();
+	if (m_tempoMap)
+	{
+		m_elapsedSeconds = m_tempoMap->secondsAtTick(ticks(), sampleRate);
+	}
+	else
+	{
+		m_elapsedSeconds += increment * Engine::framesPerTick() / sampleRate;
+	}
+	emit positionChanged();
+}
+
+
+
 
 void Timeline::setLoopBegin(TimePos begin)
 {

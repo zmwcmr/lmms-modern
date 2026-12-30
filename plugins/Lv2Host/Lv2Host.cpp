@@ -69,6 +69,7 @@
 #include <lv2/options/options.h>
 #include <lv2/state/state.h>
 #include <lv2/parameters/parameters.h>
+#include <lv2/time/time.h>
 #include <lv2/ui/ui.h>
 #include <lv2/urid/urid.h>
 #include <lv2/worker/worker.h>
@@ -312,6 +313,114 @@ private:
 	LV2_URID_Unmap m_unmap{};
 };
 
+struct PositionUrids
+{
+	LV2_URID position = 0;
+	LV2_URID frame = 0;
+	LV2_URID bar = 0;
+	LV2_URID barBeat = 0;
+	LV2_URID beat = 0;
+	LV2_URID beatUnit = 0;
+	LV2_URID beatsPerBar = 0;
+	LV2_URID beatsPerMinute = 0;
+	LV2_URID speed = 0;
+	LV2_URID atomLong = 0;
+	LV2_URID atomFloat = 0;
+	LV2_URID atomDouble = 0;
+	LV2_URID atomInt = 0;
+	LV2_URID atomObject = 0;
+};
+
+struct AtomWriter
+{
+	uint8_t* data;
+	std::size_t capacity;
+	std::size_t pos = 0;
+	bool ok = true;
+
+	void u8(uint8_t v)
+	{
+		if (pos + 1 > capacity) { ok = false; return; }
+		data[pos++] = v;
+	}
+	void u32(uint32_t v)
+	{
+		if (pos + 4 > capacity) { ok = false; return; }
+		std::memcpy(data + pos, &v, 4);
+		pos += 4;
+	}
+	void i32(int32_t v) { u32(static_cast<uint32_t>(v)); }
+	void u64(uint64_t v)
+	{
+		if (pos + 8 > capacity) { ok = false; return; }
+		std::memcpy(data + pos, &v, 8);
+		pos += 8;
+	}
+	void i64(int64_t v) { u64(static_cast<uint64_t>(v)); }
+	void f32(float v)
+	{
+		uint32_t u = 0;
+		std::memcpy(&u, &v, 4);
+		u32(u);
+	}
+	void f64(double v)
+	{
+		uint64_t u = 0;
+		std::memcpy(&u, &v, 8);
+		u64(u);
+	}
+	void pad8()
+	{
+		while (pos % 8 != 0) { u8(0); }
+	}
+};
+
+//! Builds a `time:Position` object payload; returns 0 when it does not fit.
+std::size_t writePositionObject(const PositionUrids& urids,
+	const lv2host::TransportData& info,
+	uint8_t* buffer, std::size_t capacity)
+{
+	AtomWriter w{buffer, capacity};
+	w.u32(0); // object id
+	w.u32(urids.position);
+
+	const double quartersPerBar = info.timeSigNumerator * 4.0
+		/ (info.timeSigDenominator > 0 ? info.timeSigDenominator : 1);
+	const double bar = quartersPerBar > 0.0
+		? info.barPositionQuarters / quartersPerBar : 0.0;
+	const double barBeat = info.projectTimeQuarters - info.barPositionQuarters;
+
+	auto property = [&](LV2_URID key, LV2_URID type, std::size_t size,
+		auto writeValue)
+	{
+		w.u32(key);
+		w.u32(0); // context
+		w.u32(static_cast<uint32_t>(size));
+		w.u32(type);
+		writeValue();
+		w.pad8();
+	};
+
+	property(urids.frame, urids.atomLong, 8,
+		[&] { w.i64(info.projectTimeSamples); });
+	property(urids.bar, urids.atomLong, 8,
+		[&] { w.i64(static_cast<int64_t>(std::llround(bar))); });
+	property(urids.barBeat, urids.atomFloat, 4,
+		[&] { w.f32(static_cast<float>(barBeat)); });
+	property(urids.beat, urids.atomDouble, 8,
+		[&] { w.f64(info.projectTimeQuarters); });
+	property(urids.beatUnit, urids.atomInt, 4,
+		[&] { w.i32(info.timeSigDenominator); });
+	property(urids.beatsPerBar, urids.atomFloat, 4,
+		[&] { w.f32(static_cast<float>(info.timeSigNumerator)); });
+	property(urids.beatsPerMinute, urids.atomFloat, 4,
+		[&] { w.f32(static_cast<float>(info.tempo)); });
+	property(urids.speed, urids.atomFloat, 4,
+		[&] { w.f32(info.playing ? 1.0f : 0.0f); });
+
+	return w.ok ? w.pos : 0;
+}
+
 /*! Minimal worker: requests scheduled during run() are executed right after
  *  the block and their responses are delivered before the next run().
  */
@@ -490,6 +599,8 @@ private:
 	{
 		std::vector<lv2host::MidiEventData> midi;
 		std::vector<float> controls;
+		lv2host::TransportData transport;
+		bool hasTransport = false;
 		bool occupied = false;
 	};
 	std::array<AudioRequest, lv2host::AudioSegment::maxSlots> m_audioRequests;
@@ -497,6 +608,9 @@ private:
 	bool m_audioStop = false;
 	std::vector<lv2host::MidiEventData> m_audioMidi;
 	std::vector<float> m_audioControlValues;
+	lv2host::TransportData m_pendingTransport;
+	lv2host::TransportData m_audioTransport;
+	bool m_hasPendingTransport = false;
 
 	// The LV2 UI and its X11 event loop run on their own thread. The main
 	// thread must stay free to read audio-start messages and wake the audio
@@ -517,6 +631,7 @@ private:
 	const LilvPlugin* m_plugin = nullptr;
 	LilvInstance* m_instance = nullptr;
 	UridMap m_urids;
+	PositionUrids m_positionUrids;
 	Worker m_worker;
 
 	LV2_Feature m_mapFeature{};
@@ -553,6 +668,7 @@ private:
 	std::vector<lv2host::MidiEventData> m_pendingMidi;
 	int m_midiInPort = -1;
 	int m_midiOutPort = -1;
+	int m_timeInPort = -1;
 	int m_latencyPort = -1;
 	float m_latencyValue = 0.0f;
 	int m_reportedLatency = -1;
@@ -730,6 +846,20 @@ bool Lv2HostProcess::processMessage(const message& m)
 			m_pendingMidi = lv2host::decodeMidiEvents(m.getString(0));
 			return true;
 
+		case lv2host::IdTransport:
+		{
+			lv2host::TransportData transport;
+			if (!lv2host::decodeTransport(m.getString(0), transport))
+			{
+				sendFailed("invalid LV2 transport message");
+				return false;
+			}
+			std::lock_guard<std::mutex> lock(m_stateMutex);
+			m_pendingTransport = transport;
+			m_hasPendingTransport = true;
+			return true;
+		}
+
 		case lv2host::IdSaveState:
 		{
 			const bool ok = saveState(m.getString(0));
@@ -826,6 +956,11 @@ void Lv2HostProcess::queueAudioBlock(int slot)
 		if (request.occupied) { return; }
 		request.midi.swap(m_pendingMidi);
 		m_pendingMidi.clear();
+		request.hasTransport = m_hasPendingTransport;
+		if (m_hasPendingTransport)
+		{
+			request.transport = m_pendingTransport;
+		}
 		std::copy(m_controlValues.begin(), m_controlValues.end(), request.controls.begin());
 		request.occupied = true;
 		m_audioQueue.push_back(slot);
@@ -868,6 +1003,10 @@ void Lv2HostProcess::audioThreadMain()
 			std::lock_guard<std::mutex> lock(m_instanceMutex);
 			std::copy(request.controls.begin(), request.controls.end(), m_audioControlValues.begin());
 			m_audioMidi.swap(request.midi);
+			if (request.hasTransport)
+			{
+				m_audioTransport = request.transport;
+			}
 			std::copy_n(shared, outputOffset, m_audioPlanes.begin());
 			processBlock();
 			std::copy(m_audioPlanes.begin() + outputOffset, m_audioPlanes.end(), shared + outputOffset);
@@ -974,44 +1113,74 @@ void Lv2HostProcess::echoBlock()
 
 void Lv2HostProcess::buildMidiInput()
 {
-	if (m_midiInPort < 0)
+	const auto resetSequence = [&](int port)
 	{
-		m_audioMidi.clear();
-		return;
-	}
-
-	auto& buffer = m_atomBuffers[m_midiInPort];
-	auto* sequence = reinterpret_cast<LV2_Atom_Sequence*>(buffer.data());
-	sequence->atom.type = m_urids.map(LV2_ATOM__Sequence);
-	sequence->atom.size = sizeof(LV2_Atom_Sequence_Body);
-	sequence->body.unit = 0;
-	sequence->body.pad = 0;
-
-	uint8_t* out = buffer.data() + sizeof(LV2_Atom) + sizeof(LV2_Atom_Sequence_Body);
-	const uint8_t* const end = buffer.data() + buffer.size();
-	const LV2_URID midiType = m_urids.map(LV2_MIDI__MidiEvent);
-
-	for (const auto& event : m_audioMidi)
+		auto& buffer = m_atomBuffers[port];
+		auto* sequence = reinterpret_cast<LV2_Atom_Sequence*>(buffer.data());
+		sequence->atom.type = m_urids.map(LV2_ATOM__Sequence);
+		sequence->atom.size = sizeof(LV2_Atom_Sequence_Body);
+		sequence->body.unit = 0;
+		sequence->body.pad = 0;
+	};
+	const auto appendEvent = [&](int port, int64_t frame, LV2_URID type,
+		const void* body, uint32_t size)
 	{
-		const std::size_t total = sizeof(LV2_Atom_Event) + event.data.size();
+		auto& buffer = m_atomBuffers[port];
+		auto* sequence = reinterpret_cast<LV2_Atom_Sequence*>(buffer.data());
+		const std::size_t total = sizeof(LV2_Atom_Event) + size;
 		// LV2 atom events are 64-bit aligned and the sequence size includes
 		// the padding; unaligned writes are UB (UBSan flags them).
 		const std::size_t aligned = (total + 7u) & ~std::size_t(7u);
-		if (out + aligned > end)
+		uint8_t* const out = buffer.data() + sizeof(LV2_Atom)
+			+ sequence->atom.size;
+		if (out + aligned > buffer.data() + buffer.size())
 		{
-			break;
+			return;
 		}
 		auto* atomEvent = reinterpret_cast<LV2_Atom_Event*>(out);
-		atomEvent->time.frames = static_cast<int64_t>(event.frame);
-		atomEvent->body.size = static_cast<uint32_t>(event.data.size());
-		atomEvent->body.type = midiType;
-		std::memcpy(out + sizeof(LV2_Atom_Event),
-			event.data.data(), event.data.size());
+		atomEvent->time.frames = frame;
+		atomEvent->body.size = size;
+		atomEvent->body.type = type;
+		if (size > 0)
+		{
+			std::memcpy(out + sizeof(LV2_Atom_Event), body, size);
+		}
 		std::memset(out + total, 0, aligned - total);
-		out += aligned;
 		sequence->atom.size += static_cast<uint32_t>(aligned);
+	};
+
+	if (m_midiInPort >= 0)
+	{
+		resetSequence(m_midiInPort);
+		const LV2_URID midiType = m_urids.map(LV2_MIDI__MidiEvent);
+		for (const auto& event : m_audioMidi)
+		{
+			appendEvent(m_midiInPort, static_cast<int64_t>(event.frame),
+				midiType, event.data.data(),
+				static_cast<uint32_t>(event.data.size()));
+		}
 	}
 	m_audioMidi.clear();
+
+	if (m_timeInPort >= 0)
+	{
+		if (m_timeInPort != m_midiInPort)
+		{
+			resetSequence(m_timeInPort);
+		}
+		std::array<uint8_t, 256> payload{};
+		const std::size_t size = writePositionObject(m_positionUrids,
+			m_audioTransport, payload.data(), payload.size());
+		if (size > 0)
+		{
+			const auto frames = static_cast<int64_t>(m_frames);
+			int64_t stamp = m_audioTransport.sampleOffset;
+			if (stamp < 0) { stamp = 0; }
+			if (frames > 0 && stamp >= frames) { stamp = frames - 1; }
+			appendEvent(m_timeInPort, stamp, m_positionUrids.atomObject,
+				payload.data(), static_cast<uint32_t>(size));
+		}
+	}
 }
 
 
@@ -2025,6 +2194,20 @@ bool Lv2HostProcess::instantiate()
 
 	const LV2_URID floatType = m_urids.map(LV2_ATOM__Float);
 	const LV2_URID intType = m_urids.map(LV2_ATOM__Int);
+	m_positionUrids.position = m_urids.map(LV2_TIME__Position);
+	m_positionUrids.frame = m_urids.map(LV2_TIME__frame);
+	m_positionUrids.bar = m_urids.map(LV2_TIME__bar);
+	m_positionUrids.barBeat = m_urids.map(LV2_TIME__barBeat);
+	m_positionUrids.beat = m_urids.map(LV2_TIME__beat);
+	m_positionUrids.beatUnit = m_urids.map(LV2_TIME__beatUnit);
+	m_positionUrids.beatsPerBar = m_urids.map(LV2_TIME__beatsPerBar);
+	m_positionUrids.beatsPerMinute = m_urids.map(LV2_TIME__beatsPerMinute);
+	m_positionUrids.speed = m_urids.map(LV2_TIME__speed);
+	m_positionUrids.atomLong = m_urids.map(LV2_ATOM__Long);
+	m_positionUrids.atomFloat = m_urids.map(LV2_ATOM__Float);
+	m_positionUrids.atomDouble = m_urids.map(LV2_ATOM__Double);
+	m_positionUrids.atomInt = m_urids.map(LV2_ATOM__Int);
+	m_positionUrids.atomObject = m_urids.map(LV2_ATOM__Object);
 	m_optionSampleRate = static_cast<float>(m_sampleRate);
 	m_optionMinBlock = static_cast<int32_t>(m_frames);
 	m_optionMaxBlock = static_cast<int32_t>(m_frames);
@@ -2120,6 +2303,8 @@ void Lv2HostProcess::connectPorts()
 	LilvNode* atomClass = lilv_new_uri(m_world, LV2_ATOM__AtomPort);
 	LilvNode* inputClass = lilv_new_uri(m_world, LV2_CORE__InputPort);
 	LilvNode* outputClass = lilv_new_uri(m_world, LV2_CORE__OutputPort);
+	LilvNode* midiEvent = lilv_new_uri(m_world, LV2_MIDI__MidiEvent);
+	LilvNode* timePosition = lilv_new_uri(m_world, LV2_TIME__Position);
 
 	const auto frames = static_cast<std::size_t>(m_frames);
 	m_controlValues.assign(portCount, 0.0f);
@@ -2213,11 +2398,19 @@ void Lv2HostProcess::connectPorts()
 			sequence->body.unit = 0;
 			sequence->body.pad = 0;
 			lilv_instance_connect_port(m_instance, i, m_atomBuffers[i].data());
-			if (isInput && m_midiInPort < 0)
+			const bool acceptsMidi = isInput
+				&& lilv_port_supports_event(m_plugin, port, midiEvent);
+			const bool acceptsTime = isInput
+				&& lilv_port_supports_event(m_plugin, port, timePosition);
+			if (acceptsMidi && m_midiInPort < 0)
 			{
 				m_midiInPort = static_cast<int>(i);
 			}
-			else if (!isInput && m_midiOutPort < 0)
+			if (acceptsTime && m_timeInPort < 0)
+			{
+				m_timeInPort = static_cast<int>(i);
+			}
+			if (!isInput && m_midiOutPort < 0)
 			{
 				m_midiOutPort = static_cast<int>(i);
 			}
@@ -2245,6 +2438,8 @@ void Lv2HostProcess::connectPorts()
 	lilv_node_free(atomClass);
 	lilv_node_free(inputClass);
 	lilv_node_free(outputClass);
+	lilv_node_free(midiEvent);
+	lilv_node_free(timePosition);
 }
 
 

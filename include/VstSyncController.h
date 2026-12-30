@@ -31,6 +31,7 @@
 #include <QObject>
 
 #include "SharedMemory.h"
+#include "PluginTransportInfo.h"
 #include "VstSyncData.h"  // IWYU pragma: keep
 
 namespace lmms
@@ -46,6 +47,7 @@ public:
 	void setPlaybackState(bool enabled);
 	void setTempo(double newTempo);
 	void setTimeSignature(int num, int denom);
+	void setTransport(const PluginTransportInfo& info);
 	void startCycle(int startTick, int endTick);
 	void stopCycle();
 	void notifyPlaybackJump() { m_jumpGeneration.fetch_add(1, std::memory_order_relaxed); }

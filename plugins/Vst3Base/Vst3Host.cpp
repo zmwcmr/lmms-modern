@@ -1233,6 +1233,7 @@ struct Vst3Host::Impl
 	bool cycleActive = false;
 	bool offline = false;
 	qint64 projectTimeSamples = -1;
+	qint64 continuousTimeSamples = 0;
 	bool playing = false;
 	int64_t projectTime = 0;
 
@@ -2695,6 +2696,7 @@ void Vst3Host::setTransport(const PluginTransportInfo& info)
 	m_impl->cycleStartQuarters = info.cycleStartQuarters;
 	m_impl->cycleEndQuarters = info.cycleEndQuarters;
 	m_impl->projectTimeSamples = info.projectTimeSamples;
+	m_impl->continuousTimeSamples = info.continuousTimeSamples;
 	m_impl->applyOffline(info.offline);
 }
 
@@ -2934,7 +2936,11 @@ void Vst3Host::process(const float* leftIn,
 		| V3_PROCESS_CTX_TEMPO_VALID
 		| V3_PROCESS_CTX_TIME_SIG_VALID
 		| V3_PROCESS_CTX_BAR_POSITION_VALID;
-	if (m_impl->cycleActive) { context.state |= V3_PROCESS_CTX_CYCLE_ACTIVE; }
+	if (m_impl->cycleActive)
+	{
+		context.state |= V3_PROCESS_CTX_CYCLE_ACTIVE
+			| V3_PROCESS_CTX_CYCLE_VALID;
+	}
 	if (m_impl->playing)
 	{
 		context.state |= V3_PROCESS_CTX_PLAYING;
@@ -2942,7 +2948,7 @@ void Vst3Host::process(const float* leftIn,
 	context.sample_rate = m_impl->sampleRate;
 	context.project_time_in_samples = m_impl->projectTimeSamples >= 0
 		? m_impl->projectTimeSamples : m_impl->projectTime;
-	context.continuous_time_in_samples = context.project_time_in_samples;
+	context.continuous_time_in_samples = m_impl->continuousTimeSamples;
 	context.project_time_quarters = m_impl->projectTimeQuarters;
 	context.bar_position_quarters = m_impl->barPositionQuarters;
 	context.bpm = m_impl->tempo;

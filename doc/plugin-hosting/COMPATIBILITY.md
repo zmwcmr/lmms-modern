@@ -1,6 +1,6 @@
 # Plugin hosting compatibility
 
-Snapshot 2026-12-16 · `develop` at `ad8742243` · [Host documentation](README.md) · [Open work](ROADMAP.md)
+Snapshot 2026-12-30 · `develop` working tree based on `41bc227b9` · [Host documentation](README.md) · [Open work](ROADMAP.md)
 
 This describes code paths in a Linux build with all four hosts enabled. A cell describes what the adapter or
 wrapper implements. Hardware, third-party bundles and other platforms need their own results. The
@@ -16,9 +16,9 @@ wrapper implements. Hardware, third-party bundles and other platforms need their
 | Discovery | Child probe, cached list | Scanner process, bundle and class queries | lilv metadata | Recursive search and scanner process |
 | Editors | Native Linux separate X11 window | X11 parent on xcb or floating XWayland | Separate X11 UI via suil | X11 parent or plugin-owned floating UI |
 | Host panel | Instrument, legacy effect dialog | Instrument and effect | Instrument and effect via LV2 views | Instrument and effect |
-| Position and meter | Shared VST sync data | Process context | In-process `time:Position` on declared ports only | Transport input and event |
-| Loop range | Song cycle via VST sync | Fields exist, common source leaves them unset | No loop range in position writer | Fields exist, common source leaves them unset |
-| Offline signal | Process level 4 | Offline setup, can fall back to realtime | No `lv2:freeWheeling` handling found | `clap.render` when provided |
+| Position and meter | Shared VST sync block snapshot | Process context from block snapshot | `time:Position` on declared ports, local and isolated | Transport event from block snapshot |
+| Loop range | Shared VST sync block snapshot | Cycle active/valid from block snapshot | Not part of `time:Position` | Loop event fields from block snapshot |
+| Offline signal | Process level 4 and offline snapshot | Offline setup from block snapshot | `lv2:freeWheeling` designated control port | `clap.render` when provided |
 | Parameter timing | Sub-block changes | Sample-offset parameter queues | Block-rate control ports | Sample-offset events |
 | Parameter grouping | Flat | Unit paths and selector | Flat in shared panel | Flat in shared panel, module path unused |
 | Program changes | Host list and MIDI fallback | Program parameters and list refresh | MIDI forwarding | MIDI forwarding |
@@ -47,7 +47,7 @@ wrapper implements. Hardware, third-party bundles and other platforms need their
   plugins can themselves block or allocate.
 - [AudioEngine](../../src/core/AudioEngine.cpp) defaults to 512 device frames when no setting exists.
   The engine period is capped at 256 frames. Actual device timing depends on negotiation.
-  [VST3/CLAP shared audio v4](../../plugins/Vst3Base/Vst3SharedAudio.h) supports up to 17 slots,
+  [VST3/CLAP shared audio v5](../../plugins/Vst3Base/Vst3SharedAudio.h) supports up to 17 slots,
   four buses per direction and two channels per bus. Each slot has room for 128 MIDI events,
   64 parameter events and 128 feedback events. A shared MIDI event has 512 bytes for SysEx.
   Bursts can exceed capacity. Update helpers, plugin modules and the main executable together.
@@ -58,25 +58,25 @@ wrapper implements. Hardware, third-party bundles and other platforms need their
 
 ## Transport and rendering
 
-[Timeline](../../include/Timeline.h) exposes loop points. [Song](../../src/core/Song.cpp) calls
-[VstSyncController::startCycle](../../src/core/VstSyncController.cpp) and `stopCycle` for VST2.
-[RemoteVstPlugin](../../plugins/VstBase/RemoteVstPlugin.cpp) sets the corresponding cycle flags in
-`audioMasterGetTime`. The VST2 sample position still uses the current frames per tick.
+[Timeline](../../include/Timeline.h) exposes loop points. [Song](../../src/core/Song.cpp) freezes one
+[PluginTransportInfo](../../include/PluginTransportInfo.h) snapshot per audio block before advancing the
+timeline, and [currentTransportInfo](../../src/core/PluginTransport.cpp) returns it to all plugins in that
+block. The snapshot carries project samples/quarters, tempo, meter, bar position, playing/offline state,
+cycle range, `sampleOffset` and `continuousTimeSamples`. Continuous time advances across loop wraps, is not
+reset by seeks and starts at zero when playback or export begins. [TempoMap](../../include/TempoMap.h) stores
+piecewise tempo and meter segments; project positions integrate earlier segments. Projects without
+`<tempomap>` load as one segment from their bpm/meter fields.
 
-[Current transport](../../src/core/PluginTransport.cpp) supplies tempo, meter, quarter notes, bar position,
-playing and export state. It rounds tick position times the current frames per tick. This loses the history
-of earlier tempo changes and the offset within a tick. The [cycle fields](../../include/PluginTransportInfo.h)
-retain their defaults even though both VST3 and CLAP can carry them across the process boundary.
-
-- [Vst3Host](../../plugins/Vst3Base/Vst3Host.cpp) copies project samples into continuous samples and sets
-  continuous-time validity. Its context lacks the cycle-position validity bit. The
-  [VST3 interface](https://github.com/steinbergmedia/vst3_pluginterfaces/blob/master/vst/ivstprocesscontext.h)
-  specifies continuous time across loops and distinguishes an active cycle from valid cycle positions.
-- [ClapPluginHost](../../plugins/ClapBase/ClapPluginHost.cpp) populates loop bounds when given an active
-  cycle. That adapter capability alone cannot establish loop playback from a song.
-- [Lv2Proc](../../src/core/lv2/Lv2Proc.cpp) constructs a position atom for supported in-process ports.
-  The isolated protocol lacks equivalent forwarding. LV2 defines a
-  [freeWheeling designation](https://lv2plug.in/ns/lv2core#freeWheeling) for faster-than-realtime processing.
+- [VstSyncController::setTransport](../../src/core/VstSyncController.cpp) publishes the snapshot to shared
+  VST2 sync data; `audioMasterGetTime` exposes position, meter, cycle state/range and the offline process
+  level. `startCycle`/`stopCycle` remain for export loop passes.
+- [Vst3Host](../../plugins/Vst3Base/Vst3Host.cpp) fills project and continuous sample time and cycle-valid
+  state from the snapshot. [ClapPluginHost](../../plugins/ClapBase/ClapPluginHost.cpp) sends the transport
+  event at `sampleOffset`. Shared audio v5 carries the extra fields.
+- [Lv2Proc](../../src/core/lv2/Lv2Proc.cpp) writes `time:Position` to declared ports in-process and in the
+  isolated host with event timestamp `sampleOffset`; a designated
+  [freeWheeling](https://lv2plug.in/ns/lv2core#freeWheeling) input receives 1 during offline rendering and
+  0 otherwise. LV2 `time:Position` defines no standard loop-range fields.
 
 [ProjectRenderer](../../src/core/ProjectRenderer.cpp) defaults to a 10-second tail budget,
 overridable with `LMMS_EXPORT_TAIL_SECONDS`. Four consecutive periods below peak 1e-5 can stop the tail

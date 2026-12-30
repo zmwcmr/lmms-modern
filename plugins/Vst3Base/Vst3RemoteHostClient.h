@@ -281,6 +281,8 @@ private:
 	bool m_playing = false;
 	double m_projectTimeQuarters = 0.0;
 	double m_barPositionQuarters = 0.0;
+	qint64 m_projectTimeSamples = 0;
+	qint64 m_continuousTimeSamples = 0;
 	int m_timeSigNumerator = 4;
 	int m_timeSigDenominator = 4;
 	bool m_cycleActive = false;

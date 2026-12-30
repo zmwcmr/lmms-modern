@@ -4,14 +4,13 @@ Start with the [project roadmap](../roadmap.md) and [workflow checks](../daw-ben
 
 | Document | Content |
 |---|---|
-| [`ROADMAP.md`](ROADMAP.md) | Open work, acceptance tests and dated implementation notes |
+| [`ROADMAP.md`](ROADMAP.md) | Open work and acceptance tests |
 | [`COMPATIBILITY.md`](COMPATIBILITY.md) | Current capabilities and gaps, with code references |
 | [`formats/vst2.md`](formats/vst2.md) | VST2 (Vestige) hosting |
 | [`formats/vst3.md`](formats/vst3.md) | VST3 hosting |
 | [`formats/lv2.md`](formats/lv2.md) | LV2 plugin UIs |
 | [`formats/clap.md`](formats/clap.md) | CLAP hosting, extensions and acceptance checklist |
-| [`design/host-framework.md`](design/host-framework.md) | Historical shared host framework proposal |
-| [`design/lv2-isolation.md`](design/lv2-isolation.md) | LV2 isolation rationale and historical protocol design |
+| [`design/history.md`](design/history.md) | Historical shared host framework and LV2 isolation background |
 
 ## Scope
 

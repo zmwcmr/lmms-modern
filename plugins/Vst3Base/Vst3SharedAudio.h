@@ -34,7 +34,7 @@ namespace lmms::vst3
 {
 
 inline constexpr uint32_t sharedMagic = 0x56334453; // "V3DS"
-inline constexpr uint32_t sharedVersion = 4;
+inline constexpr uint32_t sharedVersion = 5;
 inline constexpr int maxBlockSize = 4096;
 inline constexpr int maxMidiEvents = 128;
 inline constexpr int maxParameterEvents = 64;
@@ -88,6 +88,8 @@ struct SharedAudioBlock
 	int32_t playing = 0;
 	double projectTimeQuarters = 0.0;
 	double barPositionQuarters = 0.0;
+	int64_t projectTimeSamples = 0;
+	int64_t continuousTimeSamples = 0;
 	int32_t timeSigNumerator = 4;
 	int32_t timeSigDenominator = 4;
 	int32_t cycleActive = 0;

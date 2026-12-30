@@ -119,6 +119,11 @@ Song::Song() :
 /*	connect( &m_masterPitchModel, SIGNAL(dataChanged()),
 			this, SLOT(masterPitchChanged()));*/
 
+	for (auto& timeline : m_timelines)
+	{
+		timeline.setTempoMap(&m_tempoMap);
+	}
+
 	qRegisterMetaType<lmms::Note>( "lmms::Note" );
 	setType( Type::Song );
 
@@ -189,9 +194,15 @@ void Song::setTempo()
 	}
 	Engine::audioEngine()->doneChangeInModel();
 
+	if (!m_syncingTempoMapModels)
+	{
+		const TimeSig sig = m_tempoMap.timeSignatureAt(0);
+		m_tempoMap.setBase(tempo, sig.numerator(), sig.denominator());
+	}
+
 	Engine::updateFramesPerTick();
 
-	m_vstSyncController.setTempo( m_tempoModel.value() );
+	m_vstSyncController.setTempo( getTempo() );
 
 	emit tempoChanged( tempo );
 }
@@ -201,6 +212,13 @@ void Song::setTempo()
 
 void Song::setTimeSignature()
 {
+	if (!m_syncingTempoMapModels)
+	{
+		const int numerator = m_timeSigModel.getNumerator();
+		const int denominator = m_timeSigModel.getDenominator();
+		m_tempoMap.setBase(m_tempoMap.tempoAt(0), numerator, denominator);
+	}
+
 	TimePos::setTicksPerBar( ticksPerBar() );
 	emit timeSignatureChanged( m_oldTicksPerBar, ticksPerBar() );
 	emit dataChanged();
@@ -208,6 +226,89 @@ void Song::setTimeSignature()
 
 	m_vstSyncController.setTimeSignature(
 		getTimeSigModel().getNumerator(), getTimeSigModel().getDenominator() );
+}
+
+
+
+
+void Song::setTempoAt(tick_t tick, bpm_t bpm)
+{
+	const tick_t position = std::max<tick_t>(0, tick);
+	const bpm_t clamped = static_cast<bpm_t>(std::clamp<int>(
+		bpm, MinTempo, MaxTempo));
+	m_tempoMap.setTempo(position, clamped);
+	if (position == 0)
+	{
+		m_syncingTempoMapModels = true;
+		m_tempoModel.setValue(clamped);
+		m_syncingTempoMapModels = false;
+	}
+	onTempoMapChanged();
+}
+
+
+
+
+void Song::setTimeSignatureAt(tick_t tick, int numerator, int denominator)
+{
+	const tick_t position = std::max<tick_t>(0, tick);
+	const tick_t oldTicks = ticksPerBarAt(getPlayPos().getTicks());
+	m_tempoMap.setTimeSignature(position, numerator, denominator);
+	if (position == 0)
+	{
+		const auto base = m_tempoMap.segmentAt(0);
+		m_syncingTempoMapModels = true;
+		m_timeSigModel.setNumerator(base.numerator);
+		m_timeSigModel.setDenominator(base.denominator);
+		m_syncingTempoMapModels = false;
+	}
+	const tick_t newTicks = ticksPerBarAt(getPlayPos().getTicks());
+	if (oldTicks != newTicks)
+	{
+		emit timeSignatureChanged(oldTicks, newTicks);
+	}
+	onTempoMapChanged();
+}
+
+
+
+
+bool Song::removeTempoMapSegment(tick_t tick)
+{
+	if (!m_tempoMap.removeSegment(tick))
+	{
+		return false;
+	}
+	onTempoMapChanged();
+	return true;
+}
+
+
+
+
+void Song::clearTempoMapSegments()
+{
+	m_tempoMap.reset(m_tempoModel.value(),
+		m_timeSigModel.getNumerator(), m_timeSigModel.getDenominator());
+	onTempoMapChanged();
+}
+
+
+
+
+void Song::onTempoMapChanged()
+{
+	if (!m_loadingProject)
+	{
+		setModified(true);
+	}
+	Engine::updateFramesPerTick();
+	const tick_t position = getPlayPos().getTicks();
+	const auto sig = m_tempoMap.timeSignatureAt(position);
+	m_vstSyncController.setTempo(m_tempoMap.tempoAt(position));
+	m_vstSyncController.setTimeSignature(sig.numerator(), sig.denominator());
+	emit tempoChanged(getTempo());
+	emit dataChanged();
 }
 
 
@@ -221,10 +322,66 @@ void Song::savePlayStartPosition()
 
 
 
+void Song::updateBlockTransportInfo(bool loopEnabled)
+{
+	const auto& timeline = getTimeline();
+	PluginTransportInfo info;
+	const tick_t positionTick = timeline.ticks();
+	const auto sampleRate = Engine::audioEngine()->outputSampleRate();
+	const TimeSig sig = m_tempoMap.timeSignatureAt(positionTick);
+	info.tempo = m_tempoMap.tempoAt(positionTick);
+	// Song::isPlaying() is false while exporting; plugins still need to know
+	// that the transport is running during an offline render.
+	info.playing = isPlaying() || isExporting();
+	info.offline = isExporting();
+
+	info.timeSigNumerator = sig.numerator();
+	info.timeSigDenominator = sig.denominator();
+
+	constexpr double ticksPerQuarter = DefaultTicksPerBar / 4.0;
+	const double framesPerTick = m_tempoMap.framesPerTickAt(
+		positionTick, sampleRate);
+	const double positionTicks = positionTick
+		+ (framesPerTick > 0.0 ? timeline.frameOffset() / framesPerTick : 0.0);
+	info.projectTimeQuarters = positionTicks / ticksPerQuarter;
+	info.projectTimeSamples = static_cast<qint64>(std::llround(
+		m_tempoMap.framesAtTick(positionTick, sampleRate)
+		+ timeline.frameOffset()));
+	info.barPositionQuarters = m_tempoMap.barPositionQuartersAt(positionTick);
+	info.continuousTimeSamples = m_continuousTimeSamples;
+	info.sampleOffset = 0;
+
+	bool cycleActive = loopEnabled;
+	if (!cycleActive && m_exporting && m_loopRenderCount > 1)
+	{
+		const auto& songTimeline = getTimeline(PlayMode::Song);
+		cycleActive = m_loopRenderRemaining > 1
+			&& songTimeline.loopBegin() < songTimeline.loopEnd()
+			&& getPlayPos(PlayMode::Song) >= songTimeline.loopBegin()
+			&& getPlayPos(PlayMode::Song) < songTimeline.loopEnd();
+	}
+	if (cycleActive && timeline.loopBegin() < timeline.loopEnd())
+	{
+		info.cycleActive = true;
+		info.cycleStartQuarters = timeline.loopBegin().getTicks() / ticksPerQuarter;
+		info.cycleEndQuarters = timeline.loopEnd().getTicks() / ticksPerQuarter;
+	}
+	m_blockTransport = info;
+
+	m_vstSyncController.setTransport(info);
+}
+
+
+
+
 void Song::processNextBuffer()
 {
-	// If nothing is playing, there is nothing to do
-	if (!m_playing) { return; }
+	// If nothing is playing, keep the transport snapshot current and stop.
+	if (!m_playing)
+	{
+		updateBlockTransportInfo(false);
+		return;
+	}
 
 	// At the beginning of the song, we have to reset the LFOs
 	if (m_playMode == PlayMode::Song && getPlayPos() == 0)
@@ -282,7 +439,10 @@ void Song::processNextBuffer()
 	// Ensure playback begins within the loop if it is enabled
 	if (loopEnabled) { enforceLoop(timeline.loopBegin(), timeline.loopEnd()); }
 
-	const auto framesPerTick = Engine::framesPerTick();
+	// Capture the transport state for frame 0 before advancing the timeline.
+	updateBlockTransportInfo(loopEnabled);
+
+	const auto sampleRate = Engine::audioEngine()->outputSampleRate();
 	const auto framesPerPeriod = Engine::audioEngine()->framesPerPeriod();
 
 	f_cnt_t frameOffsetInPeriod = 0;
@@ -290,6 +450,8 @@ void Song::processNextBuffer()
 	while (frameOffsetInPeriod < framesPerPeriod)
 	{
 		auto frameOffsetInTick = timeline.frameOffset();
+		double framesPerTick = m_tempoMap.framesPerTickAt(
+			timeline.ticks(), sampleRate);
 
 		// If a whole tick has elapsed, update the frame and tick count, and check any loops
 		if (frameOffsetInTick >= framesPerTick)
@@ -328,10 +490,18 @@ void Song::processNextBuffer()
 			{
 				m_vstSyncController.stopCycle();
 			}
+
+			// A loop wrap or seek resets the timeline's frame offset.
+			frameOffsetInTick = timeline.frameOffset();
 		}
 
+		framesPerTick = m_tempoMap.framesPerTickAt(
+			timeline.ticks(), sampleRate);
+		Engine::updateFramesPerTick();
+
 		const f_cnt_t framesUntilNextPeriod = framesPerPeriod - frameOffsetInPeriod;
-		const auto framesUntilNextTick = static_cast<f_cnt_t>(std::ceil(framesPerTick - frameOffsetInTick));
+		const auto framesUntilNextTick = static_cast<f_cnt_t>(std::ceil(
+			std::max(0.0, framesPerTick - frameOffsetInTick)));
 
 		// We want to proceed to the next buffer or tick, whichever is closer
 		const auto framesToPlay = std::min(framesUntilNextPeriod, framesUntilNextTick);
@@ -342,7 +512,7 @@ void Song::processNextBuffer()
 			// This must be done after we've corrected the frame/tick count,
 			// but before actually playing any frames.
 			m_vstSyncController.setAbsolutePosition(getPlayPos().getTicks()
-				+ timeline.frameOffset() / static_cast<double>(framesPerTick));
+				+ timeline.frameOffset() / framesPerTick);
 			m_vstSyncController.update();
 		}
 
@@ -366,6 +536,10 @@ void Song::processNextBuffer()
 		timeline.setFrameOffset(frameOffsetInTick);
 	}
 
+	if (m_playing || m_exporting)
+	{
+		m_continuousTimeSamples += framesPerPeriod;
+	}
 	m_currentFrameOffsetInPeriod.store(0, std::memory_order_relaxed);
 }
 
@@ -469,7 +643,8 @@ void Song::processMetronome(size_t bufferOffset)
 		|| currentPlayMode == PlayMode::Pattern;
 
 	if (!supported || m_exporting) { return; } 
-	m_metronome.processTick(currentTick(), ticksPerBar(), m_timeSigModel.getNumerator(), bufferOffset);
+	const auto sig = m_tempoMap.timeSignatureAt(currentTick());
+	m_metronome.processTick(currentTick(), TimePos::ticksPerBar(sig), sig.numerator(), bufferOffset);
 }
 
 void Song::setModified(bool value)
@@ -528,6 +703,7 @@ void Song::playSong()
 	m_playMode = PlayMode::Song;
 	m_playing = true;
 	m_paused = false;
+	m_continuousTimeSamples = 0;
 
 	m_vstSyncController.setPlaybackState( true );
 
@@ -575,6 +751,7 @@ void Song::playPattern()
 	m_playMode = PlayMode::Pattern;
 	m_playing = true;
 	m_paused = false;
+	m_continuousTimeSamples = 0;
 
 	m_vstSyncController.setPlaybackState( true );
 
@@ -601,6 +778,7 @@ void Song::playMidiClip( const MidiClip* midiClipToPlay, bool loop )
 		m_playMode = PlayMode::MidiClip;
 		m_playing = true;
 		m_paused = false;
+		m_continuousTimeSamples = 0;
 	}
 
 	savePlayStartPosition();
@@ -735,10 +913,12 @@ void Song::stop()
 	getTimeline(PlayMode::None).setTicks(getPlayPos().getTicks());
 
 	m_vstSyncController.setPlaybackState( m_exporting );
+	const auto positionTick = getPlayPos().getTicks();
+	const auto sampleRate = Engine::audioEngine()->outputSampleRate();
 	m_vstSyncController.setAbsolutePosition(
-		getPlayPos().getTicks()
+		positionTick
 		+ timeline.frameOffset()
-		/ (double) Engine::framesPerTick() );
+		/ m_tempoMap.framesPerTickAt(positionTick, sampleRate));
 
 	// remove all note-play-handles that are active
 	Engine::audioEngine()->clear();
@@ -884,7 +1064,9 @@ void Song::addAutomationTrack()
 
 bpm_t Song::getTempo()
 {
-	return ( bpm_t )m_tempoModel.value();
+	const double tempo = m_tempoMap.tempoAt(getPlayPos().getTicks());
+	return static_cast<bpm_t>(std::clamp<int>(
+		static_cast<int>(std::lround(tempo)), MinTempo, MaxTempo));
 }
 
 
@@ -902,6 +1084,7 @@ void Song::clearProject()
 {
 	using gui::getGUI;
 
+	m_continuousTimeSamples = 0;
 	Engine::projectJournal()->setJournalling( false );
 
 	if( m_playing )
@@ -949,6 +1132,8 @@ void Song::clearProject()
 	m_masterVolumeModel.reset();
 	m_masterPitchModel.reset();
 	m_timeSigModel.reset();
+	m_tempoMap.reset(m_tempoModel.value(),
+		m_timeSigModel.getNumerator(), m_timeSigModel.getDenominator());
 
 	// Clear the m_oldAutomatedValues AutomatedValueMap
 	m_oldAutomatedValues.clear();
@@ -1124,6 +1309,8 @@ void Song::loadProject( const QString & fileName )
 	m_timeSigModel.loadSettings( dataFile.head(), "timesig" );
 	m_masterVolumeModel.loadSettings( dataFile.head(), "mastervol" );
 	m_masterPitchModel.loadSettings( dataFile.head(), "masterpitch" );
+	m_tempoMap.reset(m_tempoModel.value(),
+		m_timeSigModel.getNumerator(), m_timeSigModel.getDenominator());
 
 	getTimeline(PlayMode::Song).setLoopEnabled(false);
 
@@ -1184,6 +1371,14 @@ void Song::loadProject( const QString & fileName )
 			{
 				restoreKeymapStates(node.toElement());
 			}
+			else if (node.nodeName() == "tempomap")
+			{
+				m_tempoMap.load(node.toElement());
+			}
+			else if (node.nodeName() == getTimeline(PlayMode::Song).nodeName())
+			{
+				getTimeline(PlayMode::Song).restoreState(node.toElement());
+			}
 			else if( getGUI() != nullptr )
 			{
 				if( node.nodeName() == getGUI()->getControllerRackView()->nodeName() )
@@ -1201,10 +1396,6 @@ void Song::loadProject( const QString & fileName )
 				else if( node.nodeName() == getGUI()->getProjectNotes()->nodeName() )
 				{
 					 getGUI()->getProjectNotes()->SerializingObject::restoreState( node.toElement() );
-				}
-				else if (node.nodeName() == getTimeline(PlayMode::Song).nodeName())
-				{
-					getTimeline(PlayMode::Song).restoreState(node.toElement());
 				}
 			}
 		}
@@ -1289,6 +1480,8 @@ bool Song::saveProjectFile(const QString & filename, bool withResources)
 
 	saveState( dataFile, dataFile.content() );
 
+	m_tempoMap.save(dataFile, dataFile.content());
+
 	Engine::mixer()->saveState( dataFile, dataFile.content() );
 	if( getGUI() != nullptr )
 	{
@@ -1296,8 +1489,8 @@ bool Song::saveProjectFile(const QString & filename, bool withResources)
 		getGUI()->pianoRoll()->saveState( dataFile, dataFile.content() );
 		getGUI()->automationEditor()->m_editor->saveState( dataFile, dataFile.content() );
 		getGUI()->getProjectNotes()->SerializingObject::saveState( dataFile, dataFile.content() );
-		getTimeline(PlayMode::Song).saveState(dataFile, dataFile.content());
 	}
+	getTimeline(PlayMode::Song).saveState(dataFile, dataFile.content());
 
 	saveControllerStates( dataFile, dataFile.content() );
 

@@ -146,6 +146,8 @@ bool Lv2HostClient::start(const QString& hostExecutable, const QString& pluginUr
 	m_ports.clear();
 	m_pendingMidi.clear();
 	m_midiOutput.clear();
+	m_pendingTransport = {};
+	m_transportDirty = false;
 	m_controlSnapshot.clear();
 	m_lastStateResult = -1;
 	m_latency = 0;
@@ -448,6 +450,16 @@ bool Lv2HostClient::processBlock(const float* const* in, float* const* out, f_cn
 		m_pendingMidi.clear();
 	}
 
+	if (m_transportDirty)
+	{
+		if (!trySendMessage(message(lv2host::IdTransport)
+			.addString(lv2host::encodeTransport(m_pendingTransport))))
+		{
+			return hadResult;
+		}
+		m_transportDirty = false;
+	}
+
 	if (trySendMessage(message(IdStartProcessing).addInt(inputIndex)))
 	{
 		inputSlot.period = period;
@@ -678,6 +690,35 @@ void Lv2HostClient::setMidiEvents(std::vector<lv2host::MidiEventData> events)
 	for (auto& event : m_pendingMidi) { event.frame = 0; }
 	m_pendingMidi.insert(m_pendingMidi.end(), std::make_move_iterator(events.begin()),
 		std::make_move_iterator(events.end()));
+}
+
+
+
+
+void Lv2HostClient::setTransport(const PluginTransportInfo& info)
+{
+	const CommGuard commGuard(m_commMutex);
+	if (m_failed)
+	{
+		return;
+	}
+	m_pendingTransport = transportData(info);
+	m_transportDirty = true;
+}
+
+
+
+
+bool Lv2HostClient::trySetTransport(const PluginTransportInfo& info)
+{
+	std::unique_lock<QRecursiveMutex> lock(m_commMutex, std::try_to_lock);
+	if (!lock.owns_lock() || m_failed)
+	{
+		return false;
+	}
+	m_pendingTransport = transportData(info);
+	m_transportDirty = true;
+	return true;
 }
 
 

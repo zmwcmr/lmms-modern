@@ -334,6 +334,8 @@ private:
 
 	//! Output control port carrying the plugin latency, if any
 	Lv2Ports::Control* m_latencyPort = nullptr;
+	//! Input control port designated lv2:freeWheeling, if any
+	Lv2Ports::Control* m_freeWheelingPort = nullptr;
 	std::atomic<f_cnt_t> m_latency{0};
 
 	//! Isolated host process (default on Linux), null in-process

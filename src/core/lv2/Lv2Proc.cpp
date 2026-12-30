@@ -672,6 +672,12 @@ void Lv2Proc::copyModelsFromCore()
 		}
 	}
 
+	if (m_freeWheelingPort)
+	{
+		m_freeWheelingPort->m_val =
+			currentTransportInfo().offline ? 1.0f : 0.0f;
+	}
+
 	if (m_remote)
 	{
 		copyModelsToRemote();
@@ -702,14 +708,17 @@ void Lv2Proc::copyModelsFromCore()
 	// Transport position for plugins that declare time:Position support
 	if(m_timeIn)
 	{
+		const PluginTransportInfo transport = currentTransportInfo();
 		std::array<uint8_t, 256> payload{};
 		const std::size_t size = writePositionObject(
-			currentTransportInfo(), payload.data(), payload.size());
+			transport, payload.data(), payload.size());
 		if(size > 0)
 		{
 			LV2_Evbuf_Iterator iter = lv2_evbuf_begin(m_timeIn->m_buf.get());
 			const auto& cache = Engine::getLv2Manager()->uridCache();
-			lv2_evbuf_write(&iter, 0, cache[Lv2UridCache::Id::atom_Object],
+			lv2_evbuf_write(&iter,
+				static_cast<uint32_t>(std::max(0, transport.sampleOffset)),
+				cache[Lv2UridCache::Id::atom_Object],
 				static_cast<uint32_t>(size), payload.data());
 		}
 	}
@@ -1770,6 +1779,10 @@ void Lv2Proc::copyModelsToRemote()
 			m_pendingRemoteMidi.clear();
 		}
 	}
+	if (m_timeIn)
+	{
+		m_remote->trySetTransport(currentTransportInfo());
+	}
 	pushRemoteControlValues();
 }
 
@@ -2164,6 +2177,17 @@ void Lv2Proc::createPorts()
 										m_proc->m_plugin, ctrl.m_port)),
 					amo);
 				m_proc->addModel(amo, ctrl.uri());
+
+				AutoLilvNode designation = Engine::getLv2Manager()->
+					uri(LV2_CORE__designation);
+				AutoLilvNode freeWheeling = Engine::getLv2Manager()->
+					uri(LV2_CORE__freeWheeling);
+				AutoLilvNodes values(lilv_port_get_value(
+					m_proc->m_plugin, ctrl.m_port, designation.get()));
+				if (values && lilv_nodes_contains(values.get(), freeWheeling.get()))
+				{
+					m_proc->m_freeWheelingPort = &ctrl;
+				}
 			}
 			else if (ctrl.m_flow == Lv2Ports::Flow::Output)
 			{

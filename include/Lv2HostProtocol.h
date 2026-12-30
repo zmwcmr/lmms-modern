@@ -81,7 +81,75 @@ enum MessageId : int
 	IdPresetLoaded,
 	//! child -> host: all control-port values after a restore (binary blob)
 	IdControlValues,
+	//! host -> child: transport snapshot for the next block (binary blob)
+	IdTransport,
 };
+
+//! Transport fields sent from the host process to the LV2 child.
+struct TransportData
+{
+	double tempo = 120.0;
+	double projectTimeQuarters = 0.0;
+	double barPositionQuarters = 0.0;
+	double cycleStartQuarters = 0.0;
+	double cycleEndQuarters = 0.0;
+	int64_t projectTimeSamples = 0;
+	int64_t continuousTimeSamples = 0;
+	int32_t timeSigNumerator = 4;
+	int32_t timeSigDenominator = 4;
+	int32_t playing = 0;
+	int32_t cycleActive = 0;
+	int32_t offline = 0;
+	int32_t sampleOffset = 0;
+};
+
+//! Encode a transport snapshot for `IdTransport`.
+inline std::string encodeTransport(const TransportData& t)
+{
+	std::string blob;
+	auto append = [&blob](const auto& value) {
+		blob.append(reinterpret_cast<const char*>(&value), sizeof(value));
+	};
+	append(t.tempo);
+	append(t.projectTimeQuarters);
+	append(t.barPositionQuarters);
+	append(t.cycleStartQuarters);
+	append(t.cycleEndQuarters);
+	append(t.projectTimeSamples);
+	append(t.continuousTimeSamples);
+	append(t.timeSigNumerator);
+	append(t.timeSigDenominator);
+	append(t.playing);
+	append(t.cycleActive);
+	append(t.offline);
+	append(t.sampleOffset);
+	return blob;
+}
+
+//! Decode a blob produced by encodeTransport(); returns false if truncated.
+inline bool decodeTransport(const std::string& blob, TransportData& t)
+{
+	std::size_t offset = 0;
+	auto read = [&blob, &offset](auto& value) {
+		if (offset + sizeof(value) > blob.size()) { return false; }
+		std::memcpy(&value, blob.data() + offset, sizeof(value));
+		offset += sizeof(value);
+		return true;
+	};
+	return read(t.tempo)
+		&& read(t.projectTimeQuarters)
+		&& read(t.barPositionQuarters)
+		&& read(t.cycleStartQuarters)
+		&& read(t.cycleEndQuarters)
+		&& read(t.projectTimeSamples)
+		&& read(t.continuousTimeSamples)
+		&& read(t.timeSigNumerator)
+		&& read(t.timeSigDenominator)
+		&& read(t.playing)
+		&& read(t.cycleActive)
+		&& read(t.offline)
+		&& read(t.sampleOffset);
+}
 
 //! One MIDI event with a block-relative frame offset.
 struct MidiEventData

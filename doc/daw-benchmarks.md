@@ -1,6 +1,6 @@
 # 商业 DAW 工作流对照与验收方案
 
-2026-12-16 · [项目路线图](roadmap.md) · [文档导航](README.md)
+2026-12-30 · [项目路线图](roadmap.md) · [文档导航](README.md)
 
 **目前最影响交付的是保存失败反馈、变速与循环时的位置一致性、长时间录音与多遍录音的选段拼接、可逆渲染和总线分轨。** 这五处会让制作人在录完、混完或交付后返工。插件托管已经提供了逐实例隔离、共享参数面板和延迟补偿的基础，但还缺一组从打开工程到交付文件的可重复证据。
 
@@ -11,7 +11,7 @@
 | 任务 | 参照产品和可核对的操作 | LMMS 当前能走到哪一步 | 下一道验收条件 |
 |---|---|---|---|
 | T1 搬走工程，换机继续做 | Live 12 [收集工程素材](https://help.ableton.com/hc/en-us/articles/209775645-Collect-All-and-Save) 与 [找回缺失媒体](https://help.ableton.com/hc/en-us/articles/209070829-Missing-media-files) | [工程包](../src/core/DataFile.cpp) 的资源表覆盖 `sampleclip` 与 `audiofileprocessor` 的 `src`。[插件路径探测](../src/core/HostedInstrument.cpp) 依赖状态字节里的可识别路径 | 同名异源素材不串用。清楚列出已收集、需另装、无法探测的依赖。缺插件时另存副本，复装后仍能恢复原状态 |
-| T2 改速度、跳转后节拍同步 | Cubase Pro 16 [音乐与绝对时间基准](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/editing_tempo_and_signature/editing_tempo_track_time_base_c.html) 分开控制事件位置，音频本身的伸缩另行处理 | [Timeline::setTicks](../include/Timeline.h) 和 [currentTransportInfo](../src/core/PluginTransport.cpp) 用当前每 tick 帧数换算整个位置。VST2 另有 [循环通道](../src/core/VstSyncController.cpp) | 改速后固定时间的人声留在原秒数，MIDI 按拍移动。回绕前后核对插件收到的位置、循环范围和有效位 |
+| T2 改速度、跳转后节拍同步 | Cubase Pro 16 [音乐与绝对时间基准](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/editing_tempo_and_signature/editing_tempo_track_time_base_c.html) 分开控制事件位置，音频本身的伸缩另行处理 | [TempoMap](../include/TempoMap.h) 按 tick 保存分段速度/拍号并换算位置；[插件传输](../src/core/PluginTransport.cpp)在块起始冻结快照，四种宿主均接收循环范围和连续时间。VST2、本地/隔离 LV2 已有假插件测试，VST3/CLAP 尚缺真实插件回归 | 改速后固定时间的人声留在原秒数，MIDI 按拍移动。回绕前后核对插件收到的位置、循环范围和有效位 |
 | T3 一个插件卡住，继续播放和保存 | Bitwig Studio [Individually 模式](https://www.bitwig.com/userguide/latest/vst_plug-in_handling_and_options/) 给每实例独立进程并说明资源成本 | 默认 Linux [隔离策略](../src/core/PluginHostPolicy.cpp)、[缓冲交接](../plugins/Vst3Base/RemoteAudioPipeline.h)、[崩溃报告](../src/core/PluginCrashReport.cpp) 已具备 | 同一插件开两份，故障仅影响其中一份。恢复、重开、再导出都可验证，记录额外延迟和资源代价 |
 | T4 从鼓点写到和声、音色和自动化 | FL Studio [Ghost Channels 与 Editable Ghosts](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/pianoroll_menu.htm)，Live 12 [浏览与筛选](https://www.ableton.com/en/live-manual/12/working-with-the-browser/)，Cubase [自动化模式](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/automation/automation_automation_modes_c.html) | [PianoRoll](../src/gui/editors/PianoRoll.cpp) 能复制参考音符和标出音阶。[插件浏览器](../src/gui/PluginBrowser.cpp) 有收藏与最近使用。[自动化](../src/core/AutomationClip.cpp) 已能录值 | 试听并替换一个音色，对照两轨改低音，写滤波曲线，撤销和重做。检查目标轨、参数绑定和一次手势的撤销粒度 |
 | T5 把人声和鼓循环剪到拍上 | Live 12 的 [Warp 标记](https://www.ableton.com/en/live-manual/12/audio-clips-tempo-and-warping/) 将素材内位置对应到音乐时间 | [采样轨](../src/tracks/SampleTrack.cpp) 已按片段位置、偏移和长度回放 | 裁切、滑移、交叉淡化和局部拉伸可回退。源文件不变，波形、听感和导出使用同一边界 |

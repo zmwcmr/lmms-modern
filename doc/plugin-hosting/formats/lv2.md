@@ -55,10 +55,6 @@ Environment overrides:
 - Plugin state (including state bundles with files) is saved and restored by
   the LV2 state support.
 
-Surge XT was previously on the unstable list. After the feature lifetime and
-resize fixes it passes ASan and repeated open/close tests, so its native UI is
-enabled again.
-
 ## UI size audit
 
 The native X11 UIs of the installed plugins were measured on a 1920x1080
@@ -80,15 +76,10 @@ window decorations are additional.
   enable the effect, click **Controls**, then **Show GUI**.
 - Native Linux VST2 editors always open as separate windows; the native host
   ignores the `qt`/`xembed` embedding request (see [`vst2.md`](vst2.md)).
-- DrumGizmo requests its natural size from inside `suil_instance_new()`. The
-  host now keeps that request and applies it after the instance exists; before
-  this, the UI stayed at the 1x1 size of its initial X11 window.
-- The LV2 UI is always a separate X11 window. The former embedded mode was
-  removed; see the window mode table above.
-- With `LMMS_LV2_REMOTE=1` the same plugins were audited with the UI hosted by
-  the `lmms-lv2-host` child process: DrumGizmo, ZynAddSubFX, OB-Xf, Pianoteq 8
-  STAGE, sfizz and Surge XT all opened at the sizes in the table above and
-  rendered non-black content.
+- DrumGizmo requests its natural size from inside `suil_instance_new()`; the
+  host applies it after the instance exists.
+- The same plugins were audited through the `lmms-lv2-host` child process and
+  opened at the sizes above with non-black content.
 - The MDI workspace scroll bars are enabled on demand, so a subwindow larger
   than the workspace can be panned instead of leaving part of it unreachable.
 
@@ -98,8 +89,10 @@ window decorations are additional.
   into pairs in port order. Instrument routing can expose several auxiliary
   pairs. The effect chain returns one selected secondary output. Sidechain
   ports receive the mixer channel's sidechain signal.
-- The in-process path writes `time:Position` to ports declaring support.
-  Equivalent transport forwarding is missing in the default isolated path.
+- `time:Position` is written to ports declaring support in both the in-process
+  and isolated paths, with event timestamps taken from the block offset. A
+  control port designated `lv2:freeWheeling` receives 1 during offline render.
+  LV2 `time:Position` defines no standard loop-range fields.
 - Qt5/GTK-only UIs are not supported by the current host.
 - Atom events are queued with a mutex; the audio-thread path is not fully
   real-time safe yet.
@@ -107,15 +100,11 @@ window decorations are additional.
   instance, so a UI crash is contained in the child process. When the explicit
   in-process path is selected, a UI crash can take LMMS down with it; the
   installed UIs take `instance-access` (a raw DSP pointer), so the UI cannot
-  move to a child process on its own. See [`../design/lv2-isolation.md`](../design/lv2-isolation.md).
+  move to a child process on its own. See the
+  [design history](../design/history.md#lv2-process-isolation).
 - LV2 control ports are block-rate: a parameter change takes effect at the
   start of the next `run()` cycle, not at a sample offset inside the block.
   MIDI atom events retain block-relative frame offsets.
-- Plugins taken from Flatpak runtimes and symlinked into `~/.lv2` can load, but
-  their data files are not visible outside the sandbox. Surge, for example,
-  looks for `~/.local/share/surge` or `/usr/share/surge`; without that link
-  its UI reports a skin error and stays black. Link the runtime's `files/share`
-  directory into the path the plugin expects, or install a native build.
 
 ## Flatpak plugin bundles
 
@@ -132,5 +121,7 @@ ln -s "$(readlink -f ~/.lv2/Surge.lv2)/../../share/surge" \
 
 The same pattern applies to other bundles that ship banks, skins or kits.
 Check the plugin's log output first; a missing resource usually produces an
-explicit path in the error message.
+explicit path in the error message. Surge, for example, looks for
+`~/.local/share/surge` or `/usr/share/surge`; without that link its UI reports
+a skin error and stays black. Installing a native build avoids the issue.
 

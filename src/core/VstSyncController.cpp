@@ -25,6 +25,7 @@
 
 #include "VstSyncController.h"
 
+#include <cmath>
 #include <stdexcept>
 
 #include <QDebug>
@@ -72,7 +73,18 @@ void VstSyncController::setAbsolutePosition(double ticks)
 #else
 	m_syncData->ppqPos = ((ticks + 0) / 48.0);
 #endif
-	m_syncData->samplePos = ticks * Engine::framesPerTick();
+	if (Song* const song = Engine::getSong(); song != nullptr && ticks >= 0.0)
+	{
+		const tick_t wholeTick = static_cast<tick_t>(std::floor(ticks));
+		const double fracTick = ticks - static_cast<double>(wholeTick);
+		const auto sampleRate = Engine::audioEngine()->outputSampleRate();
+		m_syncData->samplePos = song->tempoMap().framesAtTick(wholeTick, sampleRate)
+			+ fracTick * song->tempoMap().framesPerTickAt(wholeTick, sampleRate);
+	}
+	else
+	{
+		m_syncData->samplePos = ticks * Engine::framesPerTick();
+	}
 }
 
 
@@ -106,6 +118,29 @@ void VstSyncController::setTimeSignature(int num, int denom)
 
 	m_syncData->timeSigNumer = num;
 	m_syncData->timeSigDenom = denom;
+}
+
+
+
+
+void VstSyncController::setTransport(const PluginTransportInfo& info)
+{
+	if (!m_syncData) { return; }
+
+	m_syncData->bpm = info.tempo;
+	m_syncData->ppqPos = info.projectTimeQuarters;
+	m_syncData->samplePos = static_cast<double>(info.projectTimeSamples);
+	m_syncData->timeSigNumer = info.timeSigNumerator;
+	m_syncData->timeSigDenom = info.timeSigDenominator;
+	m_syncData->isPlaying = info.playing;
+	m_syncData->isOffline = info.offline;
+	m_syncData->isCycle = info.cycleActive;
+	if (info.cycleActive)
+	{
+		m_syncData->cycleStart = static_cast<float>(info.cycleStartQuarters);
+		m_syncData->cycleEnd = static_cast<float>(info.cycleEndQuarters);
+	}
+	m_syncData->bufferSize = Engine::audioEngine()->framesPerPeriod();
 }
 
 

@@ -26,10 +26,12 @@
 
 #include <QDomDocument>
 #include <QDomElement>
+#include <QScopeGuard>
 
 #include <thread>
 #include <vector>
 
+#include "AudioDevice.h"
 #include "AudioEngine.h"
 #include "AudioBuffer.h"
 #include "AutomatableModel.h"
@@ -93,6 +95,64 @@ private slots:
 
 		QCOMPARE(instrument.latency(), 42);
 		QCOMPARE(instrument.nodeName(), QStringLiteral("hostedinstrument"));
+	}
+
+	void forwardsBlockStartTransport()
+	{
+		static const Plugin::Descriptor descriptor{
+			"hostedtest", "Hosted Test", "test", "LMMS", 1,
+			Plugin::Type::Instrument, nullptr, ""
+		};
+
+		auto host = std::make_unique<FakePluginHost>();
+		auto* const hostPtr = host.get();
+		HostedInstrument instrument(nullptr, &descriptor, nullptr,
+			std::move(host));
+		instrument.initializeModels();
+
+		auto* engine = Engine::audioEngine();
+		auto* audioDev = engine->audioDev();
+		audioDev->stopProcessing();
+		const auto restart = qScopeGuard(
+			[audioDev] { audioDev->startProcessing(); });
+		auto* song = Engine::getSong();
+		QVERIFY(song != nullptr);
+		if (song->isExporting()) { song->stopExport(); }
+		song->stop();
+		auto& timeline = song->getTimeline(Song::PlayMode::Song);
+		timeline.setLoopPoints(TimePos(0), TimePos(96));
+		timeline.setLoopEnabled(true);
+		song->getTimeSigModel().setNumerator(7);
+		song->getTimeSigModel().setDenominator(8);
+		song->tempoModel().setValue(600);
+		song->setPlayPos(0);
+
+		const f_cnt_t frames = engine->framesPerPeriod();
+		std::vector<SampleFrame> buffer(static_cast<std::size_t>(frames));
+		song->playSong();
+		song->processNextBuffer();
+		instrument.play(buffer.data());
+		QCOMPARE(hostPtr->m_transports.size(), std::size_t{1});
+		QVERIFY(hostPtr->m_transports[0].cycleActive);
+		QCOMPARE(hostPtr->m_transports[0].timeSigNumerator, 7);
+		QCOMPARE(hostPtr->m_transports[0].timeSigDenominator, 8);
+		QCOMPARE(hostPtr->m_transports[0].continuousTimeSamples, qint64{0});
+		QCOMPARE(hostPtr->m_transports[0].sampleOffset, 0);
+
+		song->processNextBuffer();
+		instrument.play(buffer.data());
+		QCOMPARE(hostPtr->m_transports.size(), std::size_t{2});
+		QCOMPARE(hostPtr->m_transports[1].continuousTimeSamples,
+			static_cast<qint64>(frames));
+		QCOMPARE(hostPtr->m_transports[1].cycleStartQuarters, 0.0);
+		QCOMPARE(hostPtr->m_transports[1].cycleEndQuarters, 2.0);
+
+		song->stop();
+		timeline.setLoopEnabled(false);
+		song->getTimeSigModel().setNumerator(4);
+		song->getTimeSigModel().setDenominator(4);
+		song->tempoModel().setValue(140);
+		song->setPlayPos(0);
 	}
 
 	void roundTripsState()

@@ -111,8 +111,35 @@ public:
 	//! currently owns the transport; the caller should retry next block.
 	bool trySetControlValue(int portIndex, float value);
 
+	//! Convert a host transport snapshot into the child protocol layout.
+	static lv2host::TransportData transportData(
+		const PluginTransportInfo& info)
+	{
+		lv2host::TransportData data;
+		data.tempo = info.tempo;
+		data.projectTimeQuarters = info.projectTimeQuarters;
+		data.barPositionQuarters = info.barPositionQuarters;
+		data.cycleStartQuarters = info.cycleStartQuarters;
+		data.cycleEndQuarters = info.cycleEndQuarters;
+		data.projectTimeSamples = info.projectTimeSamples;
+		data.continuousTimeSamples = info.continuousTimeSamples;
+		data.timeSigNumerator = info.timeSigNumerator;
+		data.timeSigDenominator = info.timeSigDenominator;
+		data.playing = info.playing ? 1 : 0;
+		data.cycleActive = info.cycleActive ? 1 : 0;
+		data.offline = info.offline ? 1 : 0;
+		data.sampleOffset = info.sampleOffset;
+		return data;
+	}
+
 	//! Queue MIDI events for the next processBlock() call.
 	void setMidiEvents(std::vector<lv2host::MidiEventData> events);
+	//! Queue a transport snapshot for the next processBlock() call.
+	void setTransport(const PluginTransportInfo& info);
+	//! Non-blocking variant for the audio thread. Returns false when the GUI
+	//! currently owns the transport; the caller should retry next block.
+	bool trySetTransport(const PluginTransportInfo& info);
+
 	//! Non-blocking variant for the audio thread. On failure the input is left
 	//! untouched so the caller can retry it in the next block.
 	bool trySetMidiEvents(std::vector<lv2host::MidiEventData>&& events);
@@ -215,6 +242,8 @@ private:
 	SharedMemory<float[]> m_audio;
 	std::vector<Lv2HostPort> m_ports;
 	std::vector<lv2host::MidiEventData> m_pendingMidi;
+	lv2host::TransportData m_pendingTransport;
+	bool m_transportDirty = false;
 	std::vector<lv2host::MidiEventData> m_midiOutput;
 	std::vector<lv2host::MidiEventData> m_pendingMidiOutput;
 	std::vector<float> m_controlSnapshot;

@@ -47,6 +47,7 @@
 #include "Lv2HostClient.h"
 #include "Lv2HostProtocol.h"
 #include "Lv2UridMap.h"
+#include "PluginTransportInfo.h"
 #include "TestAudioBlock.h"
 
 using namespace lmms;
@@ -157,6 +158,7 @@ private slots:
 	void messageAccessorsAreBoundsChecked();
 	void matchesInProcessGain();
 	void forwardsMidiEvents();
+	void forwardsTransportPosition();
 	void lateSaveReply();
 	void stateRoundTrip();
 	void dspCrashIsContained();
@@ -420,6 +422,32 @@ void Lv2HostClientTest::malformedProtocolBlobsAreRejected()
 
 	QVERIFY(decodeMidiEvents({}).empty());
 	QVERIFY(decodeControlValues({}).empty());
+	TransportData transport;
+	QVERIFY(!decodeTransport({}, transport));
+	transport.tempo = 123.0;
+	transport.projectTimeQuarters = 5.25;
+	transport.barPositionQuarters = 3.5;
+	transport.cycleStartQuarters = 0.5;
+	transport.cycleEndQuarters = 2.5;
+	transport.projectTimeSamples = 12345;
+	transport.continuousTimeSamples = 54321;
+	transport.timeSigNumerator = 7;
+	transport.timeSigDenominator = 8;
+	transport.playing = 1;
+	transport.cycleActive = 1;
+	transport.offline = 1;
+	transport.sampleOffset = 37;
+	const std::string encodedTransport = encodeTransport(transport);
+	TransportData decodedTransport;
+	QVERIFY(decodeTransport(encodedTransport, decodedTransport));
+	QCOMPARE(decodedTransport.projectTimeSamples, transport.projectTimeSamples);
+	QCOMPARE(decodedTransport.continuousTimeSamples,
+		transport.continuousTimeSamples);
+	QCOMPARE(decodedTransport.sampleOffset, transport.sampleOffset);
+	QCOMPARE(decodedTransport.timeSigNumerator, 7);
+	QVERIFY(!decodeTransport(
+		encodedTransport.substr(0, encodedTransport.size() - 1),
+		decodedTransport));
 
 	// A peer-controlled count must not reserve gigabytes before the first
 	// truncated event is noticed.
@@ -577,6 +605,79 @@ void Lv2HostClientTest::forwardsMidiEvents()
 	client.setMidiEvents({});
 	QVERIFY(processOneBlock(client, in, out, BlockSize));
 	QVERIFY(client.midiOutput().empty());
+
+	client.stop();
+}
+
+
+void Lv2HostClientTest::forwardsTransportPosition()
+{
+	qputenv("LV2_PATH",
+		QFileInfo(QString::fromUtf8(LMMS_FAKE_LV2_TRANSPORT_BUNDLE))
+			.absolutePath().toUtf8());
+
+	Lv2HostClient client;
+	QVERIFY2(client.start(QStringLiteral(LMMS_LV2_HOST_EXECUTABLE),
+		QStringLiteral("http://lmms.io/lv2/fake-transport"), 44100,
+		BlockSize, 15000), qPrintable(client.errorString()));
+	QCOMPARE(client.ports().size(), std::size_t{6});
+	int freeWheelingPort = -1;
+	for (const auto& port : client.ports())
+	{
+		if (port.symbol == QStringLiteral("freewheeling"))
+		{
+			freeWheelingPort = port.index;
+		}
+	}
+	QVERIFY(freeWheelingPort >= 0);
+
+	PluginTransportInfo info;
+	info.tempo = 123.0;
+	info.timeSigNumerator = 7;
+	info.timeSigDenominator = 8;
+	info.projectTimeQuarters = 5.25;
+	info.barPositionQuarters = 3.5;
+	info.projectTimeSamples = 12345;
+	info.continuousTimeSamples = 54321;
+	info.sampleOffset = 37;
+	info.playing = true;
+	info.cycleActive = true;
+	info.cycleStartQuarters = 0.5;
+	info.cycleEndQuarters = 2.5;
+	client.setTransport(info);
+	QVERIFY(client.setControlValue(freeWheelingPort, 1.0f));
+
+	std::vector<float> silence(BlockSize, 0.0f);
+	std::vector<float> outLeft(BlockSize, 0.0f);
+	std::vector<float> outRight(BlockSize, 0.0f);
+	const float* in[2] = { silence.data(), silence.data() };
+	float* outPtr[2] = { outLeft.data(), outRight.data() };
+	QVERIFY(processOneBlock(client, in, outPtr, BlockSize));
+
+	QVERIFY2(std::abs(outLeft[12] - 4242.0f) < 0.01f,
+		qPrintable(QStringLiteral("out[0]=%1 out[1]=%2 out[12]=%3")
+			.arg(outLeft[0]).arg(outLeft[1]).arg(outLeft[12])));
+	QVERIFY(std::abs(outLeft[0] - 12345.0f) < 0.5f);
+	QVERIFY(std::abs(outLeft[1] - 5.25f) < 0.001f);
+	QVERIFY(std::abs(outLeft[2] - 1.75f) < 0.001f);
+	QVERIFY(std::abs(outLeft[3] - 123.0f) < 0.01f);
+	QVERIFY(std::abs(outLeft[4] - 1.0f) < 0.001f);
+	QVERIFY(std::abs(outLeft[5] - 8.0f) < 0.01f);
+	QVERIFY(std::abs(outLeft[6] - 7.0f) < 0.01f);
+	QVERIFY(std::abs(outLeft[7] - 1.0f) < 0.01f);
+	QVERIFY(std::abs(outLeft[8] - 37.0f) < 0.01f);
+	QVERIFY(std::abs(outLeft[9] - 1.0f) < 0.01f);
+	QVERIFY(std::abs(outLeft[10] - 1.0f) < 0.01f);
+	QCOMPARE(static_cast<int>(std::lround(outLeft[11])), 8);
+
+	// The given control value is honored even when a plugin marks the port
+	// with the freeWheeling designation.
+	info.sampleOffset = 0;
+	QVERIFY(client.trySetTransport(info));
+	QVERIFY(client.setControlValue(freeWheelingPort, 0.0f));
+	QVERIFY(processOneBlock(client, in, outPtr, BlockSize));
+	QVERIFY(std::abs(outLeft[8]) < 0.01f);
+	QVERIFY(std::abs(outLeft[9]) < 0.01f);
 
 	client.stop();
 }

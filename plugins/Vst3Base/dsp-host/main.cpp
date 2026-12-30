@@ -365,6 +365,8 @@ int main(int argc, char* argv[])
 			transport.playing = block.playing != 0;
 			transport.projectTimeQuarters = block.projectTimeQuarters;
 			transport.barPositionQuarters = block.barPositionQuarters;
+			transport.projectTimeSamples = block.projectTimeSamples;
+			transport.continuousTimeSamples = block.continuousTimeSamples;
 			transport.timeSigNumerator = block.timeSigNumerator;
 			transport.timeSigDenominator = block.timeSigDenominator;
 			transport.cycleActive = block.cycleActive != 0;

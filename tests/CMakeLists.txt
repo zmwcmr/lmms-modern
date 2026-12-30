@@ -24,6 +24,7 @@ set(LMMS_TESTS
 	src/core/PluginCatalogTest.cpp
 	src/core/PluginScanCacheTest.cpp
 	src/core/PluginScanNotifierTest.cpp
+	src/core/PluginTransportTest.cpp
 	src/core/ProjectRendererTest.cpp
 	src/core/ProjectSaveTest.cpp
 	src/core/Base64Test.cpp
@@ -33,6 +34,7 @@ set(LMMS_TESTS
 	src/core/SampleDecoderTest.cpp
 	src/core/SampleThumbnailCacheTest.cpp
 	src/core/SongAutomationTest.cpp
+	src/core/TempoMapTest.cpp
 	src/core/TimelineTest.cpp
 	src/core/TimePosTest.cpp
 	src/core/ValidationTest.cpp
@@ -102,6 +104,19 @@ if(LMMS_HAVE_LV2)
 		"${CMAKE_CURRENT_BINARY_DIR}/lv2/fake-lv2-midi.lv2/manifest.ttl" COPYONLY)
 	configure_file(plugins/fake-lv2-midi/midi.ttl
 		"${CMAKE_CURRENT_BINARY_DIR}/lv2/fake-lv2-midi.lv2/midi.ttl" COPYONLY)
+
+	add_library(FakeLv2Transport MODULE plugins/fake-lv2-transport/transport.c)
+	target_include_directories(FakeLv2Transport PRIVATE ${LV2_INCLUDE_DIRS})
+	set_target_properties(FakeLv2Transport PROPERTIES
+		PREFIX ""
+		SUFFIX ".so"
+		OUTPUT_NAME "transport"
+		LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lv2/fake-lv2-transport.lv2"
+	)
+	configure_file(plugins/fake-lv2-transport/manifest.ttl
+		"${CMAKE_CURRENT_BINARY_DIR}/lv2/fake-lv2-transport.lv2/manifest.ttl" COPYONLY)
+	configure_file(plugins/fake-lv2-transport/transport.ttl
+		"${CMAKE_CURRENT_BINARY_DIR}/lv2/fake-lv2-transport.lv2/transport.ttl" COPYONLY)
 
 	add_library(FakeLv2CrashDsp MODULE plugins/fake-lv2-crash-dsp/crash.c)
 	target_include_directories(FakeLv2CrashDsp PRIVATE ${LV2_INCLUDE_DIRS})
@@ -177,6 +192,14 @@ if(LMMS_BUILD_LINUX AND WANT_VST)
 	set_target_properties(FakeProgramVst PROPERTIES
 		PREFIX ""
 		OUTPUT_NAME "fake-program-vst"
+	)
+
+	add_library(FakeTransportVst SHARED plugins/fake-transport-vst.cpp)
+	target_include_directories(FakeTransportVst PRIVATE ${CMAKE_SOURCE_DIR}/include)
+	target_compile_features(FakeTransportVst PRIVATE cxx_std_17)
+	set_target_properties(FakeTransportVst PROPERTIES
+		PREFIX ""
+		OUTPUT_NAME "fake-transport-vst"
 	)
 endif()
 
@@ -454,6 +477,28 @@ if(TARGET vstbase AND TARGET FakeCrashVst)
 	add_test(NAME Vst2ProgramTest COMMAND Vst2ProgramTest)
 	set_tests_properties(Vst2ProgramTest PROPERTIES
 		ENVIRONMENT "LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")
+
+	add_executable(Vst2TransportTest src/core/Vst2TransportTest.cpp)
+	target_include_directories(Vst2TransportTest PRIVATE
+		$<TARGET_PROPERTY:lmmsobjs,INCLUDE_DIRECTORIES>
+		"${CMAKE_SOURCE_DIR}/plugins/VstBase"
+	)
+	target_static_libraries(Vst2TransportTest PRIVATE lmmsobjs)
+	target_link_libraries(Vst2TransportTest PRIVATE
+		${QT_LIBRARIES}
+		${QT_QTTEST_LIBRARY}
+		vstbase
+	)
+	target_compile_features(Vst2TransportTest PRIVATE cxx_std_20)
+	target_compile_definitions(Vst2TransportTest PRIVATE
+		LMMS_TESTING
+		LMMS_FAKE_TRANSPORT_VST="$<TARGET_FILE:FakeTransportVst>"
+	)
+	set_target_properties(Vst2TransportTest PROPERTIES ENABLE_EXPORTS TRUE)
+	add_dependencies(Vst2TransportTest FakeTransportVst lmms-vst2-host)
+	add_test(NAME Vst2TransportTest COMMAND Vst2TransportTest)
+	set_tests_properties(Vst2TransportTest PROPERTIES
+		ENVIRONMENT "LMMS_PLUGIN_DIR=${CMAKE_BINARY_DIR}/plugins;XDG_CACHE_HOME=${LMMS_TEST_CACHE_DIR}")
 endif()
 
 if(WANT_CLAP)
@@ -693,6 +738,11 @@ if(TARGET Lv2HostClientTest AND TARGET lmms-lv2-host AND TARGET FakeLv2Gain)
 	if(TARGET FakeLv2Midi)
 		add_dependencies(Lv2HostClientTest FakeLv2Midi)
 	endif()
+	if(TARGET FakeLv2Transport)
+		add_dependencies(Lv2HostClientTest FakeLv2Transport)
+		target_compile_definitions(Lv2HostClientTest PRIVATE
+			LMMS_FAKE_LV2_TRANSPORT_BUNDLE="$<TARGET_FILE_DIR:FakeLv2Transport>")
+	endif()
 	if(TARGET FakeLv2CrashDsp AND TARGET FakeLv2CrashUi)
 		add_dependencies(Lv2HostClientTest FakeLv2CrashDsp FakeLv2CrashUi)
 	endif()
@@ -718,6 +768,9 @@ endif()
 
 if(TARGET Lv2PluginHostTest AND TARGET FakeLv2Gain)
 	add_dependencies(Lv2PluginHostTest FakeLv2Gain)
+	if(TARGET FakeLv2Transport)
+		add_dependencies(Lv2PluginHostTest FakeLv2Transport)
+	endif()
 	if(TARGET FakeLv2Sidechain)
 		add_dependencies(Lv2PluginHostTest FakeLv2Sidechain)
 		target_compile_definitions(Lv2PluginHostTest PRIVATE

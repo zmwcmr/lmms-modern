@@ -80,17 +80,21 @@ the individual parameter values.
 The VST effect dialog also offers preset load/save and previous/next program
 navigation. Presets are `.fxp`/`.fxb` files handled by the plugin.
 
+## Transport
+
+The host publishes a block-start transport snapshot to the VST sync block.
+`audioMasterGetTime` exposes sample position, PPQ, tempo, meter, cycle
+state/range and the offline process level. `startCycle`/`stopCycle` remain
+for export loop passes.
+
 ## Known limitations
 
-- VST3 has its own host path; see [`vst3.md`](vst3.md).
 - A 32-bit Windows VST requires the 32-bit helper and, on Linux, Wine.
-- Plugin editors are X11 windows. Native Wayland embedding is not possible, so
-  the default separate-window mode is used on Wayland. A saved `qt` embedding
-  setting is ignored there instead of producing a black embedded widget.
-  XEmbed and `qt` embedding require the `xcb` platform.
-- Native Linux VST2 editors ignore the embedding method and always open as
-  separate windows; the host prints `Native linux VST works only without
-  embedding` when an embedded mode is requested.
+- Plugin editors are X11 windows; native Wayland embedding is unavailable and
+  Wayland falls back to separate windows. `qt` and `xembed` embedding require
+  `xcb`. Native Linux VST2 editors always open as separate windows regardless
+  of the setting (the host prints `Native linux VST works only without
+  embedding` when an embedded mode is requested).
 - A remote host crash loses the plugin's current unsaved state. The parameters
   stored in the project are restored the next time it is loaded.
   `Vst2CrashTest` verifies that a plugin abort in `processReplacing()` kills

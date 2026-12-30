@@ -384,6 +384,8 @@ int main(int argc, char** argv)
 		transport.playing = audio->playing != 0;
 		transport.projectTimeQuarters = audio->projectTimeQuarters;
 		transport.barPositionQuarters = audio->barPositionQuarters;
+		transport.projectTimeSamples = audio->projectTimeSamples;
+		transport.continuousTimeSamples = audio->continuousTimeSamples;
 		transport.timeSigNumerator = audio->timeSigNumerator;
 		transport.timeSigDenominator = audio->timeSigDenominator;
 		transport.cycleActive = audio->cycleActive != 0;

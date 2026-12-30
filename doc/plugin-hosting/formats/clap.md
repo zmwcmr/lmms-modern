@@ -118,11 +118,10 @@ in-process load. The host is Linux/X11 only.
 ## Transport and rendering
 
 `ClapPluginHost::setTransport()` feeds both `clap_process.transport` and a
-`CLAP_EVENT_TRANSPORT` input event with tempo, time signature, beats and
-seconds positions, bar start/number and playing state. The adapter accepts
-loop bounds, but [currentTransportInfo](../../../src/core/PluginTransport.cpp)
-does not populate them from the song. When the
-transport's `offline` flag changes, the host switches
+`CLAP_EVENT_TRANSPORT` input event from the block-start snapshot: tempo, time
+signature, beat/second positions, bar start/number, playing state, offline
+flag and active loop range. The event is timestamped with the block
+`sampleOffset`. When `offline` changes, the host switches
 `clap_plugin_render::set()` between `CLAP_RENDER_REALTIME` and
 `CLAP_RENDER_OFFLINE` on the main thread.
 
@@ -140,8 +139,8 @@ Not implemented: `preset-discovery`, `preset-load`, `track-info`,
 
 ## Acceptance checklist
 
-Reviewed 2026-12-16. The plugin checks below are historical observations.
-Loop propagation, H6 real routing and H7 validation remain open.
+Reviewed 2026-12-30. The plugin checks below are historical observations.
+H6 real routing and H7 validation remain open.
 
 | Area | Check | Status |
 |---|---|---|
@@ -155,7 +154,7 @@ Loop propagation, H6 real routing and H7 validation remain open.
 | Rescan | `clap_host_params.rescan` rebuilds models/panels | done |
 | Effects | params, A/B, Portability, sidechain, extra output | UI + unit tested |
 | Transport | tempo/time signature/position/offline | implemented |
-| Loop range | Song loop and cycle fields reaching the plugin | **pending** |
+| Loop range | Block-start cycle fields reach the transport event | implemented |
 | Multi-output audio | real multi-output CLAP effect routed to mixer | **pending** |
 | Plugin matrix | Surge XT, Odin2, ChowMultiTool | done |
 | Plugin matrix | Vital and other open-source CLAP plugins | **pending** |

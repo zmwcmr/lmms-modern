@@ -646,6 +646,8 @@ bool ClapRemoteHostClient::process(const PluginProcessBlock& block)
 		audio->playing = m_playing ? 1 : 0;
 		audio->projectTimeQuarters = m_transport.projectTimeQuarters;
 		audio->barPositionQuarters = m_transport.barPositionQuarters;
+		audio->projectTimeSamples = m_transport.projectTimeSamples;
+		audio->continuousTimeSamples = m_transport.continuousTimeSamples;
 		audio->timeSigNumerator = m_transport.timeSigNumerator;
 		audio->timeSigDenominator = m_transport.timeSigDenominator;
 		audio->cycleActive = m_transport.cycleActive ? 1 : 0;
