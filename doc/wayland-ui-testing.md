@@ -1,12 +1,8 @@
-# Wayland 测试环境配置
+# Wayland 界面测试
 
-已验证的环境是 Debian 13、GNOME Shell / Mutter 48.7 和 Qt 6.8.2。命令从 UI 工作树根目录运行，使用 `build-ui/lmms`。在 `develop` 工作树复查时统一换为本树的 `build-release/lmms`。无头环境需要 `gnome-shell`、`dbus-daemon` 和 Qt 6 的 `qt6-wayland` 平台插件。
+从仓库根目录运行。以下使用界面分支的 `build-ui`，在 `develop` 下换成 `build-release`。无头测试需要 `gnome-shell`、`dbus-daemon` 和 `qt6-wayland`。参考环境为 Debian 13、Mutter 48.7、Qt 6.8.2。
 
-自动化测试曾直接通过 libmutter 启动独立的无头合成器。下面的 GNOME Shell 命令在同一台机器上验证过，也会启动一个独立的 Mutter Wayland 会话。
-
-## 准备临时配置
-
-从仓库根目录执行。应用配置、工作目录和日志都放在本次测试的临时目录里。
+## 临时配置
 
 ```bash
 mkdir -p /tmp/opencode
@@ -24,7 +20,7 @@ printf 'Wayland test directory: %s\n' "$probe_dir"
 
 ## 使用现有 Wayland 桌面
 
-沿用桌面的 `XDG_RUNTIME_DIR`、`WAYLAND_DISPLAY` 和显示缩放。显式指定 `QT_QPA_PLATFORM=wayland`，防止启动器里的 Qt 设置让 LMMS 走 XWayland。
+使用桌面显示倍率，指定 Qt 原生 Wayland 后端。
 
 ```bash
 env -u QT_SCALE_FACTOR QT_QPA_PLATFORM=wayland LMMS_UI_SCALE_DIAGNOSTICS=1 \
@@ -33,7 +29,7 @@ env -u QT_SCALE_FACTOR QT_QPA_PLATFORM=wayland LMMS_UI_SCALE_DIAGNOSTICS=1 \
 
 ## 启动独立的无头 Wayland 会话
 
-下例用私有 D-Bus 会话和 Wayland socket 启动 3000×1200 虚拟显示器。`QT_SCALE_FACTOR=2.493506` 只对测试进程生效，用于模拟约 249% 的有效 Qt 缩放。测默认倍率时可把它设为 `1`。无头窗口出现在虚拟显示器上。
+在独立会话中启动 3000×1200 虚拟显示器。下例强制设置约 249% 的 Qt 缩放，测试默认倍率时改为 `1`。
 
 ```bash
 dbus-run-session -- bash -s "$probe_dir" <<'BASH'
@@ -73,6 +69,6 @@ printf 'Qt platform plugin: %s\n' "$platform"
 BASH
 ```
 
-这段命令验证启动后会关闭两个测试进程。需要在同一会话中继续运行 GUI 检查时，把相应命令放在结束标记 `BASH` 前面。`mutter.log` 中可以核对虚拟显示器和 socket 名称，`lmms.log` 中可以核对有效倍率。上述环境观察到的值为 `dpr=2.49351`。
+脚本检查启动和平台插件后关闭测试进程。其他检查可加在末尾的 `BASH` 前。查看 `mutter.log` 核对显示器，查看 `lmms.log` 核对缩放倍率。
 
-判断 LMMS 的显示后端以实际加载的平台插件为准。`/proc/<LMMS PID>/maps` 中的 `libqwayland-generic.so` 或 `libqwayland-egl.so` 表示原生 Wayland。`libqxcb.so` 表示 Qt 使用 X11，在 Wayland 桌面下通常由 XWayland 承载。`XDG_SESSION_TYPE` 只标识桌面会话。
+以 `/proc/<进程号>/maps` 判断后端。加载 `libqwayland-generic.so` 或 `libqwayland-egl.so` 表示原生 Wayland，加载 `libqxcb.so` 表示 X11。`XDG_SESSION_TYPE` 只能说明桌面会话类型。

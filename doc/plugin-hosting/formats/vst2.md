@@ -1,108 +1,15 @@
-# VST2 plugin hosting
+# VST2 与 Wine
 
-LMMS hosts VST2 instruments and effects through the Vestige plugin family.
-Native VST3 hosting is available through the separate VST3 plugins; see
-[`vst3.md`](vst3.md).
+在“编辑 → 设置 → 路径”指定 VST 目录。Linux 还会搜索 `VST_PATH`、`VST2_PATH`、`~/.vst`、`~/.local/lib/vst` 和系统库的 `vst` 目录。Windows 还会搜索 `C:/Program Files/Steinberg/VstPlugins`。
 
-## Where plugins are found
+首次扫描逐个加载插件，之后按修改时间和大小更新 `~/.cache/lmms/vst-list.json`。无效条目标为 `invalid` 并隐藏。可在乐器浏览器或添加效果器对话框重新扫描。
 
-The plugin list is built lazily and cached in
-`~/.cache/lmms/vst-list.json`. On Linux the following locations are scanned:
+## 宿主与窗口
 
-1. the directory configured in **Edit -> Settings -> Paths -> VST plugins
-   directory** (defaults to `<lmms-config-dir>/vst`),
-2. every directory listed in `VST_PATH` or `VST2_PATH` (colon separated),
-3. `~/.vst`,
-4. `~/.local/lib/vst`,
-5. `/usr/local/lib/vst` and `/usr/local/lib64/vst`,
-6. `/usr/lib/vst` and `/usr/lib64/vst`.
+- Linux 原生 64 位插件使用 `lmms-vst2-host`，编辑器始终是独立 X11 窗口。Wayland 下需要 XWayland。
+- Linux 上的 Windows DLL 需要 Wine 和位数匹配的 `32/lmms-vst2-host-wine32` 或 `lmms-vst2-host-wine64`。Windows 使用 `lmms-vst2-host.exe`，32 位版本位于 `32/`。
+- Wine 窗口模式在“设置 → 性能 → 插件”中选择。默认独立窗口，`qt` 嵌入要求 xcb，`xembed` 另需 Qt 5。禁用编辑器后仍可用通用参数面板。
 
-On Windows the configured directory and
-`C:/Program Files/Steinberg/VstPlugins` are scanned. Linux also checks the Wine VST directory
-when either Windows VST bridge is enabled.
+插件通过 `effEditGetRect` 报告像素尺寸，高分屏上可能偏小。保存工程时优先保存 `effGetChunk` 返回的状态块，否则保存当前音色编号和各参数值。效果器对话框可读写 `.fxp` 和 `.fxb`。
 
-The scan is incremental: a plugin is re-probed only when its modification time
-or size changes. Files which are not loadable VST2 plugins are kept in the
-cache as `invalid` and are not shown in the plugin browser. Deleting the cache
-file forces a full re-scan on the next start; **Rescan VST plugins** in the
-instrument browser and **Rescan** in the Add effect dialog do the same without
-restarting LMMS.
-
-## How plugins are loaded
-
-Native Linux 64-bit ELF plugins are loaded by `lmms-vst2-host`, a separate
-host process. Windows DLLs require the matching Wine bridge on Linux.
-The Wine helpers are `lmms-vst2-host-wine32` (under `32/`) and
-`lmms-vst2-host-wine64`. Windows uses `lmms-vst2-host.exe` (32-bit under
-`32/`). Helper names follow the `lmms-<format>-host` convention and are
-installed in the plugin directory next to the other hosts; there is no
-in-process VST2 path or fallback.
-
-Running the plugin out of process means a crashing plugin does not take LMMS
-down. The remote host is started with `PR_SET_PDEATHSIG(SIGTERM)` on Linux, so
-it cannot outlive LMMS and leave an orphan window behind.
-
-## Instrument and effect GUIs
-
-VST instruments and effects expose their original editor. What **Show/hide**
-does depends on **Edit -> Settings -> Performance -> Plugins -> VST plugins
-UI**:
-
-| Method | Behaviour |
-| --- | --- |
-| Separate window (default) | The editor is a standalone window. On Wayland it still opens through XWayland. |
-| Embed in LMMS window (`qt`) | The editor window is embedded into the LMMS dialog. Available on `xcb` only; on Wayland LMMS falls back to the separate window. |
-| XEmbed (`xembed`) | X11 embedding, available with Qt 5 on `xcb` only. |
-| Disabled/headless | No editor; the generic parameter controls remain usable. |
-
-Hiding an embedded editor does not destroy the plugin editor; reopening it is
-cheap and avoids reinitialising plugin GUIs which are not restart-safe.
-
-Native Linux 64-bit VST2 plugins do not support host embedding through the
-VST2 ABI. Their editors always open as separate X11 windows, regardless of the
-`qt`/`xembed` setting. The setting only affects Windows VST2 plugins hosted
-through the Wine bridge.
-
-VST2 editors report a fixed pixel size through `effEditGetRect`; the host has
-no standard way to scale their content. LMMS re-reads the rectangle after
-`effEditOpen` because some plugins only report their real size then, and the
-remote X11 window remains user-resizable. On fractional Wayland desktops the
-plugin's fixed pixel size can look smaller than native HiDPI applications;
-that is a plugin limitation, not a host size calculation error.
-
-## State and presets
-
-When a project is saved, LMMS asks the plugin for its opaque chunk
-(`effGetChunk`). If the plugin supports chunks, the complete state is stored
-base64-encoded in the project. Otherwise LMMS stores the current program and
-the individual parameter values.
-
-The VST effect dialog also offers preset load/save and previous/next program
-navigation. Presets are `.fxp`/`.fxb` files handled by the plugin.
-
-## Transport
-
-The host publishes a block-start transport snapshot to the VST sync block.
-`audioMasterGetTime` exposes sample position, PPQ, tempo, meter, cycle
-state/range and the offline process level. `startCycle`/`stopCycle` remain
-for export loop passes.
-
-## Known limitations
-
-- A 32-bit Windows VST requires the 32-bit helper and, on Linux, Wine.
-- Plugin editors are X11 windows; native Wayland embedding is unavailable and
-  Wayland falls back to separate windows. `qt` and `xembed` embedding require
-  `xcb`. Native Linux VST2 editors always open as separate windows regardless
-  of the setting (the host prints `Native linux VST works only without
-  embedding` when an embedded mode is requested).
-- A remote host crash loses the plugin's current unsaved state. The parameters
-  stored in the project are restored the next time it is loaded.
-  `Vst2CrashTest` verifies that a plugin abort in `processReplacing()` kills
-  only the child and leaves LMMS alive.
-- [Vst2PluginHost](../../../plugins/VstBase/Vst2PluginHost.cpp) groups output
-  channels into pairs. `RemotePlugin::processChannels` carries them to the hosted
-  instrument path. Pair order cannot identify the plugin's intended bus names.
-  There is no dedicated VST2 sidechain input. The legacy VST effect dialog has
-  different controls from the instrument panel.
-- Scanning starts every candidate plugin once. A large collection can make
-  the first scan slow; subsequent starts use the cache.
+输出和故障恢复见[兼容性说明](../COMPATIBILITY.md)。

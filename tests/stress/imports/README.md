@@ -1,25 +1,15 @@
-# MIDI import stress
+# MIDI 导入压力测试
 
-`midi_corpus.py` builds a valid SMF and mutates it. `import_runner.py` starts
-`lmms --import <file> -e` in a separate process and, when running under Xvfb,
-uses the shared `gui/dialog_watchdog.py` to dismiss the expected
-"Couldn't import file" dialog.
+`midi_corpus.py` 先生成合法的标准 MIDI 文件，再修改其内容。`import_runner.py` 在子进程中执行 `lmms --import <file> -e`。在 Xvfb 下，`gui/dialog_watchdog.py` 会尝试关闭导入失败的对话框。
 
 ```bash
-# offscreen: malformed files are counted as timeouts
+# 离屏运行时，损坏文件触发的对话框可能导致超时
 python3 tests/stress/imports/import_runner.py --build build-release --cases 50 --timeout 15
 
-# with an X server and window manager, the watchdog closes the import dialog
+# 使用 X 服务器和窗口管理器自动关闭对话框
 tests/stress/gui/xvfb_session.sh -- \
     python3 tests/stress/imports/import_runner.py --build build-release \
         --cases 50 --timeout 15 --display :99
 ```
 
-(`fuzz_midi.py` is the older offscreen-only runner and is kept unchanged.)
-
-Classification:
-
-- `pass`: process exited normally
-- `dialog_timeout`: dialog appeared but could not be dismissed
-- `timeout`: no dialog and process did not exit
-- `crash`: fatal signal
+`pass` 表示进程正常退出，`dialog_timeout` 表示无法关闭对话框，`timeout` 表示未检测到对话框且进程未退出，`crash` 表示进程收到致命信号。旧脚本 `fuzz_midi.py` 仅支持离屏运行。

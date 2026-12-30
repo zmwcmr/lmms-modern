@@ -1,23 +1,19 @@
-Building LMMS Modern
-====================
+构建与安装 LMMS Modern
+=====================
 
-Start in the root of a checkout with the required Git submodules.
+在仓库根目录初始化子模块。使用源码压缩包时，需另行补齐缺少的子模块。
 
     git submodule update --init --recursive
 
-A source archive that omits submodules needs those sources separately.
-The upstream dependency lists are in doc/wiki/Compiling.md and
-doc/wiki/Dependencies-<platform>.md when the wiki submodule is present.
+各平台依赖见 doc/wiki/Compiling.md、doc/wiki/Dependencies-<platform>.md
+或 https://github.com/LMMS/lmms/wiki/Compiling 。
 
-    https://github.com/LMMS/lmms/wiki/Compiling
+Linux 开发环境（Bash）
+----------------------
 
-Linux development build (Bash)
-------------------------------
-
-Use a separate build tree for each worktree. The examples below use develop.
-Use build-ui in the feature/ui-ux-improvements worktree. Before rebuilding
-a tree used by stability lanes, check their status with bash stability/status.sh
-and stop the lanes first. Leave six cores free across simultaneous builds.
+每个工作树使用独立构建目录。以下示例在 develop 使用 build-release，
+界面分支使用 build-ui。重建前用 bash stability/status.sh 检查并先停止
+占用该目录的测试。多个构建并行时，合计预留六个 CPU 核心。
 
     jobs=$(( $(nproc) - 6 ))
     if (( jobs < 1 )); then jobs=1; fi
@@ -25,34 +21,29 @@ and stop the lanes first. Leave six cores free across simultaneous builds.
         -DBUILD_TESTING=ON -DUSE_COMPILE_CACHE=ON
     cmake --build build-release -j"$jobs"
 
-Qt 6 is the default. -DWANT_QT6=OFF selects the legacy Qt 5 build.
-Use -DCMAKE_PREFIX_PATH=<Qt-prefix> for a nonstandard Qt installation.
-Set CFLAGS and CXXFLAGS before the first configure for custom compiler flags.
-The compiler cache is optional and the build can proceed without ccache.
+默认使用 Qt 6。旧版 Qt 5 用 -DWANT_QT6=OFF，非标准安装路径用
+-DCMAKE_PREFIX_PATH=<Qt-prefix>。自定义 CFLAGS 和 CXXFLAGS 需在首次
+配置前设置。ccache 可选。
 
-Inspect the CMake summary before building. Optional components depend on
-platform and installed development libraries. Relevant flags include WANT_VST,
-WANT_VST3, WANT_LV2 and WANT_CLAP. CLAP is enabled by default on Linux only.
-See doc/plugin-hosting/COMPATIBILITY.md for host and editor limits.
+编译前查看 CMake 配置摘要，确认 WANT_VST、WANT_VST3、WANT_LV2 和
+WANT_CLAP 对应的组件是否启用。CLAP 仅支持 Linux。平台和编辑器限制
+见 doc/plugin-hosting/COMPATIBILITY.md。
 
-Run and verify
---------------
+运行与测试
+----------
 
     ./build-release/lmms --help
-    env -u DISPLAY -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen \
-        ctest --test-dir build-release/tests -j"$jobs" --timeout 300 --output-on-failure
+    python3 tests/run.py quick
 
-See tests/README for display-dependent checks. A development build normally
-uses <build>/.lmmsrc.xml. Use -c with a private configuration for experiments.
-The working directory for music projects is separate from the build tree.
+开发版通常使用 <构建目录>/.lmmsrc.xml。实验时可用 -c 指定临时配置。
+音乐工程应另存到独立目录。完整测试和显示环境要求见 tests/README。
 
-Installation
-------------
+本地安装
+--------
 
-For a local install, add -DCMAKE_INSTALL_PREFIX="$HOME/.local" to the
-configure command or choose another writable prefix, then run
+在上面的 cmake 配置命令中加入 -DCMAKE_INSTALL_PREFIX="$HOME/.local"
+或指定其他可写目录，构建后执行
 
     cmake --install build-release
 
-Install the application, plugins and helper executables from the same build.
-See doc/README.md for the documentation index and doc/lmms.1 for CLI options.
+主程序、插件和辅助程序应来自同一次构建。命令行选项见 doc/lmms.1。

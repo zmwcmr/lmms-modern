@@ -1,73 +1,15 @@
-<div align="center">
-	<h1>
-	<img src="https://raw.githubusercontent.com/LMMS/artwork/master/Icon%20%26%20Mimetypes/lmms-64x64.svg" alt="LMMS Logo"><br>LMMS
-	</h1>
-	<p>Cross-platform music production software</p>
-	<p>
-		<a href="https://lmms.io/">Website</a>
-		⦁︎
-		<a href="https://github.com/LMMS/lmms/releases">Releases</a>
-		⦁︎
-		<a href="https://lmms.io/documentation">User manual</a>
-		⦁︎
-		<a href="https://lmms.io/showcase/">Showcase</a>
-		⦁︎
-		<a href="https://lmms.io/lsp/">Sharing platform</a>
-		⦁︎
-		<a href="https://github.com/LMMS/lmms/wiki">Developer wiki</a>
-		⦁︎
-		<a href="https://lmms.github.io/lmms">Internal documentation</a>
-	</p>
-	<p>
-		<a href="https://github.com/LMMS/lmms/actions/workflows/build.yml"><img src="https://github.com/LMMS/lmms/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
-		<a href="https://lmms.io/download"><img src="https://img.shields.io/github/release/LMMS/lmms.svg?maxAge=3600" 	alt="Latest stable release"></a>
-		<a href="https://github.com/LMMS/lmms/releases"><img src="https://img.shields.io/github/downloads/LMMS/lmms/total.svg?maxAge=3600" alt="Overall downloads on Github"></a>
-		<a href="https://discord.gg/3sc5su7"><img src="https://img.shields.io/badge/chat-on%20discord-7289DA.svg" alt="Join the chat at Discord"></a>
-		<a href="https://explore.transifex.com/lmms/lmms"><img src="https://img.shields.io/badge/localise-on_transifex-green.svg"></a>
-	</p>
-</div>
+# LMMS Modern
 
-LMMS Modern
------------
+LMMS 是开源的跨平台数字音频工作站。用钢琴卷帘窗编写旋律，在节奏型编辑器里制作节拍，再到歌曲编辑器排列片段、采样和自动化曲线，最后用混音器处理音量、路由和效果。
 
-This is the `zmwcmr/lmms-modern` fork. The website, releases, manual and badges above refer to upstream LMMS.
-For this fork, start with the [documentation index](doc/README.md), [project roadmap](doc/roadmap.md)
-and [DAW workflow comparison](doc/daw-benchmarks.md) (Chinese).
+本仓库是 [LMMS 的衍生项目](https://github.com/zmwcmr/lmms-modern)，在 `develop` 分支集成插件宿主、Qt 界面和稳定性改进。
 
-What is LMMS?
---------------
+- **安装与运行**　[构建指南](INSTALL.txt) · [命令行手册](doc/lmms.1) · [上游用户手册](https://lmms.io/documentation)
+- **乐器与效果**　支持内置插件、SoundFont 2、GUS 音色、LADSPA 和 MIDI 文件导入导出。VST2、VST3、LV2 和 CLAP 的可用性取决于平台和构建选项，详见[插件兼容性](doc/plugin-hosting/COMPATIBILITY.md)。
+- **参与开发**　[文档目录](doc/README.md) · [项目路线图](doc/roadmap.md) · [界面任务](doc/ui-ux.md) · [测试指南](tests/README) · [许可证](LICENSE.txt)
 
-LMMS is an open-source cross-platform digital audio workstation designed for music production. It includes an advanced Piano Roll, Beat Sequencer, Song Editor, and Mixer for composing, arranging, and mixing music. The fork extends plugin hosting, the Qt interface and stability testing.
+## 上游 LMMS
 
-Features
----------
+[官网](https://lmms.io/) · [发行版](https://github.com/LMMS/lmms/releases) · [作品展示](https://lmms.io/showcase/) · [资源分享](https://lmms.io/lsp/) · [翻译](https://explore.transifex.com/lmms/lmms) · [开发指南](https://github.com/LMMS/lmms/wiki) · [API 文档](https://lmms.github.io/lmms)
 
-* Song-Editor for arranging melodies, samples, patterns, and automation
-* Pattern-Editor for creating beats and patterns
-* An easy-to-use Piano-Roll for editing patterns and melodies
-* A Mixer with unlimited mixer channels and arbitrary number of effects
-* Many powerful instrument and effect-plugins out of the box
-* Full user-defined track-based automation and computer-controlled automation sources
-* SoundFont2, LADSPA and GUS patches
-* VST2, VST3, LV2 and CLAP instruments and effects, subject to platform and build options.
-  See [plugin compatibility](doc/plugin-hosting/COMPATIBILITY.md) for isolation, editor and routing limits.
-* MIDI file importing and exporting
-
-Building
----------
-
-See [building this fork](INSTALL.txt) for Qt 6, CMake options and local builds, then
-[testing](tests/README) for headless and X11 checks. Upstream maintains the
-[platform dependency lists](https://github.com/LMMS/lmms/wiki/Compiling).
-
-Join LMMS-development
-----------------------
-
-The fork tracks integration work on `develop`. See [plugin hosting](doc/plugin-hosting/README.md)
-and [UI tasks](doc/ui-ux.md). The contribution links below are for upstream LMMS.
-
-If you are interested in LMMS, its programming, artwork, testing, writing demo songs, (and improving this README...) or something like that, you're welcome to participate in the development of LMMS!
-
-Information about what you can do and how can be found in the [wiki](https://github.com/LMMS/lmms/wiki).
-
-Before coding a new big feature, please _always_ [file an issue](https://github.com/LMMS/lmms/issues/new) for your idea and suggestions about your feature and about the intended implementation on GitHub, or ask in one of the tech channels on Discord and wait for replies! Maybe there are different ideas, improvements, or hints, or maybe your feature is not welcome/needed at the moment.
+向上游提交大型功能前，请先在 [GitHub](https://github.com/LMMS/lmms/issues/new) 或 [Discord](https://discord.gg/3sc5su7) 讨论设计，等维护者反馈后再开始实现。

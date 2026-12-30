@@ -1,123 +1,44 @@
-Testing LMMS Modern
-===================
+LMMS 测试
+=========
 
-Run from the repository root after building with BUILD_TESTING=ON. See
-INSTALL.txt for configuration. Use build-ui in the UI worktree. Share the
-available jobs across concurrent builds and tests, and run GUI/X11 suites in
-only one worktree at a time.
+按 INSTALL.txt 启用 BUILD_TESTING，在仓库根目录使用 Python 3.9 或更高版本。
+脚本只运行测试，不重新构建。界面分支加 --build build-ui。并行任务用
+CTEST_PARALLEL_LEVEL 分配资源，图形测试一次只在一个工作树运行。
 
-Daily development
------------------
+    python3 tests/run.py quick            # 快速测试
+    python3 tests/run.py affected --list  # 预览改动涉及的测试
+    python3 tests/run.py affected         # 按改动选择，无法分类或无差异时全测
+    python3 tests/run.py regression       # 合并前运行全部离屏测试
 
-Use Python 3.9+ and an up-to-date build. The runner only selects and runs
-CTest cases. It leaves builds, real displays and long stress runs alone.
-
-    python3 tests/run.py quick
-    python3 tests/run.py affected --list
-    python3 tests/run.py affected
-    python3 tests/run.py regression
-
-Pass --build build-ui for the UI tree. The default job limit leaves six CPUs
-free. Set CTEST_PARALLEL_LEVEL to share that budget with another build.
-The runner prints Qt skips after the CTest summary.
-
-Quick selects the fast label. Affected checks staged, unstaged and untracked
-files relative to HEAD (or --base REV). It includes fast and workflow tests
-and adds labels for recognized paths. Unclassified code changes and an empty
-diff select the full suite. This is a local shortcut. Before merging, run
-regression (all offscreen tests) plus the relevant display and stress checks.
-
-Native CTest also accepts -L '^(audio|project|workflow)$' to select any of
-those labels. Other groups include fast, plugins, gui and x11. Labels overlap.
-For the full offscreen suite use
-
-    jobs=$(( $(nproc) - 6 ))
-    if (( jobs < 1 )); then jobs=1; fi
-    env -u DISPLAY -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen \
-        ctest --test-dir build-release/tests -j"$jobs" --timeout 300 --output-on-failure
-
-CTest supplies per-test settings, including plugin and cache paths where needed.
-Use -N to list registered tests or -R to select names. For example
+用 --base REV 更改比较基准。CTest 可用 -N 列出测试、-R 按名称筛选、
+-L 按标签筛选。直接运行测试程序时需自行设置 LMMS_PLUGIN_DIR。
 
     QT_QPA_PLATFORM=offscreen ctest --test-dir build-release/tests \
         -R 'HostedInstrumentTest|HostedEffectTest|MixerSidechainTest' --output-on-failure
 
-For a standalone binary, supply the plugin directory explicitly.
+显示环境
+--------
 
-    LMMS_PLUGIN_DIR="$PWD/build-release/plugins" QT_QPA_PLATFORM=offscreen \
-        ./build-release/tests/Lv2ProcTest
-
-Adding regression coverage
---------------------------
-
-- Define an observable outcome first. Reproduce a bug on the old code, then
-  keep the smallest failing example with the fix. For new behavior cover the
-  normal case, boundaries, failures and interactions at risk. Exercise undo,
-  cancellation and recovery where relevant.
-- Register repeatable checks in tests/CMakeLists.txt. Use temporary storage,
-  a private config and copies of old fixtures. Keep stress failures and seeds.
-  Explain intentional baseline changes. Report failures, retries, skips and
-  untested environments separately.
-- For project changes, check save, reload, another edit and a second reload.
-  Check that failed saves preserve the old bytes and the pending edits.
-  ProjectSaveTest covers both .mmp and .mmpz. The LmmsRoundTrip stress helper
-  compares musical data including clips, notes and automation points.
-- For audio, compare expected frames, channels and levels. Test host failures
-  with a healthy second track. For performance changes repeat measurements on
-  the same machine with matched builds, projects, actual buffer and sample rate.
-
-On native Linux with Python 3.9+, TestHarnessTest checks test selection and
-deliberately damaged signals. ProjectCliTest checks save failures and bundling.
-RenderTracksTest bundles two same-named samples, removes the original
-copies and checks the mix and both stems with stress/wav_check.py. Its impulse
-comparison is for deterministic stereo PCM16 only. One quantization step of
-amplitude error is allowed. Frame indices are exact, including the observed
-one-frame delay of linear sample playback at unity rate.
-
-Design references for these tests and fixes
-
-- Ardour 9258eb8711, libs/ardour/test/audio_region_read_test.cc uses known
-  samples by index. Opposite ramps expose channel swaps and ring wrap errors.
-- Zrythm 9997895e4, tests/integration/project_serialization_roundtrip_test.cpp
-  checks state across saves. Comparing loaded values avoids unstable XML IDs.
-- Carla 97a9e0740b, source/backend/plugin/CarlaPluginBridge.cpp clears audio
-  on a missed real-time lock. Lv2HostClientTest checks silence on a failed
-  instance and the next blocks from a second instance of the same fake gain
-  plugin. It polls between callbacks to test isolation independently of device
-  timing. Measure hardware dropouts separately.
-- Ardour 9258eb8711, libs/ardour/session_state.cc and utils.cc check backups
-  and sanitize export names across platforms. Qtractor 346a2bcdb0,
-  src/qtractorMainForm.cpp reports backup errors and continues saving. LMMS
-  stops on a requested backup failure, uses QSaveFile for both replacements
-  and keeps its existing numbered stem names when sanitized names collide.
-
-Display and plugin coverage
----------------------------
-
-Offscreen runs can skip individual Qt test functions. Inspect SKIP entries
-in build-release/tests/Testing/Temporary/LastTest.log before the next run.
-On Linux with Xvfb and xauth, keep the server alive between client connections.
+离屏测试可能跳过部分用例。检查 build-release/tests/Testing/Temporary/LastTest.log
+中的 SKIP。Linux 安装 Xvfb 和 xauth 后可运行
 
     env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=xcb \
         xvfb-run -a -s '-screen 0 1600x1000x24 -noreset' \
-        ctest --test-dir build-release/tests -L x11 -j"$jobs" --timeout 300 --output-on-failure
+        ctest --test-dir build-release/tests -L x11 --timeout 300 --output-on-failure
 
-Lv2HostClientTest::uiSmoke needs LMMS_LV2_UI_AUDIT_URI for a real plugin.
-For repeatable hosting coverage start with tests/src/core/FakePluginHost.h
-and the fixtures in tests/plugins/. See doc/wayland-ui-testing.md and
-doc/ui-ux.md for compositor and visual checks.
+Lv2HostClientTest::uiSmoke 需指定 LMMS_LV2_UI_AUDIT_URI。
+Wayland 环境和人工检查见 doc/wayland-ui-testing.md、doc/ui-ux.md。
 
-Further checks and historical fixtures
---------------------------------------
+新增回归测试
+------------
 
-- tests/scripted/README.md covers source checks.
-- tests/stress/README.md describes stress, fuzz, soak and regression replay.
-- stability/REPORT.md is a dated history. Check bash stability/status.sh before
-  rebuilding a tree in use. Preserve failure samples, reports and the corpus.
-- doc/daw-benchmarks.md includes offline WAV checks and save-failure examples.
-  A zero exit code alone cannot establish correct, complete audio.
-- tests/emptyproject.mmp is an old project fixture. The historical checksum
-  below has no recorded build or render settings. Do not use it as a portable
-  regression threshold.
+在 tests/CMakeLists.txt 注册最小复现用例。用临时配置和工程副本，
+保留失败样本与随机种子。分别记录失败、重试、跳过和未测环境。
 
-    16a41b09841f6893c6a621f3e7c63692  emptyproject.wav
+- 工程测试覆盖保存、重开、再编辑和再次重开。保存失败后检查原文件与待保存修改。
+- 音频测试核对帧位置、声道和电平。RenderTracksTest 的立体声 PCM16 脉冲
+  允许一个量化单位的幅度误差，帧位置必须准确。
+- 插件测试可用 tests/src/core/FakePluginHost.h 和 tests/plugins/。
+  一个实例故障时检查另一轨。设备丢帧需另测。
+
+另见 tests/scripted/README.md、tests/stress/README.md 和 doc/daw-benchmarks.md。

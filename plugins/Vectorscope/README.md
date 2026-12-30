@@ -1,14 +1,5 @@
-# Vectorscope plugin
+# 矢量示波器
 
-## Overview
+左右声道的采样值分别决定图中每个点的两个坐标。旧点逐渐淡出，新点持续加入，显示最近一段音频的立体声分布。
 
-Vectorscope is a simple stereo field visualizer. Samples are plotted into a graph, with left and right channels providing the coordinates. Previously drawn samples quickly fade away and are continuously replaced by new samples, creating a real-time plot of the most recently played samples.
-
-Similar to other effect plugins, the top-level widget is VecControlDialog. It displays configuration knobs and the main VectorView widget. The back-end configuration class is VecControls, which holds all models and configuration values.
-
-VectorView computes and shows the plot. It gets data for processing from the Vectorscope class, which handles the interface with LMMS. In order to avoid any stalling of the realtime-sensitive audio thread, data are exchanged through a lockless ring buffer.
-
-## Changelog
-
-	1.0.0	2019-11-21
-		- initial release
+`VecControlDialog` 显示旋钮和绘图区，`VecControls` 保存参数模型和设置。`Vectorscope` 从 LMMS 获取采样，经无锁环形缓冲区交给 `VectorView` 计算和绘制，避免音频线程等待界面刷新。

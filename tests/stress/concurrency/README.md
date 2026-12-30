@@ -1,14 +1,11 @@
-# Concurrency / TSAN stress
+# 并发测试
 
-`concurrency_stress.cpp` runs one thread in `Song::processNextBuffer()` while
-another thread mutates the same song:
+`concurrency_stress.cpp` 在一个线程中调用 `Song::processNextBuffer()`，同时在另一线程修改同一工程。通过 `--mode` 选择操作。
 
-- `audio-model`: tempo, track volume and mute
-- `audio-editor`: add/remove notes in a MIDI clip
-- `automation`: create/remove automation tracks and nodes
-- `mixer`: add/remove an effect while audio is processed
-
-Build a TSAN tree and target:
+- `audio-model` 修改速度、轨道音量和静音状态。
+- `audio-editor` 在 MIDI 片段中增删音符。
+- `automation` 增删自动化轨道和控制点。
+- `mixer` 增删效果器。
 
 ```bash
 jobs=$(( $(nproc) - 6 ))
@@ -18,5 +15,4 @@ cmake --build build-tsan -j"$jobs" --target StressConcurrency
 python3 tests/stress/concurrency/run_concurrency.py --build build-tsan --mode audio-editor --seconds 60
 ```
 
-The runner sets `TSAN_OPTIONS=halt_on_error=0:second_deadlock_stack=1` and
-stores stdout/stderr under `/tmp/opencode/lmms-stress/runs/`.
+脚本设置 `TSAN_OPTIONS=halt_on_error=0:second_deadlock_stack=1`，将标准输出和错误日志写入 `/tmp/opencode/lmms-stress/runs/`。

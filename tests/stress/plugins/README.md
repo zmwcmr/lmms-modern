@@ -1,81 +1,52 @@
-# Real-plugin probes
+# 本机插件测试
 
-These helpers only run locally. They never copy plugin binaries or plugin
-state into the repository.
+## 生成清单
 
-## Inventory
-
-`inventory.py` knows the VST3/VST2/LV2 instruments and effects installed on
-the development machine and discovers LADSPA libraries from:
-
-- `~/.ladspa`
-- `/usr/lib/ladspa`, `/usr/lib64/ladspa`
-- `/usr/local/lib/ladspa`, `/usr/local/lib64/ladspa`
-
-LADSPA descriptor labels are read with `ctypes` (no audio is processed). Carla
-racks cannot be synthesized, so save one project per rack as
-`fixtures/effects/carla/<name>.mmp`; it is picked up automatically.
-
-Generate a machine-specific inventory:
+`inventory.py` 记录本机的 VST2、VST3 和 LV2 插件，从 `LADSPA_PATH`、`~/.ladspa` 和系统库目录查找 LADSPA 插件。生成的清单、插件二进制文件和状态仅供本地测试。
 
 ```bash
 python3 tests/stress/plugins/probe_plugins.py --build build-release --write-inventory
-# writes plugins/inventory.generated.json (untracked)
+# 生成本机清单 inventory.generated.json
 ```
 
-`inventory.local.json` is the old render-result file and is still readable for
-backwards compatibility.
+`fixtures.py` 以 `data/projects/shorties/Crunk(Demo).mmp` 为模板，替换第一条含音符的乐器轨，或把效果器插入第一条效果链。Carla 机架需要手动保存到 `tests/stress/plugins/fixtures/effects/carla/<name>.mmp`。
 
-## Probes
+## 音频、状态和故障恢复
 
 ```bash
-# every available instrument, one unmutated fixture each
+# 逐一测试乐器，使用未经修改的测试样本
 python3 tests/stress/plugins/probe_plugins.py --build build-release --include-optional
 
-# one instrument, including content-dependent plugins (sfizz, Pianoteq)
+# 单独测试依赖音色资源的乐器
 python3 tests/stress/plugins/probe_plugins.py --build build-release --plugin sfizz
 
-# every effect inserted into a demo fxchain
+# 逐一插入效果器
 python3 tests/stress/plugins/probe_effects.py --build build-release
 
-# 1/4/8/16 instances of one plugin in one project
+# 在同一工程中增加实例数
 python3 tests/stress/plugins/multi_instance.py --build build-release --plugin dexed \
     --counts 1,4,8,16
 
-# kill the plugin host while rendering
+# 渲染期间终止插件宿主
 python3 tests/stress/plugins/host_kill.py --build build-release --plugin dexed --mode vst3
 python3 tests/stress/plugins/host_kill.py --build build-release --plugin zyn-add-sub-fx --mode vst2
 python3 tests/stress/plugins/host_kill.py --build build-release --plugin surge-xt --mode lv2
 
-# mutate VST2 chunks / VST3 component+controller state
+# 修改 VST2 状态块或 VST3 组件与控制器状态
 python3 tests/stress/plugins/state_fuzz.py --build build-release --plugin dexed --cases 50
 ```
 
-Results are written next to the scripts (`inventory.results.json`,
-`effect-results.json`, `multi-<id>.json`) and under
-`/tmp/opencode/lmms-stress/runs/`.
+结果见脚本目录的 `inventory.results.json`、`effect-results.json`、`multi-<id>.json` 和 `/tmp/opencode/lmms-stress/runs/`。终止宿主后仍需检查其他轨道是否正常发声。
 
-## GUI matrix
+## 批量测试编辑器
 
-`plugin_matrix.py` runs the interactive campaign over every installed
-instrument and effect in the inventory. Instruments use `GuiStress`
-`plugin_ui`; effects use `effect_ui` and keep the control dialog open while
-xdotool clicks it. Results are written under
-`/tmp/opencode/lmms-stress/plugin-matrix/<run-id>/summary.json`.
+`plugin_matrix.py` 分别通过 `plugin_ui` 和 `effect_ui` 操作乐器和效果器窗口。请使用[独立测试显示器](../gui/README.md)，结果见 `/tmp/opencode/lmms-stress/plugin-matrix/<run-id>/summary.json`。
 
 ```bash
-# all instruments and effects
+# 测试全部乐器与效果器
 python3 tests/stress/plugins/plugin_matrix.py --build build-release --seconds 8
 
-# only effects, on an existing display
+# 在已有测试显示器上只测效果器
 python3 tests/stress/plugins/plugin_matrix.py --build build-release --role effect \
   --seconds 5 --display :6
 ```
-
-## Fixtures
-
-`fixtures.py` starts from `data/projects/shorties/Crunk(Demo).mmp`, replaces
-the first instrument track that contains notes, and injects one effect into
-the first `fxchain`. Generated fixtures are deterministic and are cached only
-in memory; delete `fixtures/` to force regeneration. The `carla` subtree is
-never deleted by `clear_local_fixtures()`.

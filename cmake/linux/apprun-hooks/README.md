@@ -1,11 +1,3 @@
-# AppRun Hooks
+# AppRun 启动脚本
 
-Scripts placed in this directory will automatically be bundled into linuxdeploy AppImages
-(e.g. `LMMS.AppDir/apprun-hooks`) and executed immediately before lmms.
-
-Quoting:
-
-> "Sometimes it's important to perform actions before running the actual app.  Some plugins might have to set e.g., 
-> environment variables to work properly."
-
-See also: https://github.com/linuxdeploy/linuxdeploy/wiki/Plugin-system#apprun-hooks
+linuxdeploy 会把本目录的脚本打包到 AppImage 的 `LMMS.AppDir/apprun-hooks` 中，在启动 LMMS 前执行。插件需要的环境变量可在这里设置。详见 [linuxdeploy 文档](https://github.com/linuxdeploy/linuxdeploy/wiki/Plugin-system#apprun-hooks)。

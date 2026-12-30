@@ -1,10 +1,5 @@
-# Legacy theme (frozen)
+# 旧版主题
 
-This directory is a frozen copy of `data/themes/default` taken on
-2026-11-28, before the icon redesign. It is kept for visual comparison and
-rollback. See `doc/ui-spec.md` §3.2 for the frozen A icon language.
+这里保存了 2026 年 11 月 28 日图标改版前的默认主题，供对照和回退使用。禁用时不显示滚动条箭头等旧问题也保留原样。
 
-- Do not add new icons or features here.
-- New work goes to `data/themes/default`.
-- The snapshot intentionally preserves the old artwork, including known
-  issues such as empty disabled scrollbar arrows.
+请在 [default](../default/) 中开发新功能和图标。图标规范见[界面设计规范](../../../doc/ui-spec.md)第 3.2 节。

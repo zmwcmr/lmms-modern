@@ -1,24 +1,5 @@
-# Scripted checks
+# 源码检查脚本
 
-The checks in this directory are not C++ unit tests, but simple scripts that
-check the code for issues.
-
-## Verify
-
-[verify](verify) is a verification script for the scripts in this folder.
-
-## Check strings
-
-[check-strings](check-strings) checks for invalid strings not necessarily in
-the code.
-
-Background: When you move a lot of classes and files, the code may be OK, but
-many strings outside the code (translations, style.css, .gitmodules etc.) may
-still need to be updated. This script checks whether these strings are still
-matching the code.
-
-## Check namespace
-
-[check-namespace](check-namespace) checks namespaces and a few related things
-like `#ifdef`s.
-
+- [verify](verify) 验证本目录的检查脚本。
+- [check-strings](check-strings) 检查翻译文件、`style.css` 和 `.gitmodules` 等处的名称是否与代码一致。移动文件或重命名类后尤其需要检查。
+- [check-namespace](check-namespace) 检查命名空间和相关的条件编译指令。

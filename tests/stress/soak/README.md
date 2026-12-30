@@ -1,9 +1,6 @@
-# Single-process soak
+# 单进程长时间测试
 
-`SingleProcessSoak` keeps one LMMS process alive and repeatedly
-loads/renders/saves the same project. It samples `VmRSS`, file descriptors and
-thread counts, so leaks and drift are visible without restarting LMMS between
-cases.
+`SingleProcessSoak` 在同一进程中反复加载、渲染和保存工程，监测常驻内存（VmRSS）、文件描述符和线程数。
 
 ```bash
 jobs=$(( $(nproc) - 6 ))
@@ -14,13 +11,6 @@ python3 tests/stress/soak/soak.py --build build-release \
     --hours 8 --chunk-minutes 60 --rss-limit-mb 2048
 ```
 
-`soak.py` runs one child per chunk (default 30 minutes) so a crash still
-leaves partial metrics. Use `--chunk-minutes 480` for one 8-hour process.
-Metrics are appended to `/tmp/opencode/lmms-stress/soak/<run-id>/chunks.jsonl`;
-the last line of each chunk contains `iterations`, `maxrss`, `maxfds`,
-`maxthreads` and `failures`.
+每段启动一个子进程，默认每段 30 分钟。要让同一进程持续运行 8 小时，将示例改为 `--chunk-minutes 480`。各段结果追加到 `/tmp/opencode/lmms-stress/soak/<run-id>/chunks.jsonl`，段末记录 `iterations`、`maxrss`、`maxfds`、`maxthreads` 和 `failures`。
 
-The C++ helper accepts `--mix load-save|render|load-render-save` and
-`--buffers N` (audio buffers per iteration). It stops the audio device thread
-and drives `Song::processNextBuffer()` manually, making renders deterministic
-and keeping the process in control of teardown.
+直接运行 C++ 程序时，用 `--mix load-save|render|load-render-save` 选择操作，用 `--buffers N` 指定每轮缓冲区数量。程序停止音频设备线程，手动调用 `Song::processNextBuffer()`，无法据此判断真实设备的播放表现。

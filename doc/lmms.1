@@ -1,103 +1,95 @@
-.TH LMMS 1 "December 16, 2026"
-.SH NAME
-lmms \- compose, arrange, mix and render music
-.SH SYNOPSIS
+.TH LMMS 1 "2026-12-30"
+.SH 名称
+lmms \- 作曲、编曲、混音与渲染
+.SH 用法
 .B lmms
-.RI [ "global options" ]
-.RI [ "action" " [" "arguments" "]]"
-.SH DESCRIPTION
-LMMS is a cross-platform digital audio workstation.
-Its editors include the Song Editor, Pattern Editor, Piano Roll and Mixer.
-Plugin formats and export encoders depend on the build.
-.SH ACTIONS
+.RI [ "全局选项" ]
+.RI [ "操作" " [" "参数" "]]"
+.SH 说明
+LMMS 是跨平台数字音频工作站。可用插件格式和编码器取决于构建选项。
+.SH 操作
 .TP
-.BI "lmms " "[options] [project]"
-Start the graphical application, optionally opening a project.
+.BI "lmms " "[选项] [工程]"
+启动图形界面，可指定要打开的工程。
 .TP
-.BI "dump " in
-Write decompressed project XML to standard output.
+.BI "dump " 输入
+将解压后的工程 XML 写到标准输出。
 .TP
-.BI "compress " in
-Write compressed data to standard output. Redirect it to a new file.
+.BI "compress " 输入
+将压缩数据写到标准输出。请重定向到新文件。
 .TP
-.BI "upgrade " "in [out]"
-Upgrade a project and write it to a new file, or to standard output if omitted.
+.BI "upgrade " "输入 [输出]"
+升级工程并写入新文件。省略输出路径时写到标准输出。
 .TP
-.BI "makebundle " "in out"
-Create a project directory containing a project file and recognized sample
-resources. Supply a new output name. An existing bundle directory is refused.
-Verify the resulting project and resources before moving the original files.
+.BI "makebundle " "输入 输出"
+打包工程和采样。使用新目录，移动原件前请核对内容。
 .TP
-.BI "render " "project [options]"
-Render the full mix to an audio file.
+.BI "render " "工程 [选项]"
+将整曲混音渲染为音频文件。
 .TP
-.BI "rendertracks " "project [options]"
-Render unmuted instrument and sample tracks individually by muting the other
-tracks in turn. Check any effects that depend on audio from other tracks.
-.SH GLOBAL OPTIONS
+.BI "rendertracks " "工程 [选项]"
+逐条导出未静音的乐器轨和采样轨。其他轨会暂时静音，请检查侧链。
+.SH 全局选项
 .TP
 .B \-\-allowroot
-Bypass the root user startup check. Use with caution.
+跳过 root 用户启动检查，请谨慎使用。
 .TP
-.BI "\-c, \-\-config " file
-Use an explicit configuration file. A development build normally keeps
-its configuration in the build directory.
+.BI "\-c, \-\-config " 文件
+指定配置文件。开发版通常将配置保存在构建目录中。
 .TP
 .B \-h, \-\-help
-Show usage information and exit.
+显示帮助并退出。
 .TP
 .B \-v, \-\-version
-Show version information and exit.
-.SH GUI OPTIONS
+显示版本并退出。
+.SH 界面选项
 .TP
-.BI "\-\-geometry " WIDTHxHEIGHT+X+Y
-Set the main window size and position.
+.BI "\-\-geometry " 宽x高+X+Y
+指定主窗口大小和位置。
 .TP
-.BI "\-\-import " "file [\-e]"
-Import a MIDI or Hydrogen file. Add \fB\-e\fP to exit after importing.
-.SH RENDER OPTIONS
+.BI "\-\-import " "文件 [\-e]"
+导入 MIDI 或 Hydrogen 文件。加 \fB\-e\fP 可在导入后退出。
+.SH 渲染选项
 .TP
-.BI "\-o, \-\-output " path
-Choose a file for \fBrender\fP or an existing directory for \fBrendertracks\fP.
-Use an explicit output path. The format determines the output extension.
+.BI "\-o, \-\-output " 路径
+为 \fBrender\fP 指定文件，或为 \fBrendertracks\fP 指定已有目录。扩展名由输出格式决定。
 .TP
-.BI "\-f, \-\-format " format
-Choose wav, flac, ogg or mp3, subject to encoder availability.
+.BI "\-f, \-\-format " 格式
+选择 wav、flac、ogg 或 mp3，需有对应编码器。
 .TP
 .B \-a, \-\-float
-Request 32-bit floating-point output.
+请求输出 32 位浮点音频。
 .TP
-.BI "\-b, \-\-bitrate " rate
-Set the encoding bitrate in kbit/s, from 64 to 384. The default is 160.
+.BI "\-b, \-\-bitrate " 数值
+设置编码比特率，范围为 64 至 384 kbit/s，默认 160。
 .TP
 .B \-l, \-\-loop
-Render as a loop. The renderer also has a separate tail budget.
+按循环方式渲染。尾音时长另行设置。
 .TP
-.BI "\-m, \-\-mode " mode
-Choose MP3 stereo mode s (stereo), j (joint stereo, default) or m (mono).
+.BI "\-m, \-\-mode " 模式
+设置 MP3 声道模式。s 为立体声，j 为联合立体声（默认），m 为单声道。
 .TP
-.BI "\-p, \-\-profile " file
-Write profiling information to the specified file.
+.BI "\-p, \-\-profile " 文件
+将性能分析结果写入指定文件。
 .TP
-.BI "\-s, \-\-samplerate " rate
-Specify the output sample rate in Hz, from 44100 (default) to 192000.
-.SH EXAMPLES
+.BI "\-s, \-\-samplerate " 数值
+设置采样率，范围为 44100 至 192000 Hz，默认 44100 Hz。
+.SH 示例
 .nf
 lmms render song.mmpz \-o mix.wav \-f wav \-s 48000
 lmms rendertracks song.mmpz \-o stems \-f wav
 lmms makebundle song.mmp portable.mmp
 .fi
-.SH ENVIRONMENT
+.SH 环境变量
 .TP
 .B LMMS_EXPORT_TAIL_SECONDS
-Set the tail budget after the song ends. The default is 10 seconds.
-Consecutive quiet buffers can end the tail early.
+指定歌曲结束后保留尾音的最长秒数，默认 10 秒。连续静音时可提前结束。
 .TP
 .B LMMS_PLUGIN_HOST_MODE
-Choose auto, isolated or in-process. VST2 requires a separate helper.
-.SH SEE ALSO
+选择 auto、isolated 或 in-process。VST2 始终使用独立宿主进程。
+.SH 另见
 .BR https://lmms.io/documentation/
 .br
 .BR https://github.com/zmwcmr/lmms-modern
-.SH AUTHORS
-Tobias Doerffel, Paul Giblock and other LMMS contributors. See AUTHORS for details.
+.SH 作者
+Tobias Doerffel、Paul Giblock 及其他 LMMS 贡献者。详见 AUTHORS。
